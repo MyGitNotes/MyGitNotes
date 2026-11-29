@@ -224,6 +224,21 @@ it('renders a note only on the cards near the part of the lane in view; the othe
   expect(within(card('item-2')).getByText('Body of B')).toHaveClass('screen-summary');
 });
 
+// Owner report (0.53.0): 「lazy 感覺確實有做，但是滾輪後面還沒 render 的部分卻變得顯示不出來了，背景 loading 好像也沒在跑」.
+it('hands Alt+wheel over ordinary Markdown to the horizontal strip, but scrolls a wide table first', async () => {
+  render(lane({ row: two }), { wrapper });
+  const text = await within(card('item-1')).findByText('Body of A');
+  const strip = document.querySelector<HTMLElement>('.screen-lane-strip')!;
+  fireEvent.wheel(text, { altKey: true, deltaY: 800 });
+  expect(strip.scrollLeft).toBe(800);
+  const table = text.appendChild(document.createElement('span'));
+  table.style.overflowX = 'auto';
+  Object.defineProperty(table, 'scrollWidth', { value: 600 });
+  fireEvent.wheel(table, { altKey: true, deltaY: 100 });
+  expect(table.scrollLeft).toBe(100);
+  expect(strip.scrollLeft).toBe(800);
+});
+
 it('drags a card by its header row only', async () => {
   const onDragStart = vi.fn();
   render(createElement(DndContext, { onDragStart }, lane({ row: two, onRemove: vi.fn() })), { wrapper });
