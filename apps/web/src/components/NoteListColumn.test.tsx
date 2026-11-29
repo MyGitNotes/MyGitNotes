@@ -46,6 +46,29 @@ function column(props: Partial<Omit<NoteListColumnProps, 'children'>> = {}) {
 }
 
 describe('the list header', () => {
+  // Boss: while a book is open the column shows its contents, with a 目錄｜筆記 switch back to the note list, and folds as the list does.
+  it("shows the book's contents under its title in place of the list, and switches back to the list beside the same fold toggle", () => {
+    const onShow = vi.fn();
+    const bookContentsRef = vi.fn();
+    const view = column({ book: { title: 'Reading', showing: 'contents', onShow }, bookContentsRef });
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Reading› Contents');
+    expect(screen.queryByText('rows')).not.toBeInTheDocument();
+    expect(screen.queryByText('chips')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'View' })).not.toBeInTheDocument();
+    expect(bookContentsRef).toHaveBeenCalledWith(expect.any(HTMLDivElement));
+    expect(screen.getByRole('button', { name: 'Hide contents' })).toHaveAttribute('aria-controls', 'browse-list');
+    const choice = screen.getByRole('group', { name: 'Contents or note list' });
+    expect(within(choice).getByRole('button', { name: 'Contents' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(within(choice).getByRole('button', { name: 'Note list' }));
+    expect(onShow).toHaveBeenCalledWith('notes');
+    view.unmount();
+
+    column({ book: { title: 'Reading', showing: 'notes', onShow } });
+    expect(screen.getByText('rows')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hide note list' })).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Contents or note list' })).getByRole('button', { name: 'Contents' }));
+    expect(onShow).toHaveBeenCalledWith('contents');
+  });
   it('names where the list is, how many notes it holds, and switches between only the list and the board', () => {
     const onPresentationChange = vi.fn();
     column({ onPresentationChange });

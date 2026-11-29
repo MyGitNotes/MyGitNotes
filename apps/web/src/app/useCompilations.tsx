@@ -81,8 +81,8 @@ export function useCompilations({ config, remote, folders, canWriteNotebook, rep
     setSelectedFolder(item.path === folderRoot ? null : item.path.slice(folderRoot.length + 1));
     return true;
   };
-  /** The compilation at `path` of the selected notebook, in a Focus pane (`pane`) or in zoom. */
-  const renderCompilation = (path: string, pane?: string, trailing?: ReactNode) => (
+  /** The compilation at `path` of the selected notebook, in a Focus pane (`pane`, the active one when `active`) or in zoom. */
+  const renderCompilation = (path: string, pane?: string, trailing?: ReactNode, active = false) => (
     <CompilationView
       key={`${selectedNotebookId}:${path}`}
       notebookId={selectedNotebookId}
@@ -100,6 +100,7 @@ export function useCompilations({ config, remote, folders, canWriteNotebook, rep
       // In zoom a note card opens in the side panel inside the zoom; in a Focus pane it opens in another pane (above).
       sidePanel={pane === undefined ? boardPanel : undefined}
       trailing={trailing}
+      active={active}
     />
   );
 

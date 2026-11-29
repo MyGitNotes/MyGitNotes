@@ -31,6 +31,7 @@ import { Sidebar } from '../components/Sidebar.js';
 import { Tooltip } from '../components/Tooltip.js';
 import { WorkspaceSidebarPortal } from '../components/WorkspaceChrome.js';
 import type { FolderCommand } from '@mygitnotes/core';
+import { BookColumnProvider, useBookColumn } from '../lib/book-contents-column.js';
 import { browsePath, phoneBrowseLayout } from '../lib/browse-layout.js';
 import { folderCommandScope } from '../lib/file-change-scope.js';
 import { isEmptyFocus } from '../lib/focus-view.js';
@@ -142,6 +143,8 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
   const focusEmpty = Boolean(noteFocus.layout && isEmptyFocus(noteFocus.layout));
   // Beside a Focus of several panes, or by the person's choice, the board folds into the list column as a status list.
   const boardFolded = board.placement === 'folded';
+  // The book of the active Focus pane takes over the list column on a desktop, unless the board spreads beside the Focus there.
+  const bookColumn = useBookColumn(!phone && !(presentation === 'kanban' && !(Boolean(noteFocus.layout) && !focusEmpty && boardFolded)));
   const [boardToolbarHost, setBoardToolbarHost] = useState<HTMLDivElement | null>(null);
   const browseFocusMode = noteFocus.layout || phone || presentation === 'list' ? { onZoomNote: (note: NoteListItem) => void handleOpenNote(note), canDrag: (note: NoteListItem) => !phone && noteFocus.editable && note.notebookId === selectedNotebookId, rowMeta: !phone && presentation === 'list', openPath: activeNotePath, readNote: readNoteForChange } : undefined;
   // A phone's list screen beside a Focus shows the path line over the list, and the chips of the filters in force where the filters are out of sight.
@@ -314,6 +317,8 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
           if (next !== presentation) setViewMode(next === 'kanban' ? 'kanban' : 'flat');
         }}
         onCollapse={presentation === 'list' || boardFolded ? columns.toggleList : undefined}
+        book={bookColumn.book}
+        bookContentsRef={bookColumn.contentsRef}
         expandBoard={boardFolded ? { onExpand: board.unfold } : undefined}
         // Folded to its rail, the notebooks column leaves the folder to the path's menu.
         folderMenu={columns.layout.notebooks !== 'open' && route.kind === 'note'
@@ -344,7 +349,8 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
       </NoteListColumn>
     );
     // At the note's top left while the list is folded away: the list back. The notebooks column has its own toggle, left of the logo.
-    const restoreLabel = t('browse.expandList');
+    const bookContents = bookColumn.book?.showing === 'contents';
+    const restoreLabel = t(bookContents ? 'book.showContents' : 'browse.expandList');
     const restoreColumns = (
       <>
         <Tooltip label={restoreLabel}>
@@ -352,7 +358,7 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
             <PanelLeft size={16} aria-hidden='true' />
           </button>
         </Tooltip>
-        <FoldedNoteDots notes={[...listResult.uncommitted, ...displayedNotes]} openPath={activeNotePath} onOpenNote={note => void openFromBrowse(note)} />
+        {!bookContents && <FoldedNoteDots notes={[...listResult.uncommitted, ...displayedNotes]} openPath={activeNotePath} onOpenNote={note => void openFromBrowse(note)} />}
       </>
     );
     // At the Focus's top left while the board stands beside it: fold the board into the list column, the Focus taking the room.
@@ -384,7 +390,9 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
       )
       : (
         <main className='workspace-main notes-main'>
-          <BrowseColumns layout={columns.layout} measure={columns.measure} presentation={presentation} focusOpen={Boolean(noteFocus.layout) && !focusEmpty} boardFolded={boardFolded} notebooks={notebookColumn} list={listColumn} note={noteFocus.layout ? focusArea : <p className='browse-note-empty'>{t('browse.noFocus')}</p>} restore={restoreColumns} fold={foldBoard} />
+          <BookColumnProvider value={bookColumn.value}>
+            <BrowseColumns layout={columns.layout} measure={columns.measure} presentation={presentation} focusOpen={Boolean(noteFocus.layout) && !focusEmpty} boardFolded={boardFolded} notebooks={notebookColumn} list={listColumn} note={noteFocus.layout ? focusArea : <p className='browse-note-empty'>{t('browse.noFocus')}</p>} restore={restoreColumns} fold={foldBoard} />
+          </BookColumnProvider>
         </main>
       ));
   };

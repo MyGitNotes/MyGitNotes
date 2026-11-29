@@ -1,10 +1,12 @@
 import { Tooltip } from './Tooltip.js';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { List } from 'lucide-react';
 import { type CompilationRow, contentItems } from '@mygitnotes/core/compilation';
 import type { NotebookFacets } from '@mygitnotes/core/note-query';
 import { allChapters, type BookChapter as Chapter, bookChapters, bookEntries, type BookEntry, slotAnchor } from '../lib/book-chapters.js';
 import { chapterOfAnchor, type PageStep, resolvePage } from '../lib/book-paging.js';
+import { useBookContentsPlace } from '../lib/book-contents-column.js';
 import { useBookReadingMode, writeBookReadingMode } from '../lib/book-reading.js';
 import { useCompilationEditingContext, useHeldNotes, useHeldOrder } from '../lib/compilation-editing.js';
 import { compilationRowItems, studyRowItems } from '../lib/compilation-content.js';
@@ -38,8 +40,11 @@ const headings = (root: HTMLElement | null, anchor: string) => [...(root?.queryS
  * full Markdown and edit in place; assets show a preview, YouTube the player and folders their notes as
  * sub-sections. The body scrolls inside the compilation and the contents follow it.
  */
-export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, study, facets, extra, dragDisabled, ...header }: Omit<CompilationContentProps, 'notes'> & BookHeader & { row: CompilationRow; study: StudyController; dragDisabled?: boolean; facets?: Record<string, NotebookFacets>; extra?: ReactNode; /** Names and orders the chapters of a dynamic compilation grouped by folder. */ folders?: FolderItem[]; }) {
+export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, study, facets, extra, dragDisabled, focusPane, ...header }: Omit<CompilationContentProps, 'notes'> & BookHeader & { row: CompilationRow; study: StudyController; dragDisabled?: boolean; facets?: Record<string, NotebookFacets>; extra?: ReactNode; /** Names and orders the chapters of a dynamic compilation grouped by folder. */ folders?: FolderItem[]; /** The book fills a Focus pane, the active one when `active`: its contents go to the Notes page's list column where the page has one. */ focusPane?: { active: boolean; }; }) {
   const { t } = useTranslation();
+  // Holding the list column, the book shows its contents there (or nowhere, while the column shows the note list) and takes the whole width.
+  const place = useBookContentsPlace(Boolean(focusPane), focusPane?.active ?? false, row.name);
+  const column = place.kind === 'column' ? place : null;
   const laneNotes = useLaneNotes(row, { content: true });
   const ordinaryRow = { ...row, study: { ...row.study, filter: 'all' as const, dueFirst: false } };
   // While a section edits, its autosaves must not move or drop anything: the notes keep the copies they had, the items their order.
@@ -221,38 +226,44 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
     setDrawer(false);
     opener.current?.focus();
   };
-  // A drawer left open while the compilation widens would cover a list that is now beside the book.
+  // A drawer left open while the compilation widens would cover a list that is now beside the book, or one the list column now shows.
+  const ownContents = place.kind === 'book', inColumn = place.kind === 'column';
   useEffect(() => {
-    if (!drawer || !book || typeof ResizeObserver === 'undefined') return;
+    if (inColumn) setDrawer(false);
+  }, [inColumn]);
+  useEffect(() => {
+    if (!drawer || !book || !ownContents || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(([entry]) => {
       if (entry.contentRect.width >= BOOK_DRAWER_BELOW) setDrawer(false);
     });
     observer.observe(book);
     return () => observer.disconnect();
-  }, [drawer, book]);
+  }, [drawer, book, ownContents]);
   const grouped = row.kind === 'dynamic' && row.group === 'folder';
   const dragChapter = dragChapters(items, grouped);
   const dragItems = writable && !header.disabled && !dragDisabled && !row.study?.status ? new Map(itemChapters.flatMap(({ id, anchor, kind }) => (grouped && kind === 'heading') || editingEntry === anchor || editingEntry?.startsWith(`${anchor}/`) ? [] : [[anchor, { id, chapterId: dragChapter.get(id) }] as const])) : undefined;
   const contents = { entries, dragItems, active, hasMore: laneNotes.hasMore, loadingMore: laneNotes.loadingMore, onLoadMore: laneNotes.loadMore };
 
   return (
-    <section ref={setBook} id={`screen-lane-${row.id}`} className='screen-lane compilation-book-view' data-reading={readingMode} aria-label={row.name}>
+    <section ref={setBook} id={`screen-lane-${row.id}`} className='screen-lane compilation-book-view' data-reading={readingMode} data-contents={place.kind === 'book' ? undefined : place.kind} aria-label={row.name}>
       <CompilationHeader row={row} count={contentItems(items).length} notebooks={notebooks} facets={facets} extra={extra} {...header} />
       <div className='compilation-book-bar'>
-        <Tooltip label={t('book.showContents')}>
-          <Button ref={opener} type='button' className='compilation-book-contents-button' aria-label={t('book.showContents')} aria-haspopup='dialog' aria-expanded={drawer} onClick={() => setDrawer(true)}>
-            <List size={14} aria-hidden='true' />
-            <span>{t('book.contents')}</span>
-          </Button>
-        </Tooltip>
+        {!column && (
+          <Tooltip label={t('book.showContents')}>
+            <Button ref={opener} type='button' className='compilation-book-contents-button' aria-label={t('book.showContents')} aria-haspopup='dialog' aria-expanded={drawer} onClick={() => setDrawer(true)}>
+              <List size={14} aria-hidden='true' />
+              <span>{t('book.contents')}</span>
+            </Button>
+          </Tooltip>
+        )}
         <BookReadingToggle mode={readingMode} onChange={writeBookReadingMode} />
       </div>
       <div className='compilation-book-layout'>
-        {!drawer && <BookContents {...contents} onJump={anchor => void jumpTo(anchor)} />}
+        {place.kind === 'drawer' ? null : column ? column.target && createPortal(<BookContents {...contents} onJump={anchor => void jumpTo(anchor)} />, column.target) : !drawer && <BookContents {...contents} onJump={anchor => void jumpTo(anchor)} />}
         <div {...swipe} ref={setBody} className='compilation-book' aria-label={`${row.name} · ${t('screen.items')}`}>{shown.map(chapter => <BookChapter key={chapter.id} chapter={chapter} assets={assets} writable={writable} onOpen={onOpen} onLiveTitle={onLiveTitle} onEntries={onEntries} />)} {laneNotes.error && <p role='alert' className='screen-error'>{laneNotes.error}</p>} {laneNotes.loading && <LoadingStatus className='screen-lane-empty'>{t('notes.loading')}</LoadingStatus>} {!paged && <NoteListSentinel hasMore={laneNotes.hasMore} loading={laneNotes.loadingMore} error={laneNotes.error} onLoadMore={laneNotes.loadMore} className='screen-lane-sentinel' />} {!chapters.length && !laneNotes.loading && <div className='screen-lane-empty'>{t(row.kind === 'custom' ? 'screen.emptyCustom' : 'screen.emptyDynamic')}</div>}</div>
       </div>
       {paged && chapters.length > 0 && <BookPager index={pageIndex} total={chapters.length} hasMore={laneNotes.hasMore} loadingMore={laneNotes.loadingMore} onStep={step} />}
-      {drawer && book && (
+      {drawer && book && !column && (
         <BookDrawer
           {...contents}
           container={book}
