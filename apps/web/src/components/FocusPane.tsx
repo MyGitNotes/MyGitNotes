@@ -42,7 +42,7 @@ export interface FocusPaneContext {
   /** The notebook's configured folders, for the batch-add picker. */
   folders: readonly FolderItem[];
   /** The view of the compilation at `path`, shown in place of a note editor; `controls`: the pane menu and close button of a lone compilation, for the end of its header. */
-  renderCompilation: (path: string, pane: string, controls?: ReactNode) => ReactNode;
+  renderCompilation: (path: string, pane: string, controls?: ReactNode, active?: boolean) => ReactNode;
   onZoomNote: (path: string) => void;
   /** The rail container and section the active pane's editor renders its document panel into. */
   documentPanel?: NoteEditorProps['documentPanel'];
@@ -376,7 +376,7 @@ export const FocusPane: React.FC<FocusPaneContext & { displayed: DisplayedPane; 
             ? (
               <React.Fragment key={shown.tab.path}>
                 <CompilationAgentTarget notebookId={focus.notebookId} path={shown.tab.path} active={active} />
-                {renderCompilation(shown.tab.path, displayed.pane, loneControls)}
+                {renderCompilation(shown.tab.path, displayed.pane, loneControls, active)}
               </React.Fragment>
             )
             : <PaneNoteEditor key={editorKey} notebookId={focus.notebookId} path={shown.tab.path} active={active} documentPanel={active ? documentPanel : undefined} actionsSlot={barActions ? actionsSlot : undefined} paneControls={loneControls} />

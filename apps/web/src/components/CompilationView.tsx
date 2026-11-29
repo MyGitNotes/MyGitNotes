@@ -62,10 +62,12 @@ export interface CompilationViewProps {
   lead?: ReactNode;
   /** What ends the header's actions: a lone Focus pane's menu and close button. */
   trailing?: ReactNode;
+  /** In a pane: whether it is the Focus's active pane, whose book shows its contents in the Notes page's list column. */
+  active?: boolean;
 }
 
 /** One open compilation: its header, then the lane, book or whiteboard arrangement. Edits write the file through the note actions. */
-export function CompilationView({ notebookId, path, notebooks, folders, frame, onOpenNote, onOpenFolder, onClose, sidePanel, lead, trailing }: CompilationViewProps) {
+export function CompilationView({ notebookId, path, notebooks, folders, frame, onOpenNote, onOpenFolder, onClose, sidePanel, lead, trailing, active = false }: CompilationViewProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const editing = useNoteEditing();
@@ -305,7 +307,7 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
       onCreateNote: actions.createNote,
     };
     // The 白板 page draws every compilation it lists as a board, a book holding board data too.
-    if (current.view === 'book' && !page) return <CompilationBook {...common} />;
+    if (current.view === 'book' && !page) return <CompilationBook {...common} focusPane={frame === 'pane' ? { active } : undefined} />;
     if (page || shownView(current.view) === 'board') {
       // A board draws its items where the file places them; its status filter does not apply, and on a phone it is for looking.
       const createInSource = () => {
