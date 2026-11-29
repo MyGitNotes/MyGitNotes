@@ -317,6 +317,77 @@ describe('renderNote generic directives and MDX Layer 2', () => {
   });
 });
 
+describe('renderNote MDX component blocks', () => {
+  const BUILT_INS = '# Title\n\n<YouTubeEmbed id="abc12345678" />\n\n<ProtectedContent title="密件">機密內容</ProtectedContent>\n\n<Card title="卡" href="https://example.com">卡片正文</Card>\n\nA <Tag>tag</Tag> and <Badge>badge</Badge>.\n\n<Chart data={[3, 1, 4]} title="π" />\n\n<Box kind="x">\nraw **child**\n</Box>\n';
+
+  it('renders the five built-ins and a non-imported tag byte for byte as before', () => {
+    expect(renderNote(BUILT_INS, 'notes/a/n.mdx')).toMatchInlineSnapshot(`
+      "<h1 data-heading-slug="title">Title</h1>
+      <div class="note-youtube-embed" data-video-id="abc12345678" data-start="0" data-youtube-source-url="https://www.youtube.com/watch?v=abc12345678" data-youtube-session="notes/a/n.mdx:0:abc12345678:0" data-youtube-mode="thumbnail"><div class="note-youtube-mode-control" role="group" aria-label="YouTube display mode"><button type="button" data-t1-label="Thumbnail" aria-label="Thumbnail" aria-pressed="true" data-youtube-mode-option="thumbnail">Thumbnail</button><button type="button" data-t1-label="Medium" aria-label="Medium" aria-pressed="false" data-youtube-mode-option="medium">Medium</button><button type="button" data-t1-label="Theater" aria-label="Theater" aria-pressed="false" data-youtube-mode-option="theater">Theater</button><button type="button" class="note-youtube-copy" aria-label="Copy video URL" data-t1-label="Copy video URL" data-youtube-copy="" data-copy-label="Copy video URL" data-copied-label="Video URL copied" data-copy-failed-label="Could not copy video URL"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></button></div><button type="button" class="note-youtube-poster" aria-label="Play YouTube video" data-youtube-player-label="YouTube video player"><img src="https://img.youtube.com/vi/abc12345678/hqdefault.jpg" alt="" loading="lazy" /><span class="note-youtube-play-btn" aria-hidden="true"><svg width="48" height="48" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"></path></svg></span></button></div><div class="mdx-protected-content" data-type="protected-content"><div class="mdx-protected-header">🔒 密件</div><div class="mdx-protected-body">機密內容</div></div><div class="mdx-card"><div class="mdx-card-header"><strong class="mdx-card-title">卡</strong><a href="https://example.com" target="_blank" rel="noopener noreferrer" class="mdx-card-link" data-workspace-link="https://example.com" data-source-path="notes/a/n.mdx">↗</a></div><div class="mdx-card-body">卡片正文</div></div><p>A <span class="mdx-badge">tag</span> and <span class="mdx-badge">badge</span>.</p>
+      <p><span class="mdx-component-tag" data-component-name="Chart"><span class="mdx-component-icon" aria-hidden="true">⚛</span><span class="mdx-component-name">Chart</span><span class="mdx-component-attrs">1=&quot;&quot; 4=&quot;&quot; data=&quot;{[3,&quot;</span></span></p>
+      <box kind="x">
+      raw **child**
+      </box>
+      "
+    `);
+  });
+
+  it('renders the same bytes when only non-component imports are present', () => {
+    const imports = 'import YouTubeEmbed from "@/components/YouTubeEmbed.astro";\nimport { Chart } from "recharts";\nimport Box from "./Box.ts";\n';
+    expect(renderNote(imports + BUILT_INS, 'notes/a/n.mdx')).toBe(renderNote(BUILT_INS, 'notes/a/n.mdx'));
+  });
+
+  const COMPONENT_NOTE = 'import Chart from \'../components/Chart.tsx\'\nimport { Timeline as T } from \'./parts/Timeline.tsx\'\n\n# Title\n\n<Chart data={[3, 1, 4, 1, 5]} title="π" />\n\n<T start="2026-01">\nMarkdown **children** are allowed.\n</T>\n\nAfter.\n';
+
+  it('turns each component block into a placeholder carrying its name, file, export and open tag', () => {
+    const html = renderNote(COMPONENT_NOTE, 'notes/a/n.mdx');
+    expect(html).toContain('<div class="mdx-component" data-mdx-name="Chart" data-mdx-file="notes/components/Chart.tsx" data-mdx-export="default" data-mdx-tag="&lt;Chart data={[3, 1, 4, 1, 5]} title=&quot;π&quot; /&gt;"><span class="mdx-component-tag" data-component-name="Chart">');
+    expect(html).toContain('<div class="mdx-component" data-mdx-name="T" data-mdx-file="notes/a/parts/Timeline.tsx" data-mdx-export="Timeline" data-mdx-tag="&lt;T start=&quot;2026-01&quot;&gt;"><span class="mdx-component-tag" data-component-name="T">');
+    expect(html).toContain('<div class="mdx-component-children"><p>Markdown <strong>children</strong> are allowed.</p>\n</div></div>');
+    expect(html).toContain('<h1 data-heading-slug="title">Title</h1>');
+    expect(html).toContain('<p>After.</p>');
+    expect(html).not.toContain('import');
+    // A self-closing block passes no children.
+    expect(html.match(/mdx-component-children/g)).toHaveLength(1);
+  });
+
+  it('renders the children through the note pipeline, directives included, and keeps a nested block a chip', () => {
+    const note = 'import Box from \'./Box.tsx\'\n\n<Box>\n:::info\nInside **info**\n:::\n\n<Box inner="1" />\n</Box>\n';
+    const html = renderNote(note, 'notes/n.mdx');
+    expect(html).toContain('class="custom-directive info-directive"');
+    expect(html).toContain('<strong>info</strong>');
+    expect(html.match(/data-mdx-file=/g)).toHaveLength(1);
+    expect(html).toContain('<div class="mdx-component-inert"><span class="mdx-component-tag" data-component-name="Box">');
+  });
+
+  it('lets an imported Card shadow the built-in card', () => {
+    const html = renderNote('import Card from \'./Card.tsx\'\n\n<Card title="x">\nbody\n</Card>\n', 'notes/n.mdx');
+    expect(html).not.toContain('mdx-card');
+    expect(html).toContain('data-mdx-name="Card"');
+  });
+
+  it('marks a block whose file leaves the repository as an error', () => {
+    const html = renderNote("import C from '../../C.tsx'\n\n<C />\n", 'notes/n.mdx');
+    expect(html).toContain('<div class="mdx-component" data-mdx-name="C" data-mdx-export="default" data-mdx-error="outside-repository" data-mdx-tag="&lt;C /&gt;">');
+    expect(html).not.toContain('data-mdx-file');
+  });
+
+  it('keeps a component tag inside a paragraph line a chip', () => {
+    const html = renderNote('import Chart from \'./Chart.tsx\'\n\nText <Chart a="1" /> here.\n', 'notes/n.mdx');
+    expect(html).toContain('<p>Text <span class="mdx-component-tag" data-component-name="Chart">');
+    expect(html).not.toContain('mdx-component"');
+  });
+
+  it('renders a .md note with a component import unchanged', () => {
+    const note = 'import Chart from \'./Chart.tsx\'\n\n<Chart a="1" />\n';
+    expect(renderNote(note, 'notes/a/n.md')).toMatchInlineSnapshot(`
+      "<p>import Chart from &#39;./Chart.tsx&#39;</p>
+      <p><span class="mdx-component-tag" data-component-name="Chart"><span class="mdx-component-icon" aria-hidden="true">⚛</span><span class="mdx-component-name">Chart</span><span class="mdx-component-attrs">a=&quot;1&quot;</span></span></p>
+      "
+    `);
+  });
+});
+
 describe('renderNote mermaid diagrams', () => {
   it('turns a mermaid fence into a placeholder that holds the diagram source as text', () => {
     const html = renderNote('# Plan\n\n```mermaid\nflowchart TB\n  A["起點 & <終點>"] --> B\n```\n', 'notes/demo/n.md');
