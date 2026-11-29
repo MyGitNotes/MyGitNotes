@@ -1,14 +1,14 @@
 import { type FocusEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Point, Rect } from '../../lib/board/geometry.js';
 import { readBoardCamera, saveBoardCamera } from '../../lib/board/storage.js';
+import { followWheel, type WheelBurst, type WheelTick, wheelZoomExponent } from '../../lib/board/wheel.js';
 import { BOARD_FIT_RANGE, BOARD_ZOOM_MIN, type Camera, cameraAt, cameraCentre, fitCamera, PHONE_FIT_RANGE, type Size, steppedZoom, zoomAround } from '../../lib/board/zoom.js';
 
 /** A press that moves farther than this, in CSS px, pans instead of clicking. */
 const PAN_THRESHOLD = 4;
 const SAVE_DELAY = 400;
-// WheelEvent has no device type. Line/page ticks and coarse integer vertical pixels suggest a wheel;
-// fine, fractional or sideways pixels suggest a trackpad. Keep a pan through its faster momentum ticks.
-const NOTCH_PX = 48, PAN_BURST_MS = 180;
+/** Safari's trackpad pinch, which it sends instead of Ctrl+wheel. */
+const GESTURES = ['gesturestart', 'gesturechange', 'gestureend'] as const;
 /** The margin a fitted board keeps, and above it the room the floating controls take. */
 const FIT_MARGIN = 32, FIT_TOP = 64;
 
@@ -73,31 +73,74 @@ export function useBoardCamera({ board, bounds, loaded, phone = false }: { /** T
     return () => clearTimeout(timer);
   }, [state, board, size, placedFor]);
 
-  // Wheel and trackpad: React's wheel listener is passive, and the page must not scroll or zoom instead.
+  // Wheel, trackpad and Safari's pinch: React's wheel listener is passive, and the page must not scroll or zoom instead.
   useEffect(() => {
     const element = viewport.current;
     if (!element) return;
     const surface = element.closest<HTMLElement>('.board-stage') ?? element; // Include the floating toolbar and minimap.
-    let lastPan = -Infinity;
+    const inDialog = (event: Event) => event.target instanceof Element && Boolean(event.target.closest('dialog'));
+    const zoomAt = (event: { clientX: number; clientY: number; }, factor: number) => {
+      const box = element.getBoundingClientRect();
+      move(camera => zoomAround(camera, { x: event.clientX - box.left, y: event.clientY - box.top }, camera.zoom * factor));
+    };
+    // A burst that read as a wheel but turned out a trackpad goes back to where it began, panned by all of it.
+    let burst: WheelBurst | undefined, from: Camera | undefined, panned = { x: 0, y: 0 };
+    let pinching = false;
     const wheel = (event: WheelEvent) => {
-      if (event.target instanceof Element && event.target.closest('dialog')) return;
+      if (inDialog(event)) return;
       event.preventDefault();
       event.stopPropagation();
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientHeight : 1;
-      const modified = event.ctrlKey || event.metaKey; // Browsers report a trackpad pinch as Ctrl+wheel.
-      const notch = !event.deltaX && (event.deltaMode !== 0 || (Number.isInteger(event.deltaY) && Math.abs(event.deltaY) >= NOTCH_PX && event.timeStamp - lastPan > PAN_BURST_MS));
-      if (modified || notch) {
-        const box = element.getBoundingClientRect();
-        const exponent = Math.max(-.5, Math.min(.5, -event.deltaY * unit * (modified ? .01 : .002)));
-        move(camera => zoomAround(camera, { x: event.clientX - box.left, y: event.clientY - box.top }, camera.zoom * Math.exp(exponent)));
+      // Chrome and Firefox report a trackpad pinch as Ctrl+wheel; Safari sends its own gesture events, counted below.
+      if (event.ctrlKey || event.metaKey) {
+        if (!pinching) zoomAt(event, Math.exp(Math.max(-.5, Math.min(.5, -event.deltaY * unit * .01))));
         return;
       }
-      lastPan = event.timeStamp;
-      const dx = (event.shiftKey && !event.deltaX ? event.deltaY : event.deltaX) * unit, dy = (event.shiftKey && !event.deltaX ? 0 : event.deltaY) * unit;
-      move(camera => ({ ...camera, x: camera.x - dx, y: camera.y - dy }));
+      const sideways = event.shiftKey && !event.deltaX;
+      const dx = (sideways ? event.deltaY : event.deltaX) * unit, dy = (sideways ? 0 : event.deltaY) * unit;
+      const pan = () => move(camera => ({ ...camera, x: camera.x - dx, y: camera.y - dy }));
+      // Shift turns any scroll sideways.
+      if (event.shiftKey) {
+        pan();
+        return;
+      }
+      const tick: WheelTick = { deltaX: event.deltaX, deltaY: event.deltaY, deltaMode: event.deltaMode, timeStamp: event.timeStamp, wheelDeltaY: (event as WheelEvent & { wheelDeltaY?: number; }).wheelDeltaY };
+      const next = followWheel(burst, tick);
+      const fresh = next.start !== burst?.start;
+      if (fresh) {
+        from = latest.current.camera;
+        panned = { x: 0, y: 0 };
+      }
+      const reverted = !fresh && burst?.device === 'guess' && next.device === 'trackpad';
+      burst = next;
+      panned = { x: panned.x + dx, y: panned.y + dy };
+      if (reverted && from) {
+        const start = from, total = panned;
+        move(() => ({ zoom: start.zoom, x: start.x - total.x, y: start.y - total.y }));
+      } else if (!event.deltaX && next.device !== 'trackpad') zoomAt(event, Math.exp(wheelZoomExponent(tick, unit)));
+      else pan();
+    };
+    // Safari's trackpad pinch: `scale` runs from 1 at the start of the gesture.
+    let scale = 1;
+    const gesture = (event: Event) => {
+      if (inDialog(event)) return;
+      event.preventDefault();
+      const { scale: next, clientX, clientY } = event as Event & { scale: number; clientX: number; clientY: number; };
+      if (event.type === 'gesturestart') {
+        pinching = true;
+        scale = 1;
+        return;
+      }
+      if (next > 0 && next !== scale) zoomAt({ clientX, clientY }, next / scale);
+      scale = next > 0 ? next : scale;
+      if (event.type === 'gestureend') pinching = false;
     };
     surface.addEventListener('wheel', wheel, { passive: false });
-    return () => surface.removeEventListener('wheel', wheel);
+    for (const type of GESTURES) surface.addEventListener(type, gesture);
+    return () => {
+      surface.removeEventListener('wheel', wheel);
+      for (const type of GESTURES) surface.removeEventListener(type, gesture);
+    };
   }, [move]);
 
   // Pointers down on the board: one pans once it moves past the threshold, two pinch.
