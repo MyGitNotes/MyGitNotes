@@ -133,7 +133,7 @@
 .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .compilation-body { display: flex; flex-direction: column; padding-bottom: 8px; }
 .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .compilation-body > .screen-lane { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; margin-bottom: 0; }
 .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .compilation-body > .screen-lane > .screen-lane-header { flex: none; }
-.compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .compilation-body > .screen-lane > :not(.screen-lane-header, .compilation-lane-toolbar) { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+.compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .compilation-body > .screen-lane > :not(.screen-lane-header, .compilation-lane-toolbar, .note-format-toolbar) { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .screen-lane-strip { flex: 1 1 auto; min-height: 0; }
 .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .screen-card-slot { display: flex; flex-direction: column; min-height: 0; }
 .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .screen-card { flex: 1 1 auto; min-height: 0; }
@@ -244,6 +244,8 @@
 /* The header follows its own width, so a narrow Focus pane gets the compact controls a phone gets; opened filters float under it instead of reflowing its one line. */
 .screen-lane-header { container: compilation-header / inline-size; position: relative; }
 @container compilation-header (max-width: 760px) { .screen-lane-header .screen-view-tabs, .screen-lane-header .screen-lane-query { display: none; } .screen-lane-header .select-trigger.screen-view-select, .screen-lane-header .screen-lane-query-toggle.ui-icon-button { display: inline-flex; } .screen-lane-header .select-trigger.screen-view-select { width: auto; min-width: 0; } .screen-lane-header .screen-lane-query[data-open='true'] { position: absolute; top: calc(100% - 2px); right: 8px; z-index: 5; display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 220px; padding: 8px; border: 1px solid var(--color-line); border-radius: 8px; background: var(--color-surface); box-shadow: 0 4px 16px color-mix(in srgb, var(--color-scrim) 13%, transparent); } .screen-lane-header .screen-lane-query[data-open='true'] .screen-lane-filter { display: grid; grid-template-columns: auto minmax(0, 1fr); margin: 0; } .screen-lane-header .screen-lane-query[data-open='true'] .screen-lane-filter .ui-control, .screen-lane-header .screen-lane-query[data-open='true'] .screen-sort-select { width: 100%; min-width: 0; max-width: none; } }
+/* Reserve the bound editor's controls first; collapse the five arrangement buttons before the header needs a second line. */
+@container compilation-header (max-width: 1050px) { .screen-lane-actions:has(.focus-pane-note-actions) .screen-view-tabs { display: none; } .screen-lane-actions:has(.focus-pane-note-actions) .select-trigger.screen-view-select { display: inline-flex; width: auto; min-width: 0; } }
 .screen-view-tabs [aria-pressed='true'] { background: var(--color-surface); color: var(--color-primary); box-shadow: 0 1px 3px color-mix(in srgb, var(--color-scrim) 7%, transparent); }
 .screen-lane-strip { display: flex; gap: 10px; overflow-x: auto; overflow-y: hidden; padding: 2px 2px 0; min-height: 120px; }
 .screen-card-slot { flex: 0 0 var(--screen-card-width); width: var(--screen-card-width); max-width: 100%; min-width: 0; }
@@ -699,17 +701,11 @@
 .compilation-book-bar .compilation-book-edit-toolbar:empty { display: none; }
 .compilation-lane-toolbar { display: flex; flex: none; min-width: 0; padding: 0 8px 6px; }
 .compilation-lane-toolbar:empty { display: none; }
-:is(.compilation-book-edit-toolbar, .compilation-lane-toolbar) > .note-inline-toolbar, .compilation-edit-toolbar { display: flex; flex: 1 1 auto; align-items: center; gap: 8px; min-width: 0; padding: 4px 6px 4px 12px; border: 1px solid var(--workspace-divider); border-radius: 8px; background: var(--color-surface); }
+.compilation-edit-toolbar { display: flex; flex: 1 1 auto; align-items: center; gap: 8px; min-width: 0; padding: 4px 6px 4px 12px; border: 1px solid var(--workspace-divider); border-radius: 8px; background: var(--color-surface); }
 .compilation-edit-toolbar-editor { display: flex; flex: 1 1 auto; min-width: 0; }
 .compilation-edit-done { flex: none; gap: 4px; }
 .compilation-edit-done > svg { width: 13px; height: 13px; }
-.note-inline-toolbar { display: flex; flex: 1 1 auto; align-items: center; gap: 8px; min-width: 0; }
-.note-inline-toolbar > .note-inline-title { flex: 0 1 auto; min-width: 6em; max-width: 14em; overflow: hidden; font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.note-inline-toolbar > .note-inline-format { display: flex; flex: 1 1 auto; min-width: 0; }
-.note-inline-toolbar > .note-inline-format .markdown-format-toolbar { border: 0; padding: 0; background: transparent; }
-.note-inline-toolbar > .note-inline-status { flex: none; margin-inline-start: auto; padding: 0; white-space: nowrap; }
-.note-inline-toolbar .note-mode-group { flex: none; }
-.note-inline-modes { display: flex; flex: none; align-items: center; gap: 6px; }
+.note-mode-group > .compilation-book-modes { padding: 0; background: transparent; }
 .compilation-inline-body { position: relative; min-width: 0; }
 .compilation-inline-reading { min-width: 0; }
 .compilation-inline-editor { display: flex; flex-direction: column; min-width: 0; min-height: 0; }

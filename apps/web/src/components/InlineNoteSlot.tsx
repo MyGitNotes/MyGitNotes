@@ -334,7 +334,7 @@ function ReadingSlot({ slot, notebookId, path, title, writable, layout, reading,
   };
 
   const doneLabel = t('compilation.finishNote', { title: shown });
-  // The note editor's own toolbar (mode, formatting, save state) goes in `actions`; Done ends it, as Escape does.
+  // The phone editor places its mode and formatting controls beside Done.
   const toolbar = (
     <div ref={bar} className='compilation-edit-toolbar' role='toolbar' aria-label={shown}>
       <div ref={setActions} className='compilation-edit-toolbar-editor' />

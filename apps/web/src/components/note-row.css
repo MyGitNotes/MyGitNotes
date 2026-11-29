@@ -59,9 +59,9 @@
 .focus-pane-note-actions { display: flex; flex: none; align-items: center; }
 .focus-pane-note-actions:empty { display: none; }
 .focus-pane-note-actions:not(:empty) { margin-right: 2px; padding-right: 4px; border-right: 1px solid var(--color-line); }
-.focus-pane-actions .note-controls { gap: 2px; }
-.focus-pane-actions .note-controls .toolbar-icon-button { width: 30px; min-width: 30px; height: 30px; min-height: 30px; }
-.focus-pane-actions .note-controls .toolbar-icon-button > svg { width: 15px; height: 15px; }
+.focus-pane-note-actions .note-controls { gap: 2px; }
+.focus-pane-note-actions .note-controls .toolbar-icon-button { width: 30px; min-width: 30px; height: 30px; min-height: 30px; }
+.focus-pane-note-actions .note-controls .toolbar-icon-button > svg { width: 15px; height: 15px; }
 .note-editor[data-frame='pane'] .note-toolbar[data-actions='bar'] { min-height: 40px; padding-block: 4px; }
 /* Without room in the bar (a phone) the actions sit above the note row. */
 .note-toolbar[data-actions='inline'] > .note-controls { order: -1; }

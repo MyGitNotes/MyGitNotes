@@ -29,7 +29,7 @@ const flushEditors = vi.fn<(keys?: readonly string[]) => Promise<boolean>>();
 const refreshNotes = vi.fn<() => Promise<void>>();
 const editorProps = vi.fn<(note: { notebookId: string; }) => { readOnly: boolean; }>();
 vi.mock('../lib/note-editing.js', () => ({ useNoteEditing: () => ({ flushEditors, refreshNotes, editorProps }) }));
-/** The note's editor, and its toolbar where the host keeps it, as NoteInlineFrame puts it. */
+/** The note's editor, and its toolbar where the host keeps it, as the hosted editor portals it. */
 vi.mock('./NoteEditorHost.js', () => ({ HostedNoteEditor: ({ path, actionsSlot }: { path: string; actionsSlot?: HTMLElement | null; }) => createElement('div', null, createElement('textarea', { 'aria-label': `Editor ${path}`, 'defaultValue': 'body' }), actionsSlot && createPortal(createElement('div', { 'role': 'toolbar', 'aria-label': `Toolbar of ${path}` }), actionsSlot)) }));
 
 const REVISION = 'e'.repeat(40);
@@ -217,7 +217,7 @@ it("makes every note card its note's editor at once: no click, no Edit, no Done,
 
 it("puts one toolbar at the top of the lane, the card in view's, and moves it to the card focus moves to", async () => {
   render(lane({ row: two }), { wrapper });
-  const top = document.querySelector<HTMLElement>('.compilation-lane-toolbar')!;
+  const top = document.querySelector<HTMLElement>('.screen-lane-header .screen-lane-actions')!;
   expect(top.compareDocumentPosition(document.querySelector('.screen-lane-strip')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(await within(top).findByRole('toolbar', { name: 'Toolbar of notes/nb1/a.md' })).toBeInTheDocument();
   act(() => screen.getByLabelText('Editor notes/nb1/b.md').focus());

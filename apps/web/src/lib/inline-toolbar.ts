@@ -1,9 +1,15 @@
 import { createContext, type ReactNode, useCallback, useContext, useLayoutEffect, useState } from 'react';
 
+/** When a Focus pane hides its compilation header, its tab bar takes the section actions instead. */
+export const CompilationPaneActions = createContext<HTMLElement | null>(null);
+export const useCompilationPaneActions = () => useContext(CompilationPaneActions);
+
 /** The one toolbar an open compilation shows for its note slots: the Book's bar, or the top of a lane. */
 export interface InlineToolbar {
   /** The host's element for the toolbar; null while it has not mounted. */
   target: HTMLElement | null;
+  /** The Focus formatting row immediately below the compilation header. */
+  formatTarget?: HTMLElement | null;
   /** The slot whose editor puts its toolbar there: the one that has or last had focus, else the one in view. */
   bound: string | null;
   /** What the host adds to the toolbar's mode group, beside the editor's modes: the Book's reading modes. */

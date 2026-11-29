@@ -71,16 +71,16 @@ export const stillOpenText = (t: ReturnType<typeof useTranslation>['t'], count: 
  * pane (the phone's note screen is one) check the note out once per arrival and show the collab editor, with no 編輯;
  * unreachable, they open the direct editor on a browser draft instead. A framed editor keeps 0.19's way: 編輯 checks the
  * note out and frames the editor in zoom, and elsewhere opens zoom, which checks it out on arrival. A
- * compilation's section keeps 編輯, which opens zoom. A pending note opens its editor at once. A note the editor refuses
+ * desktop compilation section joins the built-in editor on first focus; a phone section keeps 編輯, which opens zoom. A pending note opens its editor at once. A note the editor refuses
  * (too large, or not a kind it takes) gets the direct editor. `refetch` reads the note again after the live text changed or
  * the note was checked in.
  */
-export function useLiveEdit({ note, live, frame, refetch, hasDraft }: { note: NoteItem; live?: LiveNoteEditing; frame: string; refetch: () => void; /** Whether the direct editor holds typing not in Git, read when the browser is back online. */ hasDraft?: () => boolean; }) {
+export function useLiveEdit({ note, live, frame, sectionFocused, refetch, hasDraft }: { note: NoteItem; live?: LiveNoteEditing; frame: string; /** Desktop section only: false until this editor first takes focus. */ sectionFocused?: boolean; refetch: () => void; /** Whether the direct editor holds typing not in Git, read when the browser is back online. */ hasDraft?: () => boolean; }) {
   const { t } = useTranslation();
   const zoom = frame === 'zoom';
   const collab = live?.editor.kind === 'builtin';
   /** Whether this frame shows the live editor itself: zoom, and with the built-in editor a Focus pane too. */
-  const edits = zoom || (collab && frame === 'pane');
+  const edits = zoom || (collab && (frame === 'pane' || sectionFocused !== undefined));
   const key = noteRefKey(note);
   const [state, setState] = useState<LiveEditState>(() => {
     const mark = edits && live ? recentCheckIn(key) : undefined;
@@ -135,7 +135,7 @@ export function useLiveEdit({ note, live, frame, refetch, hasDraft }: { note: No
       arrived.current = false;
       return;
     }
-    if (arrived.current) return;
+    if (arrived.current || sectionFocused === false) return;
     arrived.current = true;
     // Both requests are taken, so that neither is left for a later arrival.
     const linked = claim?.(key) ?? false;
@@ -143,7 +143,7 @@ export function useLiveEdit({ note, live, frame, refetch, hasDraft }: { note: No
     /* eslint-disable react/set-state-in-effect -- Arriving in zoom starts a checkout request; its busy state is that request's. */
     if (asked || linked || pending || (collab && !remounted)) void checkOut();
     /* eslint-enable react/set-state-in-effect */
-  }, [live, edits, collab, remounted, key, pending, checkOut, claim]);
+  }, [live, edits, collab, remounted, key, pending, checkOut, claim, sectionFocused]);
   // The address asks to edit the note this editor shows once it shows it: zoom checks it out, a Focus pane opens zoom as
   // 編輯 does. With the built-in editor the pane edits it itself: the address only loses `edit`, and the note is checked
   // out unless its arrival did so already.
@@ -153,7 +153,7 @@ export function useLiveEdit({ note, live, frame, refetch, hasDraft }: { note: No
     shown.current = state;
   });
   useEffect(() => {
-    if (!live || linkTarget !== key) return;
+    if (!live || linkTarget !== key || sectionFocused === false) return;
     if (collab) {
       /* eslint-disable react/set-state-in-effect -- The address's request starts a checkout request; its busy state is that request's. */
       if (edits && claim?.(key) && !shown.current.checkout && !shown.current.busy && !shown.current.offline) void checkOut();
@@ -166,7 +166,7 @@ export function useLiveEdit({ note, live, frame, refetch, hasDraft }: { note: No
     /* eslint-enable react/set-state-in-effect */
     requestLiveEdit(key);
     live.openZoom!();
-  }, [live, collab, edits, zoom, frame, key, linkTarget, claim, checkOut]);
+  }, [live, collab, edits, zoom, frame, key, linkTarget, claim, checkOut, sectionFocused]);
 
   // A framed editor shows only in zoom; a note zoom hands back to its pane shows the read view there.
   if (!edits && state.checkout) setState({});

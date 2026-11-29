@@ -9,7 +9,7 @@ import type { NotebookFacets } from '@mygitnotes/core/note-query';
 import type { FolderItem, NotebookConfig } from '../lib/types.js';
 import { useCompilationEditingContext, useHeldNotes, useHeldOrder } from '../lib/compilation-editing.js';
 import { useLaneNotes } from '../lib/compilation-queries.js';
-import { InlineToolbarContext, useModesClaim } from '../lib/inline-toolbar.js';
+import { InlineToolbarContext, useCompilationPaneActions, useModesClaim } from '../lib/inline-toolbar.js';
 import { useSlotInView } from '../lib/near-viewport.js';
 import type { StudyController } from '../lib/use-study-workspace.js';
 import { compilationRowItems, studyRowItems } from '../lib/compilation-content.js';
@@ -159,7 +159,7 @@ export function CompilationLane({ row, dragDisabled, disabled, study, facets, no
   const vertical = useLaneOrientation(host) === 'vertical';
   useAltWheelHorizontalScroll(host, strip, undefined, !vertical);
   // Crossing the width threshold only changes CSS and the sorting strategy, so a card that edits keeps its editor and unsaved text; it is scrolled back into view (L7).
-  const { editing, focused } = useCompilationEditingContext();
+  const { everyEditor, editing, focused } = useCompilationEditingContext();
   const editingSlot = editing?.slot;
   // The card a phone edits, or the one that holds focus, which keeps its editor.
   const keptSlot = editingSlot ?? focused?.slot;
@@ -176,20 +176,22 @@ export function CompilationLane({ row, dragDisabled, disabled, study, facets, no
   const laneMove: LaneMove = { axis: vertical ? 'vertical' : 'horizontal', order, titles: new Map(items.map(item => [item.id, compilationItemTitle(item, content.notes, content.assets)])), keep };
   const scrollButton = useHoldScroll(strip);
   // One toolbar for every card, at the top of the lane: the card that has or last had focus, else the first in view, puts its editor's toolbar there.
-  const [toolbarTarget, setToolbarTarget] = useState<HTMLElement | null>(null);
+  const [headerTarget, setToolbarTarget] = useState<HTMLElement | null>(null);
+  const toolbarTarget = useCompilationPaneActions() ?? headerTarget;
+  const [formatTarget, setFormatTarget] = useState<HTMLDivElement | null>(null);
   const [stripElement, setStripElement] = useState<HTMLDivElement | null>(null);
   const inView = useSlotInView(stripElement);
   const { claimModes } = useModesClaim();
   const bound = focused?.slot ?? inView;
-  const toolbar = useMemo(() => ({ target: toolbarTarget, bound, claimModes }), [toolbarTarget, bound, claimModes]);
+  const toolbar = useMemo(() => ({ target: toolbarTarget, formatTarget, bound, claimModes }), [toolbarTarget, formatTarget, bound, claimModes]);
   const handleCreateInLane = () => {
     const context = createLaneNoteContext(row, content.notebooks);
     if (context) onCreateNote?.(context);
   };
   return (
     <section id={`screen-lane-${row.id}`} ref={host} data-orientation={vertical ? 'vertical' : 'horizontal'} className={`screen-lane screen-view-${view} ${row.kind === 'dynamic' ? 'screen-lane-dynamic' : ''}`} aria-label={row.name}>
-      <CompilationHeader row={row} count={contentItems(items).length} disabled={disabled} readOnly={readOnly} notebooks={content.notebooks} facets={facets} extra={extra} onStudy={onStudy} onView={onView} onAdd={onAdd} onSort={onSort} onEditOrder={onEditOrder} onArrange={onArrange} onRename={onRename} onStudyChange={onStudyChange} onCreateInSource={handleCreateInLane} scrollButton={vertical ? undefined : scrollButton} />
-      <div ref={setToolbarTarget} className='compilation-lane-toolbar' />
+      <CompilationHeader row={row} count={contentItems(items).length} disabled={disabled} readOnly={readOnly} notebooks={content.notebooks} facets={facets} extra={extra} onStudy={onStudy} onView={onView} onAdd={onAdd} onSort={onSort} onEditOrder={onEditOrder} onArrange={onArrange} onRename={onRename} onStudyChange={onStudyChange} onCreateInSource={handleCreateInLane} scrollButton={vertical ? undefined : scrollButton} noteActions={everyEditor && <div ref={setToolbarTarget} className='focus-pane-note-actions' />} />
+      {everyEditor ? <div ref={setFormatTarget} className='note-format-toolbar' /> : <div ref={setToolbarTarget} className='compilation-lane-toolbar' />}
       <div ref={readOnly ? undefined : drop.setNodeRef} className={!readOnly && drop.isOver ? 'screen-drop-target' : ''}>
         <div
           ref={element => {

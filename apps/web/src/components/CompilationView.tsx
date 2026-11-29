@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import { insideAssistantDock } from '../lib/assistant-dock.js';
 import { COMPILATION_MAX_ORDER, type CompilationItem, type CompilationRow, moveCompilationItem } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
+import { useCompilationPaneActions } from '../lib/inline-toolbar.js';
 import { useNoteEditing } from '../lib/note-editing.js';
 import { useCompilationActions } from '../lib/compilation-actions.js';
 import { chapterItem, type CompilationInsert, CompilationInsertContext, type InsertAt, insertIntoRow, insertionIndex, insertNewNote } from '../lib/compilation-insert.js';
@@ -115,15 +116,16 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
   // Focus that leaves the compilation (not for one of its menus) lets the section it was in go: the order is no longer held for it, and the toolbar serves the section in view.
   const root = useRef<HTMLDivElement>(null);
   const { leave } = slots;
+  const paneActions = useCompilationPaneActions();
   useEffect(() => {
     const onFocus = (event: FocusEvent) => {
       const target = event.target;
-      if (!(target instanceof Element) || root.current?.contains(target) || target.closest('[data-radix-popper-content-wrapper]')) return;
+      if (!(target instanceof Element) || root.current?.contains(target) || paneActions?.contains(target) || target.closest('[data-radix-popper-content-wrapper]')) return;
       leave();
     };
     document.addEventListener('focusin', onFocus);
     return () => document.removeEventListener('focusin', onFocus);
-  }, [leave]);
+  }, [leave, paneActions]);
   const { setHasOpenNote } = usePanelContext();
   // Like a zoomed note, a zoomed compilation hides the workspace rail before the first paint, so both dialogs share the same edges.
   useLayoutEffect(() => {

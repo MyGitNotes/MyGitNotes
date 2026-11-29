@@ -25,7 +25,7 @@ vi.mock('./NoteEditorHost.js', () => ({
     }, [onSession, title, dirty]);
     useEffect(() => () => onSession?.(null), [onSession]);
     if (editorText.loading.has(path)) return createElement('p', { className: 'note-editor-placeholder', role: 'status' }, 'Loading note…');
-    // The note's own toolbar as NoteInlineFrame puts it where the host keeps it: the title, and Bold on this editor's selection.
+    // The note's toolbar exposes its binding for the test; Bold acts on this editor's selection.
     const bold = () => {
       const element = area.current!;
       const { selectionStart: from, selectionEnd: to, value } = element;

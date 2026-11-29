@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { type ChangeEvent, createElement, forwardRef, useImperativeHandle } from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { PanelProvider } from '../lib/panel-context.js';
@@ -14,26 +14,50 @@ vi.mock('./MarkdownEditor.js', () => ({
   }),
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 const note = { id: 'a', path: 'notes/a/a.md', notebookId: 'a', title: 'Alpha', tags: [], metadata: { title: 'Alpha' }, content: '# Alpha\n' };
 const editor = (extra: object = {}) => createElement(PanelProvider, null, createElement(NoteEditor, { note, frame: 'inline', active: false, statuses: [], onSave: async () => note, onRestoreFile: async () => null, branch: 'main', draftScope: 'src:main', ...extra }));
 
-it("shows the note as it reads with one line of save state, and none of the full editor's chrome (E15)", () => {
+it('shows neither save state nor action controls inside a section', () => {
   const { container } = render(editor());
   expect(container.querySelector('.note-editor')).toHaveAttribute('data-frame', 'inline');
-  // The body is the live editor in a continuous column with no line numbers; nothing offers source mode, export or a path.
+  // Actions belong in the shared header, never inside the continuous editor.
   expect(screen.getByLabelText('Note content')).toHaveAttribute('data-continuous', 'true');
   expect(screen.getByLabelText('Note content')).toHaveAttribute('data-mode', 'live');
-  expect(screen.getByLabelText('Note content')).toHaveAttribute('data-line-numbers', 'false');
   for (const chrome of ['.note-toolbar', '.note-footer', '[data-mode-toggle]', '.note-document-panel', '.note-format-toolbar', 'button']) expect(container.querySelector(chrome)).toBeNull();
-  const status = container.querySelector('.note-inline-status');
-  expect(status).toHaveAttribute('data-state', 'saved');
-  expect(status).toHaveTextContent('Clean (Saved to disk)');
-  expect(container.querySelectorAll('[role="status"]')).toHaveLength(1);
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(screen.queryByText(/uncommitted|saved/i)).toBeNull();
 
   fireEvent.change(screen.getByLabelText('Note content'), { target: { value: '# Alpha\nMore.' } });
-  expect(container.querySelector('.note-inline-status')).toHaveAttribute('data-state', 'pending');
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(screen.queryByText(/uncommitted|saved/i)).toBeNull();
+});
+
+it('portals the Focus actions for the bound section and saves that section when autosave is off', () => {
+  const header = document.createElement('header');
+  const save = vi.fn(async () => note);
+  const open = vi.fn(async () => true);
+  const { rerender } = render(editor({ actionsSlot: header, autoSave: false, onSave: save, zoomNavigation: { open } }));
+  const actions = within(header);
+  fireEvent.click(actions.getByRole('button', { name: 'Zoom note' }));
+  expect(open).toHaveBeenCalledWith('live');
+  expect(actions.getByRole('button', { name: 'Line Numbers' })).toBeTruthy();
+  expect(actions.getByRole('button', { name: 'More actions' })).toBeTruthy();
+  const toggle = actions.getByRole('button', { name: 'Formatting toolbar' });
+  expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  expect(document.querySelector('.note-format-toolbar')).toBeNull();
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.change(screen.getByLabelText('Note content'), { target: { value: 'Edited' } });
+  fireEvent.click(actions.getByRole('button', { name: 'Save to remote repository' }));
+  expect(save).toHaveBeenCalledOnce();
+  expect(actions.queryByRole('status')).toBeNull();
+  rerender(editor({ actionsSlot: null }));
+  expect(header).toBeEmptyDOMElement();
 });
 
 it("keeps the editor's own notices: a conflict still shows above the note, and the note cannot be edited meanwhile", () => {

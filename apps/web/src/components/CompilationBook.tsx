@@ -8,7 +8,7 @@ import { allChapters, type BookChapter as Chapter, bookChapters, bookEntries, ty
 import { chapterOfAnchor, type PageStep, resolvePage } from '../lib/book-paging.js';
 import { useBookColumnDots, useBookContentsPlace } from '../lib/book-contents-column.js';
 import { useBookReadingMode, writeBookReadingMode } from '../lib/book-reading.js';
-import { InlineToolbarContext, useModesClaim } from '../lib/inline-toolbar.js';
+import { InlineToolbarContext, useCompilationPaneActions, useModesClaim } from '../lib/inline-toolbar.js';
 import { useSlotInView } from '../lib/near-viewport.js';
 import { useCompilationEditingContext, useHeldNotes, useHeldOrder } from '../lib/compilation-editing.js';
 import { compilationRowItems, studyRowItems } from '../lib/compilation-content.js';
@@ -61,7 +61,10 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
   const entries = bookEntries(chapters, sections, liveTitles);
   const [body, setBody] = useState<HTMLElement | null>(null);
   const [book, setBook] = useState<HTMLElement | null>(null);
-  const [toolbarTarget, setToolbarTarget] = useState<HTMLElement | null>(null);
+  const [headerTarget, setToolbarTarget] = useState<HTMLElement | null>(null);
+  const paneActions = useCompilationPaneActions();
+  const toolbarTarget = paneActions ?? headerTarget;
+  const [formatTarget, setFormatTarget] = useState<HTMLDivElement | null>(null);
   const [drawer, setDrawer] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const spied = useScrollSpy(body, entries.map(entry => entry.anchor).join('\n'));
@@ -266,22 +269,31 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
   // A change of mode unmounts the editors of the chapters it hides, so where every section is an editor they are saved first, as for a page turn.
   const readingModes = useMemo(() => <BookReadingToggle mode={readingMode} onChange={next => everyEditor ? void finish().then(saved => saved && writeBookReadingMode(next)) : writeBookReadingMode(next)} />, [readingMode, everyEditor, finish]);
   const bound = focused?.slot ?? inView;
-  const toolbar = useMemo(() => ({ target: toolbarTarget, bound, modes: readingModes, claimModes }), [toolbarTarget, bound, readingModes, claimModes]);
+  const toolbar = useMemo(() => ({ target: toolbarTarget, formatTarget, bound, modes: readingModes, claimModes }), [toolbarTarget, formatTarget, bound, readingModes, claimModes]);
 
   return (
     <section ref={setBook} id={`screen-lane-${row.id}`} className='screen-lane compilation-book-view' data-reading={readingMode} data-contents={place.kind === 'book' ? undefined : place.kind} aria-label={row.name}>
-      <CompilationHeader row={row} count={contentItems(items).length} notebooks={notebooks} facets={facets} extra={extra} {...header} />
+      <CompilationHeader row={row} count={contentItems(items).length} notebooks={notebooks} facets={facets} extra={extra} {...header} noteActions={everyEditor && <div ref={setToolbarTarget} className='focus-pane-note-actions'>{!claimed && (paneActions ? createPortal(readingModes, paneActions) : readingModes)}</div>} />
+      {everyEditor && <div className='note-format-toolbar' ref={setFormatTarget} />}
       <div className='compilation-book-bar' data-editing={editingEntry ? '' : undefined}>
         {!column && (
           <Tooltip label={t('book.showContents')}>
-            <Button ref={opener} type='button' className='compilation-book-contents-button' aria-label={t('book.showContents')} aria-haspopup='dialog' aria-expanded={drawer} onClick={() => setDrawer(true)}>
+            <Button
+              ref={opener}
+              type='button'
+              className='compilation-book-contents-button'
+              aria-label={t('book.showContents')}
+              aria-haspopup='dialog'
+              aria-expanded={drawer}
+              onClick={() => setDrawer(true)}
+            >
               <List size={14} aria-hidden='true' />
               <span>{t('book.contents')}</span>
             </Button>
           </Tooltip>
         )}
-        <div ref={setToolbarTarget} className='compilation-book-edit-toolbar' />
-        {!claimed && readingModes}
+        {!everyEditor && <div ref={setToolbarTarget} className='compilation-book-edit-toolbar' />}
+        {!everyEditor && !claimed && readingModes}
       </div>
       <div className='compilation-book-layout'>
         {place.kind === 'drawer' ? null : column ? column.target && createPortal(<BookContents {...contents} onJump={anchor => void jumpTo(anchor)} />, column.target) : !drawer && <BookContents {...contents} onJump={anchor => void jumpTo(anchor)} />}

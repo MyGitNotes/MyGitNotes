@@ -34,10 +34,10 @@ vi.mock('./NoteEditorHost.js', () => ({
       onSession?.({ content: 'body', title: `Editing ${path}`, dirty: false, locked: false });
       return () => onSession?.(null);
     }, [onSession, path]);
-    // The note's toolbar where the host keeps it, as NoteInlineFrame puts it: the title, then the modes, the host's joining the editor's.
+    // Expose the bound note's path so the host test can observe which editor owns the controls.
     const host = useInlineToolbar();
     useClaimModes(host, Boolean(actionsSlot));
-    const toolbar = actionsSlot && createPortal(createElement('div', { 'role': 'toolbar', 'aria-label': `Toolbar of ${path}` }, createElement('span', null, `Editing ${path}`), createElement('div', { className: 'note-inline-modes' }, createElement('div', { 'role': 'group', 'aria-label': 'Editor modes' }), host?.modes)), actionsSlot);
+    const toolbar = actionsSlot && createPortal(createElement('div', { 'role': 'toolbar', 'aria-label': `Toolbar of ${path}` }, createElement('div', { 'role': 'group', 'aria-label': 'Editor modes' }, host?.modes)), actionsSlot);
     const editor = createElement('textarea', { 'aria-label': portalled.has(path) ? 'Zoom editor' : 'Note content', 'defaultValue': 'body', 'onChange': (event: { target: { value: string; }; }) => typed(path, event.target.value) });
     return createElement(Fragment, null, portalled.has(path) ? createPortal(editor, document.body) : editor, toolbar);
   },
@@ -106,7 +106,7 @@ const editNote = async (name: string) => {
   tap();
 };
 /** The book's bar, where the one toolbar goes. */
-const bookBar = () => document.querySelector<HTMLElement>('.compilation-book-bar')!;
+const bookBar = () => document.querySelector<HTMLElement>('.screen-lane-header .screen-lane-actions')!;
 
 it("makes each note section its note's editor at once, as a Focus pane is: typing in a section goes to that section's note, and the contents follow the editor's title", async () => {
   nearSlots.all = true;
@@ -141,7 +141,7 @@ it("puts one toolbar in the book's bar for the section in view, with the reading
   const first = await within(bookBar()).findByRole('toolbar', { name: 'Toolbar of notes/nb1/a.md' });
   expect(within(bookBar()).getAllByRole('toolbar')).toHaveLength(1);
   // The reading modes sit beside the editor's own modes, once: no row of their own.
-  expect(first.querySelector('.note-inline-modes')).toContainElement(screen.getByRole('group', { name: 'Reading mode' }));
+  expect(within(first).getByRole('group', { name: 'Editor modes' })).toContainElement(screen.getByRole('group', { name: 'Reading mode' }));
   expect(screen.getAllByRole('group', { name: 'Reading mode' })).toHaveLength(1);
   act(() => within(chapters()[1]).getByLabelText('Note content').focus());
   const second = await within(bookBar()).findByRole('toolbar', { name: 'Toolbar of notes/nb1/b.md' });
