@@ -1,0 +1,95 @@
+/**
+ * The runtime of a component frame, built into one classic script (`assets/mdx-frame-<hash>.js`, pwa/mdx-frame-plugin.ts). The frame's
+ * bootstrap runs it from a blob URL after `init` and leaves `window.__mgnFrame` for it. It carries React and ReactDOM, maps the bare
+ * React imports and `@mgn/component` to blob modules through an import map, imports the block's instance module, and renders it under an
+ * error boundary; it reports the frame's height and every error to the parent and applies each theme it is sent.
+ */
+import * as React from 'react';
+import * as ReactDOM from 'react-dom';
+import * as ReactDOMClient from 'react-dom/client';
+import * as JsxRuntime from 'react/jsx-runtime';
+import type { FrameBoot, FrameTheme } from '../lib/mdx-components/protocol.js';
+
+declare global {
+  interface Window {
+    __mgnFrame?: FrameBoot;
+    __mgnReact?: Record<string, object>;
+  }
+}
+
+const boot = window.__mgnFrame;
+if (boot) start(boot);
+
+function start(boot: FrameBoot) {
+  const { init, post, nonce } = boot;
+  const fail = (phase: 'import' | 'render' | 'runtime', error: unknown, extra = '') => {
+    const message = error instanceof Error ? error.message : String(error);
+    const stack = `${error instanceof Error ? error.stack ?? '' : ''}${extra}`;
+    post('error', { phase, message, stack });
+  };
+  window.addEventListener('error', event => fail('runtime', event.error ?? event.message));
+  window.addEventListener('unhandledrejection', event => fail('runtime', event.reason));
+
+  const applyTheme = (theme: FrameTheme) => {
+    const root = document.documentElement;
+    for (const [name, value] of Object.entries(theme.vars)) if (name.startsWith('--')) root.style.setProperty(name, value);
+    root.style.colorScheme = theme.mode;
+    root.setAttribute('data-theme-mode', theme.mode);
+  };
+  applyTheme(init.theme);
+  boot.onTheme = applyTheme;
+  document.documentElement.lang = init.lang;
+
+  let height = -1;
+  // The root element's own box, not its scrollHeight: once the parent sets the frame's height, scrollHeight never reports less than it,
+  // so a component that shrinks would keep its old height.
+  const measure = () => {
+    const next = Math.ceil(document.documentElement.getBoundingClientRect().height);
+    if (next === height) return;
+    height = next;
+    post('size', { height });
+  };
+  new ResizeObserver(measure).observe(document.documentElement);
+
+  // Each bare React import is a blob module re-exporting the runtime's own objects, so the component, the instance module and URL
+  // imports built with `?external=react,react-dom` share one React.
+  const modules: Record<string, object> = { 'react': React, 'react/jsx-runtime': JsxRuntime, 'react-dom': ReactDOM, 'react-dom/client': ReactDOMClient };
+  window.__mgnReact = modules;
+  const blob = (code: string) => URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+  const shim = (specifier: string) => {
+    const module = modules[specifier] as Record<string, unknown>;
+    const names = Object.keys(module).filter(name => name !== 'default' && /^[A-Za-z_$][\w$]*$/.test(name));
+    const source = `const m = window.__mgnReact[${JSON.stringify(specifier)}];\nexport default m.default ?? m;\n${names.map(name => `export const ${name} = m[${JSON.stringify(name)}];`).join('\n')}\n`;
+    return blob(source);
+  };
+  const imports: Record<string, string> = Object.fromEntries(Object.keys(modules).map(specifier => [specifier, shim(specifier)]));
+  imports['@mgn/component'] = blob(init.component);
+  const map = document.createElement('script');
+  map.type = 'importmap';
+  map.setAttribute('nonce', nonce);
+  map.textContent = JSON.stringify({ imports });
+  document.head.append(map);
+
+  const container = document.getElementById('root') ?? document.body.appendChild(document.createElement('div'));
+  const children = init.children === null ? undefined : React.createElement('div', { className: 'mgn-markdown', dangerouslySetInnerHTML: { __html: init.children } });
+
+  class Boundary extends React.Component<{ children: React.ReactNode; }, { failed: boolean; }> {
+    override state = { failed: false };
+    static getDerivedStateFromError() {
+      return { failed: true };
+    }
+    override componentDidCatch(error: unknown, info: React.ErrorInfo) {
+      fail('render', error, info.componentStack ?? '');
+    }
+    override render() {
+      return this.state.failed ? null : this.props.children;
+    }
+  }
+
+  const instanceUrl = blob(init.instance);
+  import(/* @vite-ignore */ instanceUrl).then((module: { default: (children: React.ReactNode) => React.ReactNode; }) => {
+    const Instance = () => module.default(children);
+    ReactDOMClient.createRoot(container).render(React.createElement(Boundary, null, React.createElement(Instance)));
+    requestAnimationFrame(measure);
+  }, error => fail('import', error));
+}
