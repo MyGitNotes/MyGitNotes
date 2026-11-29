@@ -8,6 +8,7 @@ import { allChapters, type BookChapter as Chapter, bookChapters, bookEntries, ty
 import { chapterOfAnchor, type PageStep, resolvePage } from '../lib/book-paging.js';
 import { useBookColumnDots, useBookContentsPlace } from '../lib/book-contents-column.js';
 import { useBookReadingMode, writeBookReadingMode } from '../lib/book-reading.js';
+import { noteViewStyle, useNoteViewPreferences } from '../lib/editor-preferences.js';
 import { InlineToolbarContext, useCompilationPaneActions, useModesClaim } from '../lib/inline-toolbar.js';
 import { useSlotInView } from '../lib/near-viewport.js';
 import { useCompilationEditingContext, useHeldNotes, useHeldOrder } from '../lib/compilation-editing.js';
@@ -72,6 +73,8 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
   const { everyEditor, editing, focused, start, finish } = useCompilationEditingContext();
   const editingEntry = editing ? slotAnchor(editing.slot, chapters) : null;
   const readingMode = useBookReadingMode();
+  // A section reads in the note editor's type until its editor is there, so the editor takes its place without a jump.
+  const viewPreferences = useNoteViewPreferences();
   const paged = readingMode === 'paged';
   // The page is a chapter's id, so a reorder or a chapter that arrives does not move the reader to another chapter; the index is where the chapter was, for one that leaves.
   const [position, setPosition] = useState<{ id: string | null; index: number; }>({ id: null, index: 0 });
@@ -272,7 +275,7 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
   const toolbar = useMemo(() => ({ target: toolbarTarget, formatTarget, bound, modes: readingModes, claimModes }), [toolbarTarget, formatTarget, bound, readingModes, claimModes]);
 
   return (
-    <section ref={setBook} id={`screen-lane-${row.id}`} className='screen-lane compilation-book-view' data-reading={readingMode} data-contents={place.kind === 'book' ? undefined : place.kind} aria-label={row.name}>
+    <section ref={setBook} id={`screen-lane-${row.id}`} className='screen-lane compilation-book-view' data-reading={readingMode} data-contents={place.kind === 'book' ? undefined : place.kind} aria-label={row.name} style={noteViewStyle(viewPreferences)}>
       <CompilationHeader row={row} count={contentItems(items).length} notebooks={notebooks} facets={facets} extra={extra} {...header} noteActions={everyEditor && <div ref={setToolbarTarget} className='focus-pane-note-actions'>{!claimed && (paneActions ? createPortal(readingModes, paneActions) : readingModes)}</div>} />
       {everyEditor && <div className='note-format-toolbar' ref={setFormatTarget} />}
       <div className='compilation-book-bar' data-editing={editingEntry ? '' : undefined}>
