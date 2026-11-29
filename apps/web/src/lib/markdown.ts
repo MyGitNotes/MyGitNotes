@@ -8,6 +8,7 @@ import { newTabRel } from './same-origin.js';
 import { headingSlug, resolveWorkspaceHref } from './workspace-links.js';
 import { directiveBlockSpans, escapeHtml, mdxComponentChip, type NoteLanguage, stringsFor, stripMdxImports, transformDirectives, transformMdxComponents } from './directives.js';
 import { componentBlocks } from './mdx-components/blocks.js';
+import { encodeOpenTag } from './mdx-components/placeholder.js';
 import { type ComponentImportEntry, componentImports } from './mdx-components/imports.js';
 import type { SlideRendering } from './slides/directives.js';
 import { labelSlidePreview } from './slides/structure.js';
@@ -286,7 +287,8 @@ function childrenMarkdown(text: string): string {
 /**
  * `source` with each component block replaced by an empty slot on the block's first line, padded so the lines after it keep their
  * numbers, and `fill`, which puts each block's HTML into the slot of the rendered Markdown. A slot is an HTML block of its own, so
- * Markdown leaves it as written. `inert` blocks, those inside a component's children, are the chip and the children only: nothing
+ * Markdown leaves it as written: a `<pre>` one, which ends on the line of its close tag, so text on the next line is a paragraph of its
+ * own and no line is added. `inert` blocks, those inside a component's children, are the chip and the children only: nothing
  * runs them. `renderChildren` renders the children with the note's pipeline.
  */
 function placeComponentBlocks(source: string, components: ReadonlyMap<string, ComponentImportEntry>, renderChildren: (markdown: string) => string, inert: boolean): { text: string; fill: (html: string) => string; } {
@@ -294,7 +296,7 @@ function placeComponentBlocks(source: string, components: ReadonlyMap<string, Co
   if (blocks.length === 0) return { text: source, fill: html => html };
   let salt = 0;
   while (source.includes(`mdx-slot-${salt}-`)) salt++;
-  const slot = (index: number) => `<div data-mdx-slot="mdx-slot-${salt}-${index}"></div>`;
+  const slot = (index: number) => `<pre data-mdx-slot="mdx-slot-${salt}-${index}"></pre>`;
   const html: string[] = [];
   let text = '', at = 0;
   blocks.forEach((block, index) => {
@@ -305,16 +307,14 @@ function placeComponentBlocks(source: string, components: ReadonlyMap<string, Co
     else {
       const target = 'file' in entry ? ` data-mdx-file="${escapeHtml(entry.file)}"` : '';
       const error = 'error' in entry ? ` data-mdx-error="${escapeHtml(entry.error)}"` : '';
-      html.push(`<div class="mdx-component" data-mdx-name="${escapeHtml(block.name)}"${target} data-mdx-export="${escapeHtml(entry.exported)}"${error} data-mdx-tag="${escapeHtml(block.openTag)}">${chip}${children}</div>`);
+      html.push(`<div class="mdx-component" data-mdx-name="${escapeHtml(block.name)}"${target} data-mdx-export="${escapeHtml(entry.exported)}"${error} data-mdx-tag="${encodeOpenTag(block.openTag)}">${chip}${children}</div>`);
     }
     const lines = source.slice(block.from, block.to).split('\n').length;
-    // A one-line slot followed by text would take that text into its HTML block, so a blank line ends it.
-    const followed = lines === 1 && /^[^\n]*\n[ \t]*\S/.test(source.slice(block.to));
-    text += source.slice(at, block.from) + slot(index) + '\n'.repeat(lines - 1) + (followed ? '\n' : '');
+    text += source.slice(at, block.from) + slot(index) + '\n'.repeat(lines - 1);
     at = block.to;
   });
   text += source.slice(at);
-  const filled = new RegExp(`<div data-mdx-slot="mdx-slot-${salt}-(\\d+)"></div>`, 'g');
+  const filled = new RegExp(`<pre data-mdx-slot="mdx-slot-${salt}-(\\d+)"></pre>`, 'g');
   return { text, fill: rendered => rendered.replace(filled, (_, index: string) => html[Number(index)]) };
 }
 

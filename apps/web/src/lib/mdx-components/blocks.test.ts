@@ -45,6 +45,25 @@ describe('componentBlocks', () => {
     expect(spans(source, ['Card'])).toMatchObject([{ name: 'Card', openTag: '<Card title="x">', children: '\nbody\n' }]);
   });
 
+  it('does not close the block at a close tag inside fenced code, a code span or an HTML comment of its children', () => {
+    const fenced = '<T>\n```\n</T>\n```\n</T>\n\n# After heading\n';
+    expect(spans(fenced, ['T'])).toMatchObject([{ source: '<T>\n```\n</T>\n```\n</T>', children: '\n```\n</T>\n```\n' }]);
+    const span = '<T>\nUse `</T>` to close.\n</T>\n';
+    expect(spans(span, ['T'])).toMatchObject([{ children: '\nUse `</T>` to close.\n' }]);
+    const long = '<T>\nA ``code ` </T>`` span.\n</T>\n';
+    expect(spans(long, ['T'])).toMatchObject([{ children: '\nA ``code ` </T>`` span.\n' }]);
+    const comment = '<T>\n<!-- </T>\n-->\nkid\n</T>\n';
+    expect(spans(comment, ['T'])).toMatchObject([{ children: '\n<!-- </T>\n-->\nkid\n' }]);
+    const nested = '<T>\n```\n<T>\n```\n</T>\n';
+    expect(spans(nested, ['T'])).toMatchObject([{ children: '\n```\n<T>\n```\n' }]);
+    // A lone backtick opens no code span.
+    expect(spans('<T>\na ` b\n</T>\n', ['T'])).toMatchObject([{ children: '\na ` b\n' }]);
+  });
+
+  it('skips comments inside braces of the open tag', () => {
+    for (const source of ["<C a={/* don't */ 1} />\n", '<C a={/* } > */ 1} />\n', "<C b={2 // it's\n} />\n", '<C b={2 // } >\n} />\n']) expect(spans(source, ['C']), source).toMatchObject([{ openTag: source.trimEnd(), children: null }]);
+  });
+
   it('leaves an unclosed tag alone', () => {
     expect(spans('<Box a="1">\nno end\n', ['Box'])).toEqual([]);
     expect(spans('<Chart a={1\n', ['Chart'])).toEqual([]);

@@ -341,8 +341,8 @@ describe('renderNote MDX component blocks', () => {
 
   it('turns each component block into a placeholder carrying its name, file, export and open tag', () => {
     const html = renderNote(COMPONENT_NOTE, 'notes/a/n.mdx');
-    expect(html).toContain('<div class="mdx-component" data-mdx-name="Chart" data-mdx-file="notes/components/Chart.tsx" data-mdx-export="default" data-mdx-tag="&lt;Chart data={[3, 1, 4, 1, 5]} title=&quot;π&quot; /&gt;"><span class="mdx-component-tag" data-component-name="Chart">');
-    expect(html).toContain('<div class="mdx-component" data-mdx-name="T" data-mdx-file="notes/a/parts/Timeline.tsx" data-mdx-export="Timeline" data-mdx-tag="&lt;T start=&quot;2026-01&quot;&gt;"><span class="mdx-component-tag" data-component-name="T">');
+    expect(html).toContain('<div class="mdx-component" data-mdx-name="Chart" data-mdx-file="notes/components/Chart.tsx" data-mdx-export="default" data-mdx-tag="%3CChart%20data%3D%7B%5B3%2C%201%2C%204%2C%201%2C%205%5D%7D%20title%3D%22%CF%80%22%20%2F%3E"><span class="mdx-component-tag" data-component-name="Chart">');
+    expect(html).toContain('<div class="mdx-component" data-mdx-name="T" data-mdx-file="notes/a/parts/Timeline.tsx" data-mdx-export="Timeline" data-mdx-tag="%3CT%20start%3D%222026-01%22%3E"><span class="mdx-component-tag" data-component-name="T">');
     expect(html).toContain('<div class="mdx-component-children"><p>Markdown <strong>children</strong> are allowed.</p>\n</div></div>');
     expect(html).toContain('<h1 data-heading-slug="title">Title</h1>');
     expect(html).toContain('<p>After.</p>');
@@ -368,7 +368,7 @@ describe('renderNote MDX component blocks', () => {
 
   it('marks a block whose file leaves the repository as an error', () => {
     const html = renderNote("import C from '../../C.tsx'\n\n<C />\n", 'notes/n.mdx');
-    expect(html).toContain('<div class="mdx-component" data-mdx-name="C" data-mdx-export="default" data-mdx-error="outside-repository" data-mdx-tag="&lt;C /&gt;">');
+    expect(html).toContain('<div class="mdx-component" data-mdx-name="C" data-mdx-export="default" data-mdx-error="outside-repository" data-mdx-tag="%3CC%20%2F%3E">');
     expect(html).not.toContain('data-mdx-file');
   });
 

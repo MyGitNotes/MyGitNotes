@@ -3,6 +3,7 @@ import { JSDOM } from 'jsdom';
 import createDOMPurify from 'dompurify';
 import { describe, expect, it } from 'vitest';
 import { createNoteRenderer } from './markdown.js';
+import { componentOpenTag } from './mdx-components/placeholder.js';
 
 const NOTE = '# Title\n\nA **bold** word, `code`, and a [link](https://example.com).\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n::: tip\nKeep going\n:::\n\nInline $x^2$ and\n\n$$\\frac{1}{2}$$\n\n![Alt](images/pic.png)\n\n```mermaid\ngraph TD\n  A --> B\n```\n';
 
@@ -77,8 +78,8 @@ it('keeps the component placeholder attributes and the children through the sani
   const blocks = [...window.document.querySelectorAll('.mdx-component')];
   expect(blocks).toHaveLength(2);
   expect(blocks.map(block => ({ name: block.getAttribute('data-mdx-name'), file: block.getAttribute('data-mdx-file'), exported: block.getAttribute('data-mdx-export') }))).toEqual([{ name: 'Chart', file: 'notes/components/Chart.tsx', exported: 'default' }, { name: 'Chart', file: 'notes/components/Chart.tsx', exported: 'default' }]);
-  expect(blocks[0].getAttribute('data-mdx-tag')).toBe('<Chart\n  format={(v) => v > 1 ? `${v}%` : "<1"}\n  data={[3, 1, 4]}\n/>');
-  expect(blocks[1].getAttribute('data-mdx-tag')).toBe('<Chart title="kids">');
+  expect(componentOpenTag(blocks[0])).toBe('<Chart\n  format={(v) => v > 1 ? `${v}%` : "<1"}\n  data={[3, 1, 4]}\n/>');
+  expect(componentOpenTag(blocks[1])).toBe('<Chart title="kids">');
   const children = blocks[1].querySelector('.mdx-component-children')!;
   expect(children.querySelector('strong')?.textContent).toBe('bold');
   expect(children.querySelector('a')?.getAttribute('data-workspace-link')).toBe('https://example.com');
@@ -101,4 +102,35 @@ it('marks nothing inside a directive that holds a component block', () => {
   const { window } = new JSDOM(`<body>${html}</body>`);
   expect([...window.document.querySelectorAll('[data-source-line]')].map(element => element.getAttribute('data-source-line'))).toEqual(['3']);
   expect(window.document.querySelector('.info-directive .mdx-component')).not.toBeNull();
+});
+
+it('closes a component block past a close tag in its fenced code, so the text after it reads as before', () => {
+  const html = serverRenderer().renderNote("import T from './T.tsx'\n\n<T>\n```\n</T>\n```\n</T>\n\n# After heading\n", 'notes/n.mdx');
+  const { window } = new JSDOM(`<body>${html}</body>`);
+  expect(window.document.querySelector('h1')?.textContent).toBe('After heading');
+  expect(window.document.querySelector('.mdx-component-children pre code')?.textContent).toBe('</T>\n');
+});
+
+it('keeps an open tag the sanitizer would read as markup in data-mdx-tag, encoded', () => {
+  const tag = '<C f={n => n-->0} g="]>" h="</style>" />';
+  const html = serverRenderer().renderNote(`import C from './C.tsx'\n\n${tag}\n`, 'notes/n.mdx');
+  const { window } = new JSDOM(`<body>${html}</body>`);
+  const block = window.document.querySelector('.mdx-component')!;
+  expect(block.getAttribute('data-mdx-tag')).toBe(encodeURIComponent(tag));
+  expect(componentOpenTag(block)).toBe(tag);
+});
+
+it('reports a slide error on the line of its source after a one-line component block followed by text', () => {
+  const note = "import C from './C.tsx'\n\n<C />\ntext\n\n:::vertical\n";
+  let line: number | undefined;
+  try {
+    serverRenderer().renderNote(note, 'slides/deck.mdx', undefined, undefined, undefined, { slides: 'deck' });
+  } catch (error) {
+    line = (error as { line?: number; }).line;
+  }
+  expect(line).toBe(6);
+  const html = serverRenderer().renderNote(note, 'slides/deck.mdx', undefined, undefined, undefined, { sourceLines: true });
+  const { window } = new JSDOM(`<body>${html}</body>`);
+  expect([...window.document.querySelectorAll('p')].find(p => p.textContent === 'text')?.getAttribute('data-source-line')).toBe('4');
+  expect(serverRenderer().renderNote(note.replace(':::vertical\n', ''), 'notes/n.mdx')).toMatch(/<\/span><\/div>\n?<p>text<\/p>/);
 });

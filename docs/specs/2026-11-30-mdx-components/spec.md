@@ -80,13 +80,13 @@ New `apps/web/src/lib/mdx-components/`, pure and shared by the renderer and the 
 `renderNoteIn` (markdown.ts) for a `.mdx` note: `stripMdxImports` still drops the import lines; each component block becomes
 
 ```html
-<div class="mdx-component" data-mdx-name="Chart" data-mdx-file="notes/components/Chart.tsx" data-mdx-export="default" data-mdx-tag="&lt;Chart data={[3, 1, 4, 1, 5]} title=&quot;π&quot; /&gt;">
+<div class="mdx-component" data-mdx-name="Chart" data-mdx-file="notes/components/Chart.tsx" data-mdx-export="default" data-mdx-tag="%3CChart%20data%3D%7B%5B3%2C%201%2C%204%2C%201%2C%205%5D%7D%20title%3D%22%CF%80%22%20%2F%3E">
   <span class="mdx-component-tag">…today's chip…</span>
   <div class="mdx-component-children">…children rendered as Markdown…</div>
 </div>
 ```
 
-- `data-mdx-tag` is the open tag's source verbatim; the frame compiles it, so the app never evaluates an attribute.
+- `data-mdx-tag` is the open tag's source verbatim, percent-encoded (`encodeURIComponent`), because DOMPurify drops an attribute whose value holds `-->`, `]>` or `</style`, as `<C f={n => n-->0} />` would; the hydrator decodes it (`componentOpenTag`, `lib/mdx-components/placeholder.ts`), and a missing or undecodable value is an error in place. The frame compiles it, so the app never evaluates an attribute.
 - Children are rendered by the same pipeline (sanitised by DOMPurify) and are both the chip view's body and the `children` the component receives.
 - `DOMPURIFY_DIRECTIVE_CONFIG` gains `data-mdx-name`, `data-mdx-file`, `data-mdx-export`, `data-mdx-tag`.
 - The HTML is the same whether the switch is on or off, so `renderNoteKept`, Pro's server render and print need no flag.

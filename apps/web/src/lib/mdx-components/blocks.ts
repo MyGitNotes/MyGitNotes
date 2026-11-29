@@ -25,6 +25,13 @@ function scanOpenTag(source: string, start: number): { end: number; selfClosing:
       else if (char === quote) quote = null;
       continue;
     }
+    // A comment inside braces is JavaScript's: its quotes, braces and `>` are text.
+    if (char === '/' && depth > 0 && (source[at + 1] === '*' || source[at + 1] === '/')) {
+      const end = source[at + 1] === '*' ? source.indexOf('*/', at + 2) : source.indexOf('\n', at + 2);
+      if (end === -1) return null;
+      at = source[at + 1] === '*' ? end + 1 : end;
+      continue;
+    }
     if (char === '"' || char === "'" || (char === '`' && depth > 0)) quote = char;
     else if (char === '{') depth++;
     else if (char === '}') depth = Math.max(0, depth - 1);
@@ -42,21 +49,63 @@ function opensElement(source: string, at: number, name: string): boolean {
   return source.startsWith(`<${name}`, at) && /[\s/>]/.test(source[at + name.length + 1] ?? '');
 }
 
-/** Offset of the `</name>` closing the element opened before `from`, counting nested elements of the same name, and the offset past it. */
+/** The length of the run of `char` starting at `at`. */
+function runLength(source: string, at: number, char: string): number {
+  let end = at;
+  while (source[end] === char) end++;
+  return end - at;
+}
+
+/**
+ * Offset of the `</name>` closing the element opened before `from`, counting nested elements of the same name, and the offset past it.
+ * A tag inside the children's fenced code, code spans or HTML comments is text: it neither opens nor closes the element.
+ */
 function matchingClose(source: string, from: number, name: string): { start: number; end: number; } | null {
   const close = new RegExp(`^</${name.replace(/[$]/g, '\\$&')}\\s*>`);
+  const inCode = fencedCodeLines();
   let depth = 1;
-  for (let at = source.indexOf('<', from); at !== -1; at = source.indexOf('<', at + 1)) {
-    if (source[at + 1] === '/') {
-      const closing = close.exec(source.slice(at, at + name.length + 64));
-      if (closing && --depth === 0) return { start: at, end: at + closing[0].length };
+  let at = from;
+  while (at < source.length) {
+    const char = source[at];
+    if (char === '\n') {
+      // Each whole line of the children is read for fences; a fenced line is skipped to its end.
+      const lineStart = at + 1;
+      const newline = source.indexOf('\n', lineStart);
+      const lineEnd = newline === -1 ? source.length : newline;
+      at = inCode(source.slice(lineStart, lineEnd)) ? lineEnd : lineStart;
       continue;
     }
-    if (!opensElement(source, at, name)) continue;
-    const tag = scanOpenTag(source, at);
-    if (!tag) return null;
-    if (!tag.selfClosing) depth++;
-    at = tag.end - 1;
+    if (char === '`') {
+      // A code span closes at the next run of as many backticks within its paragraph; a run without one is text.
+      const length = runLength(source, at, '`');
+      const paragraphEnd = /\n[ \t]*\n/.exec(source.slice(at));
+      const limit = paragraphEnd ? at + paragraphEnd.index : source.length;
+      let closing = -1;
+      for (let next = source.indexOf('`', at + length); next !== -1 && next < limit; next = source.indexOf('`', next + runLength(source, next, '`'))) {
+        if (runLength(source, next, '`') === length) {
+          closing = next;
+          break;
+        }
+      }
+      at = closing === -1 ? at + length : closing + length;
+      continue;
+    }
+    if (source.startsWith('<!--', at)) {
+      const end = source.indexOf('-->', at + 4);
+      at = end === -1 ? at + 4 : end + 3;
+      continue;
+    }
+    if (char === '<' && source[at + 1] === '/') {
+      const closing = close.exec(source.slice(at, at + name.length + 64));
+      if (closing && --depth === 0) return { start: at, end: at + closing[0].length };
+    } else if (char === '<' && opensElement(source, at, name)) {
+      const tag = scanOpenTag(source, at);
+      if (!tag) return null;
+      if (!tag.selfClosing) depth++;
+      at = tag.end;
+      continue;
+    }
+    at++;
   }
   return null;
 }
