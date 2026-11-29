@@ -1,5 +1,5 @@
 import { Tooltip } from './Tooltip.js';
-import { type HTMLAttributes, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, type HTMLAttributes, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { horizontalListSortingStrategy, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -22,6 +22,7 @@ import { useAltWheelHorizontalScroll } from '../lib/use-alt-wheel-horizontal-scr
 import { useHoldScroll } from '../lib/use-hold-scroll.js';
 import { useLaneOrientation } from '../lib/use-lane-orientation.js';
 import { LoadingStatus } from './LoadingStatus.js';
+import { InsertEnd, InsertGap } from './CompilationInsert.js';
 
 export { compilationViewTabs } from './CompilationHeader.js';
 
@@ -179,16 +180,21 @@ export function CompilationLane({ row, dragDisabled, disabled, study, facets, no
       <div ref={readOnly ? undefined : drop.setNodeRef} className={!readOnly && drop.isOver ? 'screen-drop-target' : ''}>
         <div ref={strip} className='screen-lane-strip' tabIndex={0} aria-label={`${row.name} · ${t('screen.items')}`}>
           <SortableContext items={items.map(item => item.id)} strategy={vertical ? verticalListSortingStrategy : horizontalListSortingStrategy}>
-            {items.map(item =>
-              item.kind === 'heading'
-                ? custom ? <MovableDivider key={item.id} item={item} dragDisabled={!canDrag} remove={remove(item.id)} lane={laneMove} /> : (
-                  <div key={item.id} className='screen-card-slot screen-chapter-slot'>
-                    <ChapterDivider item={item} />
-                  </div>
-                )
-                : <MovableCard key={item.id} {...content} item={item} row={row} editable={editable} dragDisabled={!canDrag} chapterId={chapters.get(item.id)} remove={remove(item.id)} lane={laneMove} />
-            )}
+            {/* An insertion line between neighbouring cards and dividers, along the lane's axis. */}
+            {items.map((item, index) => (
+              <Fragment key={item.id}>
+                {index > 0 && <InsertGap at={{ before: item.id }} axis={vertical ? 'vertical' : 'horizontal'} />}
+                {item.kind === 'heading'
+                  ? custom ? <MovableDivider item={item} dragDisabled={!canDrag} remove={remove(item.id)} lane={laneMove} /> : (
+                    <div className='screen-card-slot screen-chapter-slot'>
+                      <ChapterDivider item={item} />
+                    </div>
+                  )
+                  : <MovableCard {...content} item={item} row={row} editable={editable} dragDisabled={!canDrag} chapterId={chapters.get(item.id)} remove={remove(item.id)} lane={laneMove} />}
+              </Fragment>
+            ))}
           </SortableContext>
+          {items.length > 0 && !laneNotes.loading && <InsertEnd place='lane' />}
           {laneNotes.error && <p role='alert' className='screen-error'>{laneNotes.error}</p>}
           {laneNotes.loading && <LoadingStatus className='screen-lane-empty'>{t('notes.loading')}</LoadingStatus>}
           <NoteListSentinel hasMore={laneNotes.hasMore} loading={laneNotes.loadingMore} error={laneNotes.error} onLoadMore={laneNotes.loadMore} className='screen-lane-sentinel' />

@@ -7,6 +7,7 @@ import type { BookEntry } from '../lib/book-chapters.js';
 import { moveShortcuts, moveStep, moveTarget, useCompilationMove, useKeptFocus } from '../lib/compilation-move.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { Button } from './Button.js';
+import { InsertEnd } from './CompilationInsert.js';
 
 export interface BookContentsProps {
   entries: readonly BookEntry[];
@@ -88,6 +89,7 @@ export function BookContents({ entries, dragItems, active, hasMore, loadingMore,
         <ol>{contentsGroups(entries, dragItems).map(({ entry, dragItem, sections }) => dragItem ? <SortableContentsRow key={entry.anchor} entry={entry} dragItem={dragItem} sections={sections} render={jump} /> : <li key={entry.anchor} data-level={entry.level} data-heading={entry.heading || undefined}>{jump(entry)}</li>)}</ol>
       </SortableContext>
       {hasMore && <Button type='button' className='compilation-book-load-more' disabled={loadingMore} onClick={onLoadMore}>{t('book.loadMore')}</Button>}
+      <InsertEnd place='contents' />
     </nav>
   );
 }

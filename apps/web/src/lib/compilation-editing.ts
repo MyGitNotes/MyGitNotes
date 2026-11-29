@@ -7,6 +7,8 @@ export interface EditingSlot {
   /** The card or section id: an item id, plus the note path for a folder sub-section. */
   slot: string;
   key: string;
+  /** Text the editor selects when it opens, so typing replaces it (a new note's placeholder body); the caret goes to the end where it is not found. */
+  select?: string;
 }
 
 export interface CompilationEditing {

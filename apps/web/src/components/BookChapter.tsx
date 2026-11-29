@@ -1,5 +1,5 @@
 import { Tooltip } from './Tooltip.js';
-import { type ReactNode, useMemo, useState } from 'react';
+import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import { ExternalLink, FileText, Pencil, Play } from 'lucide-react';
 import type { CompilationItem } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
@@ -7,6 +7,7 @@ import type { BookChapter as Chapter, BookEntry } from '../lib/book-chapters.js'
 import { useTranslation } from '../lib/i18n/index.js';
 import { BookFolder } from './BookFolder.js';
 import { BookSection } from './BookSection.js';
+import { InsertGap } from './CompilationInsert.js';
 import type { CompilationAsset } from './CompilationCard.js';
 import { LoadingStatus } from './LoadingStatus.js';
 import { Button } from './Button.js';
@@ -125,7 +126,22 @@ function HeadingChapter({ chapter, ...props }: BookChapterProps) {
           </Tooltip>
         </h2>
       </div>
-      <div className='compilation-book-chapter-items'>{members.length ? members.map(member => <BookChapter key={member.id} {...props} chapter={member} depth={1} />) : <p className='screen-summary'>{t('book.emptyChapter')}</p>}</div>
+      <div className='compilation-book-chapter-items'>
+        {/* An insertion line before each item; an empty chapter's adds right after its heading. */}
+        {members.length
+          ? members.map(member => (
+            <Fragment key={member.id}>
+              <InsertGap at={{ before: member.id }} />
+              <BookChapter {...props} chapter={member} depth={1} />
+            </Fragment>
+          ))
+          : (
+            <>
+              <InsertGap at={{ after: chapter.id }} />
+              <p className='screen-summary'>{t('book.emptyChapter')}</p>
+            </>
+          )}
+      </div>
     </section>
   );
 }

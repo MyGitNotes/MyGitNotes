@@ -1,5 +1,5 @@
 import { Tooltip } from './Tooltip.js';
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { List } from 'lucide-react';
 import { type CompilationRow, contentItems } from '@mygitnotes/core/compilation';
@@ -29,6 +29,7 @@ import { CompilationHeader, type CompilationHeaderProps } from './CompilationHea
 import { LoadingStatus } from './LoadingStatus.js';
 import { NoteListSentinel } from './NoteListSentinel.js';
 import { BookOverviewRail } from './overview-rail/BookOverviewRail.js';
+import { InsertEnd, InsertGap } from './CompilationInsert.js';
 
 type BookHeader = Omit<CompilationHeaderProps, 'row' | 'count' | 'notebooks' | 'scrollButton'>;
 
@@ -268,7 +269,18 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
       <div className='compilation-book-layout'>
         {place.kind === 'drawer' ? null : column ? column.target && createPortal(<BookContents {...contents} onJump={anchor => void jumpTo(anchor)} />, column.target) : !drawer && <BookContents {...contents} onJump={anchor => void jumpTo(anchor)} />}
         <div {...swipe} ref={setBody} className='compilation-book' aria-label={`${row.name} · ${t('screen.items')}`}>
-          <InlineToolbarTarget.Provider value={toolbarTarget}>{shown.map(chapter => <BookChapter key={chapter.id} chapter={chapter} assets={assets} writable={writable} onOpen={onOpen} onLiveTitle={onLiveTitle} onEntries={onEntries} />)}</InlineToolbarTarget.Provider> {laneNotes.error && <p role='alert' className='screen-error'>{laneNotes.error}</p>} {laneNotes.loading && <LoadingStatus className='screen-lane-empty'>{t('notes.loading')}</LoadingStatus>} {!paged && <NoteListSentinel hasMore={laneNotes.hasMore} loading={laneNotes.loadingMore} error={laneNotes.error} onLoadMore={laneNotes.loadMore} className='screen-lane-sentinel' />} {!chapters.length && !laneNotes.loading && <div className='screen-lane-empty'>{t(row.kind === 'custom' ? 'screen.emptyCustom' : 'screen.emptyDynamic')}</div>}
+          <InlineToolbarTarget.Provider value={toolbarTarget}>
+            {/* An insertion line between chapters, none above the first. */}
+            {shown.map((chapter, index) => (
+              <Fragment key={chapter.id}>
+                {index > 0 && <InsertGap at={{ before: chapter.id }} />}
+                <BookChapter chapter={chapter} assets={assets} writable={writable} onOpen={onOpen} onLiveTitle={onLiveTitle} onEntries={onEntries} />
+              </Fragment>
+            ))}
+          </InlineToolbarTarget.Provider>{' '}
+          {laneNotes.error && <p role='alert' className='screen-error'>{laneNotes.error}</p>} {laneNotes.loading && <LoadingStatus className='screen-lane-empty'>{t('notes.loading')}</LoadingStatus>} {!paged && <NoteListSentinel hasMore={laneNotes.hasMore} loading={laneNotes.loadingMore} error={laneNotes.error} onLoadMore={laneNotes.loadMore} className='screen-lane-sentinel' />} {!chapters.length && !laneNotes.loading && <div className='screen-lane-empty'>{t(row.kind === 'custom' ? 'screen.emptyCustom' : 'screen.emptyDynamic')}</div>}
+          {/* 「＋ 新增一節」 ends the book; a paged book shows it on its last page. */}
+          {!laneNotes.loading && (!paged || pageIndex >= chapters.length - 1) && <InsertEnd place='book' />}
         </div>
         <BookOverviewRail body={body} />
       </div>

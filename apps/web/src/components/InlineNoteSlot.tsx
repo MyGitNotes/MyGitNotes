@@ -114,22 +114,31 @@ export function InlineNoteSlot({ slot, notebookId, path, title, writable, layout
   }, [editing, frame]);
 
   // The editor mounts once its note has loaded and, after a hand-over, been claimed; focus it then with the caret where the click landed.
+  // Editing begun from outside the slot (a note just inserted) selects the text it names, or puts the caret at the end, and brings the slot into view.
+  const select = editing ? current?.select : undefined;
   useEffect(() => {
     const root = frame;
     if (!editing || !root) return;
+    /** The selection in `text`: the clicked offset, or the text to select. */
+    const range = (text: string): [number, number] => {
+      if (select === undefined) return [Math.min(caret.current, text.length), Math.min(caret.current, text.length)];
+      const from = text.indexOf(select);
+      return from < 0 ? [text.length, text.length] : [from, from + select.length];
+    };
+    if (select !== undefined) root.scrollIntoView?.({ block: 'nearest' });
     const focusAt = () => {
       const target = root.querySelector<HTMLElement>(EDITOR_TARGET);
       if (!target) return false;
       if (target instanceof HTMLTextAreaElement) {
-        const at = Math.min(caret.current, target.value.length);
+        const [from, to] = range(target.value);
         if (!target.contains(document.activeElement)) target.focus({ preventScroll: true });
-        target.setSelectionRange(at, at);
+        target.setSelectionRange(from, to);
         return true;
       }
       const view = EditorView.findFromDOM(target);
       if (view) {
-        const at = Math.min(caret.current, view.state.doc.length);
-        view.dispatch({ selection: { anchor: at } });
+        const [from, to] = range(view.state.doc.toString());
+        view.dispatch({ selection: { anchor: from, head: to } });
         view.focus();
       } else if (!target.contains(document.activeElement)) target.focus({ preventScroll: true });
       return true;
@@ -140,7 +149,7 @@ export function InlineNoteSlot({ slot, notebookId, path, title, writable, layout
     });
     observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['contenteditable'] });
     return () => observer.disconnect();
-  }, [editing, frame]);
+  }, [editing, frame, select]);
 
   // A plain-text note is a textarea, which does not grow with its text; a Book section sizes it to its lines so the book scrolls as one document.
   useEffect(() => {
