@@ -361,7 +361,9 @@ export const LiveMarkdownEditor = forwardRef<LiveMarkdownHandle, Props>(({ conte
           citations.current.of(citationLibrary.of(currentLibrary.current)),
           slideMode.current.of(slideNote.of(Boolean(currentSlides.current))),
           figureLanguage.current.of(languageTag.of(noteLang)),
-          openComponentFile.current ? componentFileOpener.of((notebook, file) => openComponentFile.current?.(notebook, file)) : [],
+          openComponentFile.current
+            ? componentFileOpener.of((notebook, file) => openComponentFile.current?.(notebook, file))
+            : [],
           EditorView.contentAttributes.of({ 'aria-label': ariaLabel, 'role': 'textbox', 'aria-multiline': 'true', 'data-key-scope': 'markdown-editor' }),
           EditorView.domEventHandlers({
             focus: (_event, view) => {
