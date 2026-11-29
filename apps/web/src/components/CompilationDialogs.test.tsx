@@ -83,6 +83,17 @@ it("keeps a folder source's own notebook when its compilation is edited, and sho
   expect(onApply.mock.calls[0][0].source).toEqual({ kind: 'folder', notebookId: 'r~b', path: 'notes/b/sub', recursive: true });
 });
 
+it('carries the Focus panes and the board of a compilation through an edit unchanged', () => {
+  const focus = { root: { kind: 'split' as const, id: 's1', orientation: 'horizontal' as const, children: [{ kind: 'pane' as const, id: 'p1', size: 40, tabs: [{ item: 'n1' }] }, { kind: 'pane' as const, id: 'p2', tabs: [{ path: 'notes/a/loose.md' }] }] } };
+  const board = { cards: [{ item: 'n1', x: 10, y: 20 }] };
+  const row: CompilationRow = { id: 'row', name: 'Desk', view: 'focus', notebookId: 'r~a', path: 'notes/a/desk.compilation.yml', kind: 'custom', items: [{ id: 'n1', kind: 'note', notebookId: 'r~a', path: 'notes/a/one.md' }], focus, board };
+  const onApply = vi.fn();
+  render(createElement(CompilationEditRow, { row, notebooks, assets: [], folders: [], selectedNotebookId: 'r~a', onApply, onRemove: () => {}, onClose: () => {} }), { wrapper });
+  fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  expect(onApply.mock.calls[0][0].focus).toEqual(focus);
+  expect(onApply.mock.calls[0][0].board).toEqual(board);
+});
+
 const meetings: CompilationItem[] = [{ id: 'internal', kind: 'heading', title: 'Internal meetings' }, { id: 'm1', kind: 'note', notebookId: 'r~a', path: 'notes/a/m1.md' }, { id: 'external', kind: 'heading', title: 'External meetings' }, { id: 'm2', kind: 'note', notebookId: 'r~a', path: 'notes/a/m2.md' }, { id: 'product', kind: 'heading', title: 'Product meetings' }, { id: 'm3', kind: 'note', notebookId: 'r~a', path: 'notes/a/m3.md' }];
 
 it('offers no Chapter select when the compilation has no headings', () => {

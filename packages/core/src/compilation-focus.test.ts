@@ -71,6 +71,12 @@ describe('the focus block', () => {
     expect(written({ ...row, focus: { root: { kind: 'pane', id: 'p1', tabs: [{ path: 'notes/thesis/syllabus.md' }] } } })).toContain('focus:\n  root: { kind: pane, id: p1, tabs: [{ path: notes/thesis/syllabus.md }] }\n');
   });
 
+  it('round-trips a split whose panes carry sizes byte for byte, size between id and tabs', () => {
+    const raw = example.replace(/focus:\n[\s\S]*$/, 'focus:\n  root:\n    kind: split\n    id: s1\n    orientation: horizontal\n    children:\n      - { kind: pane, id: p1, size: 40, tabs: [{ item: n1 }, { item: n2 }] }\n      - { kind: pane, id: p2, size: 60, tabs: [{ path: notes/b.md }] }\n');
+    expect(rowOf(raw).focus?.root).toMatchObject({ children: [{ size: 40 }, { size: 60 }] });
+    expect(written(rowOf(raw))).toBe(raw);
+  });
+
   it('drops a later duplicate tab of a pane on read and keeps the same tab in another pane', () => {
     const file = parseCompilation(custom('{ kind: split, id: s1, orientation: horizontal, children: [{ kind: pane, id: p1, tabs: [{ item: n1 }, { path: notes/b.md }, { item: n1 }] }, { kind: pane, id: p2, tabs: [{ item: n1 }] }] }'));
     expect(file.focus).toEqual({ root: { kind: 'split', id: 's1', orientation: 'horizontal', children: [{ kind: 'pane', id: 'p1', tabs: [{ item: 'n1' }, { path: 'notes/b.md' }] }, { kind: 'pane', id: 'p2', tabs: [{ item: 'n1' }] }] } });
