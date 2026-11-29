@@ -133,7 +133,7 @@
 .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .compilation-body { display: flex; flex-direction: column; padding-bottom: 8px; }
 .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .compilation-body > .screen-lane { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; margin-bottom: 0; }
 .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .compilation-body > .screen-lane > .screen-lane-header { flex: none; }
-.compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .compilation-body > .screen-lane > :not(.screen-lane-header, .compilation-lane-toolbar, .note-format-toolbar) { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+.compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .compilation-body > .screen-lane > :not(.screen-lane-header) { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .screen-lane-strip { flex: 1 1 auto; min-height: 0; }
 .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .screen-card-slot { display: flex; flex-direction: column; min-height: 0; }
 .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .screen-card { flex: 1 1 auto; min-height: 0; }
@@ -216,9 +216,6 @@
 @container compilation-book (max-width: 719px) { .compilation-book-layout { grid-template-columns: minmax(0, 1fr); } .compilation-book-layout > .compilation-book-contents { display: none; } .compilation-book-bar .compilation-book-contents-button { display: inline-flex; } .compilation-book { padding-right: calc(var(--overview-rail-space, 0px) + min(8px, var(--overview-rail-space, 0px))); } }
 /* Narrow lane: under 560px of the compilation's own width, never the viewport's, cards list top to bottom at the lane's width, scrolling vertically; their height still follows the size. 560 is LANE_VERTICAL_BELOW in lib/use-lane-orientation.ts, which picks the matching behavior. */
 @container compilation (width < 560px) { .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .screen-lane-strip { flex-direction: column; overflow-x: hidden; overflow-y: auto; } .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .screen-card-slot { flex: none; width: 100%; } .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .screen-card-content { flex: none; height: var(--screen-content-height); } }
-/* A note card is a note slot: the padding sits on its reading view, so a click anywhere on the body reaches the slot; while it edits, the editor fills the content area and scrolls inside it and the card keeps its size. */
-.screen-card-content.screen-card-note { padding: 0; }
-.screen-card-content.screen-card-note { display: flex; flex-direction: column; overflow: hidden; }
 .compilation-inline-body[data-layout='fill'] { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
 .compilation-inline-body[data-layout='fill'] > .compilation-inline-reading { box-sizing: border-box; flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 8px 16px 16px; }
 .compilation-inline-body[data-layout='fill'] > .compilation-inline-editor { flex: 1 1 0; height: auto; min-height: 0; }
@@ -700,8 +697,6 @@
 @media (hover: none) { .compilation-insert-line { opacity: 0.45; } }
 .compilation-book-bar .compilation-book-edit-toolbar { display: flex; flex: 1 1 auto; min-width: 0; justify-content: flex-end; }
 .compilation-book-bar .compilation-book-edit-toolbar:empty { display: none; }
-.compilation-lane-toolbar { display: flex; flex: none; min-width: 0; padding: 0 8px 6px; }
-.compilation-lane-toolbar:empty { display: none; }
 .compilation-edit-toolbar { display: flex; flex: 1 1 auto; align-items: center; gap: 8px; min-width: 0; padding: 4px 6px 4px 12px; border: 1px solid var(--workspace-divider); border-radius: 8px; background: var(--color-surface); }
 .compilation-edit-toolbar-editor { display: flex; flex: 1 1 auto; min-width: 0; }
 .compilation-edit-done { flex: none; gap: 4px; }

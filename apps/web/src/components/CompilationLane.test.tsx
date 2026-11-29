@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { createElement, type ReactNode, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { horizontalListSortingStrategy, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
@@ -12,14 +11,13 @@ import { screenCollision } from '../lib/compilation-drag.js';
 import { CompilationMoveContext } from '../lib/compilation-move.js';
 import { emptyStudyWorkspace } from '@mygitnotes/core/study';
 import type { NotebookConfig } from '../lib/types.js';
-import { type CompilationEditing, CompilationEditingProvider, useCompilationEditing, useCompilationEditingContext } from '../lib/compilation-editing.js';
 import { setNoteQueryScope } from '../lib/use-note-queries.js';
 import type { StudyController } from '../lib/use-study-workspace.js';
 import { CompilationLane } from './CompilationLane.js';
 
 /** Which note slots are near the part in view; every one unless a test says otherwise. */
 const nearSlots = vi.hoisted(() => ({ all: true, slots: new Set<string>() }));
-vi.mock('../lib/near-viewport.js', async importOriginal => ({ ...await importOriginal<typeof import('../lib/near-viewport.js')>(), useNearViewport: (element: HTMLElement | null) => Boolean(element) && (nearSlots.all || nearSlots.slots.has(element!.dataset.inlineSlot ?? '')) }));
+vi.mock('../lib/near-viewport.js', async importOriginal => ({ ...await importOriginal<typeof import('../lib/near-viewport.js')>(), useNearViewport: (element: HTMLElement | null) => Boolean(element) && (nearSlots.all || nearSlots.slots.has(element!.dataset.screenItem ?? '')) }));
 vi.mock('@dnd-kit/sortable', async importOriginal => {
   const original = await importOriginal<typeof import('@dnd-kit/sortable')>();
   return { ...original, SortableContext: vi.fn(original.SortableContext), useSortable: vi.fn(original.useSortable) };
@@ -29,8 +27,8 @@ const flushEditors = vi.fn<(keys?: readonly string[]) => Promise<boolean>>();
 const refreshNotes = vi.fn<() => Promise<void>>();
 const editorProps = vi.fn<(note: { notebookId: string; }) => { readOnly: boolean; }>();
 vi.mock('../lib/note-editing.js', () => ({ useNoteEditing: () => ({ flushEditors, refreshNotes, editorProps }) }));
-/** The note's editor, and its toolbar where the host keeps it, as the hosted editor portals it. */
-vi.mock('./NoteEditorHost.js', () => ({ HostedNoteEditor: ({ path, actionsSlot }: { path: string; actionsSlot?: HTMLElement | null; }) => createElement('div', null, createElement('textarea', { 'aria-label': `Editor ${path}`, 'defaultValue': 'body' }), actionsSlot && createPortal(createElement('div', { 'role': 'toolbar', 'aria-label': `Toolbar of ${path}` }), actionsSlot)) }));
+/** A note editor, were a card to mount one: a lane's cards never do. */
+vi.mock('./NoteEditorHost.js', () => ({ HostedNoteEditor: ({ path }: { path: string; }) => createElement('textarea', { 'aria-label': `Editor ${path}`, 'defaultValue': 'body' }) }));
 
 const REVISION = 'e'.repeat(40);
 let client: QueryClient;
@@ -44,6 +42,8 @@ const study: StudyController = { study: emptyStudyWorkspace(), save: async () =>
 
 let resizeCallbacks: ResizeObserverCallback[];
 beforeEach(() => {
+  nearSlots.all = true;
+  nearSlots.slots.clear();
   vi.mocked(SortableContext).mockClear();
   vi.mocked(useSortable).mockClear();
   flushEditors.mockReset().mockResolvedValue(true);
@@ -77,27 +77,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-let editingRef: CompilationEditing;
-const Editing = ({ children }: { children: ReactNode; }) => {
-  const editing = useCompilationEditing();
-  /* eslint-disable react/globals -- The test probe captures the hook's result for assertions after React commits. */
-  editingRef = editing;
-  /* eslint-enable react/globals */
-  return createElement(CompilationEditingProvider, { value: editing }, children);
-};
-const wrapper = ({ children }: { children: ReactNode; }) => createElement(QueryClientProvider, { client }, createElement(Editing, null, children));
+const wrapper = ({ children }: { children: ReactNode; }) => createElement(QueryClientProvider, { client }, children);
 
 const lane = (props: Partial<Parameters<typeof CompilationLane>[0]> = {}) => createElement(CompilationLane, { row, disabled: false, study, notebooks, assets: [], onOpen: () => {}, ...props });
 
-/** The editor of the note at `path`. */
-const editorOf = (path: string) => screen.findByLabelText(`Editor ${path}`);
-/** A phone's viewport, where a card reads until a double tap edits it. */
+/** A phone's viewport. */
 const phone = () => vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width'), addEventListener() {}, removeEventListener() {} }));
-const tap = (element: Element) => {
-  const touch = { clientX: 10, clientY: 10 };
-  fireEvent.touchStart(element, { touches: [touch], changedTouches: [touch] });
-  fireEvent.touchEnd(element, { touches: [], changedTouches: [touch] });
-};
 
 it('read-only: renders cards and scroll buttons but no editing controls', async () => {
   render(lane({ readOnly: true }), { wrapper });
@@ -197,49 +182,46 @@ const mouseClick = (element: Element, pointerType = 'mouse') => {
   fireEvent.pointerDown(element, { pointerType });
   fireEvent.click(element, { pointerType });
 };
-const cardOrder = () => [...document.querySelectorAll('[data-screen-item]')].map(element => element.getAttribute('data-screen-item'));
 
-it("makes every note card its note's editor at once: no click, no Edit, no Done, nothing reading in its place (E1)", async () => {
+// Lane simplified (spec): cards are for looking. Owner report (0.51.0): 「切換卡片模式則是非常卡頓」 — every card near the view mounted a note editor.
+it('shows every note card as it reads, with no editor on any device, and opens the note from a click on its body or title', async () => {
   const onOpen = vi.fn();
   render(lane({ row: two, onOpen }), { wrapper });
-  const [editorA, editorB] = [await editorOf('notes/nb1/a.md'), await editorOf('notes/nb1/b.md')];
-  expect(card('item-1')).toContainElement(editorA);
-  expect(card('item-2')).toContainElement(editorB);
-  await waitFor(() => expect(screen.queryByText('Body of A')).toBeNull());
-  expect(screen.queryByRole('button', { name: /^(Edit|Finish editing) / })).toBeNull();
-  expect(card('item-1')).not.toHaveAttribute('data-editing');
-  // A click in a card's editor is the editor's: it opens nothing.
-  mouseClick(await editorOf('notes/nb1/a.md'));
-  expect(onOpen).not.toHaveBeenCalled();
-  fireEvent.click(within(card('item-1')).getByRole('button', { name: 'Note A' }));
+  expect(await within(card('item-1')).findByText('Body of A')).toBeInTheDocument();
+  expect(within(card('item-2')).getByText('Body of B')).toBeInTheDocument();
+  expect(screen.queryByLabelText(/^Editor /)).toBeNull();
+  expect(document.querySelector('[data-inline-slot], .compilation-inline-body')).toBeNull();
+  expect(screen.queryByRole('toolbar')).toBeNull();
+  fireEvent.click(within(card('item-1')).getByText('Body of A'));
   expect(onOpen).toHaveBeenCalledTimes(1);
+  expect(onOpen.mock.calls[0][0]).toMatchObject({ id: 'item-1' });
+  fireEvent.click(within(card('item-2')).getByRole('button', { name: 'Note B' }));
+  expect(onOpen).toHaveBeenCalledTimes(2);
+  expect(onOpen.mock.calls[1][0]).toMatchObject({ id: 'item-2' });
+  cleanup();
+  phone();
+  render(lane({ row: two, onOpen }), { wrapper });
+  expect(await within(card('item-1')).findByText('Body of A')).toBeInTheDocument();
+  expect(screen.queryByLabelText(/^Editor /)).toBeNull();
 });
 
-it("puts one toolbar at the top of the lane, the card in view's, and moves it to the card focus moves to", async () => {
+it('renders a note only on the cards near the part of the lane in view; the others show its opening words until they come near', async () => {
+  nearSlots.all = false;
+  nearSlots.slots.add('item-1');
+  const markdown = (path: string, title: string, body: string) => ({ id: title, path, notebookId: 'nb1', title, content: body, tags: [], metadata: {} });
+  vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ revision: REVISION, notes: [markdown('notes/nb1/a.md', 'Note A', '# A\n\nBody of **A**'), markdown('notes/nb1/b.md', 'Note B', '# B\n\nBody of **B**')] }), { headers: { 'Content-Type': 'application/json' } }));
   render(lane({ row: two }), { wrapper });
-  const top = document.querySelector<HTMLElement>('.screen-lane-header .screen-lane-actions')!;
-  expect(top.compareDocumentPosition(document.querySelector('.screen-lane-strip')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(await within(top).findByRole('toolbar', { name: 'Toolbar of notes/nb1/a.md' })).toBeInTheDocument();
-  act(() => screen.getByLabelText('Editor notes/nb1/b.md').focus());
-  expect(await within(top).findByRole('toolbar', { name: 'Toolbar of notes/nb1/b.md' })).toBeInTheDocument();
-  expect(within(top).getAllByRole('toolbar')).toHaveLength(1);
-  expect(card('item-1').querySelector('[role="toolbar"]')).toBeNull();
+  await waitFor(() => expect(card('item-1').querySelector('.screen-markdown strong')).toHaveTextContent('A'));
+  expect(card('item-2').querySelector('.screen-markdown')).toBeNull();
+  expect(within(card('item-2')).getByText('Body of B')).toHaveClass('screen-summary');
 });
 
-it('drags a card by its header row only, while it holds focus too: a press in its editor starts no drag, so it selects text (E12)', async () => {
+it('drags a card by its header row only', async () => {
   const onDragStart = vi.fn();
   render(createElement(DndContext, { onDragStart }, lane({ row: two, onRemove: vi.fn() })), { wrapper });
-  const editor = await editorOf('notes/nb1/a.md');
-  act(() => editor.focus());
-  await waitFor(() => expect(editingRef.focused?.slot).toBe('item-1'));
-  const sortable = (id: string) => vi.mocked(useSortable).mock.calls.filter(([args]) => args.id === id).at(-1)?.[0];
-  expect(sortable('item-1')?.disabled).toEqual({ draggable: false, droppable: false });
+  const body = await within(card('item-1')).findByText('Body of A');
   expect(draggable('Note A')).toBe(true);
-  expect(editor.closest('[data-drag]')).toBeNull();
-  fireEvent.pointerDown(editor, { isPrimary: true, button: 0, clientX: 10, clientY: 10 });
-  fireEvent.pointerMove(editor, { isPrimary: true, clientX: 60, clientY: 10 });
-  fireEvent.pointerUp(editor, { isPrimary: true });
-  expect(onDragStart).not.toHaveBeenCalled();
+  expect(body.closest('[data-drag]')).toBeNull();
   fireEvent.pointerDown(card('item-1').querySelector('.screen-card-header')!, { isPrimary: true, button: 0, clientX: 10, clientY: 10 });
   await waitFor(() => expect(onDragStart).toHaveBeenCalledTimes(1));
   expect(onDragStart.mock.calls[0][0].active.id).toBe('item-1');
@@ -248,89 +230,12 @@ it('drags a card by its header row only, while it holds focus too: a press in it
   await act(async () => void await new Promise(resolve => setTimeout(resolve, 0)));
 });
 
-it('keeps asset and folder cards as they are, with no editor (E14)', async () => {
+it('keeps asset cards as they are (E14)', async () => {
   const mixed: CompilationRow = { ...two, items: [{ id: 'asset-1', kind: 'asset', notebookId: 'nb1', path: 'notes/nb1/x.pdf' }, { id: 'item-1', kind: 'note', notebookId: 'nb1', path: 'notes/nb1/a.md' }] };
   render(lane({ row: mixed, assets: [{ notebookId: 'nb1', path: 'notes/nb1/x.pdf', name: 'x.pdf', size: 2048, rawUrl: '/x.pdf' } as never] }), { wrapper });
-  await editorOf('notes/nb1/a.md');
-  expect(card('asset-1').querySelector('.compilation-inline-body')).toBeNull();
+  await within(card('item-1')).findByText('Body of A');
+  expect(card('asset-1').querySelector('.screen-file')).toHaveTextContent('x.pdf');
   expect(within(card('asset-1')).queryByRole('textbox')).toBeNull();
-  expect(card('item-1').querySelector('.compilation-inline-body')).not.toBeNull();
-});
-
-it('holds the card order while a card holds focus, and applies the live order once focus leaves the compilation (E11)', async () => {
-  const reversed: CompilationRow = { ...two, items: [itemB, itemA] };
-  const { rerender } = render(lane({ row: two }), { wrapper });
-  const editor = await editorOf('notes/nb1/a.md');
-  act(() => editor.focus());
-  rerender(lane({ row: reversed }));
-  expect(cardOrder()).toEqual(['item-1', 'item-2']);
-  act(() => editingRef.leave());
-  await waitFor(() => expect(cardOrder()).toEqual(['item-2', 'item-1']));
-});
-
-it('keeps the focused card and its editor across the 560px threshold and scrolls it into view (L6, L7)', async () => {
-  const scrollIntoView = vi.fn();
-  Element.prototype.scrollIntoView = scrollIntoView;
-  render(compilationView('900px', { row: two }), { wrapper });
-  const editor = await editorOf('notes/nb1/b.md');
-  act(() => editor.focus());
-  scrollIntoView.mockClear();
-  resizeTo(400);
-  expect(document.querySelector('.screen-lane')).toHaveAttribute('data-orientation', 'vertical');
-  expect(screen.getByLabelText('Editor notes/nb1/b.md')).toBe(editor);
-  expect(scrollIntoView).toHaveBeenCalledTimes(1);
-  expect(scrollIntoView.mock.contexts[0]).toBe(card('item-2'));
-  resizeTo(700);
-  expect(screen.getByLabelText('Editor notes/nb1/b.md')).toBe(editor);
-  expect(scrollIntoView).toHaveBeenCalledTimes(2);
-  delete (Element.prototype as { scrollIntoView?: unknown; }).scrollIntoView;
-});
-
-it('keeps the focused card a note card when its note leaves the loaded page, until focus leaves (E11)', async () => {
-  const dynamic: CompilationRow = { id: 'row-3', path: 'notes/nb1/live.compilation.yml', name: 'Live', view: 'small', notebookId: 'nb1', kind: 'dynamic', source: { kind: 'folder', path: 'notes/nb1', recursive: true, notebookId: 'nb1' } };
-  render(lane({ row: dynamic }), { wrapper });
-  act(() => void editorOf('notes/nb1/a.md').then(editor => editor.focus()));
-  await waitFor(() => expect(editingRef.focused?.slot).toBe('dynamic:row-3:notes/nb1/a.md'));
-  // An autosave moves the note out of the page the lane loaded: the next fetch no longer lists it.
-  vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ revision: REVISION, notes: [{ id: 'b', path: 'notes/nb1/b.md', notebookId: 'nb1', title: 'Note B', content: 'Body of B', tags: [], metadata: {} }] }), { headers: { 'Content-Type': 'application/json' } }));
-  await act(async () => {
-    await client.invalidateQueries();
-  });
-  await waitFor(() => expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThan(1));
-  expect(screen.getByLabelText('Editor notes/nb1/a.md')).toBeInTheDocument();
-  expect(within(card('dynamic:row-3:notes/nb1/a.md')).queryByText('This item may have moved or been deleted.')).toBeNull();
-  act(() => editingRef.leave());
-  await waitFor(() => expect(document.querySelector('[data-screen-item="dynamic:row-3:notes/nb1/a.md"]')).toBeNull());
-  expect(await editorOf('notes/nb1/b.md')).toBeInTheDocument();
-});
-
-it('holds same-named notes of different folders apart while one holds focus, as a note id is not unique (E11)', async () => {
-  const notesAt = ['x', 'y'].map(folder => ({ id: 'index', path: `notes/nb1/${folder}/index.md`, notebookId: 'nb1', title: `Index ${folder}`, content: `Body of ${folder}`, tags: [], metadata: {} }));
-  vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ revision: REVISION, notes: notesAt }), { headers: { 'Content-Type': 'application/json' } }));
-  const same: CompilationRow = { ...row, view: 'small', items: ['x', 'y'].map(folder => ({ id: `pin-${folder}`, kind: 'note' as const, notebookId: 'nb1', path: `notes/nb1/${folder}/index.md` })) };
-  render(lane({ row: same }), { wrapper });
-  act(() => void editorOf('notes/nb1/x/index.md').then(editor => editor.focus()));
-  await waitFor(() => expect(editingRef.focused?.slot).toBe('pin-x'));
-  expect(card('pin-x')).toContainElement(screen.getByLabelText('Editor notes/nb1/x/index.md'));
-  expect(card('pin-y')).toContainElement(screen.getByLabelText('Editor notes/nb1/y/index.md'));
-  expect(screen.queryByText('This item may have moved or been deleted.')).toBeNull();
-});
-
-it('reads on a phone: a double tap edits a card with its toolbar and Done at the top of the lane, and Done returns it to reading', async () => {
-  phone();
-  render(lane({ row: two }), { wrapper });
-  const body = await screen.findByText('Body of A');
-  expect(screen.queryByLabelText('Editor notes/nb1/a.md')).toBeNull();
-  tap(body);
-  fireEvent.pointerDown(body, { pointerType: 'touch' });
-  fireEvent.click(body);
-  tap(body);
-  await waitFor(() => expect(card('item-1')).toHaveAttribute('data-editing'));
-  const top = document.querySelector<HTMLElement>('.compilation-lane-toolbar')!;
-  fireEvent.click(within(top).getByRole('button', { name: 'Finish editing Note A' }));
-  await waitFor(() => expect(card('item-1')).not.toHaveAttribute('data-editing'));
-  expect(flushEditors).toHaveBeenCalledWith(['nb1:notes/nb1/a.md']);
-  expect(screen.getByText('Body of A')).toBeInTheDocument();
 });
 
 it('shows a folder outside its notebook as missing, never the notebook it falls back to (AC3)', async () => {
@@ -370,10 +275,8 @@ it('removes a divider alone, keeping its items, and offers no Edit or open on it
 /** The lane inside the drag context and reorder the compilation view gives it, storing where a move leaves the items. */
 function DragHarness({ start, onMoved }: { start: CompilationRow; onMoved: (ids: string[]) => void; }) {
   const [current, setCurrent] = useState(start);
-  const { rehold } = useCompilationEditingContext();
   const reorder = (id: string, target: string) => {
     if (current.kind !== 'custom') return;
-    rehold();
     const moved = moveCompilationItem({ rows: [current] }, id, current.id, current.items.findIndex(item => item.id === target)).rows[0];
     setCurrent(moved);
     if (moved.kind === 'custom') onMoved(moved.items.map(item => item.id));
