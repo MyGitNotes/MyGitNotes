@@ -855,6 +855,7 @@ export const zhTW: Record<TranslationKey, string> = {
   'boards.sections': '{count} 個區塊',
   'boards.dynamicTag': '卡片來自標籤',
   'boards.dynamicFolder': '卡片來自資料夾',
+  'boards.dynamicFilter': '卡片來自篩選',
   'boards.edited': '{date} 編輯',
   'boards.back': '白板',
   'boards.breadcrumb': '白板位置',

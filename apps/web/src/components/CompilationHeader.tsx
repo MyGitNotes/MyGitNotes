@@ -53,6 +53,13 @@ export interface CompilationHeaderProps {
   lead?: ReactNode;
 }
 
+/** A dynamic source in a few words: its tags as `#tag`, its folders and status. */
+function sourceSummary(source: Extract<CompilationRow, { kind: 'dynamic'; }>['source']): string {
+  if (source.kind === 'tag') return `#${source.tag}`;
+  if (source.kind === 'folder') return source.path;
+  return [...source.tags.map(tag => `#${tag}`), ...source.folders, ...(source.status ? [source.status] : [])].join(' · ');
+}
+
 /** The compilation's name, source and the controls shared by its arrangements. */
 export function CompilationHeader({ row, count, disabled, readOnly, notebooks, facets, onStudy, onView, onAdd, onSort, onEditOrder, onArrange, onRename, onStudyChange, onCreateInSource, scrollButton, extra, noteActions, hideQuery = false, hideArrangement = false, lead }: CompilationHeaderProps) {
   const { t } = useTranslation();
@@ -61,7 +68,7 @@ export function CompilationHeader({ row, count, disabled, readOnly, notebooks, f
   const filtered = Boolean(query.status);
   const labelOf = useStatusLabel(notebooks.find(notebook => notebook.id === row.notebookId)?.statuses);
   const statuses = noteQueryStatuses(notebooks, row.notebookId, Object.keys(facets?.[row.notebookId]?.statuses || {}));
-  const source = row.kind === 'dynamic' ? row.source.kind === 'tag' ? `#${row.source.tag}` : row.source.path : '';
+  const source = row.kind === 'dynamic' ? sourceSummary(row.source) : '';
   return (
     <header className='screen-lane-header'>
       <div className='screen-lane-heading'>

@@ -205,6 +205,8 @@ export function spliceTopLevelField(raw: string, key: string, value: string | re
 /** Writes the known fields first, then the external fields in source order. */
 export function stringifyCompilationYaml(document: Document, extensions?: CompilationYamlExtensions): string {
   if (extensions && YAML.isMap(document.contents)) document.contents.items.push(...extensions.entries);
+  unpaddedFocusSequences(document);
+  for (const list of sourceLists(document)) unpadded(list);
   // A double-quoted scalar with line breaks stays on one line, as `\n`, however long: a board entry is one line.
   return document.toString({ lineWidth: 0, doubleQuotedMinMultiLineLength: Number.MAX_SAFE_INTEGER });
 }
@@ -228,10 +230,58 @@ function flowBoardEntries(document: Document) {
   }
 }
 
+/** Writes a flow sequence as `[a, b]`, its entries padded as the document's flow mappings are (`[{ item: n1 }]`). */
+function unpadded(seq: YAML.YAMLSeq) {
+  const render = seq.toString.bind(seq);
+  seq.toString = (...args: Parameters<typeof render>) => {
+    const source = render(...args);
+    // A one-line flow sequence is `[`, the padding, its entries, the padding and `]`; a block sequence, or one spread over lines, keeps its form.
+    return source.startsWith('[ ') && source.endsWith(' ]') ? `[${source.slice(2, -2)}]` : source;
+  };
+}
+
+/** The Focus block's flow sequences, such as a pane's tabs, are written without padding, as the format's example has them. */
+function unpaddedFocusSequences(document: Document) {
+  const focus = document.get('focus', true);
+  if (!YAML.isMap(focus)) return;
+  YAML.visit(focus, {
+    Seq(_key, seq) {
+      unpadded(seq);
+    },
+  });
+}
+
+/** Writes each Focus pane as a one-line flow mapping, so opening or closing a tab changes one line; splits stay in block style. */
+function flowFocusPanes(document: Document) {
+  const focus = document.get('focus', true);
+  if (!YAML.isMap(focus)) return;
+  const stack: unknown[] = [focus.get('root', true)];
+  for (let node = stack.pop(); node; node = stack.pop()) {
+    if (!YAML.isMap(node)) continue;
+    const children = node.get('children', true);
+    if (YAML.isSeq(children)) stack.push(...children.items);
+    else node.flow = true;
+  }
+}
+
+/** Writes a filter source's tags and folders as one-line flow lists (`tags: [seminar, reading]`), as the format's example has them. */
+function flowSourceLists(document: Document) {
+  for (const list of sourceLists(document)) list.flow = true;
+}
+
+/** A filter source's `tags` and `folders` lists. */
+function sourceLists(document: Document): YAML.YAMLSeq[] {
+  const source = document.get('source', true);
+  if (!YAML.isMap(source)) return [];
+  return ['tags', 'folders'].map(key => source.get(key, true)).filter(list => YAML.isSeq(list));
+}
+
 /** Builds a fresh known section in the source schema so external tagged scalars can still stringify. */
 export function writeCompilationYaml(known: object, extensions?: CompilationYamlExtensions): string {
   const document = new YAML.Document(known, { schema: extensions?.schema });
   if (extensions?.directives) document.directives = extensions.directives.clone();
   flowBoardEntries(document);
+  flowFocusPanes(document);
+  flowSourceLists(document);
   return stringifyCompilationYaml(document, extensions);
 }

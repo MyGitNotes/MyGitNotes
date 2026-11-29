@@ -11,7 +11,7 @@ export interface BoardTile {
   cards?: number;
   sections?: number;
   /** What a dynamic board's cards come from. */
-  source?: 'tag' | 'folder';
+  source?: 'tag' | 'folder' | 'filter';
   /** When the file was last edited, in milliseconds; 0 when nothing says. */
   updated: number;
 }
@@ -32,7 +32,7 @@ export function boardTiles(entries: readonly NoteListItem[]): BoardTile[] {
   const tiles = entries.filter(entry => entry.kind === 'compilation' && !entry.invalid && isListedBoard(entry.metadata)).map((entry): BoardTile => {
     const metadata = entry.metadata;
     const description = typeof metadata.description === 'string' && metadata.description.trim() ? metadata.description : undefined;
-    const dynamic = metadata.sourceKind === 'tag' || metadata.sourceKind === 'folder' ? metadata.sourceKind : undefined;
+    const dynamic = metadata.sourceKind === 'tag' || metadata.sourceKind === 'folder' || metadata.sourceKind === 'filter' ? metadata.sourceKind : undefined;
     return { path: entry.path, notebookId: entry.notebookId, title: entry.title, ...(description ? { description } : {}), ...(dynamic ? { source: dynamic } : { cards: count(metadata.itemCount), sections: count(metadata.chapterCount) }), updated: noteUpdatedTime(entry) };
   });
   return tiles.sort((a, b) => b.updated - a.updated || a.title.localeCompare(b.title));

@@ -1,40 +1,10 @@
 import { type CompilationFile, type CompilationFileItem, parseCompilation, serializeCompilation } from './compilation.js';
 import type { BoardArrow, BoardCard, BoardSection, BoardText, CompilationBoard } from './compilation-board.js';
 import { compilationExtensions, type CompilationYamlExtensions, extensionEntries, extensionsFromPairs, extensionsShape } from './compilation-yaml.js';
+import { CONFLICT, type Merged, mergeWhole, plain, sameCompilationValue, winner } from './compilation-merge-values.js';
+import { mergeFocus } from './compilation-focus.js';
 
-const plain = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value));
-
-/**
- * Deep equality of parsed YAML values; an absent key equals one holding `undefined`. Maps compare by typed key, so `1`
- * and `"1"` stay apart; dates by time, binary by bytes. Any other object equals only itself, so an unknown kind of value
- * reads as changed and conflicts rather than merging away.
- */
-export function sameCompilationValue(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, index) => sameCompilationValue(value, b[index]));
-  if (a instanceof Map || b instanceof Map) return a instanceof Map && b instanceof Map && a.size === b.size && [...a].every(([key, value]) => b.has(key) && sameCompilationValue(value, b.get(key)));
-  if (a instanceof Set || b instanceof Set) return a instanceof Set && b instanceof Set && a.size === b.size && [...a].every(value => b.has(value));
-  if (a instanceof Date || b instanceof Date) return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
-  if (ArrayBuffer.isView(a) || ArrayBuffer.isView(b)) return ArrayBuffer.isView(a) && ArrayBuffer.isView(b) && sameCompilationValue([...new Uint8Array(a.buffer, a.byteOffset, a.byteLength)], [...new Uint8Array(b.buffer, b.byteOffset, b.byteLength)]);
-  if (plain(a) && plain(b)) return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(key => sameCompilationValue(a[key], b[key]));
-  return false;
-}
-
-/** A conflict, or the merged value; `undefined` means absent. */
-type Merged<T> = { conflict: true; } | { conflict: false; value: T | undefined; };
-const CONFLICT = { conflict: true } as const;
-
-/** Which side's value stands: one side changed it, that side; both changed it alike, local; both differently, neither. */
-function winner(base: unknown, local: unknown, remote: unknown): 'local' | 'remote' | undefined {
-  if (sameCompilationValue(local, remote) || sameCompilationValue(base, remote)) return 'local';
-  if (sameCompilationValue(base, local)) return 'remote';
-}
-
-/** The value of the side that stands, taken whole. */
-function mergeWhole<T>(base: T | undefined, local: T | undefined, remote: T | undefined): Merged<T> {
-  const side = winner(base, local, remote);
-  return side ? { conflict: false, value: side === 'local' ? local : remote } : CONFLICT;
-}
+export { sameCompilationValue } from './compilation-merge-values.js';
 
 /** As `mergeWhole`, but a mapping changed on both sides merges key by key, so two edits of different keys both stand. */
 function mergeFields(base: unknown, local: unknown, remote: unknown): Merged<unknown> {
@@ -195,20 +165,21 @@ function mergeExtensions(sides: (CompilationYamlExtensions | undefined)[]): Merg
   return { conflict: false, value: extensionsFromPairs(pairs.map(pair => pair.pair), sides[1] ?? sides[2]) };
 }
 
-/** The fields merged as values; `items` and `board` merge by entry. */
+/** The fields merged as values, `source` whole; `items` and `board` merge by entry, `focus` by node. */
 const FIELDS = ['version', 'id', 'title', 'description', 'arrangement', 'size', 'tags', 'status', 'source', 'sort', 'group', 'manualOrder', 'study', 'progression', 'graph'] as const;
 
 /**
  * Merges two compilations made from `base` by entry: items by id; board cards by item or path, sections by heading or
- * folder, texts and arrows by id; every other field, and each external field, as a value. One side's change wins, equal
- * changes agree, and different changes of one entry or field conflict, as do external fields that cannot be merged
- * without loss (`mergeExtensions`). The result is not validated: a merge of valid files can still name what the other
- * side removed.
+ * folder, texts and arrows by id; Focus nodes by id (`mergeFocus`); every other field, and each external field, as a
+ * value. One side's change wins, equal changes agree, and different changes of one entry or field conflict, as do
+ * external fields that cannot be merged without loss (`mergeExtensions`). The result is not validated: a merge of valid
+ * files can still name what the other side removed.
  */
 export function mergeCompilationFiles(base: CompilationFile, local: CompilationFile, remote: CompilationFile): { conflict: true; } | { conflict: false; file: CompilationFile; } {
   const file: Record<string | symbol, unknown> = {};
   for (const field of FIELDS) {
-    const merged = mergeFields(base[field], local[field], remote[field]);
+    // A source is one filter: two different changes of it conflict rather than mix into a filter neither side chose.
+    const merged = field === 'source' ? mergeWhole(base[field], local[field], remote[field]) : mergeFields(base[field], local[field], remote[field]);
     if (merged.conflict) return CONFLICT;
     if (merged.value !== undefined) file[field] = merged.value;
   }
@@ -221,6 +192,9 @@ export function mergeCompilationFiles(base: CompilationFile, local: CompilationF
   const board = mergeBoard(base.board, local.board, remote.board);
   if (board.conflict) return CONFLICT;
   if (board.value) file.board = board.value;
+  const focus = mergeFocus(base.focus, local.focus, remote.focus);
+  if (focus.conflict) return CONFLICT;
+  if (focus.value) file.focus = focus.value;
   const extensions = mergeExtensions([base, local, remote].map(side => side[compilationExtensions]));
   if (extensions.conflict) return CONFLICT;
   if (extensions.value) file[compilationExtensions] = extensions.value;

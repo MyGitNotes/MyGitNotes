@@ -31,6 +31,8 @@ describe('the 白板 page list', () => {
     const [board, dynamic] = boardTiles(entries);
     expect(board).toEqual({ path: 'notes/thesis/board.compilation.yml', notebookId: 'thesis', title: '第三章', description: '口試前定稿', cards: 2, sections: 1, updated: Date.parse('2026-11-24T09:00:00Z') });
     expect(dynamic).toEqual({ path: 'notes/thesis/dynamic.compilation.yml', notebookId: 'thesis', title: '標籤白板', source: 'tag', updated: Date.parse('2026-11-23T09:00:00Z') });
+    const filtered = entry('filtered', '2026-11-23T09:00:00Z', 'version: 1\nid: filtered\ntitle: 篩選白板\narrangement: board\nsource: { kind: filter, tags: [thesis, draft], match: all }\n');
+    expect(boardTiles([filtered])).toEqual([{ path: 'notes/thesis/filtered.compilation.yml', notebookId: 'thesis', title: '篩選白板', source: 'filter', updated: Date.parse('2026-11-23T09:00:00Z') }]);
   });
 
   it('indexes every compilation that opens by id, saying which the list holds, for the former graph addresses', () => {

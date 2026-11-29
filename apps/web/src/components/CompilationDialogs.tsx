@@ -42,7 +42,9 @@ function CompilationRowDialog({ notebooks, assets, folders, selectedNotebookId, 
   const folderNotebookId = source?.kind === 'folder' && folder === source.path ? source.notebookId : notebookId;
   const folderOptions = compilationFolderOptions(nb, folders, assets).map(folder => ({ value: folder.path, label: folder.title }));
   if (source?.kind === 'folder' && !folderOptions.some(option => option.value === source.path)) folderOptions.push({ value: source.path, label: source.path });
-  const draftRow: CompilationRow = kind === 'custom' ? { id: row?.id || 'draft', name: name || 'draft', view, notebookId, path: row?.path ?? '', kind: 'custom', items: row?.kind === 'custom' ? row.items : [] } : { id: row?.id || 'draft', name: name || 'draft', view, notebookId, path: row?.path ?? '', kind: 'dynamic', source: kind === 'tag' ? { kind: 'tag', tag, notebookId } : { kind: 'folder', notebookId: folderNotebookId, path: folder || nb?.root || '', recursive } };
+  // A general filter has no fields here yet; an edit keeps it as it is.
+  const filter = source?.kind === 'filter' ? source : undefined;
+  const draftRow: CompilationRow = kind === 'custom' ? { id: row?.id || 'draft', name: name || 'draft', view, notebookId, path: row?.path ?? '', kind: 'custom', items: row?.kind === 'custom' ? row.items : [] } : { id: row?.id || 'draft', name: name || 'draft', view, notebookId, path: row?.path ?? '', kind: 'dynamic', source: filter ?? (kind === 'tag' ? { kind: 'tag', tag, notebookId } : { kind: 'folder', notebookId: folderNotebookId, path: folder || nb?.root || '', recursive }) };
   const progression = customProgression || defaultStudyProgression(studyLaneStatuses(draftRow, notebooks)) || { stages: [], easy: 'two' as const };
   const facets = useNoteFacets(true);
   const tags = Object.keys(facets.facets?.[notebookId]?.tags || {}).sort();
@@ -60,9 +62,9 @@ function CompilationRowDialog({ notebooks, assets, folders, selectedNotebookId, 
             setAdvancedOpen(true);
             return;
           }
-          const base = { ...compilationExtraFields(row), id: row?.id || crypto.randomUUID(), notebookId, path: row?.path ?? '', ...(row?.tags ? { tags: row.tags } : {}), ...(row?.status ? { status: row.status } : {}), name: name.trim() || t(kind === 'custom' ? 'screen.custom' : 'screen.dynamic'), view, ...(row?.graph ? { graph: row.graph } : {}), ...(row?.board ? { board: row.board } : {}), ...(studyChanged ? { study: { ...row?.study, filter: studyFilter, dueFirst: true } } : row?.study ? { study: row.study } : {}), ...(studyChanged && result.success ? { progression: result.data } : row?.progression ? { progression: row.progression } : {}) };
+          const base = { ...compilationExtraFields(row), id: row?.id || crypto.randomUUID(), notebookId, path: row?.path ?? '', ...(row?.tags ? { tags: row.tags } : {}), ...(row?.status ? { status: row.status } : {}), name: name.trim() || t(kind === 'custom' ? 'screen.custom' : 'screen.dynamic'), view, ...(row?.graph ? { graph: row.graph } : {}), ...(row?.board ? { board: row.board } : {}), ...(row?.focus ? { focus: row.focus } : {}), ...(studyChanged ? { study: { ...row?.study, filter: studyFilter, dueFirst: true } } : row?.study ? { study: row.study } : {}), ...(studyChanged && result.success ? { progression: result.data } : row?.progression ? { progression: row.progression } : {}) };
           const sort = row?.kind === 'dynamic' ? { ...(row.sort ? { sort: row.sort } : {}), ...(row.manualOrder ? { manualOrder: row.manualOrder } : {}) } : {};
-          onApply(kind === 'custom' ? { ...base, kind: 'custom', items: row?.kind === 'custom' ? row.items : [] } : { ...base, kind: 'dynamic', ...sort, ...(group === 'folder' ? { group: 'folder' as const } : {}), source: kind === 'tag' ? { kind: 'tag', tag: tag.trim(), notebookId } : { kind: 'folder', notebookId: folderNotebookId, path: folder || nb!.root, recursive } });
+          onApply(kind === 'custom' ? { ...base, kind: 'custom', items: row?.kind === 'custom' ? row.items : [] } : { ...base, kind: 'dynamic', ...sort, ...(group === 'folder' ? { group: 'folder' as const } : {}), source: filter ?? (kind === 'tag' ? { kind: 'tag', tag: tag.trim(), notebookId } : { kind: 'folder', notebookId: folderNotebookId, path: folder || nb!.root, recursive }) });
           onClose();
         }}
       >
@@ -70,7 +72,7 @@ function CompilationRowDialog({ notebooks, assets, folders, selectedNotebookId, 
           {t('screen.rowName')}
           <input className='ui-control' aria-label={t('screen.rowName')} value={name} maxLength={100} onChange={e => setName(e.target.value)} autoFocus />
         </label>
-        {(!row || row.kind === 'dynamic') && (
+        {(!row || row.kind === 'dynamic') && !filter && (
           <label>
             {t('screen.rowType')}
             <Select value={kind} disabled={disabled} onValueChange={setKind} options={options} />
