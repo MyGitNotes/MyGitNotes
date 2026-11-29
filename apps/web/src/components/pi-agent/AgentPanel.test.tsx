@@ -116,6 +116,23 @@ it("names the book's section being read as the file, with its caret in the note'
   expect(tools.send).toHaveBeenCalledWith('Fix', { file: 'notes/plan.md', notebookId: 'nb', compilation: 'notes/reading.compilation.yml', line: 5, column: 5 });
 });
 
+// A book's sections can take turns in view while they lay out; a note found once must not wait for another answer each time it comes back.
+it('names a note it found before at once when it comes back, without waiting for the server again', async () => {
+  let answer = true;
+  const locate = vi.fn((path: string) => answer ? Promise.resolve(`/home/me/workspace/${path}`) : new Promise<string>(() => {}));
+  const at = (path: string) => ({ notebookId: 'nb', path, compilation: 'notes/book.compilation.yml', rank: 'section' as const });
+  const view = render(createElement(PiAgentContext.Provider, { value: agent({ target: at('notes/a.md'), locate }) }, createElement(AgentPanel)));
+  await waitFor(() => expect(tooltipText(contextChip())).toContain('/home/me/workspace/notes/a.md'));
+  view.rerender(createElement(PiAgentContext.Provider, { value: agent({ target: at('notes/b.md'), locate }) }, createElement(AgentPanel)));
+  await waitFor(() => expect(tooltipText(contextChip())).toContain('/home/me/workspace/notes/b.md'));
+  answer = false;
+  const value = agent({ target: at('notes/a.md'), locate });
+  view.rerender(createElement(PiAgentContext.Provider, { value }, createElement(AgentPanel)));
+  write('Fix');
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  expect(value.send).toHaveBeenCalledWith('Fix', { file: 'notes/a.md', compilation: 'notes/book.compilation.yml' });
+});
+
 it('names a lane or board as both the file and the compilation, while no note is open', async () => {
   const value = agent({ target: { notebookId: 'nb', path: 'notes/reading.compilation.yml', compilation: 'notes/reading.compilation.yml', rank: 'container' }, noteTools: true });
   panel(value);
