@@ -25,19 +25,23 @@ export interface BookChapterProps {
   onOpen: (item: CompilationItem, note?: NoteListItem) => void;
   onLiveTitle: (anchor: string, title: string | undefined) => void;
   onEntries: (chapterId: string, entries: BookEntry[], leaving?: boolean) => void;
-  /** 1 for an item under a chapter heading, which sits one heading level down; 0 otherwise. */
-  depth?: 0 | 1;
+  /** The item's heading level: 2 for a chapter, 3 for an item under a chapter heading, 4 for a subsection. */
+  level?: BookLevel;
 }
+
+/** A book's heading levels: chapter, book section, subsection; the contents never go deeper. */
+export type BookLevel = 2 | 3 | 4;
+const HEADINGS = { 2: 'h2', 3: 'h3', 4: 'h4' } as const;
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i;
 
 /** A chapter that is not a note section: a heading with the title, then what the item shows. */
-function ChapterFrame({ chapter, depth, onOpen, children }: { chapter: Chapter; depth: 0 | 1; onOpen: BookChapterProps['onOpen']; children: ReactNode; }) {
+function ChapterFrame({ chapter, level, onOpen, children }: { chapter: Chapter; level: BookLevel; onOpen: BookChapterProps['onOpen']; children: ReactNode; }) {
   const { t } = useTranslation();
   const { item, title, anchor } = chapter;
-  const Heading = depth ? 'h3' : 'h2';
+  const Heading = HEADINGS[level];
   return (
-    <section className='compilation-book-section' data-level={2 + depth} data-kind={item.kind}>
+    <section className='compilation-book-section' data-level={level} data-kind={item.kind}>
       <div className='compilation-book-heading-row'>
         <Heading className='compilation-book-heading' data-book-anchor={anchor} tabIndex={-1}>
           <Tooltip label={title}>
@@ -74,18 +78,18 @@ function YouTubeChapter({ item, title }: { item: Extract<CompilationItem, { kind
  * place (one note, one draft, one editor): Edit and the title open the whole note in zoom at the heading, and a click on
  * the body does nothing. A heading that is gone shows the missing notice and a way to open the whole note.
  */
-function AnchoredChapter({ chapter, depth, writable, onOpen }: Pick<BookChapterProps, 'chapter' | 'writable' | 'onOpen'> & { depth: 0 | 1; }) {
+function AnchoredChapter({ chapter, level, writable, onOpen }: Pick<BookChapterProps, 'chapter' | 'writable' | 'onOpen'> & { level: BookLevel; }) {
   const { t } = useTranslation();
   const { editorProps } = useNoteEditing();
   const { item, note, section, title, anchor } = chapter;
   const tableLabel = t('preview.scrollableTable');
   const html = useMemo(() => section && note ? renderNote(section.body, note.path, tableLabel, youtubeLabels(t), note.notebookId, { noteLang: noteLanguageTag(note.metadata) }) : '', [section, note, tableLabel, t]);
   if (item.kind !== 'note' || !note) return null;
-  const Heading = depth ? 'h3' : 'h2';
+  const Heading = HEADINGS[level];
   const label = t('compilation.editNote', { title });
   const editable = writable && section && !editorProps({ ...note, content: note.content ?? '' }).readOnly;
   return (
-    <section className='compilation-book-section' data-level={2 + depth} data-kind='note' data-anchored>
+    <section className='compilation-book-section' data-level={level} data-kind='note' data-anchored>
       <div className='compilation-book-heading-row'>
         <Heading className='compilation-book-heading' data-book-anchor={anchor} tabIndex={-1}>
           <Tooltip label={title}>
@@ -132,7 +136,7 @@ function HeadingChapter({ chapter, ...props }: BookChapterProps) {
           ? members.map(member => (
             <Fragment key={member.id}>
               <InsertGap at={{ before: member.id }} />
-              <BookChapter {...props} chapter={member} depth={1} />
+              <BookChapter {...props} chapter={member} level={3} />
             </Fragment>
           ))
           : (
@@ -148,23 +152,23 @@ function HeadingChapter({ chapter, ...props }: BookChapterProps) {
 
 /** One chapter of the book, by kind: a chapter heading with its items, a note section, an asset, a video, a folder's note sections, or a missing notice in place. */
 export function BookChapter(props: BookChapterProps) {
-  const { chapter, assets, writable, onOpen, onLiveTitle, onEntries, depth = 0 } = props;
+  const { chapter, assets, writable, onOpen, onLiveTitle, onEntries, level = 2 } = props;
   const { t } = useTranslation();
   const { item, note, asset, title, anchor } = chapter;
   if (item.kind === 'heading') return <HeadingChapter {...props} />;
-  if (item.kind === 'note' && note && item.anchor) return <AnchoredChapter chapter={chapter} depth={depth} writable={writable} onOpen={onOpen} />;
+  if (item.kind === 'note' && note && item.anchor) return <AnchoredChapter chapter={chapter} level={level} writable={writable} onOpen={onOpen} />;
   if (item.kind === 'note' && note) {
-    return <BookSection anchor={anchor} slot={item.id} level={depth ? 3 : 2} note={note} writable={writable} onOpenZoom={() => onOpen(item, note)} onLiveTitle={onLiveTitle} />;
+    return <BookSection anchor={anchor} slot={item.id} level={level} note={note} writable={writable} onOpenZoom={() => onOpen(item, note)} onLiveTitle={onLiveTitle} />;
   }
   if (item.kind === 'folder' && !chapter.missing) {
     return (
-      <section className='compilation-book-section' data-level={2 + depth} data-kind='folder'>
-        <BookFolder item={item} anchor={anchor} title={title} level={depth ? 3 : 2} assets={assets} writable={writable} onOpen={onOpen} onLiveTitle={onLiveTitle} onEntries={onEntries} />
+      <section className='compilation-book-section' data-level={level} data-kind='folder'>
+        <BookFolder item={item} anchor={anchor} title={title} level={level} assets={assets} writable={writable} onOpen={onOpen} onLiveTitle={onLiveTitle} onEntries={onEntries} />
       </section>
     );
   }
   return (
-    <ChapterFrame chapter={chapter} depth={depth} onOpen={onOpen}>
+    <ChapterFrame chapter={chapter} level={level} onOpen={onOpen}>
       {item.kind === 'note' && !chapter.missing ? <LoadingStatus className='screen-summary'>{t('notes.loading')}</LoadingStatus> : item.kind === 'asset' && asset
         ? IMAGE.test(asset.name)
           ? (

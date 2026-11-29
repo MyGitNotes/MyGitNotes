@@ -66,12 +66,13 @@ export const allChapters = (chapters: readonly BookChapter[]): BookChapter[] => 
 
 /**
  * The contents list: every chapter in order, each folder's note sections beneath it, and the live title
- * of the section being edited in place of the saved one.
+ * of the section being edited in place of the saved one. A chapter reports its sections at levels relative to its
+ * own (a folder's notes at 1), placed under it and never deeper than level 2.
  */
 export function bookEntries(chapters: readonly BookChapter[], sections: ReadonlyMap<string, readonly BookEntry[]>, liveTitles: ReadonlyMap<string, string> = new Map()): BookEntry[] {
   const titled = (entry: BookEntry): BookEntry => ({ ...entry, title: liveTitles.get(entry.anchor) || entry.title });
   // An item and the note sections of its folder; under a heading both sit one level further in.
-  const item = (chapter: BookChapter, level: 0 | 1): BookEntry[] => [titled({ anchor: chapter.anchor, title: chapter.title, level, ...(chapter.missing ? { missing: true } : {}), ...(chapter.kind === 'note' ? { note: true, ...(chapter.note?.status ? { status: chapter.note.status } : {}) } : {}) }), ...(sections.get(chapter.id) ?? []).map(entry => titled({ ...entry, level: level === 0 ? 1 : 2 }))];
+  const item = (chapter: BookChapter, level: 0 | 1): BookEntry[] => [titled({ anchor: chapter.anchor, title: chapter.title, level, ...(chapter.missing ? { missing: true } : {}), ...(chapter.kind === 'note' ? { note: true, ...(chapter.note?.status ? { status: chapter.note.status } : {}) } : {}) }), ...(sections.get(chapter.id) ?? []).map(entry => titled({ ...entry, level: Math.min(2, level + entry.level) as BookEntry['level'] }))];
   return chapters.flatMap(chapter => chapter.members ? [titled({ anchor: chapter.anchor, title: chapter.title, level: 0, heading: true }), ...chapter.members.flatMap(member => item(member, 1))] : item(chapter, 0));
 }
 
