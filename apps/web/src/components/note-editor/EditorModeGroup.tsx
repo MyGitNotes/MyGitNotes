@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { Tooltip } from '../Tooltip.js';
 import { Code2, Columns2, Eye, type LucideIcon } from 'lucide-react';
 import { type TranslationKey, useTranslation } from '../../lib/i18n/index.js';
@@ -14,14 +13,13 @@ interface EditorModeGroupProps {
   /** The modes offered, in order. */
   modes: readonly MarkdownEditorMode[];
   onChange: (mode: MarkdownEditorMode) => void;
-  children?: ReactNode;
 }
 
 /**
  * The editor's mode in the head toolbar: one icon button per mode offered, the one in use pressed. Live and source name the
  * note leader's key, which switches between the two.
  */
-export function EditorModeGroup({ mode, modes, onChange, children }: EditorModeGroupProps) {
+export function EditorModeGroup({ mode, modes, onChange }: EditorModeGroupProps) {
   const { t } = useTranslation();
   const [keys] = bindingsFor(keymapEntry('editor.leaderMode'), keyEnvironment);
   const detail = keys && formatKeys(keys, keyEnvironment).join(' ');
@@ -38,7 +36,6 @@ export function EditorModeGroup({ mode, modes, onChange, children }: EditorModeG
           </Tooltip>
         );
       })}
-      {children}
     </div>
   );
 }

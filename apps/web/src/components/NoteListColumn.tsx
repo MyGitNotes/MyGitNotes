@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Columns3, Files, Kanban, List, PanelLeft, TableOfContents } from 'lucide-react';
+import { Columns3, Kanban, List, PanelLeft, X } from 'lucide-react';
 import type { BookColumnBook } from '../lib/book-contents-column.js';
 import type { BrowsePresentation } from '../lib/browse-columns.js';
 import { useTranslation } from '../lib/i18n/index.js';
@@ -39,44 +39,22 @@ export interface NoteListColumnProps {
   chips: ReactNode;
   /** The list or the board. */
   children: ReactNode;
-  /** The book of the active Focus pane, which holds the column: its contents in place of the list, or the list with the way back to them. */
+  /** The book of the active Focus pane while the column shows its contents in place of the list, with ✕ back to the list. */
   book?: BookColumnBook | null;
   /** Takes the column's body while it shows the book's contents, where the book puts them. */
   bookContentsRef?: (element: HTMLElement | null) => void;
 }
 
 const PRESENTATIONS = [{ value: 'list', label: 'browse.viewList', Icon: List }, { value: 'kanban', label: 'browse.viewKanban', Icon: Kanban }] as const;
-const BOOK_SHOWINGS = [{ value: 'contents', label: 'book.contents', Icon: TableOfContents }, { value: 'notes', label: 'browse.listColumn', Icon: Files }] as const;
-
-/** Whether the column shows the book's contents or the note list, while a book holds it. */
-function BookColumnSwitch({ book }: { book: BookColumnBook; }) {
-  const { t } = useTranslation();
-  return (
-    <div className='browse-view-switch' role='group' aria-label={t('browse.bookColumn')}>
-      {BOOK_SHOWINGS.map(({ value, label, Icon }) => (
-        <Tooltip key={value} label={t(label)}>
-          <button
-            type='button'
-            aria-label={t(label)}
-            aria-pressed={book.showing === value}
-            onClick={() => book.onShow(value)}
-          >
-            <Icon size={16} aria-hidden='true' />
-          </button>
-        </Tooltip>
-      ))}
-    </div>
-  );
-}
-
 /**
  * Column 2 of the Notes page: a header naming where the list is (notebook › folder) and how many notes it holds, the switch between the
  * list and the board, and the toggle that folds the list away; then the Status, Tags and Sort buttons; then the list. While the book of the
- * active Focus pane holds the column, the header names the book and the body holds its contents, with a switch back to the list.
+ * active Focus pane shows its contents here, the header names the book and its ✕ closes the contents for the note list, whatever the
+ * column showed before; there is no switch to be caught in. The book's own Contents button brings them back.
  */
 export function NoteListColumn({ columnId, notebookTitle, notebook, path, count, presentation, onPresentationChange, onCollapse, expandBoard, folderMenu, chips, children, book, bookContentsRef }: NoteListColumnProps): JSX.Element {
   const { t } = useTranslation();
-  const contents = book?.showing === 'contents';
+  const contents = Boolean(book);
   const collapseLabel = t(contents ? 'book.hideContents' : 'browse.collapseList');
   const [collapseKeys] = bindingsFor(keymapEntry('browse.toggleList'), keyEnvironment);
   const collapse = onCollapse && (
@@ -86,7 +64,7 @@ export function NoteListColumn({ columnId, notebookTitle, notebook, path, count,
       </button>
     </Tooltip>
   );
-  if (book && contents) {
+  if (book) {
     return (
       <>
         <header className='browse-list-header'>
@@ -98,7 +76,11 @@ export function NoteListColumn({ columnId, notebookTitle, notebook, path, count,
               </span>
             </h2>
           </Tooltip>
-          <BookColumnSwitch book={book} />
+          <Tooltip label={t('book.backToNotes')}>
+            <button type='button' className='ui-icon-button browse-book-close' aria-label={t('book.backToNotes')} onClick={book.onClose}>
+              <X size={16} aria-hidden='true' />
+            </button>
+          </Tooltip>
           {collapse}
         </header>
         <div ref={bookContentsRef} className='browse-book-contents' data-browse-content='' />
@@ -148,7 +130,6 @@ export function NoteListColumn({ columnId, notebookTitle, notebook, path, count,
             </button>
           </Tooltip>
         )}
-        {book && <BookColumnSwitch book={book} />}
         {collapse}
       </header>
       {presentation !== 'kanban' && <div className='browse-list-filters'>{chips}</div>}

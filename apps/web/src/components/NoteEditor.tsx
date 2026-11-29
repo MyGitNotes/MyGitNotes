@@ -17,7 +17,7 @@ import { usePhone } from '../lib/use-phone.js';
 import { useDoubleTap } from '../lib/double-tap.js';
 import { type NoteEditorSessionState, useNoteEditorSession } from './note-editor/useNoteEditorSession.js';
 import { useNoteDocumentPanel } from './note-editor/useNoteDocumentPanel.js';
-import { useClaimModes, useInlineToolbar } from '../lib/inline-toolbar.js';
+import { useInlineToolbar } from '../lib/inline-toolbar.js';
 import { EditorModeGroup } from './note-editor/EditorModeGroup.js';
 import { NoteActions, NoteEditorToolbar } from './note-editor/NoteEditorToolbar.js';
 import { NoteEditorDocumentPanel } from './note-editor/NoteEditorDocumentPanel.js';
@@ -96,7 +96,6 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
   const inline = frame === 'inline';
   const phone = usePhone();
   const hostToolbar = useInlineToolbar();
-  useClaimModes(hostToolbar, inline && Boolean(actionsSlot));
   const [sectionFocused, setSectionFocused] = useState(false);
   const liveSection = inline && !phone && live?.editor.kind === 'builtin';
   const liveEdit = useLiveEdit({ note, live, frame, sectionFocused: liveSection ? sectionFocused : undefined, refetch: () => void refresh?.(), hasDraft: () => Boolean(sessionRef.current?.isDirty) });
@@ -119,14 +118,13 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
   }, [frame, setHasOpenNote]);
 
   // A phone has no room for line numbers, and its notes have no card frame: whatever this device chose for a larger screen stays stored.
-  // Zoom and Focus take their mode from the URL; card and embedded editors keep their own.
+  // Zoom, Focus and a compilation's note slots take their mode from the URL and offer the same modes, so every editor of the page
+  // switches together; an editor outside the page's router keeps its own.
   const modeRoute = useEditorModeRoute();
-  const fullEditor = frame === 'zoom' || frame === 'pane';
-  const routed = fullEditor ? modeRoute : null;
   const [ownMode, setOwnMode] = useState<MarkdownEditorMode>('live');
-  const editorMode = shownEditorMode(routed?.mode ?? ownMode, phone);
-  const setEditorMode = routed?.setMode ?? setOwnMode;
-  const editorModes: MarkdownEditorMode[] = fullEditor && !phone ? ['live', 'raw', 'split'] : ['live', 'raw'];
+  const editorMode = shownEditorMode(modeRoute?.mode ?? ownMode, phone);
+  const setEditorMode = modeRoute?.setMode ?? setOwnMode;
+  const editorModes: MarkdownEditorMode[] = phone ? ['live', 'raw'] : ['live', 'raw', 'split'];
   const { showLineNumbers, toggleLineNumbers, showFormatToolbar, toggleFormatToolbar } = useToolbarPreferences(note.notebookId);
   const viewPreferences = useNoteViewPreferences();
   const lineNumbersShown = showLineNumbers && !phone;
@@ -419,7 +417,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
     if (!inline) return <NoteEditorToolbar {...actionProps} liveToolbar={liveToolbar} beforeLeave={beforeLeave} onRename={shared ? liveRename : directPanel.onRename} frontmatterInvalid={shared ? !liveFrontmatter.valid : unreadable} template={template} statuses={statuses} availableTags={availableTags} actionsSlot={actionsSlot} phoneChrome={phone ? { quickActions, hasHistory: Boolean(history), overlay: barOverlay, hidden: barHidden, liveBadge: liveEdit.badgeShown, liveEditing: Boolean(liveEdit.checkout) } : undefined} />;
     if (!actionsSlot) return null;
     // A phone's double-tap editor keeps its mode buttons beside Done, not desktop pane actions.
-    const controls = phone ? isMarkdown ? <EditorModeGroup mode={editorMode} modes={editorModes} onChange={setEditorMode}>{hostToolbar?.modes}</EditorModeGroup> : hostToolbar?.modes : <NoteActions {...actionProps} liveToolbar={liveToolbar} extraModes={hostToolbar?.modes} />;
+    const controls = phone ? isMarkdown ? <EditorModeGroup mode={editorMode} modes={editorModes} onChange={setEditorMode} /> : null : <NoteActions {...actionProps} liveToolbar={liveToolbar} />;
     return createPortal(controls, actionsSlot);
   };
   const formatTarget = inline ? actionsSlot && (phone ? actionsSlot : hostToolbar?.formatTarget) : toolbarSlot;

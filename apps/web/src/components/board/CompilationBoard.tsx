@@ -54,7 +54,7 @@ export function CompilationBoard({ row, notebooks, assets, assetsLoading = false
   const placed = useMemo(() => place(row), [place, row]);
   // Custom positions are known at once; a dynamic board's members arrive with the query.
   const loaded = row.kind === 'custom' || !lane.loading;
-  const camera = useBoardCamera({ board: `${row.notebookId}:${row.path}`, bounds: placed.bounds, loaded });
+  const camera = useBoardCamera({ board: `${row.notebookId}:${row.path}`, bounds: placed.bounds, loaded, phone });
   const editable = Boolean(onChange) && !phone && !header.readOnly && !header.disabled;
   const adding = useBoardAdding({ row, placed, camera, ...(editable && cardNote ? { cardNote } : {}) });
   const editor = useBoardEditor({ row, placed, place, editable, onChange, camera, held: adding.held, ...(adding.card ? { card: adding.card } : {}) });

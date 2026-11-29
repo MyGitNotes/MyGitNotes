@@ -3,7 +3,7 @@ import { useEffect, useMemo } from 'react';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { useTranslation } from '../lib/i18n/index.js';
 import { useNoteEditing } from '../lib/note-editing.js';
-import { renderNote } from '../lib/markdown.js';
+import { renderNoteKept } from '../lib/rendered-note-cache.js';
 import { noteLanguageTag } from '../lib/note-language.js';
 import { isSlideNote } from '../lib/slides/note.js';
 import { youtubeLabels } from '../lib/youtube-embed.js';
@@ -58,7 +58,7 @@ export function BookSection({ anchor, slot, level, note, writable, onOpenZoom, o
   /* eslint-disable react/preserve-manual-memoization -- Memoization follows the note content/path and display inputs used by the renderer. */
   const slides = isSlideNote(note.metadata);
   const noteLang = noteLanguageTag(note.metadata);
-  const html = useMemo(() => typeof note.content === 'string' ? renderNote(note.content, note.path, tableLabel, youtubeLabels(t), note.notebookId, { slides: slides ? 'preview' : undefined, noteLang, sourceLines: true }) : '', [note.content, note.path, note.notebookId, tableLabel, t, slides, noteLang]);
+  const html = useMemo(() => typeof note.content === 'string' ? renderNoteKept(note.content, note.path, tableLabel, youtubeLabels(t), note.notebookId, { slides: slides ? 'preview' : undefined, noteLang, sourceLines: true }) : '', [note.content, note.path, note.notebookId, tableLabel, t, slides, noteLang]);
   /* eslint-enable react/preserve-manual-memoization */
   const reading = typeof note.content === 'string' ? <NoteHtml className='prose-custom screen-markdown' html={html} notebookId={note.notebookId} /> : <LoadingStatus className='screen-summary'>{t('notes.loading')}</LoadingStatus>;
   return <InlineNoteSlot slot={slot} notebookId={note.notebookId} path={note.path} title={note.title} writable={writable && !editorProps({ ...note, content: note.content ?? '' }).readOnly} layout='grow' reading={reading} source={note.content} onOpenZoom={onOpenZoom}>{parts => <SectionFrame anchor={anchor} level={level} parts={parts} noteTitle={note.title} onOpenZoom={onOpenZoom} onLiveTitle={onLiveTitle} />}</InlineNoteSlot>;

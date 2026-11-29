@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrowLabelsShown, boardToScreen, cameraAt, cameraCentre, cardDetail, cardTitleStyle, clampZoom, fitCamera, screenToBoard, sectionTitleSize, steppedZoom, visibleRect, zoomAround } from './zoom.js';
+import { arrowLabelsShown, boardToScreen, cameraAt, cameraCentre, cardDetail, cardTitleStyle, clampZoom, fitCamera, PHONE_FIT_RANGE, screenToBoard, sectionTitleSize, steppedZoom, visibleRect, zoomAround } from './zoom.js';
 
 describe('semantic zoom', () => {
   it('shows a card body while it renders at 11 px or more, else the title only', () => {
@@ -58,9 +58,16 @@ describe('camera', () => {
   });
 
   it('shows both edges of a wide board on first phone open', () => {
-    const camera = fitCamera({ x: -500, y: -100, w: 1800, h: 600 }, { width: 390, height: 844 });
+    const camera = fitCamera({ x: -500, y: -100, w: 1800, h: 600 }, { width: 390, height: 844 }, PHONE_FIT_RANGE);
     expect(camera.x - 500 * camera.zoom).toBeGreaterThanOrEqual(0);
     expect(camera.x + 1300 * camera.zoom).toBeLessThanOrEqual(390);
+  });
+  // Owner report (0.51.0): 「在頁面很多的時候 書本切換白板非常奇怪」 — a long book switched to its board in a Focus pane narrower than 768px
+  // opened fitted to all of its cards, at 9%, every card a smudge.
+  it('opens a board in a narrow pane readable, as any desktop board, starting at its top-left', () => {
+    const camera = fitCamera({ x: 0, y: 0, w: 9000, h: 4000 }, { width: 740, height: 760 });
+    expect(camera.zoom).toBe(.6);
+    expect(boardToScreen(camera, { x: 0, y: 0 })).toEqual({ x: 32, y: 32 });
   });
   it('fits content clamped to 60%–100%, centring what fits and starting at the top-left of what does not', () => {
     const viewport = { width: 1000, height: 600 };

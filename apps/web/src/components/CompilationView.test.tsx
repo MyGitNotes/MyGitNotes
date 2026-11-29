@@ -123,12 +123,19 @@ async function drag(name: string, direction: 'ArrowDown' | 'ArrowRight' | 'Arrow
 
 const written = () => parseCompilation(save.mock.calls.at(-1)![1], [root]);
 
-it('shows the description and preserves external YAML when applying compilation settings', async () => {
+// Owner report (0.51.0): 「description 跑出來了，怎麼和本來的 note editor 不一樣？」 A Focus pane shows no paragraph under its header; the description is the title's tooltip.
+it("keeps the description out of the header, in the title's tooltip, and preserves it and external YAML when applying compilation settings", async () => {
   const description = 'Notes for the next session';
   const external = 'translationKey: "reading"\n';
   const raw = `description: ${description}\n${external}${compilationText(custom)}`;
   open(custom, undefined, undefined, { raw });
-  expect(await screen.findByText(description)).toBeVisible();
+  const title = await screen.findByText('Reading', { selector: '.screen-lane-heading h3 *' });
+  expect(screen.queryByText(description)).toBeNull();
+  expect(document.querySelector('.screen-lane-description')).toBeNull();
+  fireEvent.keyDown(document, { key: 'Tab' });
+  fireEvent.focus(title);
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(description);
+  fireEvent.blur(title);
   fireEvent.keyDown(screen.getByRole('button', { name: 'More compilation actions: Reading' }), { key: 'ArrowDown' });
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit compilation' }));
   const dialog = screen.getByRole('dialog', { name: 'Edit compilation' });

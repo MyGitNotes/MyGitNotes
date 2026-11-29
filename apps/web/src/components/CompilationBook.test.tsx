@@ -7,11 +7,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import type { CompilationRow } from '@mygitnotes/core/compilation';
 import { emptyStudyWorkspace } from '@mygitnotes/core/study';
-import { BookColumnProvider, type BookColumnShowing, useBookColumn } from '../lib/book-contents-column.js';
+import { BookColumnProvider, useBookColumn } from '../lib/book-contents-column.js';
 import { BOOK_READING_STORAGE_KEY, resetBookReadingMode, writeBookReadingMode } from '../lib/book-reading.js';
 import { CompilationEditingProvider, useCompilationEditing } from '../lib/compilation-editing.js';
 import { writeNoteViewPreferences } from '../lib/editor-preferences.js';
-import { useClaimModes, useInlineToolbar } from '../lib/inline-toolbar.js';
+import { useInlineToolbar } from '../lib/inline-toolbar.js';
 import type { NotebookConfig } from '../lib/types.js';
 import { setNoteQueryScope } from '../lib/use-note-queries.js';
 import type { StudyController } from '../lib/use-study-workspace.js';
@@ -34,9 +34,9 @@ vi.mock('./NoteEditorHost.js', () => ({
       onSession?.({ content: 'body', title: `Editing ${path}`, dirty: false, locked: false });
       return () => onSession?.(null);
     }, [onSession, path]);
-    // Expose the bound note's path so the host test can observe which editor owns the controls.
-    const host = useInlineToolbar();
-    useClaimModes(host, Boolean(actionsSlot));
+    // Expose the bound note's path so the host test can observe which editor owns the controls. Like the note editor, it puts into its
+    // mode group whatever modes the host hands it.
+    const host = useInlineToolbar() as { modes?: ReactNode; } | undefined;
     const toolbar = actionsSlot && createPortal(createElement('div', { 'role': 'toolbar', 'aria-label': `Toolbar of ${path}` }, createElement('div', { 'role': 'group', 'aria-label': 'Editor modes' }, host?.modes)), actionsSlot);
     const editor = createElement('textarea', { 'aria-label': portalled.has(path) ? 'Zoom editor' : 'Note content', 'defaultValue': 'body', 'onChange': (event: { target: { value: string; }; }) => typed(path, event.target.value) });
     return createElement(Fragment, null, portalled.has(path) ? createPortal(editor, document.body) : editor, toolbar);
@@ -134,21 +134,24 @@ it('mounts editors only for the sections near the part of the book in view; the 
   expect(within(chapters()[1]).getByText('The body of note B.')).toBeInTheDocument();
 });
 
-it("puts one toolbar in the book's bar for the section in view, with the reading modes in its mode group, and moves it to the section focus moves to", async () => {
+// Owner report (0.51.0): 「連續捲動和分頁居然跑去和 live preview 和 source code 放在同一個選擇組件」.
+it("puts one toolbar in the book's bar for the section in view, the reading modes a group of their own after it and never in its mode group, and moves the toolbar to the section focus moves to", async () => {
   nearSlots.all = true;
   laneOverride.current = { notes: [noteA, noteB] as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };
   render(book({ row: pairRow, readOnly: false }), { wrapper });
   const first = await within(bookBar()).findByRole('toolbar', { name: 'Toolbar of notes/nb1/a.md' });
   expect(within(bookBar()).getAllByRole('toolbar')).toHaveLength(1);
-  // The reading modes sit beside the editor's own modes, once: no row of their own.
-  expect(within(first).getByRole('group', { name: 'Editor modes' })).toContainElement(screen.getByRole('group', { name: 'Reading mode' }));
+  const reading = () => within(bookBar()).getByRole('group', { name: 'Reading mode' });
   expect(screen.getAllByRole('group', { name: 'Reading mode' })).toHaveLength(1);
+  expect(first).not.toContainElement(reading());
+  expect(first.compareDocumentPosition(reading()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   act(() => within(chapters()[1]).getByLabelText('Note content').focus());
   const second = await within(bookBar()).findByRole('toolbar', { name: 'Toolbar of notes/nb1/b.md' });
   expect(within(bookBar()).getAllByRole('toolbar')).toHaveLength(1);
-  expect(second).toContainElement(screen.getByRole('group', { name: 'Reading mode' }));
+  expect(second).not.toContainElement(reading());
+  expect(screen.getAllByRole('group', { name: 'Reading mode' })).toHaveLength(1);
   // Switching the reading mode from there saves the editors, then pages.
-  fireEvent.click(within(second).getByRole('button', { name: 'Paged' }));
+  fireEvent.click(within(reading()).getByRole('button', { name: 'Paged' }));
   await waitFor(() => expect(chapters()).toHaveLength(1));
   expect(flushEditors).toHaveBeenCalledWith(['nb1:notes/nb1/a.md', 'nb1:notes/nb1/b.md']);
 });
@@ -415,14 +418,11 @@ it('moves the contents into a drawer behind a Contents button: choosing an entry
 });
 
 /** The Notes page's side of the list column, and a book in a Focus pane beside it. */
-function ColumnPage({ available = true, active = true, inPane = true, showing, folded = false, bookRow = row }: { available?: boolean; active?: boolean; inPane?: boolean; showing?: BookColumnShowing; /** The column is folded to its dots, as the Notes page does at the Focus's top left. */ folded?: boolean; bookRow?: CompilationRow; }) {
+function ColumnPage({ available = true, active = true, inPane = true, folded = false, bookRow = row }: { available?: boolean; active?: boolean; inPane?: boolean; /** The column is folded to its dots, as the Notes page does at the Focus's top left. */ folded?: boolean; bookRow?: CompilationRow; }) {
   const column = useBookColumn(available);
-  useEffect(() => {
-    if (showing && column.book && column.book.showing !== showing) column.book.onShow(showing);
-  }, [showing, column.book]);
-  const dots = folded && column.book?.showing === 'contents' ? column.book.dots : null;
-  const body = folded ? dots && createElement(FoldedBookDots, dots) : column.book?.showing === 'contents' && createElement('div', { ref: column.contentsRef });
-  return createElement(BookColumnProvider, { value: column.value }, createElement('aside', { 'aria-label': 'List column', 'data-title': column.book?.title ?? '', 'data-showing': column.book?.showing ?? '' }, body), book({ row: bookRow, focusPane: inPane ? { active } : undefined }));
+  const dots = folded && column.book ? column.book.dots : null;
+  const body = folded ? dots && createElement(FoldedBookDots, dots) : column.book && createElement(Fragment, null, createElement('button', { type: 'button', onClick: column.book.onClose }, 'Close contents'), createElement('div', { ref: column.contentsRef }));
+  return createElement(BookColumnProvider, { value: column.value }, createElement('aside', { 'aria-label': 'List column', 'data-title': column.book?.title ?? '', 'data-showing': column.book ? 'contents' : '' }, body), book({ row: bookRow, focusPane: inPane ? { active } : undefined }));
 }
 const listColumn = () => screen.getByRole('complementary', { name: 'List column' });
 
@@ -441,10 +441,21 @@ it('puts the contents of the book in the active pane in the list column, named a
   expect(heading).toHaveFocus();
 });
 
-it('shows no contents anywhere while the column shows the note list, and opens on the contents again when the book becomes active again', async () => {
-  const view = render(createElement(ColumnPage, { showing: 'notes' }), { wrapper });
-  await waitFor(() => expect(listColumn()).toHaveAttribute('data-showing', 'notes'));
+// Owner report (0.51.0): the column's 目錄｜筆記 switch was a trap. ✕ in the column always gets back to the note list; the book's own Contents
+// button puts the contents back in the column.
+it('closes the contents for the note list from the column, brings them back from the book, and opens on them again when the book becomes active again', async () => {
+  const view = render(createElement(ColumnPage), { wrapper });
+  await waitFor(() => expect(within(listColumn()).getByRole('navigation', { name: 'Contents' })).toBeInTheDocument());
+  expect(screen.queryByRole('button', { name: 'Show contents' })).not.toBeInTheDocument();
+  fireEvent.click(within(listColumn()).getByRole('button', { name: 'Close contents' }));
+  await waitFor(() => expect(listColumn()).toHaveAttribute('data-showing', ''));
   expect(screen.queryByRole('navigation', { name: 'Contents' })).not.toBeInTheDocument();
+  expect(document.querySelector('.compilation-book-view')).toHaveAttribute('data-contents', 'released');
+  fireEvent.click(screen.getByRole('button', { name: 'Show contents' }));
+  await waitFor(() => expect(within(listColumn()).getByRole('navigation', { name: 'Contents' })).toBeInTheDocument());
+  expect(screen.queryByRole('dialog', { name: 'Contents' })).not.toBeInTheDocument();
+  fireEvent.click(within(listColumn()).getByRole('button', { name: 'Close contents' }));
+  await waitFor(() => expect(listColumn()).toHaveAttribute('data-showing', ''));
   view.rerender(createElement(ColumnPage, { active: false }));
   expect(listColumn()).toHaveAttribute('data-showing', '');
   view.rerender(createElement(ColumnPage));
