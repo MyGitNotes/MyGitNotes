@@ -55,7 +55,9 @@ it('binds Focus actions in the compilation header and one optional format row im
   const controls = within(header.querySelector<HTMLElement>('.screen-lane-actions')!);
   expect(controls.getByRole('button', { name: 'More actions' })).toBeInTheDocument();
   expect(controls.getByRole('button', { name: 'Line Numbers' })).toBeInTheDocument();
-  expect(within(controls.getByRole('group', { name: 'Editor mode' })).getByRole('button', { name: 'Paged' })).toBeInTheDocument();
+  // The Focus pane's mode group, unchanged; the book's reading modes are a group of their own.
+  expect(within(controls.getByRole('group', { name: 'Editor mode' })).getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Live Preview', 'Source', 'Split view']);
+  expect(within(controls.getByRole('group', { name: 'Reading mode' })).getByRole('button', { name: 'Paged' })).toBeInTheDocument();
   const toggle = () => controls.getByRole('button', { name: 'Formatting toolbar' });
   const row = () => screen.queryAllByRole('toolbar', { name: 'Formatting toolbar' });
   expect(row()).toHaveLength(0);

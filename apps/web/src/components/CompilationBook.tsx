@@ -9,7 +9,7 @@ import { chapterOfAnchor, type PageStep, resolvePage } from '../lib/book-paging.
 import { useBookColumnDots, useBookContentsPlace } from '../lib/book-contents-column.js';
 import { useBookReadingMode, writeBookReadingMode } from '../lib/book-reading.js';
 import { noteViewStyle, useNoteViewPreferences } from '../lib/editor-preferences.js';
-import { InlineToolbarContext, useCompilationPaneActions, useModesClaim } from '../lib/inline-toolbar.js';
+import { InlineToolbarContext, useCompilationPaneActions } from '../lib/inline-toolbar.js';
 import { useSlotInView } from '../lib/near-viewport.js';
 import { useCompilationEditingContext, useHeldNotes, useHeldOrder } from '../lib/compilation-editing.js';
 import { compilationRowItems, studyRowItems } from '../lib/compilation-content.js';
@@ -62,9 +62,11 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
   const entries = bookEntries(chapters, sections, liveTitles);
   const [body, setBody] = useState<HTMLElement | null>(null);
   const [book, setBook] = useState<HTMLElement | null>(null);
-  const [headerTarget, setToolbarTarget] = useState<HTMLElement | null>(null);
+  // Where the section that serves the toolbar puts its note actions: beside the header's controls, or in the Focus pane's tab bar where
+  // that holds them; on a phone, in the book's bar beside Done.
+  const [noteTarget, setNoteTarget] = useState<HTMLElement | null>(null);
+  const [barTarget, setBarTarget] = useState<HTMLElement | null>(null);
   const paneActions = useCompilationPaneActions();
-  const toolbarTarget = paneActions ?? headerTarget;
   const [formatTarget, setFormatTarget] = useState<HTMLDivElement | null>(null);
   const [drawer, setDrawer] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
@@ -265,18 +267,25 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
   const dragChapter = dragChapters(items, grouped);
   const dragItems = writable && !header.disabled && !dragDisabled && !row.study?.status ? new Map(itemChapters.flatMap(({ id, anchor, kind }) => (grouped && kind === 'heading') || editingEntry === anchor || editingEntry?.startsWith(`${anchor}/`) ? [] : [[anchor, { id, chapterId: dragChapter.get(id) }] as const])) : undefined;
   const contents = { entries, dragItems, active, hasMore: laneNotes.hasMore, loadingMore: laneNotes.loadingMore, onLoadMore: laneNotes.loadMore };
-  // One toolbar for every section: the one that has or last had focus, else the one in view, puts the note editor's toolbar in the bar,
-  // with the reading modes beside the editor's own; with no section to serve the bar shows the reading modes alone.
+  // One toolbar for every section: the one that has or last had focus, else the one in view, puts the Focus pane's note actions there.
+  // The reading modes are the book's own, a group of their own after the note's actions, never in the editor's mode group.
   const inView = useSlotInView(body);
-  const { claimed, claimModes } = useModesClaim();
   // A change of mode unmounts the editors of the chapters it hides, so where every section is an editor they are saved first, as for a page turn.
   const readingModes = useMemo(() => <BookReadingToggle mode={readingMode} onChange={next => everyEditor ? void finish().then(saved => saved && writeBookReadingMode(next)) : writeBookReadingMode(next)} />, [readingMode, everyEditor, finish]);
   const bound = focused?.slot ?? inView;
-  const toolbar = useMemo(() => ({ target: toolbarTarget, formatTarget, bound, modes: readingModes, claimModes }), [toolbarTarget, formatTarget, bound, readingModes, claimModes]);
+  const toolbarTarget = everyEditor ? noteTarget : paneActions ?? barTarget;
+  const toolbar = useMemo(() => ({ target: toolbarTarget, formatTarget, bound }), [toolbarTarget, formatTarget, bound]);
+  const actions = (
+    <>
+      <div ref={setNoteTarget} className='compilation-note-actions' />
+      {readingModes}
+    </>
+  );
 
   return (
     <section ref={setBook} id={`screen-lane-${row.id}`} className='screen-lane compilation-book-view' data-reading={readingMode} data-contents={place.kind === 'book' ? undefined : place.kind} aria-label={row.name} style={noteViewStyle(viewPreferences)}>
-      <CompilationHeader row={row} count={contentItems(items).length} notebooks={notebooks} facets={facets} extra={extra} {...header} noteActions={everyEditor && <div ref={setToolbarTarget} className='focus-pane-note-actions'>{!claimed && (paneActions ? createPortal(readingModes, paneActions) : readingModes)}</div>} />
+      <CompilationHeader row={row} count={contentItems(items).length} notebooks={notebooks} facets={facets} extra={extra} {...header} noteActions={everyEditor && !paneActions && <div className='focus-pane-note-actions'>{actions}</div>} />
+      {everyEditor && paneActions && createPortal(actions, paneActions)}
       {everyEditor && <div className='note-format-toolbar' ref={setFormatTarget} />}
       <div className='compilation-book-bar' data-editing={editingEntry ? '' : undefined}>
         {!column && (
@@ -295,8 +304,8 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
             </Button>
           </Tooltip>
         )}
-        {!everyEditor && <div ref={setToolbarTarget} className='compilation-book-edit-toolbar' />}
-        {!everyEditor && !claimed && readingModes}
+        {!everyEditor && <div ref={setBarTarget} className='compilation-book-edit-toolbar' />}
+        {!everyEditor && readingModes}
       </div>
       <div className='compilation-book-layout'>
         {place.kind === 'drawer' ? null : column ? column.target && createPortal(<BookContents {...contents} onJump={anchor => void jumpTo(anchor)} />, column.target) : !drawer && <BookContents {...contents} onJump={anchor => void jumpTo(anchor)} />}

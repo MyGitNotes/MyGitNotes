@@ -9,7 +9,7 @@ import type { NotebookFacets } from '@mygitnotes/core/note-query';
 import type { FolderItem, NotebookConfig } from '../lib/types.js';
 import { useCompilationEditingContext, useHeldNotes, useHeldOrder } from '../lib/compilation-editing.js';
 import { useLaneNotes } from '../lib/compilation-queries.js';
-import { InlineToolbarContext, useCompilationPaneActions, useModesClaim } from '../lib/inline-toolbar.js';
+import { InlineToolbarContext, useCompilationPaneActions } from '../lib/inline-toolbar.js';
 import { useSlotInView } from '../lib/near-viewport.js';
 import type { StudyController } from '../lib/use-study-workspace.js';
 import { compilationRowItems, studyRowItems } from '../lib/compilation-content.js';
@@ -181,9 +181,8 @@ export function CompilationLane({ row, dragDisabled, disabled, study, facets, no
   const [formatTarget, setFormatTarget] = useState<HTMLDivElement | null>(null);
   const [stripElement, setStripElement] = useState<HTMLDivElement | null>(null);
   const inView = useSlotInView(stripElement);
-  const { claimModes } = useModesClaim();
   const bound = focused?.slot ?? inView;
-  const toolbar = useMemo(() => ({ target: toolbarTarget, formatTarget, bound, claimModes }), [toolbarTarget, formatTarget, bound, claimModes]);
+  const toolbar = useMemo(() => ({ target: toolbarTarget, formatTarget, bound }), [toolbarTarget, formatTarget, bound]);
   const handleCreateInLane = () => {
     const context = createLaneNoteContext(row, content.notebooks);
     if (context) onCreateNote?.(context);

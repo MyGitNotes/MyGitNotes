@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { type ChangeEvent, createElement, forwardRef, useImperativeHandle } from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
+import { EditorModeRouteProvider } from '../app/editor-mode-route.js';
 import { PanelProvider } from '../lib/panel-context.js';
 import { NoteEditor } from './NoteEditor.js';
 import type { MarkdownEditorHandle } from './MarkdownEditor.js';
@@ -58,6 +60,24 @@ it('portals the Focus actions for the bound section and saves that section when 
   expect(actions.queryByRole('status')).toBeNull();
   rerender(editor({ actionsSlot: null }));
   expect(header).toBeEmptyDOMElement();
+});
+
+// Owner report (0.51.0): 「窗格顯示模式不見了，只剩下 live preview/source code，連續捲動和分頁居然跑去和 live preview 和 source code 放在同一個選擇組件」.
+it("offers the Focus pane's mode group unchanged, split included, and nothing else in it; the mode follows the page as a Focus pane's does", () => {
+  const header = document.createElement('header');
+  let url = '';
+  function Url() {
+    const location = useLocation();
+    url = location.pathname + location.search;
+    return null;
+  }
+  render(createElement(MemoryRouter, { initialEntries: ['/notebooks/a/notes/a.md'] }, createElement(EditorModeRouteProvider, null, createElement(Url), editor({ actionsSlot: header }))));
+  const group = within(header).getByRole('group', { name: 'Editor mode' });
+  expect(within(group).getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Live Preview', 'Source', 'Split view']);
+  fireEvent.click(within(group).getByRole('button', { name: 'Split view' }));
+  expect(url).toBe('/notebooks/a/notes/a.md?mode=split');
+  expect(screen.getByLabelText('Note content')).toHaveAttribute('data-mode', 'split');
+  expect(within(group).getByRole('button', { name: 'Split view' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 it("keeps the editor's own notices: a conflict still shows above the note, and the note cannot be edited meanwhile", () => {

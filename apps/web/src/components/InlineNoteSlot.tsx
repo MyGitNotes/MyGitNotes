@@ -17,8 +17,8 @@ import { HostedNoteEditor } from './NoteEditorHost.js';
 /** Where a click on a note's body is meant for the thing clicked, not for the note: links, controls and embeds. */
 const INTERACTIVE = 'a,button,input,select,textarea,summary,label,[role="button"],iframe,video,audio,.note-youtube-embed,.mermaid,[data-mermaid]';
 const EDITOR_TARGET = '.cm-content[contenteditable],textarea';
-/** The note's own source textarea, not the cell and block editors that live inside the Markdown editor. */
-const SOURCE_TEXTAREA = '[data-markdown-editor] > div > div > textarea';
+/** The note's own source textarea, alone or in split's source pane; not the cell and block editors that live inside the Markdown editor. */
+const SOURCE_TEXTAREA = '[data-markdown-editor] > div > div > textarea, [data-markdown-editor] > .note-split-view > .note-split-pane > div > div > textarea';
 /** What says the editor has built the note (or why it cannot): until then the slot keeps showing the note as it reads. */
 const EDITOR_READY = `${EDITOR_TARGET},.note-preview,.note-editor-placeholder[role="alert"],.note-live-edit`;
 /** How long a slot waits for its editor before it shows whatever the editor shows. */

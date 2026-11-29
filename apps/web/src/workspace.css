@@ -145,8 +145,10 @@
 .compilation-book-view > .screen-lane-header { flex: none; }
 .compilation-book-bar { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; padding: 0 8px 6px; }
 .compilation-book-bar .compilation-book-contents-button { display: none; margin-inline-end: auto; }
-/* Continuous and paged reading: icon buttons in the note editor's mode group (`.note-mode-group`), beside its live and source modes, or alone at the bar's end while no section serves the toolbar. */
+/* Continuous and paged reading: the book's own group of icon buttons, styled as a mode group (`.note-mode-group`) and set after the note's actions, never inside the editor's mode group. */
 .compilation-book-modes { flex: none; }
+.compilation-note-actions { display: contents; }
+.focus-pane-note-actions > .compilation-book-modes { margin-left: 4px; }
 .compilation-book-pager { display: flex; flex: none; align-items: center; justify-content: center; gap: 12px; padding: 8px; border-top: 1px solid var(--workspace-divider); }
 .compilation-book-pager .ui-button { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; }
 .compilation-book-view[data-reading='paged'] .compilation-book { overscroll-behavior-x: contain; }
@@ -705,7 +707,6 @@
 .compilation-edit-toolbar-editor { display: flex; flex: 1 1 auto; min-width: 0; }
 .compilation-edit-done { flex: none; gap: 4px; }
 .compilation-edit-done > svg { width: 13px; height: 13px; }
-.note-mode-group > .compilation-book-modes { padding: 0; background: transparent; }
 .compilation-inline-body { position: relative; min-width: 0; }
 .compilation-inline-reading { min-width: 0; }
 .compilation-inline-editor { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -724,6 +725,11 @@
 .compilation-inline-editor[data-layout='grow'] .cm-editor { height: auto; }
 .compilation-inline-editor[data-layout='grow'] .cm-scroller { overflow: visible; }
 .compilation-inline-editor[data-layout='grow'] [data-markdown-editor] > div > div > textarea { overflow-y: hidden; resize: none; }
+/* Split, as in a Focus pane: the source and the preview side by side, each as tall as its content, so the book still scrolls as one document and neither pane scrolls (nor needs the scroll link). */
+.compilation-inline-editor[data-layout='grow'] .note-split-view > :is(.note-split-pane, .note-split-preview) { flex: 1 1 0; }
+.compilation-inline-editor[data-layout='grow'] .note-split-pane[data-split-part='source'] > div, .compilation-inline-editor[data-layout='grow'] .note-split-pane[data-split-part='source'] > div > div { flex: none; height: auto; min-height: 0; overflow: visible; }
+.compilation-inline-editor[data-layout='grow'] .note-split-pane[data-split-part='source'] > div > div > textarea { overflow-y: hidden; resize: none; }
+.compilation-inline-editor[data-layout='grow'] .note-split-sync { display: none; }
 /* A slot's editor is the Focus pane's editor in the slot's frame: no page, no paper behind the text, no inner border and the slot's own padding, whatever width the person chose for the full editor. Its type stays the Focus editor's (the note font size, line height and heading sizes), which the line numbers are drawn for. The `!important`s beat the phone rules that pad the full editor's page. */
 .compilation-inline-editor [data-live-markdown][data-continuous] :is(.cm-editor, .cm-scroller) { background: transparent; }
 /* Until its editor is there, a Book section reads in the editor's type (the book sets the note font size), so the editor takes its place without a jump. */

@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { type CompilationEditing, CompilationEditingProvider, useCompilationEditing, useCompilationEditingContext } from '../lib/compilation-editing.js';
-import { InlineToolbarContext, useModesClaim } from '../lib/inline-toolbar.js';
+import { InlineToolbarContext } from '../lib/inline-toolbar.js';
 import { InlineNoteSlot, type InlineNoteSlotParts } from './InlineNoteSlot.js';
 
 const flushEditors = vi.fn<(keys?: readonly string[]) => Promise<boolean>>();
@@ -70,9 +70,8 @@ const Host = ({ children, inView = 'a' }: { children: ReactNode; inView?: string
 const Bar = ({ children, inView }: { children?: ReactNode; inView: string; }) => {
   const [target, setTarget] = useState<HTMLElement | null>(null);
   const { focused } = useCompilationEditingContext();
-  const { claimModes } = useModesClaim();
   const bound = focused?.slot ?? inView;
-  const toolbar = useMemo(() => ({ target, bound, claimModes }), [target, bound, claimModes]);
+  const toolbar = useMemo(() => ({ target, bound }), [target, bound]);
   return createElement('div', null, createElement('div', { 'aria-label': 'book bar', 'ref': setTarget }), createElement(InlineToolbarContext.Provider, { value: toolbar }, children));
 };
 const two = (props: { writable?: boolean; } = {}) => createElement(Host, null, createElement(Slot, { slot: 'a', path: 'notes/a.md', title: 'Alpha', ...props }), createElement(Slot, { slot: 'b', path: 'notes/b.md', title: 'Beta', ...props }));

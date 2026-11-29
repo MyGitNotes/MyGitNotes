@@ -11,7 +11,7 @@ import { BookColumnProvider, type BookColumnShowing, useBookColumn } from '../li
 import { BOOK_READING_STORAGE_KEY, resetBookReadingMode, writeBookReadingMode } from '../lib/book-reading.js';
 import { CompilationEditingProvider, useCompilationEditing } from '../lib/compilation-editing.js';
 import { writeNoteViewPreferences } from '../lib/editor-preferences.js';
-import { useClaimModes, useInlineToolbar } from '../lib/inline-toolbar.js';
+import { useInlineToolbar } from '../lib/inline-toolbar.js';
 import type { NotebookConfig } from '../lib/types.js';
 import { setNoteQueryScope } from '../lib/use-note-queries.js';
 import type { StudyController } from '../lib/use-study-workspace.js';
@@ -34,9 +34,9 @@ vi.mock('./NoteEditorHost.js', () => ({
       onSession?.({ content: 'body', title: `Editing ${path}`, dirty: false, locked: false });
       return () => onSession?.(null);
     }, [onSession, path]);
-    // Expose the bound note's path so the host test can observe which editor owns the controls.
-    const host = useInlineToolbar();
-    useClaimModes(host, Boolean(actionsSlot));
+    // Expose the bound note's path so the host test can observe which editor owns the controls. Like the note editor, it puts into its
+    // mode group whatever modes the host hands it.
+    const host = useInlineToolbar() as { modes?: ReactNode; } | undefined;
     const toolbar = actionsSlot && createPortal(createElement('div', { 'role': 'toolbar', 'aria-label': `Toolbar of ${path}` }, createElement('div', { 'role': 'group', 'aria-label': 'Editor modes' }, host?.modes)), actionsSlot);
     const editor = createElement('textarea', { 'aria-label': portalled.has(path) ? 'Zoom editor' : 'Note content', 'defaultValue': 'body', 'onChange': (event: { target: { value: string; }; }) => typed(path, event.target.value) });
     return createElement(Fragment, null, portalled.has(path) ? createPortal(editor, document.body) : editor, toolbar);
@@ -134,21 +134,24 @@ it('mounts editors only for the sections near the part of the book in view; the 
   expect(within(chapters()[1]).getByText('The body of note B.')).toBeInTheDocument();
 });
 
-it("puts one toolbar in the book's bar for the section in view, with the reading modes in its mode group, and moves it to the section focus moves to", async () => {
+// Owner report (0.51.0): 「連續捲動和分頁居然跑去和 live preview 和 source code 放在同一個選擇組件」.
+it("puts one toolbar in the book's bar for the section in view, the reading modes a group of their own after it and never in its mode group, and moves the toolbar to the section focus moves to", async () => {
   nearSlots.all = true;
   laneOverride.current = { notes: [noteA, noteB] as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };
   render(book({ row: pairRow, readOnly: false }), { wrapper });
   const first = await within(bookBar()).findByRole('toolbar', { name: 'Toolbar of notes/nb1/a.md' });
   expect(within(bookBar()).getAllByRole('toolbar')).toHaveLength(1);
-  // The reading modes sit beside the editor's own modes, once: no row of their own.
-  expect(within(first).getByRole('group', { name: 'Editor modes' })).toContainElement(screen.getByRole('group', { name: 'Reading mode' }));
+  const reading = () => within(bookBar()).getByRole('group', { name: 'Reading mode' });
   expect(screen.getAllByRole('group', { name: 'Reading mode' })).toHaveLength(1);
+  expect(first).not.toContainElement(reading());
+  expect(first.compareDocumentPosition(reading()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   act(() => within(chapters()[1]).getByLabelText('Note content').focus());
   const second = await within(bookBar()).findByRole('toolbar', { name: 'Toolbar of notes/nb1/b.md' });
   expect(within(bookBar()).getAllByRole('toolbar')).toHaveLength(1);
-  expect(second).toContainElement(screen.getByRole('group', { name: 'Reading mode' }));
+  expect(second).not.toContainElement(reading());
+  expect(screen.getAllByRole('group', { name: 'Reading mode' })).toHaveLength(1);
   // Switching the reading mode from there saves the editors, then pages.
-  fireEvent.click(within(second).getByRole('button', { name: 'Paged' }));
+  fireEvent.click(within(reading()).getByRole('button', { name: 'Paged' }));
   await waitFor(() => expect(chapters()).toHaveLength(1));
   expect(flushEditors).toHaveBeenCalledWith(['nb1:notes/nb1/a.md', 'nb1:notes/nb1/b.md']);
 });
