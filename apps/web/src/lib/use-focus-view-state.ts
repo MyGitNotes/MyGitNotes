@@ -1,5 +1,5 @@
 import { noteRefKey } from '@mygitnotes/core/note-query';
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { type FocusLayout, notebookFocuses } from '@mygitnotes/core/focus-page';
 import type { FocusPageController } from './use-focus-page.js';
 import { activatePane, adoptedFocusViewKey, CURRENT_FOCUS, entryView, type FocusEntryView, type FocusViewState, showTab } from './focus-view.js';
@@ -33,8 +33,20 @@ export function useFocusViewState({ page, notebookId, notebookRoot, repository, 
   const flushTabs = (keys: (string | null)[]) => flushEditors(noteKeys(notebookId, keys));
   // Until the workspace says which repository serves the notebook the view has no home: it is not read or kept, or it would be filed under no repository at all.
   const key = repository ? adoptedFocusViewKey(repository, scope, notebookId) : '';
-  const { subscribe, latestView, update } = useMemo(() => focusViewStore(key, repository), [key, repository]);
-  const view = useSyncExternalStore(subscribe, latestView, latestView);
+  // The store is state, not a memo, so a dropped cache cannot lose a view not yet kept; a new home swaps it during render.
+  const [owned, setOwned] = useState(() => ({ key, repository, store: focusViewStore(key, repository) }));
+  const store = owned.key === key && owned.repository === repository ? owned.store : focusViewStore(key, repository);
+  if (store !== owned.store) setOwned({ key, repository, store });
+  const { latestView, update } = store;
+  // Rendered through React state, not useSyncExternalStore, so an update shares its caller's lane: a tab change after an
+  // await or outside an event commits once with the Focus page change it goes with. The store still serves same-event reads.
+  const [rendered, setRendered] = useState(() => ({ store, view: store.latestView() }));
+  const view = rendered.store === store ? rendered.view : store.latestView();
+  useEffect(() => {
+    const sync = () => setRendered(current => current.store === store && current.view === store.latestView() ? current : { store, view: store.latestView() });
+    sync();
+    return store.subscribe(sync);
+  }, [store]);
 
   const available = !page.loading && !page.error;
   const focuses = useMemo(() => available ? notebookFocuses(page.page, notebookId) : [], [available, page.page, notebookId]);

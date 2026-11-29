@@ -50,6 +50,10 @@ export function FocusTabBar({ pane, zones, paneMenu, actionsRef, notebook, searc
     return () => element.removeEventListener('wheel', wheel);
   }, []);
 
+  // Every tab of the pane, listed in a menu when they no longer fit beside one another.
+  const listItems = tabs.map((tab): TabListItem => ({ tab, current: tab.pane === displayed.pane && tab.key === displayed.key, cue: repeatedLabels.has(tab.label) ? t('focus.paneShort', { number: numberOf(tab.pane) }) : undefined, closeLabel: t('focus.closeTab', { name: tab.label }), drop: zones.marker(tab) }));
+  const tabList = overflowing && <TabListMenu label={t('focus.allTabs')} editable={editable} notebook={notebook} items={listItems} onShow={tab => void focus.show(tab.pane, tab.key)} onClose={tab => void focus.close(tab.key, tab.pane).catch(() => {})} onDragStart={zones.startDrag} onDragOver={(event, tab) => zones.overTab(event, tab, 'y')} onDrop={(event, tab) => zones.dropOnTab(event, tab, 'y')} />;
+
   return (
     <div className='focus-pane-bar' hidden={singleNote}>
       <div
@@ -99,7 +103,7 @@ export function FocusTabBar({ pane, zones, paneMenu, actionsRef, notebook, searc
           </div>
         ))}
       </div>
-      <div className='focus-pane-actions'>{actionsRef && <div ref={actionsRef} className='focus-pane-note-actions' />}{overflowing && <TabListMenu label={t('focus.allTabs')} editable={editable} notebook={notebook} items={tabs.map(tab => ({ tab, current: tab.pane === displayed.pane && tab.key === displayed.key, cue: repeatedLabels.has(tab.label) ? t('focus.paneShort', { number: numberOf(tab.pane) }) : undefined, closeLabel: t('focus.closeTab', { name: tab.label }), drop: zones.marker(tab) }))} onShow={tab => void focus.show(tab.pane, tab.key)} onClose={tab => void focus.close(tab.key, tab.pane).catch(() => {})} onDragStart={zones.startDrag} onDragOver={(event, tab) => zones.overTab(event, tab, 'y')} onDrop={(event, tab) => zones.dropOnTab(event, tab, 'y')} />}{!singleNote && paneMenu}</div>
+      <div className='focus-pane-actions'>{actionsRef && <div ref={actionsRef} className='focus-pane-note-actions' />}{tabList}{!singleNote && paneMenu}</div>
     </div>
   );
 }
