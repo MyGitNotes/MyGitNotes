@@ -398,6 +398,7 @@
 .workspace-header .header-nav button:hover { background: var(--workspace-selection); color: var(--color-text); }
 .workspace-header .header-nav button[aria-current='page'] { color: var(--color-text); background: var(--workspace-selection); }
 .workspace-header .header-nav .mobile-nav-create { display: none; }
+.workspace-header .header-nav .phone-only { display: none; }
 /* The sections keep their labels at every width: a header too narrow for them takes its two-row layout (max-width: 1160px) instead. */
 .workspace-header .header-account { container: header-account / inline-size; display: flex; align-items: center; justify-content: end; min-width: 0; }
 .workspace-sidebar { display: flex; flex-direction: column; flex: 0 0 var(--workspace-sidebar-width); width: var(--workspace-sidebar-width); min-width: 0; min-height: 0; height: 100%; padding: 0; border-right: 1px solid var(--workspace-divider); background: var(--workspace-rail); color: var(--color-text); }
@@ -570,6 +571,7 @@
   .workspace-header { backdrop-filter: none; }
   .workspace-header .header-nav { padding: 4px var(--safe-right) calc(4px + var(--safe-bottom)) var(--safe-left); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); background: var(--color-surface); }
   .workspace-header .header-nav .desktop-only { display: none !important; }
+  .workspace-header .header-nav .phone-only { display: flex; }
   .workspace-header .header-nav button { height: 56px; gap: 4px; padding: 4px 0; font-size: 11px; }
   .workspace-header .header-nav button svg { width: 20px; height: 20px; }
   .workspace-header .header-nav .header-git-sync { align-self: center; min-height: 44px; height: 44px; padding: 2px; font-size: 11px; }

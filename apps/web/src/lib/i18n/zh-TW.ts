@@ -976,6 +976,7 @@ export const zhTW: Record<TranslationKey, string> = {
   'nav.assets': '檔案',
   'nav.boards': '白板',
   'nav.settings': '設定',
+  'nav.search': '搜尋',
   'nav.coreBaseline': '核心基準分支',
   'nav.coreBanner': '您目前處於核心開發分支 core。若要建立個人筆記工作區，請執行 pnpm bootstrap-workspace。',
   'preview.scrollableTable': '可水平捲動的表格（Alt＋滾輪）',

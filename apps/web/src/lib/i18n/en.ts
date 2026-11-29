@@ -975,6 +975,7 @@ export const en = {
   'nav.assets': 'Files',
   'nav.boards': 'Whiteboards',
   'nav.settings': 'Settings',
+  'nav.search': 'Search',
   'nav.coreBaseline': 'Core Baseline',
   'nav.coreBanner': 'You are currently on the canonical core branch. To create your personal workspace and notes, run pnpm bootstrap-workspace.',
   'preview.scrollableTable': 'Horizontally scrollable table (Alt + wheel)',

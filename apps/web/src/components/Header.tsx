@@ -1,6 +1,6 @@
 import { Button } from './Button.js';
 import React, { useEffect } from 'react';
-import { BookOpen, Bot, Keyboard, PanelLeft, Plus, Presentation, Settings } from 'lucide-react';
+import { BookOpen, Bot, Keyboard, PanelLeft, Plus, Presentation, Search, Settings } from 'lucide-react';
 import { useTranslation } from '../lib/i18n/index.js';
 import type { WorkspaceTab } from '../lib/routes.js';
 import type { NotebookConfig } from '../lib/types.js';
@@ -29,6 +29,8 @@ interface HeaderProps {
   notebookDisabled?: boolean;
   /** The phone navigation's New Note button; absent for a read-only notebook, which then shows none. */
   onCreateNote?: () => void;
+  /** The phone navigation's Search: opens the Notes page's list and puts the cursor in its search. */
+  onSearch?: () => void;
   onOpenCommands: () => void;
   navigationDisabled?: boolean;
   /** A phone's Notes page draws its own bars at the top; the header then keeps only the bottom navigation. */
@@ -70,12 +72,13 @@ export function HeaderUtilities({ activeTab, setActiveTab, navigationDisabled = 
   );
 }
 
-export function Header({ workspaceTitle, notebookGroups, unavailableNotebooks = [], accountControls, activeTab, setActiveTab, notebooks, selectedNotebookId, onSelectNotebook, notebookDisabled, onCreateNote, onOpenCommands, navigationDisabled = false, navOnly = false, focusControls, newNote, notebooksToggle }: HeaderProps) {
+export function Header({ workspaceTitle, notebookGroups, unavailableNotebooks = [], accountControls, activeTab, setActiveTab, notebooks, selectedNotebookId, onSelectNotebook, notebookDisabled, onCreateNote, onSearch, onOpenCommands, navigationDisabled = false, navOnly = false, focusControls, newNote, notebooksToggle }: HeaderProps) {
   const { t } = useTranslation();
   useEffect(() => {
     document.title = `${t(`nav.${activeTab}`)} · MyGitNotes`;
   }, [activeTab, t]);
-  const items = [{ id: 'notes', label: t('nav.notes'), icon: BookOpen }, { id: 'boards', label: t('nav.boards'), icon: Presentation }, { id: 'settings', label: t('nav.settings'), icon: Settings }] as const;
+  // A phone's bar: Notes, Whiteboards, New, Search, Settings, New in the middle. Search is an action, not a page, so it is never current, and wider screens search from the notebooks column instead.
+  const items = [{ id: 'notes', label: t('nav.notes'), icon: BookOpen }, { id: 'boards', label: t('nav.boards'), icon: Presentation }, { id: 'search', label: t('nav.search'), icon: Search }, { id: 'settings', label: t('nav.settings'), icon: Settings }] as const;
   const nav = (
     <nav aria-label='Main navigation' className='header-nav'>
       {items.map(({ id, label, icon: Icon, ...item }, index) => (
@@ -86,19 +89,30 @@ export function Header({ workspaceTitle, notebookGroups, unavailableNotebooks = 
               <span>{t('header.newNote')}</span>
             </Button>
           )}
-          <Tooltip label={label}>
-            <button
-              type='button'
-              disabled={navigationDisabled}
-              onClick={() => setActiveTab(id)}
-              aria-label={label}
-              className={'desktopOnly' in item && item.desktopOnly ? 'desktop-only' : undefined}
-              aria-current={activeTab === id ? 'page' : undefined}
-            >
-              <Icon aria-hidden='true' />
-              <span>{label}</span>
-            </button>
-          </Tooltip>
+          {id === 'search'
+            ? onSearch && (
+              <Tooltip label={label}>
+                <button type='button' disabled={navigationDisabled} onClick={onSearch} aria-label={label} className='phone-only' data-nav-search=''>
+                  <Icon aria-hidden='true' />
+                  <span>{label}</span>
+                </button>
+              </Tooltip>
+            )
+            : (
+              <Tooltip label={label}>
+                <button
+                  type='button'
+                  disabled={navigationDisabled}
+                  onClick={() => setActiveTab(id)}
+                  aria-label={label}
+                  className={'desktopOnly' in item && item.desktopOnly ? 'desktop-only' : undefined}
+                  aria-current={activeTab === id ? 'page' : undefined}
+                >
+                  <Icon aria-hidden='true' />
+                  <span>{label}</span>
+                </button>
+              </Tooltip>
+            )}
         </React.Fragment>
       ))}
       {navOnly && <HeaderGitSync disabled={navigationDisabled} />}
