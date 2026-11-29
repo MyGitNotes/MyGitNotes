@@ -2,8 +2,7 @@ import { Tooltip } from './Tooltip.js';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DndContext, DragOverlay, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { useQueryClient } from '@tanstack/react-query';
-import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Copy, FolderInput, LayoutGrid, ListTree, MoreHorizontal, Pencil, Trash2, X } from 'lucide-react';
+import { ListTree, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { insideAssistantDock } from '../lib/assistant-dock.js';
 import { COMPILATION_MAX_ORDER, type CompilationItem, type CompilationRow, moveCompilationItem } from '@mygitnotes/core/compilation';
@@ -30,6 +29,7 @@ import { useStudyWorkspace } from '../lib/use-study-workspace.js';
 import { usePhone } from '../lib/use-phone.js';
 import { Button } from './Button.js';
 import type { CompilationContentProps } from './CompilationCard.js';
+import { CompilationActionsMenu } from './CompilationActionsMenu.js';
 import { CompilationAddItem, CompilationEditRow } from './CompilationDialogs.js';
 import { CompilationLane, createLaneNoteContext } from './CompilationLane.js';
 import { shownView } from './CompilationHeader.js';
@@ -325,54 +325,7 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
               </button>
             </Tooltip>
           )}
-          {(writable || addToFocus) && (
-            // Secondary actions share one menu so the header stays on one line in a narrow Focus pane.
-            <DropdownMenu.Root>
-              <Tooltip label={t('compilation.more')}>
-                <DropdownMenu.Trigger className='ui-icon-button' aria-label={`${t('compilation.more')}: ${current.name}`}>
-                  <MoreHorizontal size={16} aria-hidden='true' />
-                </DropdownMenu.Trigger>
-              </Tooltip>
-              <DropdownMenu.Portal>
-                <DropdownMenu.Content className='focus-menu' align='end' sideOffset={4} collisionPadding={8} onEscapeKeyDown={event => event.stopPropagation()}>
-                  {addToFocus && (
-                    <DropdownMenu.Item onSelect={addToFocus}>
-                      <LayoutGrid size={14} aria-hidden='true' />
-                      <span>{t('focus.addTo')}</span>
-                    </DropdownMenu.Item>
-                  )}
-                  {writable && (
-                    <>
-                      <DropdownMenu.Item
-                        disabled={disabled}
-                        onSelect={() => setDialog('edit')}
-                      >
-                        <Pencil size={14} aria-hidden='true' />
-                        <span>{t('screen.editRow')}</span>
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Item disabled={disabled} onSelect={() => void copy()}>
-                        <Copy size={14} aria-hidden='true' />
-                        <span>{t('compilation.copy')}</span>
-                      </DropdownMenu.Item>
-                      {move && (
-                        <DropdownMenu.Item disabled={disabled} onSelect={move}>
-                          <FolderInput size={14} aria-hidden='true' />
-                          <span>{t('compilation.move')}</span>
-                        </DropdownMenu.Item>
-                      )}
-                      <DropdownMenu.Item
-                        disabled={disabled}
-                        onSelect={() => setDialog('delete')}
-                      >
-                        <Trash2 size={14} aria-hidden='true' />
-                        <span>{t('compilation.delete')}</span>
-                      </DropdownMenu.Item>
-                    </>
-                  )}
-                </DropdownMenu.Content>
-              </DropdownMenu.Portal>
-            </DropdownMenu.Root>
-          )}
+          <CompilationActionsMenu name={current.name} disabled={disabled} writable={writable} onAddToFocus={addToFocus} onEdit={() => setDialog('edit')} onCopy={() => void copy()} onMove={move} onDelete={() => setDialog('delete')} />
           {trailing}
         </>
       ),
