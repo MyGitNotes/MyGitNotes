@@ -6,7 +6,7 @@
  */
 import { translateNow } from '../i18n/context.js';
 import type { TranslationKey } from '../i18n/en.js';
-import { mdxComponentsRevision } from './availability.js';
+import { mdxComponentsOn, mdxComponentsRevision } from './availability.js';
 import type { CompileFailure, CompileResult } from './compile.js';
 import { type ComponentPlaceholder, readPlaceholder } from './placeholder.js';
 import type { FrameMessage, FrameTheme, InitMessage, ParentMessage } from './protocol.js';
@@ -158,6 +158,8 @@ function isFrameMessage(data: unknown, frame: string): data is FrameMessage {
  * sets a height or shows text.
  */
 export function mountComponentFrame(placeholder: HTMLElement, options: ComponentFrameOptions): ComponentFrame {
+  // The callers check the switch too; this is the last guard, so no frame runs where the deployment has it off. The chip stays.
+  if (!mdxComponentsOn()) return { reload() {}, destroy() {} };
   const translate = options.translate ?? translateNow;
   const readSource = options.readSource ?? componentSource;
   const compile = options.compile ?? (() => import('./compile.js'));
@@ -228,6 +230,7 @@ export function mountComponentFrame(placeholder: HTMLElement, options: Component
     const lang = document.documentElement.lang || 'en';
     iframe.srcdoc = frameSrcdoc({ nonce: token(), frame: id, lang });
     let ready = false;
+    let loads = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const send = (message: ParentMessage) => iframe.contentWindow?.postMessage(message, '*');
     const onMessage = (event: MessageEvent) => {
@@ -250,8 +253,11 @@ export function mountComponentFrame(placeholder: HTMLElement, options: Component
       }
     };
     window.addEventListener('message', onMessage);
-    // The watchdog starts when the frame's document has loaded, so a lazy frame far below the view is not timed out before it loads.
+    // The watchdog starts when the frame's document has loaded, so a lazy frame far below the view is not timed out before it loads. The
+    // srcdoc document loads once; a later load once it is ready is a document the frame navigated to, which is not the component.
     const onLoad = () => {
+      loads++;
+      if (ready && loads > 1) return showError(block, { message: translate('mdxComponent.error.navigated') });
       if (!ready && timer === undefined) timer = setTimeout(() => showError(block, { message: translate('mdxComponent.error.noResponse') }), timeoutMs);
     };
     iframe.addEventListener('load', onLoad);

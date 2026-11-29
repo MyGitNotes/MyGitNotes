@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderNote } from '../markdown.js';
+import { publishMdxComponents } from './availability.js';
 import { type ComponentFrameOptions, FRAME_SANDBOX, frameCsp, mountComponentFrame } from './frame.js';
 import type { ComponentSource } from './source.js';
 
@@ -36,7 +37,10 @@ function fromFrame(iframe: HTMLIFrameElement, body: Record<string, unknown>, sou
   window.dispatchEvent(new MessageEvent('message', { data: { mgn: 'mdx', v: 1, frame: idOf(iframe), ...body }, source }));
 }
 
+beforeEach(() => publishMdxComponents({ on: true, revision: 'r1' }));
+
 afterEach(() => {
+  publishMdxComponents({ on: false, revision: '' });
   document.body.replaceChildren();
   document.documentElement.removeAttribute('data-theme');
   document.documentElement.removeAttribute('data-theme-mode');
@@ -178,6 +182,34 @@ describe('mountComponentFrame', () => {
     fromFrame(iframe, { type: 'ready' });
     vi.advanceTimersByTime(60_000);
     expect(placeholder.querySelector('.mdx-component-error')).toBeNull();
+  });
+
+  it('replaces a frame that loads another document once it is ready with the error box', async () => {
+    const [placeholder] = placeholders();
+    mount(placeholder);
+    const iframe = await frameOf(placeholder);
+    // jsdom loads the srcdoc document on its own; wait for that load, the frame's first.
+    await new Promise(resolve => setTimeout(resolve, 50));
+    fromFrame(iframe, { type: 'ready' });
+    fromFrame(iframe, { type: 'size', height: 100 });
+    expect(placeholder.querySelector('.mdx-component-error')).toBeNull();
+    iframe.dispatchEvent(new Event('load'));
+    expect(placeholder.querySelector('iframe')).toBeNull();
+    expect(placeholder.querySelector('.mdx-component-error-message')!.textContent).toBe('mdxComponent.error.navigated');
+  });
+
+  it('runs nothing and leaves the chip where the deployment has the switch off', async () => {
+    publishMdxComponents({ on: false, revision: 'r1' });
+    const [placeholder] = placeholders();
+    const read = vi.fn(source);
+    const frame = mount(placeholder, { readSource: read });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(placeholder.querySelector('iframe, .mdx-component-host, .mdx-component-error')).toBeNull();
+    expect(placeholder.hasAttribute('data-mdx-state')).toBe(false);
+    expect(placeholder.querySelector('.mdx-component-tag')).not.toBeNull();
+    expect(read).not.toHaveBeenCalled();
+    expect(() => (frame.reload(), frame.destroy())).not.toThrow();
+    expect(placeholder.querySelector('iframe')).toBeNull();
   });
 
   it('resends the theme when the page changes its palette or mode', async () => {

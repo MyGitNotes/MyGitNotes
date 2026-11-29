@@ -149,6 +149,7 @@ export const zhTW: Record<TranslationKey, string> = {
   'mdxComponent.error.tag': '讀不到這個元件區塊',
   'mdxComponent.error.runtime': '無法載入元件執行環境',
   'mdxComponent.error.noResponse': '元件沒有回應',
+  'mdxComponent.error.navigated': '元件把自己的框架換成了別的網頁',
   'mdxComponent.error.urlImport': '無法載入 {url}',
   'mdxComponent.error.hooks': '匯入 React 的套件必須使用框架裡的 React，例如 https://esm.sh/recharts@2?external=react,react-dom',
   'mdxComponent.open': '開啟 {file}',

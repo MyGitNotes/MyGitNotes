@@ -18,9 +18,13 @@ declare global {
 }
 
 const boot = window.__mgnFrame;
-if (boot) start(boot);
+if (boot) startFrame(boot);
 
-function start(boot: FrameBoot) {
+/** How the runtime loads a module by URL; a test passes its own, as jsdom cannot import a blob URL. */
+type ImportModule = (url: string) => Promise<{ default: (children: React.ReactNode) => React.ReactNode; }>;
+
+/** Runs the frame described by `boot`: the theme, the import map, the block's instance under an error boundary, and its size reports. */
+export function startFrame(boot: FrameBoot, importModule: ImportModule = url => import(/* @vite-ignore */ url)) {
   const { init, post, nonce } = boot;
   const fail = (phase: 'import' | 'render' | 'runtime', error: unknown, extra = '') => {
     const message = error instanceof Error ? error.message : String(error);
@@ -49,7 +53,15 @@ function start(boot: FrameBoot) {
     height = next;
     post('size', { height });
   };
-  new ResizeObserver(measure).observe(document.documentElement);
+  // The first size report hides the chip and children in the parent, so measuring starts only once the component has drawn: until then
+  // the root is empty and would report 0.
+  let observer: ResizeObserver | undefined;
+  const startMeasuring = () => {
+    if (observer) return;
+    observer = new ResizeObserver(measure);
+    observer.observe(document.documentElement);
+    requestAnimationFrame(measure);
+  };
 
   // Each bare React import is a blob module re-exporting the runtime's own objects, so the component, the instance module and URL
   // imports built with `?external=react,react-dom` share one React.
@@ -86,10 +98,14 @@ function start(boot: FrameBoot) {
     }
   }
 
-  const instanceUrl = blob(init.instance);
-  import(/* @vite-ignore */ instanceUrl).then((module: { default: (children: React.ReactNode) => React.ReactNode; }) => {
+  // Starts measuring when React has committed the first draw, after the component's own layout effects.
+  const Drawn = ({ children: drawn }: { children: React.ReactNode; }) => {
+    React.useLayoutEffect(startMeasuring, []);
+    return drawn;
+  };
+
+  importModule(blob(init.instance)).then(module => {
     const Instance = () => module.default(children);
-    ReactDOMClient.createRoot(container).render(React.createElement(Boundary, null, React.createElement(Instance)));
-    requestAnimationFrame(measure);
+    ReactDOMClient.createRoot(container).render(React.createElement(Drawn, null, React.createElement(Boundary, null, React.createElement(Instance))));
   }, error => fail('import', error));
 }

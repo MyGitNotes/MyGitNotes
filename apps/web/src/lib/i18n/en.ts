@@ -147,6 +147,7 @@ export const en = {
   'mdxComponent.error.tag': 'This component block cannot be read',
   'mdxComponent.error.runtime': 'The component runtime could not be loaded',
   'mdxComponent.error.noResponse': 'The component did not respond',
+  'mdxComponent.error.navigated': 'The component left its frame for another page',
   'mdxComponent.error.urlImport': 'Could not load {url}',
   'mdxComponent.error.hooks': "A package that imports React must use the frame's React, for example https://esm.sh/recharts@2?external=react,react-dom",
   'mdxComponent.open': 'Open {file}',
