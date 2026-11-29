@@ -9,6 +9,7 @@ import { useBookReadingMode, writeBookReadingMode } from '../lib/book-reading.js
 import { noteViewStyle, useNoteViewPreferences } from '../lib/editor-preferences.js';
 import { InlineToolbarContext, useCompilationPaneActions } from '../lib/inline-toolbar.js';
 import { useSlotInView } from '../lib/near-viewport.js';
+import { BookAgentContext } from '../lib/pi-agent/book-target.js';
 import { useCompilationEditingContext, useHeldNotes, useHeldOrder } from '../lib/compilation-editing.js';
 import { compilationRowItems, studyRowItems } from '../lib/compilation-content.js';
 import { dragChapters } from '../lib/compilation-drag.js';
@@ -278,6 +279,9 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
   // A change of mode unmounts the editors of the chapters it hides, so where every section is an editor they are saved first, as for a page turn.
   const readingModes = useMemo(() => <BookReadingToggle mode={readingMode} onChange={next => everyEditor ? void finish().then(saved => saved && writeBookReadingMode(next)) : writeBookReadingMode(next)} />, [readingMode, everyEditor, finish]);
   const bound = focused?.slot ?? inView;
+  // The agent panel names the note being read: the section that edits on a phone or has (or last had) focus, else the one in view.
+  const agentSlot = (focusPane ? focusPane.active : true) ? editing?.slot ?? bound : null;
+  const agentBook = useMemo(() => ({ slot: agentSlot, compilation: row.path }), [agentSlot, row.path]);
   const toolbarTarget = everyEditor ? noteTarget : paneActions ?? barTarget;
   const toolbar = useMemo(() => ({ target: toolbarTarget, formatTarget, bound }), [toolbarTarget, formatTarget, bound]);
   const actions = (
@@ -315,15 +319,17 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
             </div>
           )}
         <div {...swipe} ref={setBody} className='compilation-book' aria-label={`${row.name} · ${t('screen.items')}`}>
-          <InlineToolbarContext.Provider value={toolbar}>
-            {/* An insertion line between chapters, none above the first. */}
-            {shown.map((chapter, index) => (
-              <Fragment key={chapter.id}>
-                {index > 0 && <InsertGap at={{ before: chapter.id }} />}
-                <BookChapter chapter={chapter} assets={assets} notebooks={notebooks} folders={folders} writable={writable} onOpen={onOpen} onLiveTitle={onLiveTitle} onEntries={onEntries} />
-              </Fragment>
-            ))}
-          </InlineToolbarContext.Provider>{' '}
+          <BookAgentContext.Provider value={agentBook}>
+            <InlineToolbarContext.Provider value={toolbar}>
+              {/* An insertion line between chapters, none above the first. */}
+              {shown.map((chapter, index) => (
+                <Fragment key={chapter.id}>
+                  {index > 0 && <InsertGap at={{ before: chapter.id }} />}
+                  <BookChapter chapter={chapter} assets={assets} notebooks={notebooks} folders={folders} writable={writable} onOpen={onOpen} onLiveTitle={onLiveTitle} onEntries={onEntries} />
+                </Fragment>
+              ))}
+            </InlineToolbarContext.Provider>
+          </BookAgentContext.Provider>{' '}
           {laneNotes.error && <p role='alert' className='screen-error'>{laneNotes.error}</p>} {laneNotes.loading && <LoadingStatus className='screen-lane-empty'>{t('notes.loading')}</LoadingStatus>} {!paged && <NoteListSentinel hasMore={laneNotes.hasMore} loading={laneNotes.loadingMore} error={laneNotes.error} onLoadMore={laneNotes.loadMore} className='screen-lane-sentinel' />} {!chapters.length && !laneNotes.loading && <div className='screen-lane-empty'>{t(row.kind === 'custom' ? 'screen.emptyCustom' : 'screen.emptyDynamic')}</div>}
           {/* 「＋ 新增一節」 ends the book; a paged book shows it on its last page. */}
           {!laneNotes.loading && (!paged || pageIndex >= chapters.length - 1) && <InsertEnd place='book' />}

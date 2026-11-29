@@ -16,6 +16,21 @@ vi.mock('./MarkdownEditor.js', () => ({
   }),
 }));
 
+/** The targets the editor names to the agent panel, while it does. */
+const published = vi.hoisted(() => new Set<{ path: string; compilation?: string; rank?: string; lineNumberOffset?: number; }>());
+vi.mock('../lib/pi-agent/session.js', async importOriginal => {
+  const { useEffect: effect } = await import('react');
+  return {
+    ...await importOriginal<typeof import('../lib/pi-agent/session.js')>(),
+    usePublishAgentTarget: (target: never, active: boolean) =>
+      effect(() => {
+        if (!active || !target) return;
+        published.add(target);
+        return () => void published.delete(target);
+      }, [target, active]),
+  };
+});
+
 afterEach(() => {
   cleanup();
   localStorage.clear();
@@ -87,4 +102,16 @@ it("keeps the editor's own notices: a conflict still shows above the note, and t
   expect(container.querySelector('.editor-notice')).toHaveTextContent('Remote changes conflict with your draft.');
   expect(container.querySelector('.editor-notice-error')).toBeNull();
   expect(screen.getByLabelText('Note content')).toHaveAttribute('readonly');
+});
+
+it("names its note to the agent panel only while its book names it, with the compilation and the note's frontmatter lines before the body", () => {
+  const framed = { ...note, metadata: { title: 'Alpha' }, content: '---\ntitle: Alpha\n---\n# Alpha\nBody.\n', lineNumberOffset: 3 };
+  const { rerender } = render(editor({ note: framed }));
+  expect(published.size).toBe(0);
+  rerender(editor({ note: framed, agentCompilation: 'notes/a/book.compilation.yml' }));
+  const [target] = [...published];
+  expect(target).toMatchObject({ notebookId: 'a', path: 'notes/a/a.md', compilation: 'notes/a/book.compilation.yml', rank: 'section' });
+  expect(target.lineNumberOffset).toBe(framed.lineNumberOffset);
+  rerender(editor({ note: framed }));
+  expect(published.size).toBe(0);
 });

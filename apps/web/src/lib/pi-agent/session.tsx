@@ -65,6 +65,22 @@ export interface AgentTarget {
   lineNumberOffset?: number;
   /** Puts the cursor back in this editor where its caret was. */
   focusEditor?: () => void;
+  /** The repository-relative compilation (same notebook) this note is read in as a book's section, or that this target is itself. */
+  compilation?: string;
+  /**
+   * How it stands against other targets: a zoom or Focus pane editor (`editor`, the default) covers a book section a
+   * compilation names (`section`), which covers the compilation itself (`container`); among equals the latest wins.
+   */
+  rank?: 'editor' | 'section' | 'container';
+}
+
+const RANKS = { container: 0, section: 1, editor: 2 } as const;
+
+/** The target named to the agent among those published: the highest rank, the latest among equals. */
+export function namedTarget(targets: readonly AgentTarget[]): AgentTarget | null {
+  let named: AgentTarget | null = null;
+  for (const target of targets) if (!named || RANKS[target.rank ?? 'editor'] >= RANKS[named.rank ?? 'editor']) named = target;
+  return named;
 }
 
 /**
@@ -278,8 +294,8 @@ export const PiAgentContext = createContext<PiAgentValue | null>(null);
 const PiAgentTargetContext = createContext<((target: AgentTarget) => () => void) | null>(null);
 
 /**
- * Names `target` to the agent panel while `active`. The most recently activated editor or pane wins; when it
- * leaves, the one it covered (a Focus pane under a zoomed note) is named again.
+ * Names `target` to the agent panel while `active`. The most recently activated editor or pane of the highest rank wins
+ * (see `AgentTarget.rank`); when it leaves, the one it covered (a Focus pane under a zoomed note) is named again.
  */
 export function usePublishAgentTarget(target: AgentTarget | null, active: boolean) {
   const register = useContext(PiAgentTargetContext);
@@ -330,10 +346,10 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
   const targets = useRef<AgentTarget[]>([]);
   const registerTarget = useCallback((next: AgentTarget) => {
     targets.current = [...targets.current, next];
-    setTarget(next);
+    setTarget(namedTarget(targets.current));
     return () => {
       targets.current = targets.current.filter(candidate => candidate !== next);
-      setTarget(targets.current.at(-1) ?? null);
+      setTarget(namedTarget(targets.current));
     };
   }, []);
   const [connected, setConnected] = useState(false);
@@ -432,7 +448,7 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
         if (!handler) reply({ error: 'This page cannot edit notes for the agent.' });
         else {
           // Read when the call arrives, not when the agent started: the note open now and the notes kept editable now.
-          const open = targets.current.at(-1);
+          const open = namedTarget(targets.current);
           const scope: WriteScope = { open: open ? { notebookId: open.notebookId, path: open.path } : null, allowed: keptNotes(keptRef.current, sessionId.current) };
           // A note this call creates is kept for the session the call arrived in; a call that outlives its session keeps nothing.
           const calledIn = sessionId.current;

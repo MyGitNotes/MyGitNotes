@@ -292,7 +292,17 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
     setAttachProblems([]);
   };
 
-  const targetPath = target?.path, targetNotebook = target?.notebookId;
+  const targetPath = target?.path, targetNotebook = target?.notebookId, targetCompilation = target?.compilation;
+  // The compilation a section is read in is named apart from it, located the same way; one that is the file itself is the file's location.
+  const [compilationFile, setCompilationFile] = useState<{ path: string; notebookId: string; absolute?: string; } | null>(null);
+  useEffect(() => {
+    if (targetCompilation === undefined || targetCompilation === targetPath || targetNotebook === undefined || noteTools) return;
+    let current = true;
+    locate(targetCompilation, targetNotebook).then(absolute => current && setCompilationFile({ path: targetCompilation, notebookId: targetNotebook, absolute }), () => current && setCompilationFile({ path: targetCompilation, notebookId: targetNotebook }));
+    return () => {
+      current = false;
+    };
+  }, [locate, noteTools, targetCompilation, targetPath, targetNotebook]);
   useEffect(() => {
     // Pi's note tools take the repository-relative path and notebook as they are, so there is no file to locate.
     if (targetPath === undefined || targetNotebook === undefined || noteTools) return;
@@ -334,7 +344,9 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
   const fileIsTarget = Boolean(target && file?.path === target.path && file.notebookId === target.notebookId);
   const absolute = fileIsTarget ? file?.absolute : undefined;
   const located = noteTools ? target?.path : absolute && fromCwd(absolute, session?.cwd);
-  const noteFile = noteTools && target ? { file: located!, notebookId: target.notebookId } : { file: located! };
+  const compilationAbsolute = target?.compilation === undefined ? undefined : target.compilation === target.path ? absolute : compilationFile?.path === target.compilation && compilationFile.notebookId === target.notebookId ? compilationFile.absolute : undefined;
+  const compilation = !target?.compilation ? undefined : noteTools ? target.compilation : compilationAbsolute && fromCwd(compilationAbsolute, session?.cwd);
+  const noteFile: AgentFocus = { ...(noteTools && target ? { file: located!, notebookId: target.notebookId } : { file: located! }), ...(compilation ? { compilation } : {}) };
   // Without a caret (a compilation pane), a line request sends the path alone, and the switch says so.
   const effectiveMode: ContextMode = mode === 'line' && !position ? 'path' : mode;
   const focus: AgentFocus | undefined = !located || effectiveMode === 'none' ? undefined : effectiveMode === 'line' && position ? { ...noteFile, ...position } : noteFile;
@@ -489,7 +501,7 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
             <div className='pi-agent-context'>
               {target && (
                 <DropdownMenu.Root>
-                  <Tooltip label={absolute ?? (fileIsTarget ? file?.error : undefined)}>
+                  <Tooltip label={[absolute ?? (fileIsTarget ? file?.error : undefined), target.compilation && target.compilation !== target.path ? t('piAgent.context.compilation', { name: target.compilation.slice(target.compilation.lastIndexOf('/') + 1) }) : undefined].filter(Boolean).join('\n') || undefined}>
                     <DropdownMenu.Trigger className='pi-agent-context-chip' aria-label={`${t('piAgent.context')}: ${chipText}`}>
                       <FileText aria-hidden='true' />
                       <span>{chipText}</span>

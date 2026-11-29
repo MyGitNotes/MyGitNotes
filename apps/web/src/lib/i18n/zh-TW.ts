@@ -2388,6 +2388,7 @@ export const zhTW: Record<TranslationKey, string> = {
   'piAgent.context.line': '行號',
   'piAgent.context.path': '只傳路徑',
   'piAgent.context.none': '不傳',
+  'piAgent.context.compilation': '在合輯 {name} 中閱讀',
   'piAgent.context.noFile': '沒有檔案',
   'piAgent.scope': 'Pi 可以修改',
   'piAgent.scope.open': '（目前開啟）',

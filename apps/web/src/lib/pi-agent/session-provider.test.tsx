@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, waitFor } from '@testing-library/react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { NotebookConfig } from '../types.js';
 import { type WebFeature, WebFeaturesProvider } from '../web-features.js';
@@ -512,6 +512,51 @@ it('hands the page handler the scope at the moment a call arrives: the open note
   });
   expect(scopes).toHaveLength(5);
   expect(scopes.at(-1)).toMatchObject({ allowed: [] });
+});
+
+/** Publishes a target of the given rank while mounted, as a compilation pane (`container`) or a book's section (`section`) does. */
+function Ranked({ path, rank, compilation }: { path: string; rank?: 'section' | 'container'; compilation?: string; }) {
+  const target = useMemo(() => ({ notebookId: 'nb', path, rank, compilation }), [path, rank, compilation]);
+  usePublishAgentTarget(target, true);
+  return null;
+}
+
+it("names a book's section over the compilation it is read in, whichever published first, and a zoomed note over both; the write scope's open note follows", async () => {
+  const scopes: WriteScope[] = [];
+  const handler: WebToolHandler = vi.fn(async (_tool, _args, scope) => {
+    scopes.push(scope);
+    return {};
+  });
+  const seen: { current?: PiAgentValue; } = {};
+  const book = 'notes/book.compilation.yml';
+  const tree = (zoomed: boolean) => (
+    <WebFeaturesProvider features={[]}>
+      <PiAgentProvider enabled defaultRepository={home} notebooks={notebooks} repositories={[{ id: home, notebooks: ['nb'], title: 'Knowledge Base' }]} webTools={handler}>
+        <Probe opened onValue={value => void (seen.current = value)} />
+        {/* The section publishes before the pane that holds it, as a child's effect runs before its parent's. */}
+        <Ranked path='notes/guide.md' rank='section' compilation={book} />
+        <Ranked path={book} rank='container' compilation={book} />
+        {zoomed && <OpenNote path='notes/zoomed.md' />}
+      </PiAgentProvider>
+    </WebFeaturesProvider>
+  );
+  const view = render(tree(false));
+  await waitFor(() => expect(FakeSocket.last).toBeDefined());
+  const socket = FakeSocket.last!;
+  act(() => {
+    socket.readyState = FakeSocket.OPEN;
+    socket.onopen?.();
+  });
+  await waitFor(() => expect(seen.current?.noteTools).toBe(true));
+  expect(seen.current!.target).toMatchObject({ path: 'notes/guide.md', compilation: book });
+  act(() => socket.receive({ type: 'web_tool_request', id: 'w1', tool: 'edit_note', arguments: {} }));
+  expect(scopes.at(-1)!.open).toEqual({ notebookId: 'nb', path: 'notes/guide.md' });
+  view.rerender(tree(true));
+  expect(seen.current!.target).toMatchObject({ path: 'notes/zoomed.md' });
+  act(() => socket.receive({ type: 'web_tool_request', id: 'w2', tool: 'edit_note', arguments: {} }));
+  expect(scopes.at(-1)!.open).toEqual({ notebookId: 'nb', path: 'notes/zoomed.md' });
+  view.rerender(tree(false));
+  expect(seen.current!.target).toMatchObject({ path: 'notes/guide.md' });
 });
 
 /** One page of the workspace: its own provider and socket, an open note, and a handler that creates the note a call names. */
