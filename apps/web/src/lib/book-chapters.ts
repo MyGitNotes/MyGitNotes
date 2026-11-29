@@ -1,4 +1,4 @@
-import { compilationChapters, type CompilationItem } from '@mygitnotes/core/compilation';
+import { compilationChapters, type CompilationItem, isCompilationItem } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { type CompilationAsset, compilationItemTitle } from '../components/CompilationCard.js';
 import type { NotebookConfig } from './types.js';
@@ -61,6 +61,15 @@ export function bookChapters(items: readonly CompilationItem[], notes: readonly 
   return compilationChapters(items).map(chapter => chapter.heading ? { id: chapter.heading.id, anchor: chapterAnchor(chapter.heading), kind: 'heading', title: chapter.heading.title, missing: false, item: chapter.heading, members: chapter.items.map(itemChapter) } : itemChapter(chapter.items[0]));
 }
 
+/**
+ * The chapters of a compilation nested in the book as `outer`, in the nested compilation's own structure. Their ids
+ * sit under the outer item's (`<outer id>/<item id>`), so their anchors, editing slots and contents entries belong to
+ * the outer chapter and never meet another compilation's item ids.
+ */
+export function nestedChapters(outer: Pick<BookChapter, 'id'>, items: readonly CompilationItem[], notes: readonly NoteListItem[], assets: readonly CompilationAsset[], loading = false, notebooks: readonly Pick<NotebookConfig, 'id' | 'root'>[] = []): BookChapter[] {
+  return bookChapters(items.map(item => ({ ...item, id: `${outer.id}/${item.id}` })), notes, assets, loading, notebooks);
+}
+
 /** Every chapter and every item chapter under a heading, in book order. */
 export const allChapters = (chapters: readonly BookChapter[]): BookChapter[] => chapters.flatMap(chapter => [chapter, ...(chapter.members ?? [])]);
 
@@ -77,13 +86,20 @@ export function bookEntries(chapters: readonly BookChapter[], sections: Readonly
 }
 
 /**
- * The contents entry of the section that edits in the compilation's slot `slot`: a chapter's own id, or
- * `<folder id>:<note path>` for a note section under a folder chapter. `null` when no chapter owns the slot.
+ * The contents entry of the section that edits in the compilation's slot `slot`: a chapter's own id,
+ * `<folder id>:<note path>` for a note section under a folder chapter, or a nested compilation's section. `null`
+ * when no chapter owns the slot.
  */
 export function slotAnchor(slot: string, chapters: readonly BookChapter[]): string | null {
   const every = allChapters(chapters);
   const own = every.find(chapter => chapter.id === slot);
   if (own) return own.anchor;
   const folder = every.find(chapter => chapter.kind === 'folder' && slot.startsWith(`${chapter.id}:`));
-  return folder ? sectionAnchor(folder.item, slot.slice(folder.id.length + 1)) : null;
+  if (folder) return sectionAnchor(folder.item, slot.slice(folder.id.length + 1));
+  // A nested compilation's item edits as `<outer id>/<item id>`, a note of its folder as `<outer id>/<item id>:<path>`. A stored
+  // item id holds no colon; a dynamic member's (`dynamic:<id>:<path>`) does, but a dynamic compilation has no folders.
+  const nested = every.find(chapter => isCompilationItem(chapter.item) && slot.startsWith(`${chapter.id}/`));
+  if (!nested) return null;
+  const rest = slot.slice(nested.id.length + 1), colon = rest.startsWith('dynamic:') ? -1 : rest.indexOf(':');
+  return colon < 0 ? `chapter:${slot}` : `chapter:${nested.id}/${rest.slice(0, colon)}/${rest.slice(colon + 1)}`;
 }

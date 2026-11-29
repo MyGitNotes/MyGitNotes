@@ -6,7 +6,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Copy, FolderInput, LayoutGrid, ListTree, MoreHorizontal, Pencil, Trash2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { insideAssistantDock } from '../lib/assistant-dock.js';
-import { COMPILATION_MAX_ORDER, type CompilationItem, type CompilationRow, moveCompilationItem } from '@mygitnotes/core/compilation';
+import { COMPILATION_MAX_ORDER, type CompilationItem, type CompilationRow, moveCompilationItem, nestedDisplay } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { useCompilationPaneActions } from '../lib/inline-toolbar.js';
 import { useNoteEditing } from '../lib/note-editing.js';
@@ -382,8 +382,8 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
       onRename: rename(current),
       onCreateNote: actions.createNote,
     };
-    // The 白板 page draws every compilation it lists as a board, a book holding board data too.
-    if (current.view === 'book' && !page) return <CompilationBook {...common} focusPane={frame === 'pane' ? { active } : undefined} />;
+    // The 白板 page draws every compilation it lists as a board, a book holding board data too. In a Focus pane, Focus being top-level only, a Focus compilation reads as a book.
+    if ((frame === 'pane' ? nestedDisplay(current.view) : current.view) === 'book' && !page) return <CompilationBook {...common} focusPane={frame === 'pane' ? { active } : undefined} />;
     if (page || shownView(current.view) === 'board') {
       // A board draws its items where the file places them; its status filter does not apply, and on a phone it is for looking.
       const createInSource = () => {
@@ -471,7 +471,7 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
             notebooks={notebooks}
             assets={assets}
             folders={folders}
-            rowName={row.name}
+            target={row}
             notebookId={row.notebookId}
             items={row.items}
             index={adding ? insertionIndex(row.items, adding.at) : undefined}

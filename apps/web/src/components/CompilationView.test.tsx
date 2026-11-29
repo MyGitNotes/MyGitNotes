@@ -301,3 +301,10 @@ it('does not write if a listed member disappears from the full lookup', async ()
   expect(await screen.findByRole('alert')).toHaveTextContent('Drag the item again');
   expect(save).not.toHaveBeenCalled();
 });
+
+it('reads a compilation arranged as Focus in a Focus pane as a book, Focus being top-level only, never as panes or lane cards', async () => {
+  open({ ...custom, view: 'focus' });
+  await waitFor(() => expect(document.querySelector('.compilation-book-view')).toBeInTheDocument());
+  expect(await screen.findByRole('heading', { level: 3, name: 'Note A' })).toBeInTheDocument();
+  expect(document.querySelector('.screen-card, .focus-pane')).toBeNull();
+});

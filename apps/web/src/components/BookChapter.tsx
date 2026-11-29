@@ -1,11 +1,12 @@
 import { Tooltip } from './Tooltip.js';
 import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import { ExternalLink, FileText, Pencil, Play } from 'lucide-react';
-import type { CompilationItem } from '@mygitnotes/core/compilation';
+import { type CompilationItem, isCompilationItem } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import type { BookChapter as Chapter, BookEntry } from '../lib/book-chapters.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { BookFolder } from './BookFolder.js';
+import { BookNested } from './BookNested.js';
 import { BookSection } from './BookSection.js';
 import { InsertGap } from './CompilationInsert.js';
 import type { CompilationAsset } from './CompilationCard.js';
@@ -17,6 +18,7 @@ import { renderNote } from '../lib/markdown.js';
 import { noteLanguageTag } from '../lib/note-language.js';
 import { youtubeLabels } from '../lib/youtube-embed.js';
 import { useNoteEditing } from '../lib/note-editing.js';
+import type { FolderItem, NotebookConfig } from '../lib/types.js';
 
 export interface BookChapterProps {
   chapter: Chapter;
@@ -27,6 +29,9 @@ export interface BookChapterProps {
   onEntries: (chapterId: string, entries: BookEntry[], leaving?: boolean) => void;
   /** The item's heading level: 2 for a chapter, 3 for an item under a chapter heading, 4 for a subsection. */
   level?: BookLevel;
+  /** Where a nested compilation's items come from, and the folders that name its chapters by folder. */
+  notebooks?: readonly NotebookConfig[];
+  folders?: FolderItem[];
 }
 
 /** A book's heading levels: chapter, book section, subsection; the contents never go deeper. */
@@ -150,12 +155,16 @@ function HeadingChapter({ chapter, ...props }: BookChapterProps) {
   );
 }
 
-/** One chapter of the book, by kind: a chapter heading with its items, a note section, an asset, a video, a folder's note sections, or a missing notice in place. */
+/** One chapter of the book, by kind: a chapter heading with its items, a note section, an asset, a video, a folder's note sections, a nested compilation's items, or a missing notice in place. */
 export function BookChapter(props: BookChapterProps) {
   const { chapter, assets, writable, onOpen, onLiveTitle, onEntries, level = 2 } = props;
   const { t } = useTranslation();
   const { item, note, asset, title, anchor } = chapter;
   if (item.kind === 'heading') return <HeadingChapter {...props} />;
+  // A compilation item expands in place, one level: its items are drawn as this book draws items.
+  if (isCompilationItem(item) && note && level < 4) {
+    return <BookNested chapter={{ ...chapter, note }} level={level as 2 | 3} notebooks={props.notebooks ?? []} folders={props.folders ?? []} assets={assets} onOpen={onOpen} onEntries={onEntries} renderItem={(inner, at, report) => <BookChapter {...props} chapter={inner} level={at} onEntries={report} />} />;
+  }
   if (item.kind === 'note' && note && item.anchor) return <AnchoredChapter chapter={chapter} level={level} writable={writable} onOpen={onOpen} />;
   if (item.kind === 'note' && note) {
     return <BookSection anchor={anchor} slot={item.id} level={level} note={note} writable={writable} onOpenZoom={() => onOpen(item, note)} onLiveTitle={onLiveTitle} />;

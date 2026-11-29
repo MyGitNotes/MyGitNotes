@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import type { CompilationItem } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import type { CompilationAsset } from '../components/CompilationCard.js';
-import { bookChapters, bookEntries, type BookEntry, chapterAnchor, sectionAnchor, slotAnchor } from './book-chapters.js';
+import { bookChapters, bookEntries, type BookEntry, chapterAnchor, nestedChapters, sectionAnchor, slotAnchor } from './book-chapters.js';
 
 const note = (path: string, title: string) => ({ id: path, path, notebookId: 'nb', title, tags: [], metadata: {}, content: '' }) as NoteListItem;
 const asset = { name: 'pic.png', path: 'notes/nb/pic.png', notebookId: 'nb', size: 1, mtime: 1, rawUrl: '/pic.png' } as unknown as CompilationAsset;
@@ -81,4 +81,20 @@ it('names the contents entry of a slot inside a heading chapter: an item, and a 
   expect(slotAnchor('n2', chapters)).toBe('chapter:n2');
   expect(slotAnchor('f1:notes/nb/sub/x.md', chapters)).toBe(sectionAnchor(chaptered[3], 'notes/nb/sub/x.md'));
   expect(slotAnchor('h1', chapters)).toBe('chapter:h1');
+});
+
+it("puts a nested compilation's chapters under the outer item: their anchors, slots and contents entries are the outer chapter's", () => {
+  const nest: CompilationItem = { id: 'nest', kind: 'note', notebookId: 'nb', path: 'notes/nb/inner.compilation.yml' };
+  const outer = bookChapters([nest, items[0]], [note('notes/nb/inner.compilation.yml', 'Inner'), note('notes/nb/a.md', 'Alpha')], []);
+  // The nested compilation's own ids may repeat the outer one's (n1); under the outer item they cannot meet.
+  const inner = nestedChapters(outer[0], [{ id: 'n1', kind: 'note', notebookId: 'nb', path: 'notes/nb/b.md' }, { id: 'f1', kind: 'folder', notebookId: 'nb', path: 'notes/nb/sub' }], [note('notes/nb/b.md', 'Beta')], []);
+  expect(inner.map(chapter => [chapter.id, chapter.anchor, chapter.title])).toEqual([['nest/n1', 'chapter:nest/n1', 'Beta'], ['nest/f1', 'chapter:nest/f1', 'sub']]);
+  expect(new Set([...outer, ...inner].map(chapter => chapter.anchor)).size).toBe(4);
+  // A section editing there names its entry: an item by its slot, a note of its folder under the folder.
+  expect(slotAnchor('nest/n1', outer)).toBe('chapter:nest/n1');
+  expect(slotAnchor('nest/f1:notes/nb/sub/x.md', outer)).toBe(sectionAnchor(inner[1].item, 'notes/nb/sub/x.md'));
+  expect(slotAnchor('nest/dynamic:d:notes/nb/x.md', outer)).toBe('chapter:nest/dynamic:d:notes/nb/x.md');
+  // Its entries, reported at levels relative to its own, sit under it and never deeper than level 2.
+  const reported = new Map<string, BookEntry[]>([['nest', [{ anchor: 'chapter:nest/n1', title: 'Beta', level: 1 }, { anchor: 'chapter:nest/f1/x', title: 'X', level: 2 }]]]);
+  expect(bookEntries(outer, reported).map(entry => [entry.title, entry.level])).toEqual([['Inner', 0], ['Beta', 1], ['X', 2], ['Alpha', 0]]);
 });
