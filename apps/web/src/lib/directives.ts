@@ -300,13 +300,23 @@ export function stripMdxImports(content: string): string {
   return content.replace(/^[ \t]*import\s+.*?(?:from\s+['"][^'"]+['"]|['"][^'"]+['"]);?[ \t]*$/gm, '');
 }
 
+/** The placeholder chip of a JSX tag no surface draws: `⚛ Name` and up to three of its attributes. */
+export function mdxComponentChip(name: string, attrString: string): string {
+  const attrs = parseDirectiveAttributes(attrString);
+  const attrSummary = Object.entries(attrs).map(([k, v]) => `${k}="${v}"`).slice(0, 3).join(' ');
+  return `<span class="mdx-component-tag" data-component-name="${escapeHtml(name)}"><span class="mdx-component-icon" aria-hidden="true">⚛</span><span class="mdx-component-name">${escapeHtml(name)}</span>${attrSummary ? `<span class="mdx-component-attrs">${escapeHtml(attrSummary)}</span>` : ''}</span>`;
+}
+
 /**
- * Transforms JSX / MDX custom components into rendered HTML representations.
+ * Transforms JSX / MDX custom components into rendered HTML representations. A name in `imported` is the note's own component, which
+ * shadows a built-in of that name: its blocks were placed before this runs, and a tag of it left in a paragraph line is a chip.
  */
-export function transformMdxComponents(content: string, language?: NoteLanguage): string {
+export function transformMdxComponents(content: string, language?: NoteLanguage, imported: ReadonlySet<string> = new Set()): string {
   const strings = stringsFor(language);
+  const builtIn = (name: string) => !imported.has(name);
   // 1. YouTubeEmbed components
-  let result = content.replace(/<(?:YouTubeEmbed|YouTube)\s+([^>]*?)(?:\/>|>\s*<\/(?:YouTubeEmbed|YouTube)>)/g, (_, attrString: string) => {
+  let result = content.replace(/<(YouTubeEmbed|YouTube)\s+([^>]*?)(?:\/>|>\s*<\/(?:YouTubeEmbed|YouTube)>)/g, (whole: string, name: string, attrString: string) => {
+    if (!builtIn(name)) return whole;
     const attrs = parseDirectiveAttributes(attrString);
     const videoId = attrs.id || attrs.videoId || '';
     const url = attrs.url || '';
@@ -322,14 +332,16 @@ export function transformMdxComponents(content: string, language?: NoteLanguage)
   });
 
   // 2. ProtectedContent
-  result = result.replace(/<ProtectedContent\b([^>]*)>([\s\S]*?)<\/ProtectedContent>/g, (_, attrString: string, body: string) => {
+  result = result.replace(/<ProtectedContent\b([^>]*)>([\s\S]*?)<\/ProtectedContent>/g, (whole: string, attrString: string, body: string) => {
+    if (!builtIn('ProtectedContent')) return whole;
     const attrs = parseDirectiveAttributes(attrString);
     const title = attrs.title || strings['directive.protected.title'];
     return `<div class="mdx-protected-content" data-type="protected-content"><div class="mdx-protected-header">🔒 ${escapeHtml(title)}</div><div class="mdx-protected-body">${body.trim()}</div></div>`;
   });
 
   // 3. Card components
-  result = result.replace(/<Card\b([^>]*)>([\s\S]*?)<\/Card>/g, (_, attrString: string, body: string) => {
+  result = result.replace(/<Card\b([^>]*)>([\s\S]*?)<\/Card>/g, (whole: string, attrString: string, body: string) => {
+    if (!builtIn('Card')) return whole;
     const attrs = parseDirectiveAttributes(attrString);
     const title = attrs.title || attrs.heading || '';
     const href = attrs.href || attrs.link || '';
@@ -337,16 +349,13 @@ export function transformMdxComponents(content: string, language?: NoteLanguage)
   });
 
   // 4. Tag / Badge components
-  result = result.replace(/<(?:Tag|Badge)\b([^>]*)>([\s\S]*?)<\/(?:Tag|Badge)>/g, (_, _attrString: string, body: string) => {
+  result = result.replace(/<(Tag|Badge)\b([^>]*)>([\s\S]*?)<\/(?:Tag|Badge)>/g, (whole: string, name: string, _attrString: string, body: string) => {
+    if (!builtIn(name)) return whole;
     return `<span class="mdx-badge">${body.trim()}</span>`;
   });
 
   // 5. Generic self-closing custom components <MyComponent prop="val" />
-  result = result.replace(/<([A-Z][a-zA-Z0-9_-]*)\s*([^>]*?)\/>/g, (_, name: string, attrString: string) => {
-    const attrs = parseDirectiveAttributes(attrString);
-    const attrSummary = Object.entries(attrs).map(([k, v]) => `${k}="${v}"`).slice(0, 3).join(' ');
-    return `<span class="mdx-component-tag" data-component-name="${escapeHtml(name)}"><span class="mdx-component-icon" aria-hidden="true">⚛</span><span class="mdx-component-name">${escapeHtml(name)}</span>${attrSummary ? `<span class="mdx-component-attrs">${escapeHtml(attrSummary)}</span>` : ''}</span>`;
-  });
+  result = result.replace(/<([A-Z][a-zA-Z0-9_-]*)\s*([^>]*?)\/>/g, (_, name: string, attrString: string) => mdxComponentChip(name, attrString));
 
   return result;
 }

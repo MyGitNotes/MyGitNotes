@@ -20,3 +20,14 @@
 .prose-custom .mdx-component-name { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-weight: 600; }
 
 .prose-custom .mdx-component-attrs { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.7rem; color: var(--color-muted); }
+
+/* A component block where no frame runs it: the chip, and its children below it as Markdown. */
+.prose-custom .mdx-component, .prose-custom .mdx-component-inert { margin: 1rem 0; }
+
+.prose-custom .mdx-component > .mdx-component-tag, .prose-custom .mdx-component-inert > .mdx-component-tag { margin-inline: 0; }
+
+.prose-custom .mdx-component-children { margin-top: 0.5rem; padding-inline-start: 0.85rem; border-inline-start: 2px solid var(--color-border); }
+
+.prose-custom .mdx-component-children > :first-child { margin-top: 0; }
+
+.prose-custom .mdx-component-children > :last-child { margin-bottom: 0; }
