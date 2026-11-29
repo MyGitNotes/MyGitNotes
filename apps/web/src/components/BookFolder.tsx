@@ -7,6 +7,7 @@ import { type BookEntry, sectionAnchor } from '../lib/book-chapters.js';
 import { useHeldOrder } from '../lib/compilation-editing.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { useNoteList } from '../lib/use-note-queries.js';
+import type { BookLevel } from './BookChapter.js';
 import { BookSection } from './BookSection.js';
 import type { CompilationAsset } from './CompilationCard.js';
 import { LoadingStatus } from './LoadingStatus.js';
@@ -16,8 +17,8 @@ export interface BookFolderProps {
   item: Extract<CompilationItem, { kind: 'folder'; }>;
   anchor: string;
   title: string;
-  /** The folder's own heading level: 2 for a chapter, 3 under a chapter heading; its notes sit one level down. */
-  level?: 2 | 3;
+  /** The folder's own heading level: 2 for a chapter, 3 under a chapter heading, 4 as a subsection; its notes sit one level down, a subsection's beside it. */
+  level?: BookLevel;
   assets: CompilationAsset[];
   writable: boolean;
   onOpen: (item: CompilationItem, note?: NoteListItem) => void;
@@ -41,7 +42,9 @@ export function BookFolder({ item, anchor, title, level = 2, assets, writable, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.id, signature, onEntries]);
   const memberItem = (note: NoteListItem): CompilationItem => ({ id: item.id, kind: 'note', notebookId: note.notebookId, path: note.path });
-  const Heading = level === 2 ? 'h2' : 'h3';
+  const Heading = (['h2', 'h3', 'h4'] as const)[level - 2];
+  // The contents never go deeper than a subsection, so the notes of a folder that is one sit at its level.
+  const noteLevel = Math.min(level + 1, 4) as 3 | 4;
   return (
     <>
       <div className='compilation-book-heading-row'>
@@ -57,7 +60,7 @@ export function BookFolder({ item, anchor, title, level = 2, assets, writable, o
       <div className='compilation-book-content'>
         {list.error && <p role='alert' className='screen-missing'>{list.error}</p>}
         {list.loading && <LoadingStatus className='screen-summary'>{t('notes.loading')}</LoadingStatus>}
-        {members.map(note => <BookSection key={note.path} anchor={sectionAnchor(item, note.path)} slot={`${item.id}:${note.path}`} level={level === 2 ? 3 : 4} note={note} writable={writable} onOpenZoom={() => onOpen(memberItem(note), note)} onLiveTitle={onLiveTitle} />)}
+        {members.map(note => <BookSection key={note.path} anchor={sectionAnchor(item, note.path)} slot={`${item.id}:${note.path}`} level={noteLevel} note={note} writable={writable} onOpenZoom={() => onOpen(memberItem(note), note)} onLiveTitle={onLiveTitle} />)}
         <NoteListSentinel hasMore={list.hasMore} loading={list.loadingMore} error={list.error} onLoadMore={list.loadMore} />
         {memberAssets.length > 0 && (
           <ul className='compilation-book-assets'>

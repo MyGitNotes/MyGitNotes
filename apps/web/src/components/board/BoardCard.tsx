@@ -6,7 +6,9 @@ import type { PlacedCard } from '../../lib/board/placement.js';
 import { useTranslation } from '../../lib/i18n/index.js';
 import { useNotePaths } from '../../lib/use-note-queries.js';
 import { useHold } from '../../lib/use-hold.js';
+import type { ParsedCompilation } from '../../lib/compilation-rows.js';
 import type { CompilationAsset } from '../CompilationCard.js';
+import { NestedDisplayIcon, NestedSummary } from '../NestedCompilation.js';
 import { hasNotebookMark, type MarkedNotebook, notebookInitial, NotebookMark } from '../NotebookMark.js';
 
 /** What a card shows, resolved by the board from the lane's notes and assets. */
@@ -22,6 +24,8 @@ export interface CardView {
   notebook?: MarkedNotebook;
   missing: boolean;
   loading: boolean;
+  /** A compilation item: its file as read from the note, for the display and count the card names instead of an excerpt. */
+  nested?: { parsed: ParsedCompilation | undefined; };
 }
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i;
@@ -46,7 +50,7 @@ export const BoardCard = memo(function BoardCard({ card, view, originX, originY,
   const { note } = view;
   const hold = useHold(onHold && note ? () => onHold(item, note) : undefined);
   const thumbnail = item.kind === 'youtube' ? `https://i.ytimg.com/vi/${item.videoId}/mqdefault.jpg` : view.asset && IMAGE.test(view.asset.name) ? view.asset.rawUrl : undefined;
-  const icon = item.kind === 'folder' ? <Folder aria-hidden='true' /> : item.kind === 'asset' ? <ImageIcon aria-hidden='true' /> : item.kind === 'youtube' ? <Youtube aria-hidden='true' /> : view.dot ? <span className={`status-dot board-card-dot ${view.dot}`} aria-hidden='true' /> : <FileText aria-hidden='true' />;
+  const icon = view.nested ? <NestedDisplayIcon row={view.nested.parsed?.row} /> : item.kind === 'folder' ? <Folder aria-hidden='true' /> : item.kind === 'asset' ? <ImageIcon aria-hidden='true' /> : item.kind === 'youtube' ? <Youtube aria-hidden='true' /> : view.dot ? <span className={`status-dot board-card-dot ${view.dot}`} aria-hidden='true' /> : <FileText aria-hidden='true' />;
   return (
     <button type='button' className='board-card' data-board-card={card.key} data-board-key={`card:${card.key}`} data-selected={selected || undefined} data-kind={item.kind} data-missing={view.missing || undefined} data-other-notebook={view.notebook ? view.notebook.title : undefined} data-placed={card.placed || undefined} style={{ left: card.rect.x - originX, top: card.rect.y - originY }} aria-describedby={describedBy} data-holdable={hold.onTouchStart ? '' : undefined} {...hold} onClick={() => onOpen(item, view.note)}>
       <span className='board-card-head'>
@@ -54,7 +58,7 @@ export const BoardCard = memo(function BoardCard({ card, view, originX, originY,
         <span className='board-card-title'>{view.title}</span>
       </span>
       {thumbnail && <img className='board-card-thumbnail' src={thumbnail} alt='' loading='lazy' />}
-      {view.missing ? <span className='board-card-excerpt board-card-missing'>{t('board.missing')}</span> : item.kind === 'folder' ? <FolderCount item={item} /> : view.excerpt ? <span className='board-card-excerpt'>{view.excerpt}</span> : view.loading ? <span className='board-card-excerpt'>{t('notes.loading')}</span> : null}
+      {view.missing ? <span className='board-card-excerpt board-card-missing'>{t('board.missing')}</span> : item.kind === 'folder' ? <FolderCount item={item} /> : view.nested ? <NestedSummary parsed={view.nested.parsed} className='board-card-excerpt' /> : view.excerpt ? <span className='board-card-excerpt'>{view.excerpt}</span> : view.loading ? <span className='board-card-excerpt'>{t('notes.loading')}</span> : null}
       {view.notebook && <span className='board-card-notebook' aria-hidden='true'>{hasNotebookMark(view.notebook) ? <NotebookMark notebook={view.notebook} size='tab' /> : <span className='board-card-initial'>{notebookInitial(view.notebook.title)}</span>}</span>}
     </button>
   );

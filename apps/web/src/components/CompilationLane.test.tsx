@@ -340,3 +340,20 @@ it("shows an anchored note card as its heading's section, titled with the headin
   mouseClick(screen.getByText('Tuesday notes.'));
   expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ anchor: 'Tuesday' }), expect.objectContaining({ path: 'notes/nb1/weekly.md' }));
 });
+
+it('shows a compilation item as one card naming it, its display and its count, with no editor, and opens it from the card', async () => {
+  // Arranged as Focus, which is top-level only: the card names the book it reads as nested.
+  const inner = { id: 'inner', path: 'notes/nb1/inner.compilation.yml', notebookId: 'nb1', title: 'Inner', content: 'version: 1\nid: inner\ntitle: Inner\narrangement: focus\nitems:\n  - { id: h, kind: heading, title: Part }\n  - { id: n1, kind: note, path: notes/nb1/a.md }\n  - { id: n2, kind: note, path: notes/nb1/b.md }\n', tags: [], metadata: {} };
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ revision: REVISION, notes: [{ id: 'a', path: 'notes/nb1/a.md', notebookId: 'nb1', title: 'Note A', content: 'Body of A', tags: [], metadata: {} }, inner] })));
+  const onOpen = vi.fn();
+  render(lane({ row: { ...two, items: [itemA, { id: 'nest', kind: 'note', notebookId: 'nb1', path: inner.path }] }, onOpen }), { wrapper });
+  await waitFor(() => expect(card('nest').querySelector('.screen-nested-summary')).toHaveTextContent('Book2 items'));
+  expect(card('nest').querySelector('.screen-nested-summary')).toHaveAttribute('data-display', 'book');
+  expect(card('nest').querySelector('.compilation-inline-body')).toBeNull();
+  expect(within(card('nest')).queryByRole('textbox')).toBeNull();
+  expect(card('nest')).not.toHaveTextContent('arrangement');
+  // The note beside it still edits in place.
+  await editorOf('notes/nb1/a.md');
+  fireEvent.click(within(card('nest')).getByRole('button', { name: 'Inner' }));
+  expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ path: inner.path }), expect.objectContaining({ title: 'Inner' }));
+});

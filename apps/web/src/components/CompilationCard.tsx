@@ -2,7 +2,7 @@ import { Tooltip } from './Tooltip.js';
 import { type KeyboardEvent, type ReactNode, useMemo, useState } from 'react';
 import type { useSortable } from '@dnd-kit/sortable';
 import { ExternalLink, FileText, Folder, Image as ImageIcon, Play, Youtube } from 'lucide-react';
-import { type CompilationItem, type CompilationRow, isFileItem } from '@mygitnotes/core/compilation';
+import { type CompilationItem, type CompilationRow, isCompilationItem, isFileItem } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import type { AssetItem, NotebookConfig } from '../lib/types.js';
 import { itemSection, noteSummary, wholeNoteItem } from '../lib/compilation-content.js';
@@ -17,6 +17,8 @@ import { useNearViewport } from '../lib/near-viewport.js';
 import { NoteListSentinel } from './NoteListSentinel.js';
 import { LoadingStatus } from './LoadingStatus.js';
 import { NoteHtml } from './NoteHtml.js';
+import { NestedDisplayIcon, NestedSummary } from './NestedCompilation.js';
+import { nestedCompilation } from '../lib/nested-compilation.js';
 
 export type CompilationAsset = AssetItem & { notebookId: string; };
 export interface CompilationContentProps {
@@ -63,11 +65,13 @@ export function CompilationCard({ item, view, controls, drag, ...content }: Comp
   const slides = isSlideNote(note?.metadata);
   // A heading-anchored note shows its heading's section only, rendered from the note's own path so its links and images resolve.
   const anchored = item.kind === 'note' && Boolean(item.anchor);
+  // A compilation item is one card naming it, its display and its count; its YAML is not a note to read or edit here.
+  const nested = note && isCompilationItem(item) ? note : undefined;
   const section = itemSection(item, note);
-  const source = anchored ? section?.body : note?.content;
+  const source = nested ? undefined : anchored ? section?.body : note?.content;
   const html = useMemo(() => near && source && note && view !== 'thumbnail' ? renderNoteKept(source, note.path, tableLabel, youtubeLabels(t), note.notebookId, { slides: slides ? 'preview' : undefined, noteLang: noteLanguageTag(note.metadata), sourceLines: !anchored }) : '', [near, source, note, view, tableLabel, t, slides, anchored]);
   /* eslint-enable react/preserve-manual-memoization */
-  const icon = item.kind === 'note' ? <FileText /> : item.kind === 'folder' ? <Folder /> : item.kind === 'asset' ? <ImageIcon /> : <Youtube />;
+  const icon = nested ? <NestedDisplayIcon row={nestedCompilation(nested, content.notebooks)?.row} size={16} /> : item.kind === 'note' ? <FileText /> : item.kind === 'folder' ? <Folder /> : item.kind === 'asset' ? <ImageIcon /> : <Youtube />;
   // A folder outside its notebook's root is missing, not queried: it would list nothing, or the whole notebook.
   const outside = outsideNotebook(item, content.notebooks);
   // A pinned folder lists its visible notes straight from the server, a page at a time.
@@ -108,7 +112,7 @@ export function CompilationCard({ item, view, controls, drag, ...content }: Comp
         )}
       </header>
       <div className='screen-card-content' tabIndex={0} aria-label={title}>
-        {note ? reading : item.kind === 'folder' && !outside
+        {nested ? <NestedSummary parsed={nestedCompilation(nested, content.notebooks)} /> : note ? reading : item.kind === 'folder' && !outside
           ? (
             <div className='screen-folder-list'>
               {folderNotes.error && <p role='alert' className='screen-missing'>{folderNotes.error}</p>}

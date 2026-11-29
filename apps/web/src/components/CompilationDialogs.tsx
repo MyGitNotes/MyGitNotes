@@ -1,6 +1,6 @@
 import { Button } from './Button.js';
 import { useEffect, useState } from 'react';
-import { addToChapter, compilationExtraFields, type CompilationItem, type CompilationRow, isHeadingItem, parseYouTubeUrl } from '@mygitnotes/core/compilation';
+import { addToChapter, compilationExtraFields, type CompilationItem, type CompilationRow, isHeadingItem, nestingRefusal, parseYouTubeUrl } from '@mygitnotes/core/compilation';
 import { defaultStudyProgression, studyLaneStatuses, type StudyProgression, StudyProgressionSchema } from '@mygitnotes/core/study-stages';
 import { StudyLaneSettings } from './StudyLane.js';
 import { WorkspaceDialog } from './WorkspaceDialog.js';
@@ -183,7 +183,7 @@ export function CompilationEditRow(props: RowDialogContent & { row: CompilationR
  * Pins one item to a custom compilation: at `index` when the reader chose a place in the book or lane, else at the
  * end or as the last item of a chosen chapter. `onAdd` receives the compilation's items with the new one in place.
  */
-export function CompilationAddItem({ rowName, notebookId, notebooks, assets, folders, items, index, initialKind = 'note', onAdd, onClose }: Omit<CompilationContentProps, 'onOpen' | 'notes'> & { rowName: string; notebookId: string; folders: FolderItem[]; /** The compilation's items, chapter headings included. */ items: CompilationItem[]; /** Where in `items` the new item goes; the place decides its chapter, so none is asked. */ index?: number; /** The kind of item the picker opens on. */ initialKind?: 'note' | 'asset'; onAdd: (items: CompilationItem[]) => void; onClose: () => void; }) {
+export function CompilationAddItem({ target, notebookId, notebooks, assets, folders, items, index, initialKind = 'note', onAdd, onClose }: Omit<CompilationContentProps, 'onOpen' | 'notes'> & { /** The compilation the item goes into, which may not take itself or a compilation that holds compilations. */ target: Pick<CompilationRow, 'path' | 'id' | 'name'>; notebookId: string; folders: FolderItem[]; /** The compilation's items, chapter headings included. */ items: CompilationItem[]; /** Where in `items` the new item goes; the place decides its chapter, so none is asked. */ index?: number; /** The kind of item the picker opens on. */ initialKind?: 'note' | 'asset'; onAdd: (items: CompilationItem[]) => void; onClose: () => void; }) {
   const { t } = useTranslation();
   const headings = index === undefined ? items.filter(isHeadingItem) : [];
   // '' is the end of the compilation, today's place for a new item.
@@ -209,8 +209,16 @@ export function CompilationAddItem({ rowName, notebookId, notebooks, assets, fol
   const lookup = useNoteLookup(chosen ? [chosen] : [], true);
   const chosenNote = chosen && lookup.notes.find(note => note.path === chosen.path && note.notebookId === chosen.notebookId);
   const outline: OutlineHeading[] | null = chosen && !lookup.loading && !lookup.error ? parseMarkdownOutline(chosenNote?.content ?? '') : null;
+  const [refusal, setRefusal] = useState('');
   const pinNote = (anchor?: string) => {
     if (!chosen) return;
+    // One level of nesting: a compilation that is this one, or that holds compilations itself, is not added.
+    const refused = chosenNote && nestingRefusal(target, chosen, chosenNote.metadata);
+    if (refused) {
+      setRefusal(t(refused === 'self' ? 'compilation.nestSelf' : 'compilation.nestDeep'));
+      setChosen(null);
+      return;
+    }
     add({ id: crypto.randomUUID(), kind: 'note', notebookId: chosen.notebookId, path: chosen.path, ...(anchor ? { anchor } : {}) });
     onClose();
   };
@@ -228,7 +236,7 @@ export function CompilationAddItem({ rowName, notebookId, notebooks, assets, fol
   });
   if (chosen && outline?.length) {
     return (
-      <WorkspaceDialog title={`${t('screen.addItem')} · ${rowName}`} onClose={onClose}>
+      <WorkspaceDialog title={`${t('screen.addItem')} · ${target.name}`} onClose={onClose}>
         <div className='screen-form'>
           <p className='screen-dialog-hint'>{chosenNote?.title ?? chosen.path}</p>
           <label>
@@ -244,7 +252,7 @@ export function CompilationAddItem({ rowName, notebookId, notebooks, assets, fol
     );
   }
   return (
-    <WorkspaceDialog title={`${t('screen.addItem')} · ${rowName}`} onClose={onClose}>
+    <WorkspaceDialog title={`${t('screen.addItem')} · ${target.name}`} onClose={onClose}>
       <div className='screen-form'>
         <label>
           {t('screen.itemType')}
@@ -294,6 +302,7 @@ export function CompilationAddItem({ rowName, notebookId, notebooks, assets, fol
               <input className='ui-control' type='search' aria-label={t('screen.findItem')} placeholder={t('screen.findItem')} value={query} onChange={e => setQuery(e.target.value)} />
               {noteMatches.error && <p role='alert' className='screen-form-error'>{noteMatches.error}</p>}
               {chosen && lookup.error && <p role='alert' className='screen-form-error'>{lookup.error}</p>}
+              {refusal && <p role='alert' className='screen-form-error'>{refusal}</p>}
               {noteMatches.loading && <LoadingStatus>{t('notes.loading')}</LoadingStatus>}
               <div className='screen-item-options'>
                 {options.filter(option => kind === 'note' || `${option.title} ${option.path}`.toLowerCase().includes(query.toLowerCase())).map(option => (

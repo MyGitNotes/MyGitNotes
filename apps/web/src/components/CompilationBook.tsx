@@ -316,7 +316,7 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
             {shown.map((chapter, index) => (
               <Fragment key={chapter.id}>
                 {index > 0 && <InsertGap at={{ before: chapter.id }} />}
-                <BookChapter chapter={chapter} assets={assets} writable={writable} onOpen={onOpen} onLiveTitle={onLiveTitle} onEntries={onEntries} />
+                <BookChapter chapter={chapter} assets={assets} notebooks={notebooks} folders={folders} writable={writable} onOpen={onOpen} onLiveTitle={onLiveTitle} onEntries={onEntries} />
               </Fragment>
             ))}
           </InlineToolbarContext.Provider>{' '}

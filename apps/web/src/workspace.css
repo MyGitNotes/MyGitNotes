@@ -262,6 +262,9 @@
 .screen-card-footer { font-size: 10px; color: var(--color-muted); padding: 5px 30px 5px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid var(--workspace-divider); }
 .screen-summary { color: var(--color-muted); line-height: 1.9; font-size: 12px; margin: 0; }
 .screen-view-thumbnail .screen-summary { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+/* A nested compilation's card: the display it opens in and its count, beside its icon. */
+.screen-summary.screen-nested-summary, .board-card-excerpt.screen-nested-summary { display: flex; align-items: center; gap: 6px; }
+.screen-nested-summary > span + span::before { content: '·'; margin-inline-end: 6px; }
 .screen-markdown { font-size: 13px; line-height: 1.85; overflow-wrap: anywhere; }
 .screen-markdown h1 { font-size: 21px; }
 .screen-markdown h2 { font-size: 18px; }
