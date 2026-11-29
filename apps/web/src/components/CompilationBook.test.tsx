@@ -10,6 +10,7 @@ import { emptyStudyWorkspace } from '@mygitnotes/core/study';
 import { BookColumnProvider, type BookColumnShowing, useBookColumn } from '../lib/book-contents-column.js';
 import { BOOK_READING_STORAGE_KEY, resetBookReadingMode, writeBookReadingMode } from '../lib/book-reading.js';
 import { CompilationEditingProvider, useCompilationEditing } from '../lib/compilation-editing.js';
+import { writeNoteViewPreferences } from '../lib/editor-preferences.js';
 import type { NotebookConfig } from '../lib/types.js';
 import { setNoteQueryScope } from '../lib/use-note-queries.js';
 import type { StudyController } from '../lib/use-study-workspace.js';
@@ -934,4 +935,43 @@ it('shows an anchored item whose heading is gone as missing in place, titled wit
   expect(within(contentsButtons()[1]).getByLabelText('This item may have moved or been deleted.')).toBeInTheDocument();
   fireEvent.click(within(chapters()[1]).getByRole('button', { name: 'Open the note' }));
   expect(onOpen).toHaveBeenCalledWith(expect.not.objectContaining({ anchor: expect.anything() }), expect.objectContaining({ path: 'notes/nb1/weekly.md' }));
+});
+
+it("scrolls the book body with the note editor's overview rail: its scrollbar hidden, the room asked of the text, a mark per chapter and note heading", async () => {
+  // The test DOM lays nothing out: the rail reads where it sits from its offset parent, and the body scrolls a long book.
+  const offsetParent = vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockImplementation(function(this: HTMLElement) {
+    return this.parentElement;
+  });
+  const canvas = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  try {
+    render(book(), { wrapper });
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Chapter One' })).toBeInTheDocument());
+    const body = document.querySelector<HTMLElement>('.compilation-book')!;
+    Object.defineProperty(body, 'clientHeight', { value: 800, configurable: true });
+    Object.defineProperty(body, 'scrollHeight', { value: 3000, configurable: true });
+    act(() => void body.dispatchEvent(new Event('scroll')));
+    const rail = document.querySelector<HTMLElement>('.overview-rail')!;
+    await waitFor(() => expect(rail).toHaveAttribute('data-overview-rail'));
+    // A sibling of the body, so the body's own changes never include the rail's.
+    expect(rail.parentElement).toBe(body.parentElement);
+    expect(body).toHaveAttribute('data-overview-rail-scroller');
+    expect(body.style.getPropertyValue('--overview-rail-space')).not.toBe('');
+    // Note A, gone.md and A talk, and Chapter One within Note A; a break between each two chapters.
+    await waitFor(() => expect(rail.querySelectorAll('.overview-rail-heading')).toHaveLength(4));
+    expect(rail.querySelectorAll('.overview-rail-break')).toHaveLength(2);
+  } finally {
+    offsetParent.mockRestore();
+    canvas.mockRestore();
+  }
+});
+
+it('shows no rail on the book while the view setting has the overview rail off', async () => {
+  writeNoteViewPreferences({ overviewRail: false });
+  try {
+    render(book(), { wrapper });
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Chapter One' })).toBeInTheDocument());
+    expect(document.querySelector('.overview-rail')).not.toBeInTheDocument();
+  } finally {
+    writeNoteViewPreferences({ overviewRail: true });
+  }
 });

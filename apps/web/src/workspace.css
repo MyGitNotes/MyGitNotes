@@ -173,7 +173,8 @@
 .compilation-book-contents .screen-drag-handle { flex: none; width: 24px; height: 28px; }
 @media (pointer: coarse) { .compilation-book-contents .screen-drag-handle { width: 44px; height: 44px; } }
 .compilation-book-load-more { margin: 8px 8px 0; }
-.compilation-book { display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; padding: 2px 8px 32px 0; overflow-y: auto; scroll-padding-top: 8px; }
+/* The overview rail (BookOverviewRail) asks for room on the right (`--overview-rail-space`), and the book keeps a little more beside it. */
+.compilation-book { display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; padding: 2px calc(8px + var(--overview-rail-space, 0px) + min(8px, var(--overview-rail-space, 0px))) 32px 0; overflow-y: auto; scroll-padding-top: 8px; }
 .compilation-book > * { flex: none; width: 100%; max-width: 960px; margin-inline: auto; }
 .compilation-book-section { min-width: 0; border: 1px solid var(--workspace-divider); border-radius: 10px; background: var(--color-surface); }
 /* An editing section is marked by its Done button and the editor itself, with a tint rather than a heavier edge. */
@@ -215,7 +216,7 @@
 .compilation-book-drawer-close { align-self: flex-end; flex: none; }
 .compilation-book-drawer-panel > .compilation-book-contents { flex: 1 1 auto; }
 /* Under 720px (the compilation's own width, in zoom or in a Focus pane) the contents list gives its column to the book and opens as a drawer from the Contents button. */
-@container compilation-book (max-width: 719px) { .compilation-book-layout { grid-template-columns: minmax(0, 1fr); } .compilation-book-layout > .compilation-book-contents { display: none; } .compilation-book-bar .compilation-book-contents-button { display: inline-flex; } .compilation-book { padding-right: 0; } }
+@container compilation-book (max-width: 719px) { .compilation-book-layout { grid-template-columns: minmax(0, 1fr); } .compilation-book-layout > .compilation-book-contents { display: none; } .compilation-book-bar .compilation-book-contents-button { display: inline-flex; } .compilation-book { padding-right: calc(var(--overview-rail-space, 0px) + min(8px, var(--overview-rail-space, 0px))); } }
 /* Narrow lane: under 560px of the compilation's own width, never the viewport's, cards list top to bottom at the lane's width, scrolling vertically; their height still follows the size. 560 is LANE_VERTICAL_BELOW in lib/use-lane-orientation.ts, which picks the matching behavior. */
 @container compilation (width < 560px) { .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .screen-lane-strip { flex-direction: column; overflow-x: hidden; overflow-y: auto; } .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .screen-card-slot { flex: none; width: 100%; } .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .screen-card-content { flex: none; height: var(--screen-content-height); } }
 /* A note card is a note slot: the padding sits on its reading view, so a click anywhere on the body reaches the slot; while it edits, the editor fills the content area and scrolls inside it and the card keeps its size. */
