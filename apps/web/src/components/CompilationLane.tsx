@@ -67,7 +67,7 @@ function useMoveByKey(id: string, title: string, lane: LaneMove, enabled: boolea
   };
 }
 
-function MovableCard({ item, row, dragDisabled, chapterId, remove, lane, ...content }: CompilationContentProps & { item: CompilationItem; row: CompilationRow; dragDisabled: boolean; chapterId?: string; remove?: () => void; lane: LaneMove; }) {
+function MovableCard({ item, row, dragDisabled, chapterId, remove, lane, loading, ...content }: CompilationContentProps & { item: CompilationItem; row: CompilationRow; dragDisabled: boolean; chapterId?: string; remove?: () => void; lane: LaneMove; loading: boolean; }) {
   const { t } = useTranslation();
   const canDrag = !dragDisabled;
   const title = compilationItemTitle(item, content.notes, content.assets);
@@ -80,6 +80,7 @@ function MovableCard({ item, row, dragDisabled, chapterId, remove, lane, ...cont
         {...content}
         item={item}
         view={row.view}
+        loading={loading}
         drag={canDrag ? { ref: sort.setActivatorNodeRef, listeners: sort.listeners, ...keys } : undefined}
         controls={remove && (
           <Button type='button' size='icon' className='screen-remove' aria-label={`${t('screen.unpin')}: ${title}`} onClick={remove}>
@@ -204,7 +205,7 @@ export function CompilationLane({ row, dragDisabled, disabled, study, facets, no
                       <ChapterDivider item={item} />
                     </div>
                   )
-                  : <MovableCard {...content} item={item} row={row} dragDisabled={!canDrag} chapterId={chapters.get(item.id)} remove={remove(item.id)} lane={laneMove} />}
+                  : <MovableCard {...content} item={item} row={row} dragDisabled={!canDrag} chapterId={chapters.get(item.id)} remove={remove(item.id)} lane={laneMove} loading={laneNotes.loading} />}
               </Fragment>
             ))}
           </SortableContext>

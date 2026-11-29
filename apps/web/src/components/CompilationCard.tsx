@@ -64,9 +64,10 @@ export function noteCardHtml(item: CompilationItem, note: NoteListItem | undefin
  * A card of a lane: a note as it reads (its excerpt in a thumbnail), an asset, a video or a folder's notes. A card is for looking, never
  * an editor; a click on a note card opens the note where the host opens notes. A note card renders its note only once it is near the part
  * of the lane in view, so a long lane opens at once; farther cards show the note's opening words in the card's size meanwhile, and the
- * lane makes their renderings in idle time (`noteCardHtml`), so a card that comes near shows its note at once.
+ * lane makes their renderings in idle time (`noteCardHtml`), so a card that comes near shows its note at once. While the lane's notes
+ * load, a note card says so.
  */
-export function CompilationCard({ item, view, controls, drag, ...content }: CompilationContentProps & { item: CompilationItem; view: CompilationRow['view']; controls?: ReactNode; drag?: CardDrag; }) {
+export function CompilationCard({ item, view, controls, drag, loading = false, ...content }: CompilationContentProps & { item: CompilationItem; view: CompilationRow['view']; controls?: ReactNode; drag?: CardDrag; loading?: boolean; }) {
   const { t } = useTranslation();
   const [playing, setPlaying] = useState(false);
   const [frame, setFrame] = useState<HTMLElement | null>(null);
@@ -171,6 +172,8 @@ export function CompilationCard({ item, view, controls, drag, ...content }: Comp
               </span>
             </button>
           )
+          : item.kind === 'note' && loading
+          ? <LoadingStatus className='screen-summary'>{t('notes.loading')}</LoadingStatus>
           : <p className='screen-missing'>{t('screen.missing')}</p>}
       </div>
       <Tooltip label={item.kind === 'youtube' ? item.videoId : isFileItem(item) ? item.path : undefined}>

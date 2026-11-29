@@ -302,6 +302,16 @@ it('stops making renderings once the lane goes, and makes none for thumbnails', 
   expect(idle.callbacks.size).toBe(0);
 });
 
+it('says a note card is loading while the lane reads its notes, not that the note moved or was deleted', async () => {
+  let answer: (response: Response) => void = () => {};
+  vi.mocked(fetch).mockImplementation(() => new Promise<Response>(resolve => answer = resolve));
+  render(lane({ row: two }), { wrapper });
+  await waitFor(() => expect(within(card('item-1')).getByText('Loading notes…')).toBeInTheDocument());
+  expect(screen.queryByText('This item may have moved or been deleted.')).toBeNull();
+  answer(new Response(JSON.stringify({ revision: REVISION, notes: [] }), { headers: { 'Content-Type': 'application/json' } }));
+  expect(await within(card('item-1')).findByText('This item may have moved or been deleted.')).toBeInTheDocument();
+});
+
 /** Intersection observers the page makes, with what they watch and from where; `notify` says the target came within the margin. */
 function watchedObservers() {
   const observers: { target: Element; root: Element | Document | null | undefined; margin: string | undefined; notify: () => void; }[] = [];
