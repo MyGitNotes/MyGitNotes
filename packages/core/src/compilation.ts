@@ -13,6 +13,7 @@ export * from './compilation-board.js';
 export * from './compilation-focus.js';
 export * from './board-placement.js';
 export * from './compilation-format.js';
+export * from './compilation-nesting.js';
 export * from './compilation-source.js';
 export * from './compilation-text-edits.js';
 export { COMPILATION_MAX_HEADINGS, COMPILATION_MAX_ORDER };

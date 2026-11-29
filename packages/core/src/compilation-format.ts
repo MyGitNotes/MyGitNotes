@@ -153,6 +153,9 @@ function listedItems(items: readonly CompilationFileItem[]) {
   return { itemCount: items.length - chapterCount, ...(chapterCount ? { chapterCount } : {}), ...(compilations ? { compilations } : {}) };
 }
 
+/** A dynamic filter's entry type when it takes more than ordinary notes, so the nesting check can tell it may hold compilations. */
+const sourceType = (source: NonNullable<CompilationFile['source']>) => source.kind === 'filter' && source.type !== 'note' ? { sourceType: source.type } : {};
+
 /** A compilation file's name without its directory and suffix. */
 export const compilationFileStem = (path: string) => path.split('/').pop()!.slice(0, -COMPILATION_SUFFIX.length);
 
@@ -160,7 +163,7 @@ export const compilationFileStem = (path: string) => path.split('/').pop()!.slic
 export function compilationFields(raw: string, path: string, scope?: readonly string[]): CompilationFields {
   try {
     const file = parseCompilation(raw, scope);
-    return { title: file.title, tags: file.tags ?? [], status: file.status, metadata: { id: file.id, title: file.title, ...(file.description ? { description: file.description } : {}), arrangement: file.arrangement, ...(file.size ? { size: file.size } : {}), ...(file.items ? listedItems(file.items) : { sourceKind: file.source!.kind, ...(file.group ? { group: file.group } : {}) }), ...(file.tags?.length ? { tags: file.tags } : {}), ...(file.status ? { status: file.status } : {}), ...(file.board ? { board: boardCounts(file.board) } : {}), ...(file.focus ? { focus: focusCounts(file.focus) } : {}) } };
+    return { title: file.title, tags: file.tags ?? [], status: file.status, metadata: { id: file.id, title: file.title, ...(file.description ? { description: file.description } : {}), arrangement: file.arrangement, ...(file.size ? { size: file.size } : {}), ...(file.items ? listedItems(file.items) : { sourceKind: file.source!.kind, ...sourceType(file.source!), ...(file.group ? { group: file.group } : {}) }), ...(file.tags?.length ? { tags: file.tags } : {}), ...(file.status ? { status: file.status } : {}), ...(file.board ? { board: boardCounts(file.board) } : {}), ...(file.focus ? { focus: focusCounts(file.focus) } : {}) } };
   } catch (error) {
     let value: unknown;
     try {
