@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createElement, useEffect } from 'react';
+import { createElement, type ReactNode, useEffect } from 'react';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, useLocation } from 'react-router-dom';
@@ -30,12 +30,20 @@ function Where() {
   return createElement('output', { 'data-testid': 'where' }, `${location.pathname}${location.search}`);
 }
 
-const editor = (children: ReturnType<typeof createElement>[]) => createElement(QueryClientProvider, { client: new QueryClient() }, createElement(I18nProvider, null, createElement(MemoryRouter, { initialEntries: ['/n'] }, ...children)));
+const editor = (children: ReactNode) => createElement(QueryClientProvider, { client: new QueryClient() }, createElement(I18nProvider, null, createElement(MemoryRouter, { initialEntries: ['/n'] }, children)));
 const liveEditor = () => createElement(LiveMarkdownEditor, { content: "import Chart from './Chart.tsx'\n\n<Chart />\n", notePath: 'notes/n.mdx', notebookId: 'nb', readOnly: false, onChange: () => {}, ariaLabel: 'Note content' });
 const viewOf = () => EditorView.findFromDOM(screen.getByRole('textbox', { name: 'Note content' }))!;
 
 it('opens a component file through the workspace opener, after the open editors have saved', async () => {
-  render(editor([createElement(WorkspaceLinks, { notebooks: [], folders: [], onOpenNote: () => {} }, createElement(SavingEditor), liveEditor()), createElement(Where)]));
+  render(editor(
+    <>
+      <WorkspaceLinks notebooks={[]} folders={[]} onOpenNote={() => {}}>
+        <SavingEditor />
+        {liveEditor()}
+      </WorkspaceLinks>
+      <Where />
+    </>,
+  ));
   const open = viewOf().state.facet(componentFileOpener);
   expect(open).toBeDefined();
   await act(async () => open!('nb', 'notes/Chart.tsx'));
@@ -45,6 +53,6 @@ it('opens a component file through the workspace opener, after the open editors 
 });
 
 it('has no component file opener outside the workspace', () => {
-  render(editor([liveEditor()]));
+  render(editor(liveEditor()));
   expect(viewOf().state.facet(componentFileOpener)).toBeUndefined();
 });
