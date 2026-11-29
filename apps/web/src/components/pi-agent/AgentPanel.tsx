@@ -410,6 +410,8 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
     const opened = target ? [{ notebookId: target.notebookId, path: target.path, open: true, kept: agent.editable.some(note => note.notebookId === target.notebookId && note.path === target.path) }] : [];
     return [...opened, ...kept.filter(note => !opened.some(item => item.notebookId === note.notebookId && item.path === note.path))];
   }, [noteTools, agent.editable, target]);
+  // A book's section names the compilation it is read in, in the chip's tooltip and menu.
+  const compilationName = target?.compilation && target.compilation !== target.path ? t('piAgent.context.compilation', { name: target.compilation.slice(target.compilation.lastIndexOf('/') + 1) }) : undefined;
   const chipText = focus ? focusLabel(focus) : effectiveMode === 'none' ? t('piAgent.context.noFile') : target ? target.path.slice(target.path.lastIndexOf('/') + 1) : '';
 
   return (
@@ -501,7 +503,7 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
             <div className='pi-agent-context'>
               {target && (
                 <DropdownMenu.Root>
-                  <Tooltip label={[absolute ?? (fileIsTarget ? file?.error : undefined), target.compilation && target.compilation !== target.path ? t('piAgent.context.compilation', { name: target.compilation.slice(target.compilation.lastIndexOf('/') + 1) }) : undefined].filter(Boolean).join('\n') || undefined}>
+                  <Tooltip label={[absolute ?? (fileIsTarget ? file?.error : undefined), compilationName].filter(Boolean).join('\n') || undefined}>
                     <DropdownMenu.Trigger className='pi-agent-context-chip' aria-label={`${t('piAgent.context')}: ${chipText}`}>
                       <FileText aria-hidden='true' />
                       <span>{chipText}</span>
@@ -526,6 +528,14 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
                           </DropdownMenu.RadioItem>
                         ))}
                       </DropdownMenu.RadioGroup>
+                      {compilationName && (
+                        <>
+                          <DropdownMenu.Separator />
+                          <Tooltip label={target.compilation}>
+                            <DropdownMenu.Label className='pi-agent-scope-label'>{compilationName}</DropdownMenu.Label>
+                          </Tooltip>
+                        </>
+                      )}
                       {noteTools && (
                         <>
                           <DropdownMenu.Separator />

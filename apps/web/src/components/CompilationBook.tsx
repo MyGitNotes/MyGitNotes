@@ -281,7 +281,8 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
   const bound = focused?.slot ?? inView;
   // The agent panel names the note being read: the section that edits on a phone or has (or last had) focus, else the one in view.
   const agentSlot = (focusPane ? focusPane.active : true) ? editing?.slot ?? bound : null;
-  const agentBook = useMemo(() => ({ slot: agentSlot, compilation: row.path }), [agentSlot, row.path]);
+  const agentCaret = Boolean(agentSlot && (editing?.slot ?? focused?.slot) === agentSlot);
+  const agentBook = useMemo(() => ({ slot: agentSlot, caret: agentCaret, compilation: row.path }), [agentSlot, agentCaret, row.path]);
   const toolbarTarget = everyEditor ? noteTarget : paneActions ?? barTarget;
   const toolbar = useMemo(() => ({ target: toolbarTarget, formatTarget, bound }), [toolbarTarget, formatTarget, bound]);
   const actions = (

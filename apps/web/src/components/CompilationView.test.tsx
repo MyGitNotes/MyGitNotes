@@ -17,7 +17,7 @@ import { openMenu } from './compilation-test-helpers.js';
 /** Which note slots are near the part in view: none, so their editors stay out of these tests of the compilation's own controls. */
 const nearSlots = vi.hoisted(() => ({ all: false, slots: new Set<string>() }));
 vi.mock('../lib/near-viewport.js', async importOriginal => ({ ...await importOriginal<typeof import('../lib/near-viewport.js')>(), useNearViewport: (element: HTMLElement | null) => Boolean(element) && (nearSlots.all || nearSlots.slots.has(element!.dataset.inlineSlot ?? '')) }));
-vi.mock('./NoteEditorHost.js', () => ({ HostedNoteEditor: ({ path }: { path: string; }) => createElement('textarea', { 'aria-label': `Editor ${path}`, 'defaultValue': 'body' }) }));
+vi.mock('./NoteEditorHost.js', () => ({ HostedNoteEditor: ({ path, agentSection }: { path: string; agentSection?: { caret: boolean; }; }) => createElement('textarea', { 'aria-label': `Editor ${path}`, 'defaultValue': 'body', 'data-agent': agentSection && (agentSection.caret ? 'caret' : 'named') }) }));
 vi.mock('../lib/note-editing.js', async importOriginal => ({ ...await importOriginal<typeof import('../lib/note-editing.js')>(), useEditorRegistry: () => () => () => {}, useNoteEditing: () => editing }));
 
 const notebookId = 'nb1';
@@ -38,6 +38,7 @@ const editing = { flushEditors: async () => true, refreshNotes: async () => {}, 
 
 beforeEach(() => {
   save.mockReset().mockResolvedValue();
+  nearSlots.all = false;
   HTMLDialogElement.prototype.showModal ??= function(this: HTMLDialogElement) {
     this.setAttribute('open', '');
   };
@@ -67,7 +68,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function open(row: CompilationRow, visible = [noteA, noteB], all = visible, options: { readOnly?: boolean; failPaths?: boolean; missingFromLookup?: string; assets?: { path: string; name: string; }[]; raw?: string; } = {}) {
+function open(row: CompilationRow, visible = [noteA, noteB], all = visible, options: { readOnly?: boolean; failPaths?: boolean; missingFromLookup?: string; assets?: { path: string; name: string; }[]; raw?: string; active?: boolean; } = {}) {
   const stored = { id: row.id, path, notebookId, title: row.name, content: options.raw ?? compilationText(row), metadata: {}, tags: [] };
   const requests = vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, 'http://localhost');
@@ -93,7 +94,7 @@ function open(row: CompilationRow, visible = [noteA, noteB], all = visible, opti
       </QueryClientProvider>
     </MemoryRouter>
   );
-  render(createElement(CompilationView, { path, notebookId, notebooks, folders, frame: 'pane', onOpenNote: () => {} }), { wrapper });
+  render(createElement(CompilationView, { path, notebookId, notebooks, folders, frame: 'pane', onOpenNote: () => {}, ...(options.active ? { active: true } : {}) }), { wrapper });
   const book = row.view === 'book';
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function(this: HTMLElement) {
     if (this.classList.contains('screen-drag-overlay-frame')) {
@@ -426,4 +427,23 @@ it('reads a compilation arranged as Focus in a Focus pane as a book, Focus being
   await waitFor(() => expect(document.querySelector('.compilation-book-view')).toBeInTheDocument());
   expect(await screen.findByRole('heading', { level: 3, name: 'Note A' })).toBeInTheDocument();
   expect(document.querySelector('.screen-card, .focus-pane')).toBeNull();
+});
+
+// Owner report (0.53.0): the agent is told the section being read with its caret, so typing to the agent must not let that section go.
+it('keeps the section focus was in named with its caret while focus goes to the agent panel, and lets it go when focus goes elsewhere', async () => {
+  nearSlots.all = true;
+  open(custom, [noteA, noteB], [noteA, noteB], { active: true });
+  const editorB = await screen.findByLabelText('Editor notes/nb1/alpha/b.md', undefined, { timeout: 5000 });
+  act(() => editorB.focus());
+  await waitFor(() => expect(editorB).toHaveAttribute('data-agent', 'caret'));
+  const panel = document.body.appendChild(document.createElement('section'));
+  panel.className = 'pi-agent-panel';
+  const message = panel.appendChild(document.createElement('textarea'));
+  act(() => message.focus());
+  expect(editorB).toHaveAttribute('data-agent', 'caret');
+  const elsewhere = document.body.appendChild(document.createElement('button'));
+  act(() => elsewhere.focus());
+  await waitFor(() => expect(editorB).not.toHaveAttribute('data-agent', 'caret'));
+  panel.remove();
+  elsewhere.remove();
 });

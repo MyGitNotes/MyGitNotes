@@ -162,7 +162,7 @@ function EditorSlot({ slot, notebookId, path, title, layout, reading, children }
   const [ready, setReady] = useState(false);
   if (!editor && ready) setReady(false);
   const shown = session?.title || title;
-  const agentCompilation = useBookSectionAgent(slot, notebookId, path, editor);
+  const agentSection = useBookSectionAgent(slot, notebookId, path, editor);
 
   useEffect(() => editor ? mount(key) : undefined, [editor, mount, key]);
   // A slot that goes (its item removed, its page turned) no longer holds the toolbar or the order.
@@ -205,7 +205,7 @@ function EditorSlot({ slot, notebookId, path, title, layout, reading, children }
       {!(editor && ready) && <div className='compilation-inline-reading'>{reading}</div>}
       {editor && (
         <div ref={setHolder} className='compilation-inline-editor' role='group' aria-label={shown} data-layout={layout} data-pending={ready ? undefined : ''}>
-          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' active={false} actionsSlot={actionsSlot} agentCompilation={agentCompilation} onSession={setSession} />
+          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' active={false} actionsSlot={actionsSlot} agentSection={agentSection} onSession={setSession} />
         </div>
       )}
     </div>
@@ -251,7 +251,7 @@ function ReadingSlot({ slot, notebookId, path, title, writable, layout, reading,
   const caret = useRef(0);
   const zoomTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const shown = editing ? session?.title || title : title;
-  const agentCompilation = useBookSectionAgent(slot, notebookId, path, editing);
+  const agentSection = useBookSectionAgent(slot, notebookId, path, editing);
 
   const begin = async (at = 0) => {
     caret.current = at;
@@ -353,7 +353,7 @@ function ReadingSlot({ slot, notebookId, path, title, writable, layout, reading,
     ? (
       <div className='compilation-inline-body' data-layout={layout}>
         <div className='compilation-inline-editor' role='group' aria-label={shown} data-layout={layout}>
-          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' active={false} claim actionsSlot={toolbarTarget === undefined ? undefined : actions} agentCompilation={agentCompilation} onSession={setSession} />
+          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' active={false} claim actionsSlot={toolbarTarget === undefined ? undefined : actions} agentSection={agentSection} onSession={setSession} />
           {toolbarTarget && createPortal(toolbar, toolbarTarget)}
         </div>
       </div>

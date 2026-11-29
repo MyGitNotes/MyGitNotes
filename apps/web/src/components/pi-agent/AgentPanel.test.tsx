@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { tooltipText } from '../tooltip-test-helpers.js';
 import { createElement } from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { type AgentDockControls, AgentPanel } from './AgentPanel.js';
 import { createCaretStore } from '../../lib/pi-agent/caret-store.js';
@@ -87,7 +87,7 @@ it("names the note by its path and notebook, without locating a file, when Pi re
 });
 
 // Owner report (0.53.0): in a book the context named only the .compilation.yml, so "line 28" was read as the YAML's line.
-it("names the book's section being read as the file, with its caret in the note's lines, and the compilation apart, in the chip's tooltip too", async () => {
+it("names the book's section being read as the file, with its caret in the note's lines, and the compilation apart, in the chip's tooltip and menu too", async () => {
   const target = { ...noteTarget(), compilation: 'notes/reading.compilation.yml', rank: 'section' as const };
   const value = agent({ target });
   panel(value);
@@ -95,6 +95,14 @@ it("names the book's section being read as the file, with its caret in the note'
   act(() => target.caret!.set(8));
   const chip = (await screen.findByText('plan.md:5:5')).closest('button');
   await waitFor(() => expect(tooltipText(chip)).toBe('/home/me/workspace/notes/plan.md\nRead in the compilation reading.compilation.yml'));
+  contextChip().focus();
+  await act(async () => {
+    fireEvent.keyDown(contextChip(), { key: 'Enter' });
+  });
+  expect(within(screen.getByRole('menu')).getByText('Read in the compilation reading.compilation.yml')).toBeTruthy();
+  await act(async () => {
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+  });
   write('Fix line 5');
   fireEvent.keyDown(screen.getByRole('textbox', { name: 'Message to Pi' }), { key: 'Enter' });
   expect(value.send).toHaveBeenCalledWith('Fix line 5', { file: 'notes/plan.md', compilation: 'notes/reading.compilation.yml', line: 5, column: 5 });

@@ -31,6 +31,7 @@ import { useNoteDiffStats } from './note-editor/useNoteDiffStats.js';
 import { noteViewStyle, useNoteViewPreferences, useToolbarPreferences } from '../lib/editor-preferences.js';
 import type { NoteEditorSession, NoteEditorSharedProps, NotePanelMode } from './note-editor/types.js';
 import { createCaretStore } from '../lib/pi-agent/caret-store.js';
+import type { BookSectionAgent } from '../lib/pi-agent/book-target.js';
 import { usePublishAgentTarget } from '../lib/pi-agent/session.js';
 import { usePublishPreviewTarget } from '../lib/typst-preview/preview-target.js';
 import { isSlideNote } from '../lib/slides/note.js';
@@ -78,8 +79,11 @@ export interface NoteEditorProps extends NoteEditorSharedProps {
   /** Reports the session whenever it changes, and null when the editor unmounts. */
   onSession?: (session: NoteEditorSession | null) => void;
   onCaret?: (position: number) => void;
-  /** Inline frame: the compilation this editor's note is read in as the book's named section, which names the note to the agent panel. */
-  agentCompilation?: string;
+  /**
+   * Inline frame: set while the book names this editor's note to the agent panel as the section being read, with the
+   * compilation it is read in and whether its caret goes too (only once the person has put it there).
+   */
+  agentSection?: BookSectionAgent;
 }
 
 /** The footer's actions: Refresh unless zoom shows it beside the title, and Commit and Restore for an editable dirty note. */
@@ -92,7 +96,7 @@ function footerActions({ frame, readOnly, session, refresh, canCommit }: { frame
 /** How long after the last frontmatter change of a live note the lists read it again: its typing reaches the server first. */
 const LIST_REFETCH_MS = 500;
 
-export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note, frame, active, documentPanel, actionsSlot, paneControls, onClose, onMove, onRename, onSession, onCaret, agentCompilation, statuses, metadataFields, readOnly: givenReadOnly = false, autoSave = true, draftMode = false, remoteBase, conflictReason, onMarkConflict, onSave, onReadRemote, onMoved, onRestoreFile, onCommitFile, readDiff, isDirty: propIsDirty = false, availableTags = [], beforeFileChange, onFilesChanged, branch, draftScope, template = false, onSaveAsTemplate, live, zoomNavigation }, ref) => {
+export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note, frame, active, documentPanel, actionsSlot, paneControls, onClose, onMove, onRename, onSession, onCaret, agentSection, statuses, metadataFields, readOnly: givenReadOnly = false, autoSave = true, draftMode = false, remoteBase, conflictReason, onMarkConflict, onSave, onReadRemote, onMoved, onRestoreFile, onCommitFile, readDiff, isDirty: propIsDirty = false, availableTags = [], beforeFileChange, onFilesChanged, branch, draftScope, template = false, onSaveAsTemplate, live, zoomNavigation }, ref) => {
   const isMarkdown = /\.(md|markdown|mdx)$/i.test(note.path);
   // A note of a repository with a live editor is read here and edited there; `refresh` is declared below and read only after render.
   const inline = frame === 'inline';
@@ -290,8 +294,8 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
   }, [session.content]);
   const lineNumberOffset = session.baseNote.lineNumberOffset || 0;
   // A book's section names itself when the book says it is the one being read.
-  const section = frame === 'inline' ? agentCompilation : undefined;
-  const agentTarget = useMemo(() => ({ notebookId: note.notebookId, path: note.path, caret, content: () => contentRef.current, lineNumberOffset, focusEditor: () => editorRef.current?.focus(), ...(section === undefined ? {} : { compilation: section, rank: 'section' as const }) }), [note.notebookId, note.path, caret, lineNumberOffset, editorRef, section]);
+  const section = frame === 'inline' ? agentSection : undefined;
+  const agentTarget = useMemo(() => section && !section.caret ? { notebookId: note.notebookId, path: note.path, compilation: section.compilation, rank: 'section' as const } : { notebookId: note.notebookId, path: note.path, caret, content: () => contentRef.current, lineNumberOffset, focusEditor: () => editorRef.current?.focus(), ...(section ? { compilation: section.compilation, rank: 'section' as const } : {}) }, [note.notebookId, note.path, caret, lineNumberOffset, editorRef, section]);
   usePublishAgentTarget(agentTarget, (active && (frame === 'zoom' || frame === 'pane')) || section !== undefined);
   // The same editor is the note the Typst preview follows.
   const previewNote = useMemo(() => ({ notebookId: note.notebookId, path: note.path }), [note.notebookId, note.path]);

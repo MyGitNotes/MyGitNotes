@@ -17,7 +17,7 @@ vi.mock('./MarkdownEditor.js', () => ({
 }));
 
 /** The targets the editor names to the agent panel, while it does. */
-const published = vi.hoisted(() => new Set<{ path: string; compilation?: string; rank?: string; lineNumberOffset?: number; }>());
+const published = vi.hoisted(() => new Set<{ path: string; compilation?: string; rank?: string; caret?: unknown; lineNumberOffset?: number; }>());
 vi.mock('../lib/pi-agent/session.js', async importOriginal => {
   const { useEffect: effect } = await import('react');
   return {
@@ -104,13 +104,16 @@ it("keeps the editor's own notices: a conflict still shows above the note, and t
   expect(screen.getByLabelText('Note content')).toHaveAttribute('readonly');
 });
 
-it("names its note to the agent panel only while its book names it, with the compilation and the note's frontmatter lines before the body", () => {
+it("names its note to the agent panel only while its book names it, with the compilation, and its caret, counted past the note's frontmatter, once the person put it there", () => {
   const framed = { ...note, metadata: { title: 'Alpha' }, content: '---\ntitle: Alpha\n---\n# Alpha\nBody.\n', lineNumberOffset: 3 };
   const { rerender } = render(editor({ note: framed }));
   expect(published.size).toBe(0);
-  rerender(editor({ note: framed, agentCompilation: 'notes/a/book.compilation.yml' }));
+  rerender(editor({ note: framed, agentSection: { compilation: 'notes/a/book.compilation.yml', caret: false } }));
+  expect([...published]).toEqual([{ notebookId: 'a', path: 'notes/a/a.md', compilation: 'notes/a/book.compilation.yml', rank: 'section' }]);
+  rerender(editor({ note: framed, agentSection: { compilation: 'notes/a/book.compilation.yml', caret: true } }));
   const [target] = [...published];
   expect(target).toMatchObject({ notebookId: 'a', path: 'notes/a/a.md', compilation: 'notes/a/book.compilation.yml', rank: 'section' });
+  expect(target.caret).toBeDefined();
   expect(target.lineNumberOffset).toBe(framed.lineNumberOffset);
   rerender(editor({ note: framed }));
   expect(published.size).toBe(0);

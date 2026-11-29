@@ -30,7 +30,7 @@ const typed = vi.hoisted(() => vi.fn<(path: string, text: string) => void>());
 /** Paths whose editor renders into the page's body instead of the section, as a note's zoom borrowing it does. */
 const portalled = new Set<string>();
 vi.mock('./NoteEditorHost.js', () => ({
-  HostedNoteEditor: ({ path, onSession, actionsSlot, agentCompilation }: { path: string; actionsSlot?: HTMLElement | null; agentCompilation?: string; onSession?: (session: { content: string; title: string; dirty: boolean; locked: boolean; } | null) => void; }) => {
+  HostedNoteEditor: ({ path, onSession, actionsSlot, agentSection }: { path: string; actionsSlot?: HTMLElement | null; agentSection?: { compilation: string; caret: boolean; }; onSession?: (session: { content: string; title: string; dirty: boolean; locked: boolean; } | null) => void; }) => {
     useEffect(() => {
       onSession?.({ content: 'body', title: `Editing ${path}`, dirty: false, locked: false });
       return () => onSession?.(null);
@@ -39,7 +39,7 @@ vi.mock('./NoteEditorHost.js', () => ({
     // mode group whatever modes the host hands it.
     const host = useInlineToolbar() as { modes?: ReactNode; } | undefined;
     const toolbar = actionsSlot && createPortal(createElement('div', { 'role': 'toolbar', 'aria-label': `Toolbar of ${path}` }, createElement('div', { 'role': 'group', 'aria-label': 'Editor modes' }, host?.modes)), actionsSlot);
-    const editor = createElement('textarea', { 'aria-label': portalled.has(path) ? 'Zoom editor' : 'Note content', 'defaultValue': 'body', 'data-agent': agentCompilation, 'onChange': (event: { target: { value: string; }; }) => typed(path, event.target.value) });
+    const editor = createElement('textarea', { 'aria-label': portalled.has(path) ? 'Zoom editor' : 'Note content', 'defaultValue': 'body', 'data-agent': agentSection && `${agentSection.compilation}${agentSection.caret ? ' caret' : ''}`, 'onChange': (event: { target: { value: string; }; }) => typed(path, event.target.value) });
     return createElement(Fragment, null, portalled.has(path) ? createPortal(editor, document.body) : editor, toolbar);
   },
 }));
@@ -141,15 +141,16 @@ it("makes each note section its note's editor at once, as a Focus pane is: typin
 });
 
 // Owner report (0.53.0): reading a book, the agent was told only the .compilation.yml, and read "line 28" as the YAML's.
-it('names the section being read to the agent: the one in view, then the one focus moves to, with the compilation, and none in an inactive pane', async () => {
+it('names the section being read to the agent: the one in view, then the one focus moves to with its caret, with the compilation, and none in an inactive pane', async () => {
   nearSlots.all = true;
   laneOverride.current = { notes: [noteA, noteB] as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };
   const view = render(book({ row: pairRow, readOnly: false, focusPane: { active: true } }), { wrapper });
   await waitFor(() => expect(chapters()).toHaveLength(2));
   const editors = () => chapters().map(chapter => within(chapter).getByLabelText('Note content'));
+  // In view only, the section is named without its caret; once focus is in a section, that one is named with its caret.
   await waitFor(() => expect(editors().map(editor => editor.dataset.agent)).toEqual([pairRow.path, undefined]));
   act(() => editors()[1].focus());
-  await waitFor(() => expect(editors().map(editor => editor.dataset.agent)).toEqual([undefined, pairRow.path]));
+  await waitFor(() => expect(editors().map(editor => editor.dataset.agent)).toEqual([undefined, `${pairRow.path} caret`]));
   expect(published.size).toBe(0);
   view.rerender(book({ row: pairRow, readOnly: false, focusPane: { active: false } }));
   await waitFor(() => expect(editors().map(editor => editor.dataset.agent)).toEqual([undefined, undefined]));

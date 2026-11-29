@@ -51,8 +51,9 @@ export function agentSocketTarget(info: Pick<PiSessionInfo, 'socket'> | null | u
 }
 
 /**
- * The file the agent panel can name to Pi: the note in the zoomed editor or the active Focus pane, or a
- * compilation pane's file. Only a note editor has a caret, so only it can send a line.
+ * The file the agent panel can name to Pi: the note in the zoomed editor or the active Focus pane, the section of a
+ * book being read (with the compilation apart), or a compilation pane's file. Only a note editor has a caret, so only
+ * it can send a line.
  */
 export interface AgentTarget {
   notebookId: string;
