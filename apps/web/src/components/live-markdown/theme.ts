@@ -135,6 +135,18 @@ export const theme = EditorView.theme({
   '.live-md-mdx-import-chip .mdx-chip-badge': { fontSize: '9px', fontWeight: '700', textTransform: 'uppercase', color: 'var(--color-muted)' },
   '.live-md-mdx-import-chip .mdx-chip-name': { color: 'var(--color-text)', fontWeight: '600' },
   '.live-md-mdx-import-chip .mdx-chip-from': { opacity: '0.75' },
+  // The component import's state: its file found, not found, or no components on this deployment.
+  '.live-md-mdx-import-chip .mdx-chip-state': { fontFamily: 'inherit' },
+  '.live-md-mdx-import-chip[data-mdx-import-state="found"] .mdx-chip-state': { color: 'var(--color-success)' },
+  '.live-md-mdx-import-chip[data-mdx-import-state="missing"] .mdx-chip-state': { color: 'var(--color-warning)' },
+  '.live-md-mdx-import-chip[data-mdx-import-state="off"] .mdx-chip-state': { color: 'var(--color-muted)' },
+  // A component block is a directive's box (the text column's inset, padding for its gap); its placeholder adds no margin CodeMirror would not count.
+  '.live-md-component': { display: 'flow-root', cursor: 'default' },
+  '.live-md-component > .mdx-component': { margin: '0' },
+  // The pointer over a frame is the frame's, so the block never shows a hover toolbar: its 「編輯原始碼」 is a slim row above it instead.
+  '.live-md-component > .live-directive-toolbar': { position: 'static', justifyContent: 'flex-end', padding: '0 0 2px', border: 'none', background: 'none', boxShadow: 'none', opacity: '0.6', pointerEvents: 'auto' },
+  '.live-md-component > .live-directive-toolbar:hover, .live-md-component > .live-directive-toolbar:focus-within': { opacity: '1' },
+  '.live-md-component > .live-directive-toolbar button': { height: '22px', padding: '0 8px', cursor: 'pointer' },
   '.live-md-image-line': { lineHeight: '0', paddingTop: '4px', paddingBottom: '4px' },
   '.live-md-rendered': { display: 'inline-block', maxWidth: '100%', cursor: 'text' },
   '.live-md-rendered p': { margin: '0' },
