@@ -417,7 +417,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
             {t('outline.recoveryPending')} <button type='button' className='ui-button' onClick={() => outlines?.cancel()}>{t('common.cancel')}</button>
           </p>
         )}
-        <NoteInlineFrame note={note} session={session} editorRef={editorRef} onCaret={onCaret} carry={carry} />
+        <NoteInlineFrame note={note} session={session} editorRef={editorRef} onCaret={onCaret} carry={carry} actionsSlot={actionsSlot} />
       </div>
     );
   }

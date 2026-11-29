@@ -29,7 +29,7 @@ export interface BookSectionProps {
 
 /** The frame of a section: its heading row, then the note. It reports the live title upward, which a render prop cannot do. */
 function SectionFrame({ anchor, level, parts, onOpenZoom, onLiveTitle }: Pick<BookSectionProps, 'anchor' | 'level' | 'onOpenZoom' | 'onLiveTitle'> & { parts: InlineNoteSlotParts; }) {
-  const { editing, title, controls, body, frameProps } = parts;
+  const { editing, title, body, frameProps } = parts;
   useEffect(() => {
     onLiveTitle(anchor, editing ? title : undefined);
     return () => onLiveTitle(anchor, undefined);
@@ -43,7 +43,6 @@ function SectionFrame({ anchor, level, parts, onOpenZoom, onLiveTitle }: Pick<Bo
             <button type='button' className='compilation-book-title' onClick={onOpenZoom}>{title}</button>
           </Tooltip>
         </Heading>
-        {controls}
       </div>
       {body}
     </section>
@@ -58,8 +57,8 @@ export function BookSection({ anchor, slot, level, note, writable, onOpenZoom, o
   /* eslint-disable react/preserve-manual-memoization -- Memoization follows the note content/path and display inputs used by the renderer. */
   const slides = isSlideNote(note.metadata);
   const noteLang = noteLanguageTag(note.metadata);
-  const html = useMemo(() => typeof note.content === 'string' ? renderNote(note.content, note.path, tableLabel, youtubeLabels(t), note.notebookId, { slides: slides ? 'preview' : undefined, noteLang }) : '', [note.content, note.path, note.notebookId, tableLabel, t, slides, noteLang]);
+  const html = useMemo(() => typeof note.content === 'string' ? renderNote(note.content, note.path, tableLabel, youtubeLabels(t), note.notebookId, { slides: slides ? 'preview' : undefined, noteLang, sourceLines: true }) : '', [note.content, note.path, note.notebookId, tableLabel, t, slides, noteLang]);
   /* eslint-enable react/preserve-manual-memoization */
   const reading = typeof note.content === 'string' ? <NoteHtml className='prose-custom screen-markdown' html={html} notebookId={note.notebookId} /> : <LoadingStatus className='screen-summary'>{t('notes.loading')}</LoadingStatus>;
-  return <InlineNoteSlot slot={slot} notebookId={note.notebookId} path={note.path} title={note.title} writable={writable && !editorProps({ ...note, content: note.content ?? '' }).readOnly} layout='grow' reading={reading} onOpenZoom={onOpenZoom}>{parts => <SectionFrame anchor={anchor} level={level} parts={parts} onOpenZoom={onOpenZoom} onLiveTitle={onLiveTitle} />}</InlineNoteSlot>;
+  return <InlineNoteSlot slot={slot} notebookId={note.notebookId} path={note.path} title={note.title} writable={writable && !editorProps({ ...note, content: note.content ?? '' }).readOnly} layout='grow' reading={reading} source={note.content} onOpenZoom={onOpenZoom}>{parts => <SectionFrame anchor={anchor} level={level} parts={parts} onOpenZoom={onOpenZoom} onLiveTitle={onLiveTitle} />}</InlineNoteSlot>;
 }

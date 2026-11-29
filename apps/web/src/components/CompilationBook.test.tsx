@@ -75,6 +75,15 @@ const wrapper = ({ children }: { children: ReactNode; }) => createElement(QueryC
 const book = (props: Partial<Parameters<typeof CompilationBook>[0]> = {}) => createElement(CompilationBook, { row, study, notebooks, assets: [], onOpen: () => {}, disabled: false, readOnly: true, ...props });
 const chapters = () => [...document.querySelectorAll<HTMLElement>('.compilation-book > .compilation-book-section')];
 
+/** The reading body of the note `name`'s section or card. */
+const readingOf = async (name: string) => waitFor(() => (screen.getAllByRole('button', { name }).find(button => button.matches('.compilation-book-title, .screen-card-title'))!.closest('.compilation-book-section, .screen-card')!.querySelector<HTMLElement>('.compilation-inline-reading'))!);
+/** Edits note `name` in place, as a mouse click on its body does. */
+const editNote = async (name: string) => {
+  const reading = await readingOf(name);
+  fireEvent.pointerDown(reading, { pointerType: 'mouse' });
+  fireEvent.click(reading, { pointerType: 'mouse' });
+};
+
 it('lays the items out in order as chapters: the full note, a missing notice in place, the video player', async () => {
   render(book(), { wrapper });
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Chapter One' })).toBeInTheDocument());
@@ -148,13 +157,13 @@ it('is read-only: no Edit control, no drag handle or unpin control, and a body c
 
 it("edits a note section in place, saves it for the next one, and follows the editor's title in the contents", async () => {
   render(book({ readOnly: false }), { wrapper });
-  fireEvent.click(await screen.findByRole('button', { name: 'Edit Note A' }));
+  await editNote('Note A');
   const section = chapters()[0];
   await waitFor(() => expect(section).toHaveAttribute('data-editing'));
   expect(within(section).getByLabelText('Note content')).toBeInTheDocument();
   expect(within(section).getByRole('heading', { level: 2 })).toHaveTextContent('Editing notes/nb1/a.md');
   expect(await within(screen.getByRole('navigation', { name: 'Contents' })).findByRole('button', { name: /Editing notes\/nb1\/a\.md/ })).toBeInTheDocument();
-  fireEvent.click(within(section).getByRole('button', { name: /^Finish editing/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Finish editing/ }));
   await waitFor(() => expect(section).not.toHaveAttribute('data-editing'));
   expect(flushEditors).toHaveBeenCalledWith(['nb1:notes/nb1/a.md']);
   expect(within(screen.getByRole('navigation', { name: 'Contents' })).getByRole('button', { name: 'Note A' })).toBeInTheDocument();
@@ -165,7 +174,7 @@ it('highlights the chapter that edits in the contents wherever the book is scrol
   const pair: CompilationRow = { ...row, items: [{ id: 'item-1', kind: 'note', notebookId: 'nb1', path: 'notes/nb1/a.md' }, { id: 'item-2', kind: 'note', notebookId: 'nb1', path: 'notes/nb1/b.md' }] };
   laneOverride.current = { notes: [noteA, noteB] as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };
   render(book({ row: pair, readOnly: false }), { wrapper });
-  await screen.findByRole('button', { name: 'Edit Note A' });
+  await readingOf('Note A');
   const nav = screen.getByRole('navigation', { name: 'Contents' });
   const current = () => within(nav).getAllByRole('button').filter(entry => entry.getAttribute('aria-current') === 'location').map(entry => entry.textContent);
   // The reader has scrolled to the end of the book, where the second chapter is the one in view.
@@ -179,7 +188,7 @@ it('highlights the chapter that edits in the contents wherever the book is scrol
   act(() => void body.dispatchEvent(new Event('scroll')));
   await waitFor(() => expect(current()).toEqual(['Note B']));
   // Editing the first chapter names it at once, though the book is still scrolled to the second.
-  fireEvent.click(screen.getByRole('button', { name: 'Edit Note A' }));
+  await editNote('Note A');
   await waitFor(() => expect(chapters()[0]).toHaveAttribute('data-editing'));
   await waitFor(() => expect(current()).toEqual(['Editing notes/nb1/a.md']));
   act(() => void body.dispatchEvent(new Event('scroll')));
@@ -187,7 +196,7 @@ it('highlights the chapter that edits in the contents wherever the book is scrol
     await new Promise(resolve => setTimeout(resolve, 50));
   });
   expect(current()).toEqual(['Editing notes/nb1/a.md']);
-  fireEvent.click(within(chapters()[0]).getByRole('button', { name: /^Finish editing/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Finish editing/ }));
   await waitFor(() => expect(chapters()[0]).not.toHaveAttribute('data-editing'));
   await waitFor(() => expect(current()).toEqual(['Note B']));
 });
@@ -195,7 +204,7 @@ it('highlights the chapter that edits in the contents wherever the book is scrol
 it('ends a section only on keys typed inside it, not on keys of its editor portalled into zoom (E4, K2)', async () => {
   portalled.add('notes/nb1/a.md');
   render(book({ readOnly: false }), { wrapper });
-  fireEvent.click(await screen.findByRole('button', { name: 'Edit Note A' }));
+  await editNote('Note A');
   const zoomEditor = await screen.findByLabelText('Zoom editor');
   expect(chapters()[0]).not.toContainElement(zoomEditor);
   fireEvent.keyDown(zoomEditor, { key: 'Escape' });
@@ -209,10 +218,10 @@ it('holds same-named notes of different folders apart while one edits, as a note
   laneOverride.current = { notes: notesAt as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };
   const same: CompilationRow = { ...row, items: ['x', 'y'].map(folder => ({ id: `pin-${folder}`, kind: 'note' as const, notebookId: 'nb1', path: `notes/nb1/${folder}/index.md` })) };
   render(book({ row: same, readOnly: false }), { wrapper });
-  fireEvent.click(await screen.findByRole('button', { name: 'Edit Index x' }));
+  await editNote('Index x');
   await waitFor(() => expect(chapters()[0]).toHaveAttribute('data-editing'));
   expect(screen.getByText('Body of y')).toBeInTheDocument();
-  expect(within(chapters()[1]).getByRole('button', { name: 'Edit Index y' })).toBeInTheDocument();
+  expect(chapters()[1].querySelector('.compilation-inline-reading')).toHaveTextContent('Body of y');
   expect(screen.queryByText('This item may have moved or been deleted.')).not.toBeInTheDocument();
   expect(chapters()).toHaveLength(2);
 });
@@ -234,7 +243,7 @@ it("lists a folder's notes as sub-sections under it, in the book and in the cont
   render(book({ row: folder, readOnly: false }), { wrapper });
   await waitFor(() => expect(within(chapters()[0]).getByRole('heading', { level: 3, name: 'Note A' })).toBeInTheDocument());
   expect(within(chapters()[0]).getByRole('heading', { level: 2, name: 'sub' })).toBeInTheDocument();
-  expect(within(chapters()[0]).getByRole('button', { name: 'Edit Note A' })).toBeInTheDocument();
+  expect(await readingOf('Note A')).toHaveTextContent('The body of note A.');
   const entries = within(screen.getByRole('navigation', { name: 'Contents' })).getAllByRole('listitem');
   expect(entries.map(entry => [entry.textContent, entry.getAttribute('data-level')])).toEqual([['sub', '0'], ['Note A', '1']]);
 });
@@ -350,7 +359,7 @@ it('keeps a section editing, and every chapter as a note, when its note drops ou
   const lane = (notes: unknown[]) => ({ notes: notes as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} });
   laneOverride.current = lane([noteA, noteB]);
   const { rerender } = render(book({ row: pair, readOnly: false }), { wrapper });
-  fireEvent.click(await screen.findByRole('button', { name: 'Edit Note A' }));
+  await editNote('Note A');
   await waitFor(() => expect(chapters()[0]).toHaveAttribute('data-editing'));
   // A page of the dynamic list moves on and takes the edited note and its neighbour out of what is loaded.
   laneOverride.current = lane([]);
@@ -359,7 +368,7 @@ it('keeps a section editing, and every chapter as a note, when its note drops ou
   expect(within(chapters()[0]).getByLabelText('Note content')).toBeInTheDocument();
   expect(screen.queryByText('This item may have moved or been deleted.')).not.toBeInTheDocument();
   expect(chapters().map(chapter => within(chapter).getByRole('heading', { level: 2 }).textContent)).toEqual(['Editing notes/nb1/a.md', 'Note B']);
-  fireEvent.click(within(chapters()[0]).getByRole('button', { name: /^Finish editing/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Finish editing/ }));
   await waitFor(() => expect(chapters()[0]).not.toHaveAttribute('data-editing'));
   // With editing over, the live notes apply again.
   await waitFor(() => expect(screen.getAllByText('This item may have moved or been deleted.')).toHaveLength(2));
@@ -454,11 +463,11 @@ it('turns the page with ← and →, but not from an editor, an input, a dialog,
   fireEvent.keyDown(document.body, { key: 'ArrowRight', isComposing: true });
   expect(pageTitle()).toEqual(['Note A']);
   // The contents drawer is a dialog over the book.
-  fireEvent.click(screen.getByRole('button', { name: 'Edit Note A' }));
+  await editNote('Note A');
   const editor = await screen.findByLabelText('Note content');
   fireEvent.keyDown(editor, { key: 'ArrowRight' });
   expect(pageTitle()).toEqual(['Editing notes/nb1/a.md']);
-  fireEvent.click(within(chapters()[0]).getByRole('button', { name: /^Finish editing/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Finish editing/ }));
   await waitFor(() => expect(chapters()[0]).not.toHaveAttribute('data-editing'));
   fireEvent.click(screen.getByRole('button', { name: 'Show contents' }));
   fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
@@ -487,12 +496,12 @@ it('turns the page with a horizontal swipe on the body, but not a vertical scrol
   touch(body, 'touchEnd', 100, 110);
   expect(pageTitle()).toEqual(['Note A']);
   selection.mockRestore();
-  fireEvent.click(screen.getByRole('button', { name: 'Edit Note A' }));
+  await editNote('Note A');
   await waitFor(() => expect(chapters()[0]).toHaveAttribute('data-editing'));
   touch(await screen.findByLabelText('Note content'), 'touchStart', 300, 100);
   touch(body, 'touchEnd', 100, 110);
   expect(pageTitle()).toEqual(['Editing notes/nb1/a.md']);
-  fireEvent.click(within(chapters()[0]).getByRole('button', { name: /^Finish editing/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Finish editing/ }));
   await waitFor(() => expect(chapters()[0]).not.toHaveAttribute('data-editing'));
   touch(body, 'touchStart', 300, 100);
   touch(body, 'touchEnd', 100, 110);
@@ -506,7 +515,7 @@ it('saves a section that edits before leaving its page, and stays with its notic
   writeBookReadingMode('paged');
   laneOverride.current = lane([noteA, noteB]);
   render(book({ row: pairRow, readOnly: false }), { wrapper });
-  fireEvent.click(await screen.findByRole('button', { name: 'Edit Note A' }));
+  await editNote('Note A');
   await waitFor(() => expect(chapters()[0]).toHaveAttribute('data-editing'));
   flushEditors.mockResolvedValueOnce(false);
   fireEvent.click(next());
@@ -583,7 +592,7 @@ it('keeps the reader at the same chapter when the mode changes (P7)', async () =
 it('opens paged on the chapter that edits without remounting its editor, so nothing typed is lost (P7)', async () => {
   laneOverride.current = lane([noteA, noteB]);
   render(book({ row: pairRow, readOnly: false }), { wrapper });
-  await screen.findByRole('button', { name: 'Edit Note B' });
+  await readingOf('Note B');
   // The reader has scrolled to Note A, but it is Note B that edits.
   const body = document.querySelector<HTMLElement>('.compilation-book')!;
   body.getBoundingClientRect = () => ({ top: 0 }) as DOMRect;
@@ -594,7 +603,7 @@ it('opens paged on the chapter that edits without remounting its editor, so noth
   });
   act(() => void body.dispatchEvent(new Event('scroll')));
   await waitFor(() => expect(contentsButtons().filter(entry => entry.getAttribute('aria-current')).map(entry => entry.textContent)).toEqual(['Note A']));
-  fireEvent.click(screen.getByRole('button', { name: 'Edit Note B' }));
+  await editNote('Note B');
   const editor = await screen.findByLabelText('Note content');
   fireEvent.change(editor, { target: { value: 'typed and not yet saved' } });
   const toggle = screen.getByRole('button', { name: 'Paged' });
@@ -638,7 +647,7 @@ it("keeps a folder's notes in the contents while the book is on another page, an
 it('turns one page for two quick presses of Next while the section that edits is still saving (P5)', async () => {
   writeBookReadingMode('paged');
   render(book({ readOnly: false }), { wrapper });
-  fireEvent.click(await screen.findByRole('button', { name: 'Edit Note A' }));
+  await editNote('Note A');
   await waitFor(() => expect(chapters()[0]).toHaveAttribute('data-editing'));
   let finishSave: (saved: boolean) => void = () => {};
   flushEditors.mockReturnValueOnce(new Promise<boolean>(resolve => void (finishSave = resolve)));
@@ -683,7 +692,7 @@ it('turns only the Book the reader last used when ← or → is pressed with not
 it('lets the contents drawer leave the reader where it opened from when the page cannot turn', async () => {
   writeBookReadingMode('paged');
   render(book({ readOnly: false }), { wrapper });
-  fireEvent.click(await screen.findByRole('button', { name: 'Edit Note A' }));
+  await editNote('Note A');
   await waitFor(() => expect(chapters()[0]).toHaveAttribute('data-editing'));
   flushEditors.mockResolvedValueOnce(false);
   const open = screen.getByRole('button', { name: 'Show contents' });
@@ -820,10 +829,10 @@ it("reads a chapter from another notebook of the repository as that notebook's n
   render(book({ row: cross, readOnly: false, notebooks: [...notebooks, { id: 'nb2', title: 'NB2', root: 'notes/nb2' }] }), { wrapper });
   expect(await screen.findByText('The body of note B.')).toBeInTheDocument();
   expect(within(chapters()[1]).getByText('This item may have moved or been deleted.')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Edit Note B' }));
+  await editNote('Note B');
   await waitFor(() => expect(chapters()[0]).toHaveAttribute('data-editing'));
   expect(editorProps).toHaveBeenCalledWith(expect.objectContaining({ notebookId: 'nb2', path: 'notes/nb2/b.md' }));
-  fireEvent.click(within(chapters()[0]).getByRole('button', { name: /^Finish editing/ }));
+  fireEvent.click(screen.getByRole('button', { name: /^Finish editing/ }));
   await waitFor(() => expect(flushEditors).toHaveBeenCalledWith(['nb2:notes/nb2/b.md']));
 });
 

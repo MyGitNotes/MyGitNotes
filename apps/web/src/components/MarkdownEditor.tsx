@@ -381,7 +381,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, Props>(({ content
     // eslint-disable-next-line react-hooks/exhaustive-deps -- refuseFormat only sets state and a timer.
   }, [formattable]);
   useEffect(() => () => clearTimeout(formatRefusedTimer.current), []);
-  const toolbar = isMarkdown && !readOnly && !compact
+  const toolbar = isMarkdown && !readOnly && (!compact || toolbarSlot)
     ? (
       <div className='markdown-format-toolbar' role='toolbar' aria-label={t('editor.formatToolbar')}>
         {FORMAT_GROUPS.map((group, index) => (

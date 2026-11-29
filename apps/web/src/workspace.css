@@ -175,8 +175,6 @@
 .compilation-book { display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; padding: 2px calc(8px + var(--overview-rail-space, 0px) + min(8px, var(--overview-rail-space, 0px))) 32px 0; overflow-y: auto; scroll-padding-top: 8px; }
 .compilation-book > * { flex: none; width: 100%; max-width: 960px; margin-inline: auto; }
 .compilation-book-section { min-width: 0; border: 1px solid var(--workspace-divider); border-radius: 10px; background: var(--color-surface); }
-/* An editing section is marked by its Done button and the editor itself, with a tint rather than a heavier edge. */
-.compilation-book-section[data-editing] { background: color-mix(in srgb, var(--color-primary) 4%, var(--color-surface)); }
 .compilation-book-section[data-level='3'] { border-width: 1px 0 0; border-radius: 0; }
 .compilation-book-heading-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 12px; border-bottom: 1px solid var(--workspace-divider); }
 .compilation-book-section[data-level='3'] > .compilation-book-heading-row { border-bottom: 0; padding-bottom: 0; }
@@ -665,9 +663,24 @@
 
 @media (max-width: 767px) { .workspace-header .header-layout { padding-inline: 16px; } .workspace-header .header-notebook { width: 100%; } .header-notebook > svg { display: none; } }
 
-/* A note slot of an open compilation, a Book section or a lane card: the note as it reads, or its editor in place. Edit and Done sit in the slot's heading; the editing state is the Done button and the editor itself, not a border. */
+/* A note slot of an open compilation, a Book section or a lane card: the note as it reads, or its editor in place. A click on the body edits it; while it edits it is tinted inside one even edge, and the note editor's toolbar sits in the Book's bar or at the card's top. */
 .compilation-edit-toggle { flex: none; gap: 4px; }
 .compilation-edit-toggle > svg { width: 13px; height: 13px; }
+.compilation-book-section[data-editing], .screen-card[data-editing] { border: 1px solid color-mix(in srgb, var(--color-primary) 35%, var(--workspace-divider)); border-radius: 10px; background: color-mix(in srgb, var(--color-primary) 5%, var(--color-surface)); }
+.compilation-book-section[data-editing] > .compilation-book-heading-row { border-bottom-color: transparent; }
+.compilation-book-bar .compilation-book-edit-toolbar { display: flex; flex: 1 1 auto; min-width: 0; justify-content: flex-end; }
+.compilation-book-bar .compilation-book-edit-toolbar:empty { display: none; }
+.compilation-edit-toolbar { display: flex; flex: 1 1 auto; align-items: center; gap: 8px; min-width: 0; padding: 4px 6px 4px 12px; border: 1px solid var(--workspace-divider); border-radius: 8px; background: var(--color-surface); }
+.screen-card > .compilation-edit-toolbar { flex: none; margin: 6px 6px 0; }
+.compilation-edit-toolbar-editor { display: flex; flex: 1 1 auto; min-width: 0; }
+.compilation-edit-done { flex: none; gap: 4px; }
+.compilation-edit-done > svg { width: 13px; height: 13px; }
+.note-inline-toolbar { display: flex; flex: 1 1 auto; align-items: center; gap: 8px; min-width: 0; }
+.note-inline-toolbar > .note-inline-title { flex: 0 1 auto; min-width: 6em; max-width: 14em; overflow: hidden; font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.note-inline-toolbar > .note-inline-format { display: flex; flex: 1 1 auto; min-width: 0; }
+.note-inline-toolbar > .note-inline-format .markdown-format-toolbar { border: 0; padding: 0; background: transparent; }
+.note-inline-toolbar > .note-inline-status { flex: none; margin-inline-start: auto; padding: 0; white-space: nowrap; }
+.note-inline-toolbar .note-mode-group { flex: none; }
 .compilation-inline-reading { min-width: 0; }
 .compilation-inline-editor { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 /* A card's editor fills the content area and scrolls inside it. */
