@@ -62,6 +62,8 @@ export interface NoteEditorProps extends NoteEditorSharedProps {
    * `inline` is a continuous editor in a compilation's card or Book section.
    */
   frame: 'zoom' | 'pane' | 'inline';
+  /** Whether the text reads as one continuous column, without page cards and breaks; an inline editor does unless it is false. */
+  continuous?: boolean;
   /** The active editor answers document-level shortcuts and Escape. */
   active: boolean;
   /** Pane frame: the right rail chooses the document panel section and hosts it. */
@@ -96,7 +98,7 @@ function footerActions({ frame, readOnly, session, refresh, canCommit }: { frame
 /** How long after the last frontmatter change of a live note the lists read it again: its typing reaches the server first. */
 const LIST_REFETCH_MS = 500;
 
-export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note, frame, active, documentPanel, actionsSlot, paneControls, onClose, onMove, onRename, onSession, onCaret, agentSection, statuses, metadataFields, readOnly: givenReadOnly = false, autoSave = true, draftMode = false, remoteBase, conflictReason, onMarkConflict, onSave, onReadRemote, onMoved, onRestoreFile, onCommitFile, readDiff, isDirty: propIsDirty = false, availableTags = [], beforeFileChange, onFilesChanged, branch, draftScope, template = false, onSaveAsTemplate, live, zoomNavigation }, ref) => {
+export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note, frame, continuous, active, documentPanel, actionsSlot, paneControls, onClose, onMove, onRename, onSession, onCaret, agentSection, statuses, metadataFields, readOnly: givenReadOnly = false, autoSave = true, draftMode = false, remoteBase, conflictReason, onMarkConflict, onSave, onReadRemote, onMoved, onRestoreFile, onCommitFile, readDiff, isDirty: propIsDirty = false, availableTags = [], beforeFileChange, onFilesChanged, branch, draftScope, template = false, onSaveAsTemplate, live, zoomNavigation }, ref) => {
   const isMarkdown = /\.(md|markdown|mdx)$/i.test(note.path);
   // A note of a repository with a live editor is read here and edited there; `refresh` is declared below and read only after render.
   const inline = frame === 'inline';
@@ -466,7 +468,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
         >
           <MarkdownEditor
             ref={editorRef}
-            continuous={inline}
+            continuous={continuous ?? inline}
             compact={inline}
             content={session.content}
             path={note.path}

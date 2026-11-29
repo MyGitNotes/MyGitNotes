@@ -871,10 +871,11 @@ export const en = {
   'book.mode.continuous': 'Continuous',
   'book.mode.paged': 'Paged',
   'book.pages': 'Pages',
+  'book.sections': 'Sections',
   'book.previousPage': 'Previous',
   'book.nextPage': 'Next',
-  'book.pageCount': '{page} / {total}',
-  'book.pageCountMore': '{page} / {total}+',
+  'book.previousSection': 'Previous section',
+  'book.nextSection': 'Next section',
   // Compilation chapters (章／節), heading-anchored items and dynamic grouping
   'book.emptyChapter': 'No items in this chapter',
   'book.insertHere': 'Insert here',

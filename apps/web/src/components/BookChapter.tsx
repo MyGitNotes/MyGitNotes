@@ -4,6 +4,7 @@ import { ExternalLink, FileText, Pencil, Play } from 'lucide-react';
 import { type CompilationItem, isCompilationItem } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import type { BookChapter as Chapter, BookEntry } from '../lib/book-chapters.js';
+import { BOOK_SCOPE_ALL, BookScopeProvider, isScopePage, scopeShows, useBookScope } from '../lib/book-scope-context.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { BookFolder } from './BookFolder.js';
 import { BookNested } from './BookNested.js';
@@ -40,13 +41,13 @@ const HEADINGS = { 2: 'h2', 3: 'h3', 4: 'h4' } as const;
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i;
 
-/** A chapter that is not a note section: a heading with the title, then what the item shows. */
-function ChapterFrame({ chapter, level, onOpen, children }: { chapter: Chapter; level: BookLevel; onOpen: BookChapterProps['onOpen']; children: ReactNode; }) {
+/** A chapter that is not a note section: a heading with the title, then what the item shows; as a paged book's page, without the section's frame. */
+function ChapterFrame({ chapter, level, page, onOpen, children }: { chapter: Chapter; level: BookLevel; page?: boolean; onOpen: BookChapterProps['onOpen']; children: ReactNode; }) {
   const { t } = useTranslation();
   const { item, title, anchor } = chapter;
   const Heading = HEADINGS[level];
   return (
-    <section className='compilation-book-section' data-level={level} data-kind={item.kind}>
+    <section className='compilation-book-section' data-level={level} data-kind={item.kind} data-page={page || undefined}>
       <div className='compilation-book-heading-row'>
         <Heading className='compilation-book-heading' data-book-anchor={anchor} tabIndex={-1}>
           <Tooltip label={title}>
@@ -83,7 +84,7 @@ function YouTubeChapter({ item, title }: { item: Extract<CompilationItem, { kind
  * place (one note, one draft, one editor): Edit and the title open the whole note in zoom at the heading, and a click on
  * the body does nothing. A heading that is gone shows the missing notice and a way to open the whole note.
  */
-function AnchoredChapter({ chapter, level, writable, onOpen }: Pick<BookChapterProps, 'chapter' | 'writable' | 'onOpen'> & { level: BookLevel; }) {
+function AnchoredChapter({ chapter, level, page, writable, onOpen }: Pick<BookChapterProps, 'chapter' | 'writable' | 'onOpen'> & { level: BookLevel; page?: boolean; }) {
   const { t } = useTranslation();
   const { editorProps } = useNoteEditing();
   const { item, note, section, title, anchor } = chapter;
@@ -94,7 +95,7 @@ function AnchoredChapter({ chapter, level, writable, onOpen }: Pick<BookChapterP
   const label = t('compilation.editNote', { title });
   const editable = writable && section && !editorProps({ ...note, content: note.content ?? '' }).readOnly;
   return (
-    <section className='compilation-book-section' data-level={level} data-kind='note' data-anchored>
+    <section className='compilation-book-section' data-level={level} data-kind='note' data-anchored data-page={page || undefined}>
       <div className='compilation-book-heading-row'>
         <Heading className='compilation-book-heading' data-book-anchor={anchor} tabIndex={-1}>
           <Tooltip label={title}>
@@ -122,12 +123,18 @@ function AnchoredChapter({ chapter, level, writable, onOpen }: Pick<BookChapterP
   );
 }
 
-/** A chapter heading: its title as plain text, nothing to open, then its items one level down, or a notice when it has none. */
+/**
+ * A chapter heading: its title as plain text, nothing to open, then its items one level down, or a notice when it has none.
+ * Outside the scope it draws only what its items draw: a paged book's page among them, or nothing.
+ */
 function HeadingChapter({ chapter, ...props }: BookChapterProps) {
   const { t } = useTranslation();
+  const scope = useBookScope();
   const members = chapter.members ?? [];
-  return (
-    <section className='compilation-book-section compilation-book-chapter' data-level={2} data-kind='heading'>
+  if (!scopeShows(scope, chapter.anchor)) return <>{members.map(member => <BookChapter key={member.id} {...props} chapter={member} level={3} />)}</>;
+  const page = isScopePage(scope, chapter.anchor);
+  const section = (
+    <section className='compilation-book-section compilation-book-chapter' data-level={2} data-kind='heading' data-page={page || undefined}>
       <div className='compilation-book-heading-row'>
         <h2 className='compilation-book-heading' data-book-anchor={chapter.anchor} tabIndex={-1}>
           <Tooltip label={chapter.title}>
@@ -153,31 +160,34 @@ function HeadingChapter({ chapter, ...props }: BookChapterProps) {
       </div>
     </section>
   );
+  // A heading that is the page itself shows all it has (an empty chapter's notice).
+  return page ? <BookScopeProvider value={BOOK_SCOPE_ALL}>{section}</BookScopeProvider> : section;
 }
 
 /** One chapter of the book, by kind: a chapter heading with its items, a note section, an asset, a video, a folder's note sections, a nested compilation's items, or a missing notice in place. */
 export function BookChapter(props: BookChapterProps) {
   const { chapter, assets, writable, onOpen, onLiveTitle, onEntries, level = 2 } = props;
   const { t } = useTranslation();
+  const scope = useBookScope();
   const { item, note, asset, title, anchor } = chapter;
   if (item.kind === 'heading') return <HeadingChapter {...props} />;
   // A compilation item expands in place, one level: its items are drawn as this book draws items.
   if (isCompilationItem(item) && note && level < 4) {
     return <BookNested chapter={{ ...chapter, note }} level={level as 2 | 3} notebooks={props.notebooks ?? []} folders={props.folders ?? []} assets={assets} onOpen={onOpen} onEntries={onEntries} renderItem={(inner, at, report) => <BookChapter {...props} chapter={inner} level={at} onEntries={report} />} />;
   }
-  if (item.kind === 'note' && note && item.anchor) return <AnchoredChapter chapter={chapter} level={level} writable={writable} onOpen={onOpen} />;
-  if (item.kind === 'note' && note) {
-    return <BookSection anchor={anchor} slot={item.id} level={level} note={note} writable={writable} onOpenZoom={() => onOpen(item, note)} onLiveTitle={onLiveTitle} />;
-  }
+  // A folder stays mounted outside the scope, so the contents keep its notes.
   if (item.kind === 'folder' && !chapter.missing) {
-    return (
-      <section className='compilation-book-section' data-level={level} data-kind='folder'>
-        <BookFolder item={item} anchor={anchor} title={title} level={level} assets={assets} writable={writable} onOpen={onOpen} onLiveTitle={onLiveTitle} onEntries={onEntries} />
-      </section>
-    );
+    const folder = <BookFolder item={item} anchor={anchor} title={title} level={level} assets={assets} writable={writable} onOpen={onOpen} onLiveTitle={onLiveTitle} onEntries={onEntries} />;
+    return scopeShows(scope, anchor) ? <section className='compilation-book-section' data-level={level} data-kind='folder' data-page={isScopePage(scope, anchor) || undefined}>{folder}</section> : folder;
+  }
+  if (!scopeShows(scope, anchor)) return null;
+  const page = isScopePage(scope, anchor);
+  if (item.kind === 'note' && note && item.anchor) return <AnchoredChapter chapter={chapter} level={level} page={page} writable={writable} onOpen={onOpen} />;
+  if (item.kind === 'note' && note) {
+    return <BookSection anchor={anchor} slot={item.id} level={level} page={page} note={note} writable={writable} onOpenZoom={() => onOpen(item, note)} onLiveTitle={onLiveTitle} />;
   }
   return (
-    <ChapterFrame chapter={chapter} level={level} onOpen={onOpen}>
+    <ChapterFrame chapter={chapter} level={level} page={page} onOpen={onOpen}>
       {item.kind === 'note' && !chapter.missing ? <LoadingStatus className='screen-summary'>{t('notes.loading')}</LoadingStatus> : item.kind === 'asset' && asset
         ? IMAGE.test(asset.name)
           ? (

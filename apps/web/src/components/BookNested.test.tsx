@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import type { CompilationRow } from '@mygitnotes/core/compilation';
 import { emptyStudyWorkspace } from '@mygitnotes/core/study';
-import { resetBookReadingMode } from '../lib/book-reading.js';
+import { resetBookReadingMode, writeBookReadingMode } from '../lib/book-reading.js';
 import { CompilationEditingProvider, useCompilationEditing } from '../lib/compilation-editing.js';
 import type { NotebookConfig } from '../lib/types.js';
 import { setNoteQueryScope } from '../lib/use-note-queries.js';
@@ -67,10 +67,12 @@ const book = (props: Partial<Parameters<typeof CompilationBook>[0]> = {}) => cre
 const chapters = () => [...document.querySelectorAll<HTMLElement>('.compilation-book > .compilation-book-section')];
 const headings = (root: HTMLElement, level: number) => within(root).getAllByRole('heading', { level }).map(heading => heading.textContent);
 const levels = () => within(screen.getByRole('navigation', { name: 'Contents' })).getAllByRole('listitem').map(entry => [entry.textContent, entry.getAttribute('data-level')]);
+const nextSection = () => within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('button', { name: /^Next/ });
 
 it('reads a nested compilation before the first heading as a chapter of its items, its headings one level down, and nothing deeper than a subsection', async () => {
   render(book(), { wrapper });
-  await waitFor(() => expect(chapters()).toHaveLength(2));
+  // A nested compilation is a section of its own, as a heading is.
+  await waitFor(() => expect(chapters()).toHaveLength(1));
   const [nested] = chapters();
   expect(nested).toHaveAttribute('data-kind', 'compilation');
   expect(headings(nested, 2)).toEqual(['Inner']);
@@ -82,8 +84,10 @@ it('reads a nested compilation before the first heading as a chapter of its item
 
 it('reads a nested compilation inside a chapter as a book section whose items are subsections', async () => {
   render(book(), { wrapper });
-  await waitFor(() => expect(chapters()).toHaveLength(2));
-  const part = chapters()[1];
+  await waitFor(() => expect(chapters()).toHaveLength(1));
+  fireEvent.click(nextSection());
+  await waitFor(() => expect(headings(chapters()[0], 2)).toEqual(['Part one']));
+  const part = chapters()[0];
   expect(headings(part, 2)).toEqual(['Part one']);
   expect(headings(part, 3)).toEqual(['Note A', 'Inner']);
   // Its own heading and the items under it are flattened into the subsection level.
@@ -98,7 +102,7 @@ it('names the nested sections in the contents under the compilation, never deepe
 it("shows the nested compilation's compilation items as references that open them and never expand, so a cycle stops at one level", async () => {
   const onOpen = vi.fn();
   render(book({ onOpen }), { wrapper });
-  await waitFor(() => expect(chapters()).toHaveLength(2));
+  await waitFor(() => expect(chapters()).toHaveLength(1));
   const [nested] = chapters();
   // Deeper holds Note D, and Reading holds Inner again: neither is drawn.
   expect(screen.queryByText('The body of note D.')).toBeNull();
@@ -129,7 +133,23 @@ it('never reads a dynamic compilation that takes compilations as a chapter of it
   lane.notes = [noteA, inner, everything];
   const dynamic: CompilationRow = { id: 'everything', path: everything.path, name: 'Everything', view: 'book', notebookId: 'nb1', kind: 'dynamic', source: { kind: 'filter', tags: [], match: 'any', folders: [], recursive: true, type: 'all', hidden: false, notebookId: 'nb1' } };
   render(book({ row: dynamic }), { wrapper });
-  await waitFor(() => expect(chapters().map(chapter => within(chapter).getAllByRole('heading', { level: 2 })[0].textContent)).toEqual(['Inner', 'Note A']));
+  await waitFor(() => expect(chapters().map(chapter => within(chapter).getAllByRole('heading', { level: 2 })[0].textContent)).toEqual(['Inner']));
+  fireEvent.click(nextSection());
+  await waitFor(() => expect(chapters().map(chapter => within(chapter).getAllByRole('heading', { level: 2 })[0].textContent)).toEqual(['Note A']));
   // Its title is the book's own header, never a heading of its body.
   expect(within(document.querySelector<HTMLElement>('.compilation-book')!).queryByRole('heading', { name: 'Everything' })).toBeNull();
+});
+
+it("pages a nested compilation's items one by one, as notes of the book, and never its headings", async () => {
+  writeBookReadingMode('paged');
+  render(book(), { wrapper });
+  const page = () => chapters().map(chapter => within(chapter).getAllByRole('heading')[0].textContent);
+  const next = () => within(screen.getByRole('navigation', { name: 'Pages' })).getByRole('button', { name: /^Next/ });
+  await waitFor(() => expect(page()).toEqual(['Note B']));
+  expect(chapters()[0]).toHaveAttribute('data-page');
+  expect(screen.queryByRole('heading', { name: 'Inner' })).toBeNull();
+  fireEvent.click(next());
+  await waitFor(() => expect(page()).toEqual(['Note C']));
+  fireEvent.click(next());
+  await waitFor(() => expect(page()).toEqual(['Deeper']));
 });

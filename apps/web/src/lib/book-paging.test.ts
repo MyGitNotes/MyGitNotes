@@ -1,20 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it } from 'vitest';
 import type { BookChapter } from './book-chapters.js';
-import { chapterOfAnchor, pagingKey, resolvePage, swipeStartsHere, swipeStep } from './book-paging.js';
+import { chapterOfAnchor, pagingKey, swipeStartsHere, swipeStep } from './book-paging.js';
 
 const chapter = (id: string): BookChapter => ({ id, anchor: `chapter:${id}`, kind: 'note', title: id, missing: false, item: { id, kind: 'note', notebookId: 'nb', path: `${id}.md` } });
 const chapters = ['a', 'b', 'c'].map(chapter);
 
 afterEach(() => void (document.body.innerHTML = ''));
-
-it('resolves a page by chapter id, and keeps the position when its chapter has left the book', () => {
-  expect(resolvePage(chapters, 'b')).toBe(1);
-  expect(resolvePage(chapters, null)).toBe(0);
-  expect(resolvePage(chapters, 'gone', 2)).toBe(2);
-  expect(resolvePage(chapters, 'gone', 9)).toBe(2);
-  expect(resolvePage([], 'a', 3)).toBe(0);
-});
 
 it('finds the chapter of a contents anchor, including a folder note section', () => {
   expect(chapterOfAnchor(chapters, 'chapter:b')?.id).toBe('b');
@@ -22,11 +14,9 @@ it('finds the chapter of a contents anchor, including a folder note section', ()
   expect(chapterOfAnchor(chapters, 'chapter:zz')).toBeUndefined();
 });
 
-it('pages over heading chapters, and finds the chapter that holds an item or a folder note under a heading', () => {
+it('finds the chapter that holds an item or a folder note under a heading', () => {
   const heading: BookChapter = { id: 'h', anchor: 'chapter:h', kind: 'heading', title: 'Part', missing: false, item: { id: 'h', kind: 'heading', title: 'Part' }, members: [chapter('x'), { ...chapter('f'), kind: 'folder' }] };
   const book = [chapter('a'), heading, chapter('c')];
-  expect(resolvePage(book, 'h')).toBe(1);
-  expect(resolvePage(book, 'c')).toBe(2);
   expect(chapterOfAnchor(book, 'chapter:x')?.id).toBe('h');
   expect(chapterOfAnchor(book, 'chapter:f/notes/f/n.md')?.id).toBe('h');
   expect(chapterOfAnchor(book, 'chapter:h')?.id).toBe('h');

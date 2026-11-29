@@ -873,10 +873,11 @@ export const zhTW: Record<TranslationKey, string> = {
   'book.mode.continuous': '連續捲動',
   'book.mode.paged': '分頁',
   'book.pages': '頁面',
+  'book.sections': '章節',
   'book.previousPage': '上一頁',
   'book.nextPage': '下一頁',
-  'book.pageCount': '{page} / {total}',
-  'book.pageCountMore': '{page} / {total}+',
+  'book.previousSection': '上一節',
+  'book.nextSection': '下一節',
   // Compilation chapters (章／節), heading-anchored items and dynamic grouping
   'book.emptyChapter': '這一章還沒有項目',
   'book.insertHere': '在這裡插入',

@@ -174,7 +174,8 @@ it('adds a chapter heading at the line chosen, titled in place: Enter saves, Esc
   fireEvent.keyDown(title, { key: 'Enter' });
   await waitFor(() => expect(save).toHaveBeenCalled(), { timeout: 2000 });
   expect(writtenIds()).toEqual(['#Chapter', 'a.md', '#Second part', 'b.md']);
-  expect(await screen.findByRole('heading', { name: 'Second part' })).toBeInTheDocument();
+  // The new chapter is a section of its own: the reader stays in the one it was added in, which now ends by naming it next.
+  expect(await within(screen.getByRole('navigation', { name: 'Sections' })).findByRole('button', { name: /^Next section\s*Second part/ })).toBeInTheDocument();
 });
 
 it("creates a new note at the line chosen and focuses its section's editor, its placeholder selected", async () => {

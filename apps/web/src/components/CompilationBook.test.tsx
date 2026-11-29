@@ -29,8 +29,11 @@ vi.mock('../lib/note-editing.js', () => ({ useNoteEditing: () => ({ flushEditors
 const typed = vi.hoisted(() => vi.fn<(path: string, text: string) => void>());
 /** Paths whose editor renders into the page's body instead of the section, as a note's zoom borrowing it does. */
 const portalled = new Set<string>();
+/** Whether each mounted editor reads continuously (a section) or as a Focus pane's note (a page), by note path. */
+const continuity = vi.hoisted(() => new Map<string, boolean | undefined>());
 vi.mock('./NoteEditorHost.js', () => ({
-  HostedNoteEditor: ({ path, onSession, actionsSlot, agentSection }: { path: string; actionsSlot?: HTMLElement | null; agentSection?: { compilation: string; caret: boolean; }; onSession?: (session: { content: string; title: string; dirty: boolean; locked: boolean; } | null) => void; }) => {
+  HostedNoteEditor: ({ path, continuous, onSession, actionsSlot, agentSection }: { path: string; continuous?: boolean; actionsSlot?: HTMLElement | null; agentSection?: { compilation: string; caret: boolean; }; onSession?: (session: { content: string; title: string; dirty: boolean; locked: boolean; } | null) => void; }) => {
+    continuity.set(path, continuous);
     useEffect(() => {
       onSession?.({ content: 'body', title: `Editing ${path}`, dirty: false, locked: false });
       return () => onSession?.(null);
@@ -77,6 +80,7 @@ beforeEach(() => {
   flushEditors.mockReset().mockResolvedValue(true);
   editorProps.mockReset().mockReturnValue({ readOnly: false });
   portalled.clear();
+  continuity.clear();
   typed.mockClear();
   nearSlots.all = false;
   nearSlots.slots.clear();
@@ -105,7 +109,7 @@ const book = (props: Partial<Parameters<typeof CompilationBook>[0]> = {}) => cre
 const chapters = () => [...document.querySelectorAll<HTMLElement>('.compilation-book > .compilation-book-section')];
 
 /** The reading body of the note `name`'s section or card. */
-const readingOf = async (name: string) => waitFor(() => (screen.getAllByRole('button', { name }).find(button => button.matches('.compilation-book-title, .screen-card-title'))!.closest('.compilation-book-section, .screen-card')!.querySelector<HTMLElement>('.compilation-inline-reading'))!);
+const readingOf = async (name: string) => waitFor(() => (screen.getAllByRole('heading', { name }).find(heading => heading.matches('.compilation-book-heading'))!.closest('.compilation-book-section')!.querySelector<HTMLElement>('.compilation-inline-reading'))!);
 /** A phone's viewport, where a section reads until a double tap edits it. */
 const phone = () => vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width'), addEventListener() {}, removeEventListener() {} }));
 /** Edits note `name` in place on a phone, as a double tap on its body does. */
@@ -186,6 +190,38 @@ it('names the focused section with its caret only while it is in view: scrolled 
   await waitFor(() => expect(editors().map(editor => editor.dataset.agent)).toEqual([`${pairRow.path} caret`, undefined]));
 });
 
+it('names the note a paged book shows, without its caret until focus is in it, and the note a turn shows, whose heading the turn focuses', async () => {
+  writeBookReadingMode('paged');
+  nearSlots.all = true;
+  laneOverride.current = { notes: [noteA, noteB] as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };
+  render(book({ row: pairRow, readOnly: false, focusPane: { active: true } }), { wrapper });
+  await waitFor(() => expect(plainTitle()).toEqual(['Note A']));
+  const editor = () => within(chapters()[0]).getByLabelText('Note content');
+  await waitFor(() => expect(editor().dataset.agent).toBe(pairRow.path));
+  act(() => editor().focus());
+  await waitFor(() => expect(editor().dataset.agent).toBe(`${pairRow.path} caret`));
+  // The focused note is on the page left behind; the turn focuses the next page's heading, so that note is named with its caret.
+  fireEvent.click(next());
+  await waitFor(() => expect(plainTitle()).toEqual(['Note B']));
+  await waitFor(() => expect(editor().dataset.agent).toBe(`${pairRow.path} caret`));
+  expect(published.size).toBe(0);
+});
+
+it('names a section of the part being read continuously, and one of the next part after a turn', async () => {
+  nearSlots.all = true;
+  laneOverride.current = { notes: [noteA, noteB] as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };
+  const parted: CompilationRow = { ...row, items: [{ id: 'item-1', kind: 'note', notebookId: 'nb1', path: 'notes/nb1/a.md' }, { id: 'two', kind: 'heading', title: 'Two' }, { id: 'item-2', kind: 'note', notebookId: 'nb1', path: 'notes/nb1/b.md' }] };
+  render(book({ row: parted, readOnly: false, focusPane: { active: true } }), { wrapper });
+  await waitFor(() => expect(plainTitle()).toEqual(['Note A']));
+  const named = () => [...document.querySelectorAll<HTMLElement>('[aria-label="Note content"]')].map(editor => editor.dataset.agent);
+  await waitFor(() => expect(named()).toEqual([parted.path]));
+  fireEvent.click(next('Sections'));
+  await waitFor(() => expect(pageTitle()).toEqual(['Two']));
+  // The part's heading takes focus, which is no section's, so the section in view is named without a caret.
+  await waitFor(() => expect(named()).toEqual([parted.path]));
+  expect(within(chapters()[0]).getByLabelText('Note content').dataset.agent).toBe(parted.path);
+});
+
 it("names a phone's section that reads, which has no editor, by its note without a caret (phone)", async () => {
   phone();
   laneOverride.current = { notes: [noteA, noteB] as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };
@@ -257,16 +293,15 @@ it("saves the page's editors before a page turn or a change of mode, and stays w
   render(book({ row: pairRow, readOnly: false }), { wrapper });
   await waitFor(() => expect(within(chapters()[0]).getByLabelText('Note content')).toBeInTheDocument());
   flushEditors.mockResolvedValue(false);
-  fireEvent.click(within(screen.getByRole('navigation', { name: 'Pages' })).getByRole('button', { name: 'Next' }));
+  fireEvent.click(next());
   await waitFor(() => expect(flushEditors).toHaveBeenCalledWith(['nb1:notes/nb1/a.md']));
   fireEvent.click(within(bookBar()).getByRole('button', { name: 'Continuous' }));
   await waitFor(() => expect(flushEditors).toHaveBeenCalledTimes(2));
   await act(async () => {});
-  expect(chapters()).toHaveLength(1);
-  expect(within(screen.getByRole('navigation', { name: 'Pages' })).getByRole('status')).toHaveTextContent('1 / 2');
+  expect(plainTitle()).toEqual(['Note A']);
   flushEditors.mockResolvedValue(true);
-  fireEvent.click(within(screen.getByRole('navigation', { name: 'Pages' })).getByRole('button', { name: 'Next' }));
-  await waitFor(() => expect(within(screen.getByRole('navigation', { name: 'Pages' })).getByRole('status')).toHaveTextContent('2 / 2'));
+  fireEvent.click(next());
+  await waitFor(() => expect(plainTitle()).toEqual(['Note B']));
 });
 
 it('lays the items out in order as chapters: the full note, a missing notice in place, the video player', async () => {
@@ -658,11 +693,12 @@ it('keeps a section editing, and every chapter as a note, when its note drops ou
   await waitFor(() => expect(screen.getAllByText('This item may have moved or been deleted.')).toHaveLength(2));
 });
 
-const pager = () => screen.getByRole('navigation', { name: 'Pages' });
-const next = () => within(pager()).getByRole('button', { name: 'Next' });
-const previous = () => within(pager()).getByRole('button', { name: 'Previous' });
-const count = () => within(pager()).getByRole('status').textContent;
-const pageTitle = () => chapters().map(chapter => within(chapter).getByRole('heading', { level: 2 }).textContent);
+const pager = (name = 'Pages') => screen.getByRole('navigation', { name });
+const next = (name?: string) => within(pager(name)).getByRole('button', { name: /^Next/ });
+const previous = (name?: string) => within(pager(name)).getByRole('button', { name: /^Previous/ });
+/** What a page or a part shows, by its first heading (a note page's is out of sight). */
+const titleOf = (section: HTMLElement) => within(section).getAllByRole('heading')[0].textContent;
+const pageTitle = () => chapters().map(titleOf);
 /** A note section's title as the note has it: a page turn focuses the section's heading, so its editor mounts and the heading follows the editor's title. */
 const plain = (title: string | null) => title?.replace(/^Editing notes\/nb1\/(\w)\.md$/, (_, letter: string) => `Note ${letter.toUpperCase()}`) ?? null;
 const plainTitle = () => pageTitle().map(plain);
@@ -690,8 +726,7 @@ it('reads continuously until this device picks paging, and keeps the choice in t
   fireEvent.click(within(modes).getByRole('button', { name: 'Paged' }));
   await waitFor(() => expect(within(screen.getByRole('group', { name: 'Reading mode' })).getByRole('button', { name: 'Paged' })).toHaveAttribute('aria-pressed', 'true'));
   expect(localStorage.getItem(BOOK_READING_STORAGE_KEY)).toBe('paged');
-  expect(chapters()).toHaveLength(1);
-  expect(count()).toBe('1 / 3');
+  expect(pageTitle()).toEqual(['Note A']);
   // Nothing was sent to the server and the compilation file was not touched.
   expect(onView).not.toHaveBeenCalled();
   expect(vi.mocked(fetch).mock.calls.slice(calls).filter(([, init]) => init?.method && init.method !== 'GET')).toEqual([]);
@@ -703,22 +738,36 @@ it('reads continuously until this device picks paging, and keeps the choice in t
   expect(chapters()).toHaveLength(1);
 });
 
-it('shows one chapter per page with Previous, "3 / 14" and Next, and a turn starts at the top of the new page on its heading', async () => {
+// Owner (2026-11-29): 「我現在切換成分頁，一次應該就只看一篇。這樣的話分頁模式就不需要有頁 container。讀到最後再出現上下頁的切換，和一般文件一樣」.
+it('shows one note per page as a Focus pane shows it, with no section frame, and ends the page with Previous and Next named by their titles, disabled at the ends', async () => {
   writeBookReadingMode('paged');
+  nearSlots.all = true;
   render(book(), { wrapper });
-  await waitFor(() => expect(pageTitle()).toEqual(['Note A']));
-  expect(count()).toBe('1 / 3');
-  expect(previous()).toBeDisabled();
+  await waitFor(() => expect(plainTitle()).toEqual(['Note A']));
+  const page = chapters()[0];
+  expect(page).toHaveAttribute('data-page');
+  // No section heading row: the page has the Focus pane's title row instead, its title text and no button.
+  expect(page.querySelector('.compilation-book-heading-row')).toBeNull();
+  expect(within(within(page).getByRole('heading', { level: 2 })).queryByRole('button')).not.toBeInTheDocument();
+  // The note's editor is a Focus pane's, not a section's continuous one.
+  await waitFor(() => expect(continuity.get('notes/nb1/a.md')).toBe(false));
+  // The turn ends the page, after the note, with no page count.
   const body = document.querySelector<HTMLElement>('.compilation-book')!;
+  expect(body.lastElementChild).toBe(pager());
+  expect(within(pager()).queryByRole('status')).toBeNull();
+  expect(previous()).toBeDisabled();
+  expect(next()).toHaveTextContent('Nextgone.md');
   body.scrollTop = 400;
   fireEvent.click(next());
   await waitFor(() => expect(pageTitle()).toEqual(['gone.md']));
-  expect(count()).toBe('2 / 3');
   expect(body.scrollTop).toBe(0);
   expect(within(chapters()[0]).getByRole('heading', { level: 2 })).toHaveFocus();
+  expect(previous()).toHaveTextContent('PreviousNote A');
+  expect(next()).toHaveTextContent('NextA talk');
   fireEvent.click(next());
   await waitFor(() => expect(pageTitle()).toEqual(['A talk']));
   expect(next()).toBeDisabled();
+  expect(next()).toHaveTextContent(/^Next$/);
   fireEvent.click(previous());
   await waitFor(() => expect(pageTitle()).toEqual(['gone.md']));
 });
@@ -763,7 +812,7 @@ it('turns the page with ← and →, but not from an editor, an input, a dialog,
   fireEvent.click(screen.getByRole('button', { name: 'Close contents' }));
   fireEvent.keyDown(document.body, { key: 'ArrowRight' });
   await waitFor(() => expect(pageTitle()).toEqual(['Note B']));
-  fireEvent.keyDown(within(chapters()[0]).getByRole('heading', { level: 2 }), { key: 'ArrowLeft' });
+  fireEvent.keyDown(chapters()[0], { key: 'ArrowLeft' });
   await waitFor(() => expect(pageTitle()).toEqual(['Note A']));
   outside.remove();
 });
@@ -827,7 +876,7 @@ it('loads the next batch of a dynamic compilation at the last loaded page, and k
   const { rerender } = render(book(), { wrapper });
   await waitFor(() => expect(pageTitle()).toEqual(['Note A']));
   expect(loadMore).not.toHaveBeenCalled();
-  expect(count()).toBe('1 / 3+');
+  expect(next()).toHaveTextContent('Nextgone.md');
   fireEvent.click(next());
   await waitFor(() => expect(pageTitle()).toEqual(['gone.md']));
   fireEvent.click(next());
@@ -843,13 +892,12 @@ it('loads the next batch of a dynamic compilation at the last loaded page, and k
   const longer: CompilationRow = { ...row, items: [...(row as Extract<CompilationRow, { kind: 'custom'; }>).items, { id: 'item-4', kind: 'note', notebookId: 'nb1', path: 'notes/nb1/b.md' }] };
   laneOverride.current = lane([noteA, noteB], { hasMore: true, loadMore });
   rerender(book({ row: longer }));
-  expect(count()).toBe('3 / 4+');
+  expect(next()).toHaveTextContent('NextNote B');
   fireEvent.click(next());
   await waitFor(() => expect(pageTitle()).toEqual(['Note B']));
   // Nothing is left: the last page ends the book.
   laneOverride.current = lane([noteA, noteB], { hasMore: false, loadMore });
   rerender(book({ row: longer }));
-  expect(count()).toBe('4 / 4');
   expect(next()).toBeDisabled();
 });
 
@@ -869,9 +917,7 @@ it('keeps the reader at the same chapter when the mode changes (P7)', async () =
   // Continuous with Note B in view opens paged on Note B.
   fireEvent.click(screen.getByRole('button', { name: 'Paged' }));
   await waitFor(() => expect(pageTitle()).toEqual(['Note B']));
-  expect(count()).toBe('2 / 2');
   // Back to continuous scrolls to Note B at once, not smoothly.
-  within(chapters()[0]).getByRole('heading', { level: 2 }).getBoundingClientRect = () => ({ top: 640 }) as DOMRect;
   vi.mocked(body.scrollTo).mockClear();
   fireEvent.click(screen.getByRole('button', { name: 'Continuous' }));
   await waitFor(() => expect(chapters()).toHaveLength(2));
@@ -903,35 +949,56 @@ it('opens paged on the chapter that edits without remounting its editor, so noth
   await waitFor(() => expect(chapters()).toHaveLength(1));
   expect(chapters()[0]).toHaveAttribute('data-editing');
   expect(pageTitle()).toEqual(['Editing notes/nb1/b.md']);
-  expect(count()).toBe('2 / 2');
   // The same editor, with its text, and the focus still on the button that was pressed.
   expect(screen.getByLabelText('Note content')).toBe(editor);
   expect(editor).toHaveValue('typed and not yet saved');
   expect(toggle).toHaveFocus();
 });
 
-it('shows a folder chapter as one page with its notes in order', async () => {
+// Coordinator review of b7619978: paged showed no title at all, so only the contents said which note was open.
+it("heads a note page with the Focus pane's title row: the note's title as its editor names it, and its status read only", async () => {
+  writeBookReadingMode('paged');
+  nearSlots.all = true;
+  laneOverride.current = lane([{ ...noteA, status: 'todo' }, noteB]);
+  render(book({ row: pairRow }), { wrapper });
+  await waitFor(() => expect(plainTitle()).toEqual(['Note A']));
+  const head = chapters()[0].querySelector<HTMLElement>('.compilation-book-page-head')!;
+  expect(head).toBeInTheDocument();
+  expect(head).toHaveClass('border-b', 'bg-sidebar/60');
+  // The heading is the row's own, visible, and follows the editor's title.
+  const heading = within(head).getByRole('heading', { level: 2 });
+  await waitFor(() => expect(heading).toHaveTextContent('Editing notes/nb1/a.md'));
+  expect(heading).toHaveAttribute('data-book-anchor', 'chapter:item-1');
+  expect(within(head).getByRole('combobox', { name: 'Status' })).toBeDisabled();
+  fireEvent.click(next());
+  await waitFor(() => expect(plainTitle()).toEqual(['Note B']));
+  expect(within(chapters()[0].querySelector<HTMLElement>('.compilation-book-page-head')!).queryByRole('combobox')).toBeNull();
+});
+
+it("pages a folder's notes one by one, each a page of its own without the folder's frame", async () => {
   writeBookReadingMode('paged');
   const mixed: CompilationRow = { ...row, items: [{ id: 'folder-1', kind: 'folder', notebookId: 'nb1', path: 'notes/nb1/sub' }, { id: 'item-3', kind: 'youtube', videoId: 'dQw4w9WgXcQ', start: 0, title: 'A talk' }] };
   render(book({ row: mixed }), { wrapper });
-  await waitFor(() => expect(within(chapters()[0]).getByRole('heading', { level: 3, name: 'Note A' })).toBeInTheDocument());
-  expect(pageTitle()).toEqual(['sub']);
-  expect(count()).toBe('1 / 2');
+  await waitFor(() => expect(plainTitle()).toEqual(['Note A']));
+  expect(chapters()[0]).toHaveAttribute('data-page');
+  expect(screen.queryByRole('heading', { name: 'sub' })).not.toBeInTheDocument();
+  expect(previous()).toBeDisabled();
   fireEvent.click(next());
   await waitFor(() => expect(pageTitle()).toEqual(['A talk']));
+  expect(previous()).toHaveTextContent('PreviousNote A');
 });
 
 it("keeps a folder's notes in the contents while the book is on another page, and a click on one goes to its page and section", async () => {
   writeBookReadingMode('paged');
   const mixed: CompilationRow = { ...row, items: [{ id: 'folder-1', kind: 'folder', notebookId: 'nb1', path: 'notes/nb1/sub' }, { id: 'item-3', kind: 'youtube', videoId: 'dQw4w9WgXcQ', start: 0, title: 'A talk' }] };
   render(book({ row: mixed }), { wrapper });
-  await waitFor(() => expect(within(chapters()[0]).getByRole('heading', { level: 3, name: 'Note A' })).toBeInTheDocument());
+  await waitFor(() => expect(plainTitle()).toEqual(['Note A']));
   await waitFor(() => expect(contentsButtons().map(entry => entry.textContent)).toEqual(['sub', 'Note A', 'A talk']));
   fireEvent.click(next());
   await waitFor(() => expect(pageTitle()).toEqual(['A talk']));
   expect(contentsButtons().map(entry => entry.textContent)).toEqual(['sub', 'Note A', 'A talk']);
   fireEvent.click(contentsButtons()[1]);
-  await waitFor(() => expect(pageTitle()).toEqual(['sub']));
+  await waitFor(() => expect(plainTitle()).toEqual(['Note A']));
   // The contents' jump focuses the note section's editor, as a click in it would.
   await waitFor(() => expect(within(chapters()[0]).getByLabelText('Note content')).toHaveFocus());
 });
@@ -948,7 +1015,6 @@ it('turns one page for two quick presses of Next while the section that edits is
   fireEvent.click(next());
   await act(async () => finishSave(true));
   await waitFor(() => expect(pageTitle()).toEqual(['gone.md']));
-  expect(count()).toBe('2 / 3');
   expect(flushEditors).toHaveBeenCalledTimes(1);
 });
 
@@ -971,11 +1037,12 @@ it('turns only the Book the reader last used when ← or → is pressed with not
   laneOverride.current = lane([noteA, noteB]);
   render(createElement('div', null, book({ row: pairRow }), book({ row: { ...pairRow, id: 'row-2' } })), { wrapper });
   const books = () => [...document.querySelectorAll<HTMLElement>('.compilation-book-view')];
-  const titles = () => books().map(view => plain(within(view).getByRole('heading', { level: 2 }).textContent));
+  const pageOf = (view: HTMLElement) => view.querySelector<HTMLElement>('.compilation-book > .compilation-book-section')!;
+  const titles = () => books().map(view => plain(titleOf(pageOf(view))));
   await waitFor(() => expect(titles()).toEqual(['Note A', 'Note A']));
   fireEvent.keyDown(document.body, { key: 'ArrowRight' });
   await waitFor(() => expect(titles()).toEqual(['Note B', 'Note A']));
-  fireEvent.pointerDown(within(books()[1]).getByRole('heading', { level: 2 }));
+  fireEvent.pointerDown(pageOf(books()[1]));
   fireEvent.keyDown(document.body, { key: 'ArrowRight' });
   await waitFor(() => expect(titles()).toEqual(['Note B', 'Note B']));
   fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
@@ -1009,7 +1076,7 @@ it('leaves ← and → to a wide code block the reader clicked, though the click
   fireEvent.pointerDown(block);
   fireEvent.keyDown(document.body, { key: 'ArrowRight' });
   expect(pageTitle()).toEqual(['Note A']);
-  fireEvent.pointerDown(within(chapters()[0]).getByRole('heading', { level: 2 }));
+  fireEvent.pointerDown(chapters()[0]);
   fireEvent.keyDown(document.body, { key: 'ArrowRight' });
   await waitFor(() => expect(pageTitle()).toEqual(['gone.md']));
 });
@@ -1021,11 +1088,11 @@ it('hands the arrow keys to a remaining Book when the one the reader used goes a
   const { rerender } = render(both(true), { wrapper });
   const books = () => [...document.querySelectorAll<HTMLElement>('.compilation-book-view')];
   await waitFor(() => expect(books()).toHaveLength(2));
-  fireEvent.pointerDown(within(books()[1]).getByRole('heading', { level: 2 }));
+  fireEvent.pointerDown(books()[1].querySelector('.compilation-book > .compilation-book-section')!);
   rerender(both(false));
   await waitFor(() => expect(books()).toHaveLength(1));
   fireEvent.keyDown(document.body, { key: 'ArrowRight' });
-  await waitFor(() => expect(within(books()[0]).getByRole('heading', { level: 2 })).toHaveTextContent('Note B'));
+  await waitFor(() => expect(plain(titleOf(books()[0].querySelector<HTMLElement>('.compilation-book > .compilation-book-section')!))).toBe('Note B'));
 });
 
 it('returns to the chapter the page showed, not to one a stale scroll position names, when the mode goes back and forth (P7)', async () => {
@@ -1046,7 +1113,6 @@ it('returns to the chapter the page showed, not to one a stale scroll position n
   fireEvent.click(screen.getByRole('button', { name: 'Paged' }));
   await waitFor(() => expect(chapters()).toHaveLength(1));
   expect(plainTitle()).toEqual(['Note A']);
-  expect(count()).toBe('1 / 3');
 });
 
 it("stops treating a click in a wide code block as the reader's place once they press anywhere else", async () => {
@@ -1080,8 +1146,8 @@ it('does not take its own jump back to the chapter for the reader scrolling, eve
   const tops: Record<string, number> = { 'Note A': 40, 'gone.md': 60, 'A talk': 900 };
   const place = () =>
     chapters().forEach(chapter => {
-      const heading = within(chapter).getByRole('heading', { level: 2 });
-      heading.getBoundingClientRect = () => ({ top: tops[heading.textContent!] ?? 900 }) as DOMRect;
+      const heading = within(chapter).queryByRole('heading', { level: 2 });
+      if (heading) heading.getBoundingClientRect = () => ({ top: tops[heading.textContent!] ?? 900 }) as DOMRect;
     });
   place();
   fireEvent.click(screen.getByRole('button', { name: 'Continuous' }));
@@ -1134,17 +1200,88 @@ it("reads a chapter from another notebook of the repository as that notebook's n
 const chapteredRow: CompilationRow = { ...row, items: [{ id: 'item-1', kind: 'note', notebookId: 'nb1', path: 'notes/nb1/a.md' }, { id: 'internal', kind: 'heading', title: 'Internal meetings' }, { id: 'item-2', kind: 'note', notebookId: 'nb1', path: 'notes/nb1/gone.md' }, { id: 'item-3', kind: 'youtube', videoId: 'dQw4w9WgXcQ', start: 0, title: 'A talk' }, { id: 'later', kind: 'heading', title: 'Later' }] };
 const levels = () => within(screen.getByRole('navigation', { name: 'Contents' })).getAllByRole('listitem').map(entry => [entry.textContent, entry.getAttribute('data-level')]);
 
+const current = () => contentsButtons().filter(entry => entry.getAttribute('aria-current') === 'location').map(entry => entry.textContent);
+
 it('shows a chapter heading as a level-2 heading with its items one level down, an empty chapter with its notice, and the contents in levels 0 and 1', async () => {
   render(book({ row: chapteredRow }), { wrapper });
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Chapter One' })).toBeInTheDocument());
-  expect(chapters().map(chapter => within(chapter).getAllByRole('heading', { level: 2 }).map(heading => heading.textContent))).toEqual([['Note A'], ['Internal meetings'], ['Later']]);
-  const internal = chapters()[1];
+  expect(levels()).toEqual([['Note A', '0'], ['Internal meetings', '0'], ['gone.md', '1'], ['A talk', '1'], ['Later', '0']]);
+  fireEvent.click(next('Sections'));
+  await waitFor(() => expect(pageTitle()).toEqual(['Internal meetings']));
+  const internal = chapters()[0];
   expect(within(internal).getAllByRole('heading', { level: 3 }).map(heading => heading.textContent)).toEqual(['gone.md', 'A talk']);
   expect(within(internal).getByRole('heading', { level: 2, name: 'Internal meetings' })).toHaveAttribute('data-book-anchor', 'chapter:internal');
   // A heading names nothing to open: its title is text, not a button.
   expect(within(within(internal).getByRole('heading', { level: 2 })).queryByRole('button')).not.toBeInTheDocument();
-  expect(within(chapters()[2]).getByText('No items in this chapter')).toBeInTheDocument();
-  expect(levels()).toEqual([['Note A', '0'], ['Internal meetings', '0'], ['gone.md', '1'], ['A talk', '1'], ['Later', '0']]);
+  fireEvent.click(next('Sections'));
+  await waitFor(() => expect(pageTitle()).toEqual(['Later']));
+  expect(within(chapters()[0]).getByText('No items in this chapter')).toBeInTheDocument();
+});
+
+// Owner (2026-11-29): 「書本模式同一個區塊的閱讀變得好長，導致捲軸的預覽也變得超級長。我在想，分頁和連續捲動，應該是切換區塊階的，只有無區塊的時候才是全書的」.
+it('reads continuously one section at a time, the notes before the first heading leading, each ended by the previous and next section named by their titles', async () => {
+  render(book({ row: chapteredRow }), { wrapper });
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Chapter One' })).toBeInTheDocument());
+  expect(pageTitle()).toEqual(['Note A']);
+  expect(screen.queryByRole('heading', { name: 'Internal meetings' })).not.toBeInTheDocument();
+  const body = document.querySelector<HTMLElement>('.compilation-book')!;
+  expect(body.lastElementChild).toBe(pager('Sections'));
+  expect(previous('Sections')).toBeDisabled();
+  expect(next('Sections')).toHaveTextContent('Next sectionInternal meetings');
+  body.scrollTop = 500;
+  fireEvent.click(next('Sections'));
+  await waitFor(() => expect(pageTitle()).toEqual(['Internal meetings']));
+  expect(body.scrollTop).toBe(0);
+  expect(within(chapters()[0]).getByRole('heading', { level: 2 })).toHaveFocus();
+  expect(previous('Sections')).toHaveTextContent('Previous sectionNote A');
+  expect(next('Sections')).toHaveTextContent('Next sectionLater');
+  fireEvent.click(next('Sections'));
+  await waitFor(() => expect(pageTitle()).toEqual(['Later']));
+  expect(next('Sections')).toBeDisabled();
+  fireEvent.click(previous('Sections'));
+  await waitFor(() => expect(pageTitle()).toEqual(['Internal meetings']));
+});
+
+it('reads a book with no headings whole, with nothing to turn', async () => {
+  render(book(), { wrapper });
+  await waitFor(() => expect(chapters()).toHaveLength(3));
+  expect(screen.queryByRole('navigation', { name: 'Sections' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('navigation', { name: 'Pages' })).not.toBeInTheDocument();
+});
+
+it('opens the section of a contents entry chosen in another section at that entry, and highlights it', async () => {
+  render(book({ row: chapteredRow }), { wrapper });
+  await waitFor(() => expect(pageTitle()).toEqual(['Note A']));
+  fireEvent.click(contentsButtons().find(entry => entry.textContent === 'A talk')!);
+  await waitFor(() => expect(pageTitle()).toEqual(['Internal meetings']));
+  await waitFor(() => expect(within(chapters()[0]).getByRole('heading', { level: 3, name: 'A talk' })).toHaveFocus());
+  await waitFor(() => expect(current()).toEqual(['A talk']));
+  // The drawer's entries do the same.
+  fireEvent.click(screen.getByRole('button', { name: 'Show contents' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: 'Contents' })).getByRole('button', { name: 'Note A' }));
+  await waitFor(() => expect(pageTitle()).toEqual(['Note A']));
+});
+
+it('remembers on this device the section and the page each compilation was read at', async () => {
+  render(book({ row: chapteredRow }), { wrapper });
+  await waitFor(() => expect(pageTitle()).toEqual(['Note A']));
+  fireEvent.click(next('Sections'));
+  await waitFor(() => expect(pageTitle()).toEqual(['Internal meetings']));
+  cleanup();
+  render(book({ row: chapteredRow }), { wrapper });
+  await waitFor(() => expect(pageTitle()).toEqual(['Internal meetings']));
+  // Paged opens on that section's first note, and the note turned to is kept too.
+  fireEvent.click(screen.getByRole('button', { name: 'Paged' }));
+  await waitFor(() => expect(pageTitle()).toEqual(['gone.md']));
+  fireEvent.click(next());
+  await waitFor(() => expect(pageTitle()).toEqual(['A talk']));
+  cleanup();
+  render(book({ row: chapteredRow }), { wrapper });
+  await waitFor(() => expect(pageTitle()).toEqual(['A talk']));
+  // Another compilation keeps its own place.
+  cleanup();
+  render(book({ row: { ...chapteredRow, id: 'other' } }), { wrapper });
+  await waitFor(() => expect(pageTitle()).toEqual(['Note A']));
 });
 
 it("lists a folder's notes two levels down under a chapter heading, in the body and the contents", async () => {
@@ -1167,21 +1304,27 @@ it("keeps a chaptered folder's notes in the contents when the book remounts with
   await waitFor(() => expect(levels()).toEqual([['Part one', '0'], ['sub', '1'], ['Note A', '2'], ['A talk', '1']]));
 });
 
-it('pages a chapter heading with all its items as one page, and turns to the page of an item chosen in the contents', async () => {
+it("pages a heading's items one by one, an empty heading as its own page, and turns to the page of an entry chosen in the contents", async () => {
   writeBookReadingMode('paged');
   render(book({ row: chapteredRow }), { wrapper });
   await waitFor(() => expect(pageTitle()).toEqual(['Note A']));
-  expect(count()).toBe('1 / 3');
   fireEvent.click(next());
-  await waitFor(() => expect(pageTitle()).toEqual(['Internal meetings']));
-  expect(within(chapters()[0]).getAllByRole('heading', { level: 3 }).map(heading => heading.textContent)).toEqual(['gone.md', 'A talk']);
+  await waitFor(() => expect(pageTitle()).toEqual(['gone.md']));
+  expect(screen.queryByRole('heading', { name: 'Internal meetings' })).not.toBeInTheDocument();
+  expect(chapters()[0]).toHaveAttribute('data-page');
+  fireEvent.click(next());
+  await waitFor(() => expect(pageTitle()).toEqual(['A talk']));
   fireEvent.click(next());
   await waitFor(() => expect(pageTitle()).toEqual(['Later']));
-  expect(count()).toBe('3 / 3');
+  expect(within(chapters()[0]).getByText('No items in this chapter')).toBeInTheDocument();
+  expect(next()).toBeDisabled();
+  // A heading chosen in the contents opens its first item; an item, itself, highlighted.
+  fireEvent.click(contentsButtons().find(entry => entry.textContent === 'Internal meetings')!);
+  await waitFor(() => expect(pageTitle()).toEqual(['gone.md']));
   fireEvent.click(contentsButtons().find(entry => entry.textContent === 'A talk')!);
-  await waitFor(() => expect(pageTitle()).toEqual(['Internal meetings']));
+  await waitFor(() => expect(pageTitle()).toEqual(['A talk']));
+  expect(current()).toEqual(['A talk']);
   await waitFor(() => expect(within(chapters()[0]).getByRole('heading', { level: 3, name: 'A talk' })).toHaveFocus());
-  expect(contentsButtons().filter(entry => entry.getAttribute('aria-current') === 'location').map(entry => entry.textContent)).toEqual(['Internal meetings']);
 });
 
 it('offers Arrange contents in the list ⋯ over the contents of a writable custom compilation', async () => {
@@ -1198,19 +1341,23 @@ const groupedRow: CompilationRow = { id: 'by-folder', path: 'notes/nb1/by-folder
 const inFolder = (folder: string, name: string) => ({ ...noteA, id: `notes/nb1/${folder}/${name}.md`, path: `notes/nb1/${folder}/${name}.md`, title: name, content: `Body of ${name}` });
 const groupFolders = [{ notebookId: 'nb1', path: 'x', title: 'Ex', order: 0 }, { notebookId: 'nb1', path: 'y', title: 'Why', order: 1 }];
 
-it('shows a dynamic compilation grouped by folder as one chapter per folder, continuous and paged', async () => {
+it('shows a dynamic compilation grouped by folder as one section per folder, and pages its notes', async () => {
   laneOverride.current = lane([inFolder('y', 'Two'), inFolder('x', 'One'), inFolder('x', 'Also')]);
   render(book({ row: groupedRow, folders: groupFolders }), { wrapper });
-  await waitFor(() => expect(chapters()).toHaveLength(2));
-  expect(chapters().map(chapter => [within(chapter).getByRole('heading', { level: 2 }).textContent, within(chapter).getAllByRole('heading', { level: 3 }).map(heading => heading.textContent)])).toEqual([['Ex', ['Also', 'One']], ['Why', ['Two']]]);
+  const shown = () => chapters().map(chapter => [within(chapter).getByRole('heading', { level: 2 }).textContent, within(chapter).getAllByRole('heading', { level: 3 }).map(heading => heading.textContent)]);
+  await waitFor(() => expect(shown()).toEqual([['Ex', ['Also', 'One']]]));
   expect(levels()).toEqual([['Ex', '0'], ['Also', '1'], ['One', '1'], ['Why', '0'], ['Two', '1']]);
+  fireEvent.click(next('Sections'));
+  await waitFor(() => expect(shown()).toEqual([['Why', ['Two']]]));
   cleanup();
+  localStorage.clear();
   writeBookReadingMode('paged');
   render(book({ row: groupedRow, folders: groupFolders }), { wrapper });
-  await waitFor(() => expect(pageTitle()).toEqual(['Ex']));
-  expect(count()).toBe('1 / 2');
+  await waitFor(() => expect(plainTitle()).toEqual(['Also']));
   fireEvent.click(next());
-  await waitFor(() => expect(pageTitle()).toEqual(['Why']));
+  await waitFor(() => expect(plainTitle()).toEqual(['One']));
+  fireEvent.click(next());
+  await waitFor(() => expect(plainTitle()).toEqual(['Two']));
 });
 
 const weeklyNote = { ...noteA, id: 'notes/nb1/weekly.md', path: 'notes/nb1/weekly.md', title: 'Weekly 2025', content: '# 2025\n\nIntro.\n\n## 2025-08-26 週會\n\nFirst meeting.\n\n### Action items\n\n- one\n\n## 2025-09-02 週會\n\nSecond meeting.\n' };
