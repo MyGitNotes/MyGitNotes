@@ -277,8 +277,8 @@ function ReadingSlot({ slot, notebookId, path, title, writable, layout, page = f
   useEffect(() => {
     if (editing || !refocus.current) return;
     refocus.current = false;
-    // A page has no title row: the page itself takes focus.
-    (frame?.querySelector<HTMLElement>('.compilation-book-title, .screen-card-title') ?? (page ? frame : null))?.focus();
+    // A page's title is out of sight and not a button: its heading takes focus.
+    (frame?.querySelector<HTMLElement>(page ? '[data-book-anchor]' : '.compilation-book-title, .screen-card-title'))?.focus();
   }, [editing, frame, page]);
 
   // The editor mounts once its note has loaded and, after a hand-over, been claimed; focus it then with the caret where the tap landed.

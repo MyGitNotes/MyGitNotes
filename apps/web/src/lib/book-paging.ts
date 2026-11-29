@@ -11,14 +11,7 @@ const SWIPE_DURATION = 1000;
 
 export type PageStep = 'previous' | 'next';
 
-/** The index of the chapter named `id`; when it has left the book, the same position (or the last page) rather than a jump to the start. */
-export function resolvePage(chapters: readonly BookChapter[], id: string | null, fallback = 0): number {
-  if (!chapters.length) return 0;
-  const found = id === null ? -1 : chapters.findIndex(chapter => chapter.id === id);
-  return found >= 0 ? found : Math.min(Math.max(fallback, 0), chapters.length - 1);
-}
-
-/** The chapter (the page) that owns a contents anchor: a chapter's own, one of a folder's note sections, or an item under a chapter heading and its folder's notes. */
+/** The top-level chapter that owns a contents anchor: a chapter's own, one of a folder's note sections, or an item under a chapter heading and its folder's notes. */
 export function chapterOfAnchor(chapters: readonly BookChapter[], anchor: string): BookChapter | undefined {
   const owns = (chapter: BookChapter) => chapter.anchor === anchor || anchor.startsWith(`${chapter.anchor}/`);
   return chapters.find(chapter => chapter.anchor === anchor) ?? chapters.find(chapter => owns(chapter) || chapter.members?.some(owns));

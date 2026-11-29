@@ -18,7 +18,7 @@ export interface BookSectionProps {
   slot: string;
   /** 2 for a chapter, 3 for an item under a chapter heading or a note listed under a folder chapter, 4 for a note of a folder under a chapter heading. */
   level: 2 | 3 | 4;
-  /** The note is a paged book's page: it reads as a Focus pane's note does, with no section frame or heading row around it. */
+  /** The note is a paged book's page: it reads as a Focus pane's note does, with no section frame and its heading out of sight. */
   page?: boolean;
   note: NoteListItem;
   /** Whether the compilation can be edited; the note's own repository must allow it too. */
@@ -38,20 +38,19 @@ function SectionFrame({ anchor, level, page, parts, noteTitle, onOpenZoom, onLiv
     return () => onLiveTitle(anchor, undefined);
   }, [anchor, live, onLiveTitle]);
   const Heading = (['h2', 'h3', 'h4'] as const)[level - 2];
-  // A page is its own entry: the section is the anchor the contents jump to and a page turn focuses. The heading row's place is
-  // kept empty, so turning a section into a page keeps its editor mounted.
-  const pageProps = page ? { 'data-page': '', 'data-book-anchor': anchor, 'tabIndex': -1, 'aria-label': title } : {};
+  // A page reads as a Focus pane's note: its heading stays for the contents, a page turn's focus and a screen reader, out of sight. The
+  // section keeps its shape either way, so turning a section into a page keeps its editor mounted.
   return (
-    <section className='compilation-book-section' data-level={level} {...pageProps} {...frameProps}>
-      {!page && (
-        <div className='compilation-book-heading-row'>
-          <Heading className='compilation-book-heading' data-book-anchor={anchor} tabIndex={-1}>
+    <section className='compilation-book-section' data-level={level} data-page={page ? '' : undefined} {...frameProps}>
+      <div className={page ? 'compilation-book-heading-row compilation-book-page-title' : 'compilation-book-heading-row'}>
+        <Heading className='compilation-book-heading' data-book-anchor={anchor} tabIndex={-1}>
+          {page ? <span>{title}</span> : (
             <Tooltip label={title}>
               <button type='button' className='compilation-book-title' onClick={onOpenZoom}>{title}</button>
             </Tooltip>
-          </Heading>
-        </div>
-      )}
+          )}
+        </Heading>
+      </div>
       {body}
     </section>
   );

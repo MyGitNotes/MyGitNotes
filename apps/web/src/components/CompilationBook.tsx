@@ -1,9 +1,12 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { type CompilationRow, contentItems } from '@mygitnotes/core/compilation';
 import type { NotebookFacets } from '@mygitnotes/core/note-query';
 import { allChapters, type BookChapter as Chapter, bookChapters, bookEntries, type BookEntry, slotAnchor } from '../lib/book-chapters.js';
-import { chapterOfAnchor, type PageStep, resolvePage } from '../lib/book-paging.js';
+import { chapterOfAnchor, type PageStep } from '../lib/book-paging.js';
+import { bookPositionKey } from '../lib/book-position.js';
+import { type BookPage, type BookPart, pageIndexOf, partOfAnchor } from '../lib/book-scope.js';
+import { BOOK_SCOPE_ALL, BOOK_SCOPE_HIDDEN, BookScopeProvider } from '../lib/book-scope-context.js';
 import { useBookColumnDots, useBookContentsPlace } from '../lib/book-contents-column.js';
 import { useBookReadingMode, writeBookReadingMode } from '../lib/book-reading.js';
 import { noteViewStyle, useNoteViewPreferences } from '../lib/editor-preferences.js';
@@ -16,6 +19,7 @@ import { useLaneNotes } from '../lib/compilation-queries.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { useScrollSpy } from '../lib/scroll-spy.js';
 import { useBookPageInput } from '../lib/use-book-page-input.js';
+import { useBookPlace } from '../lib/use-book-place.js';
 import type { StudyController } from '../lib/use-study-workspace.js';
 import type { FolderItem } from '../lib/types.js';
 import { BookChapter } from './BookChapter.js';
@@ -68,7 +72,9 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
   const [formatTarget, setFormatTarget] = useState<HTMLDivElement | null>(null);
   const [drawer, setDrawer] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
-  const spied = useScrollSpy(body, entries.map(entry => entry.anchor).join('\n'));
+  // What the body shows (a part or a page), for the scroll spy to measure again when it changes.
+  const [shownKey, setShownKey] = useState('');
+  const spied = useScrollSpy(body, `${shownKey}\n${entries.map(entry => entry.anchor).join('\n')}`);
   // While a section edits on a phone, the contents name it wherever the reader has scrolled; scrolling decides again once editing ends (B12).
   const { everyEditor, editing, focused, start, finish } = useCompilationEditingContext();
   const editingEntry = editing ? slotAnchor(editing.slot, chapters) : null;
@@ -76,18 +82,25 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
   // A section reads in the note editor's type until its editor is there, so the editor takes its place without a jump.
   const viewPreferences = useNoteViewPreferences();
   const paged = readingMode === 'paged';
-  // The page is a chapter's id, so a reorder or a chapter that arrives does not move the reader to another chapter; the index is where the chapter was, for one that leaves.
-  const [position, setPosition] = useState<{ id: string | null; index: number; }>({ id: null, index: 0 });
-  const pageIndex = resolvePage(chapters, position.id, position.index);
-  const page = chapters.at(pageIndex);
-  const shown = paged && page ? [page] : chapters;
   const editingShown = editingEntry && entries.some(entry => entry.anchor === editingEntry) ? editingEntry : null;
-  const active = editingShown ?? (paged ? page?.anchor ?? null : spied);
-  const writable = !header.readOnly;
-  // The position is kept in step before paint, not by a state update while rendering (an external-store re-render does not survive one). Reading continuously it
-  // follows the chapter in view, or the one that edits, so switching to paged, whoever switches it, opens that chapter and no editor is unmounted by the switch (P7).
-  // The scroll position only says which chapter is in view once the reader has scrolled since the mode changed; a page turn does not move it.
+  // The scroll position only says where the reader is once they have scrolled since the mode or the part changed; a turn does not move it.
   const [scrolled, setScrolled] = useState(false);
+  // Reading continuously, the page follows the entry in view, or the one that edits, so switching to paged, whoever switches it, opens that
+  // note and no editor is unmounted by the switch (P7).
+  const { parts, pages, part, partIndex, page, pageIndex, go } = useBookPlace({ storageKey: bookPositionKey(row), chapters, sections, entries, paged, inView: !paged && (editingShown || scrolled) ? editingShown ?? spied : null });
+  // Continuous reading shows a part, paged reading the chapter that holds its page; the other chapters stay mounted for what they list in
+  // the contents and show nothing.
+  const pageChapter = paged && page ? chapterOfAnchor(chapters, page.anchor) : undefined;
+  const pageScope = useMemo(() => ({ page: page?.anchor ?? null, hidden: false }), [page?.anchor]);
+  const scopeOf = (chapter: Chapter) => paged ? chapter === pageChapter ? pageScope : BOOK_SCOPE_HIDDEN : part?.chapters.includes(chapter) ? BOOK_SCOPE_ALL : BOOK_SCOPE_HIDDEN;
+  const units: readonly (BookPart | BookPage)[] = paged ? pages : parts;
+  const unitIndex = paged ? pageIndex : partIndex;
+  const unit = paged ? page?.anchor : part?.id;
+  // Where a turn arrives: the page itself, or the first chapter of the part.
+  const unitAnchor = paged ? page?.anchor : part?.anchor;
+  const last = unitIndex >= units.length - 1;
+  const active = editingShown ?? (paged ? page?.anchor ?? null : spied ?? part?.anchor ?? null);
+  const writable = !header.readOnly;
   // Where the book's own jump left the scroll position: scroll events at that position are the jump's, not the reader's.
   const jumped = useRef<number | null>(null);
   useEffect(() => {
@@ -102,25 +115,16 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
   }, [body, paged]);
   useLayoutEffect(() => {
     setScrolled(false);
-  }, [paged]);
+  }, [paged, part?.id]);
   useLayoutEffect(() => {
-    const inView = !paged && (editingShown || scrolled) ? chapterOfAnchor(chapters, editingShown ?? spied ?? '') : undefined;
-    const current = paged ? page : inView ?? page;
-    if (current && (position.id !== current.id || position.index !== chapters.indexOf(current))) setPosition({ id: current.id, index: chapters.indexOf(current) });
-  }, [paged, page, position, chapters, editingShown, spied, scrolled]);
-  // What to do with the body once a new page has rendered: show its top, and for a page turn focus the heading or reveal the section the contents chose.
-  const arrival = useRef<{ anchor: string; focus: boolean; editor: boolean; } | null>(null);
+    setShownKey(`${readingMode}:${unit ?? ''}`);
+  }, [readingMode, unit]);
+  // What to do with the body once a turn has rendered: show its top, and focus the part's or page's heading or reveal the entry the contents chose.
+  const arrival = useRef<{ anchor: string; editor: boolean; } | null>(null);
   const turning = useRef(false);
   const shownBefore = useRef(readingMode);
-  // A paged book mounts one chapter at a time, so a folder that leaves keeps its lines in the contents until its chapter does.
-  const pagedNow = useRef(paged);
-  // Written in a layout effect, which runs before the passive clean-up of a folder that the switch unmounts.
-  useLayoutEffect(() => {
-    pagedNow.current = paged;
-  }, [paged]);
 
-  const onEntries = useCallback((chapterId: string, next: BookEntry[], leaving = false) => {
-    if (leaving && pagedNow.current) return;
+  const onEntries = useCallback((chapterId: string, next: BookEntry[]) => {
     setSections(current => {
       const same = (current.get(chapterId) ?? []).length === next.length && next.every((entry, index) => current.get(chapterId)![index].anchor === entry.anchor && current.get(chapterId)![index].title === entry.title && current.get(chapterId)![index].status === entry.status);
       if (same || (!next.length && !current.has(chapterId))) return current;
@@ -168,35 +172,39 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
     body.scrollTo({ top, behavior: reduced ? 'auto' : behavior });
     if (focus) focusEntry(heading, editor);
   };
-  // A page turn leaves its sections' editors only once they are saved (P5); a failed save keeps the reader on the page with the editor's notice. False when the page did not turn.
-  const goToPage = async (chapter: Chapter | undefined, anchor = chapter?.anchor, editor = false) => {
-    if (!chapter || !anchor || turning.current) return false;
-    if (chapter.id === page?.id) return true;
+  // A turn leaves the editors shown only once they are saved (P5); a failed save keeps the reader where they were with the editor's notice.
+  // False when the reader stayed.
+  const turn = async (to: { part?: BookPart; page?: BookPage; }, anchor: string, editor = false) => {
+    if (turning.current) return false;
     turning.current = true;
     try {
       if ((editing || everyEditor) && !await finish()) return false;
-      arrival.current = { anchor, focus: true, editor };
-      setPosition({ id: chapter.id, index: chapters.indexOf(chapter) });
+      arrival.current = { anchor, editor };
+      go(to);
       return true;
     } finally {
       turning.current = false;
     }
   };
+  // The previous or next part (continuous) or page (paged).
   const step = (direction: PageStep) => {
-    if (direction === 'previous') {
-      if (pageIndex > 0) void goToPage(chapters[pageIndex - 1]);
-    } else if (pageIndex < chapters.length - 1) void goToPage(chapters[pageIndex + 1]);
-    // The last loaded page: the next chapters are fetched before Next gives up (P6).
-    else if (laneNotes.hasMore && !laneNotes.loadingMore) laneNotes.loadMore();
+    const target = units[unitIndex + (direction === 'previous' ? -1 : 1)];
+    if (target) void turn(paged ? { page: target } : { part: target as BookPart }, target.anchor);
+    // The last loaded one: the next members are fetched before Next gives up (P6).
+    else if (direction === 'next' && laneNotes.hasMore && !laneNotes.loadingMore) laneNotes.loadMore();
   };
-  /** The contents' jump: to the entry's page, then the entry, focusing a note section's editor. */
+  /** The contents' jump: to the entry's part or page, then the entry, focusing a note section's editor. */
   const jumpTo = async (anchor: string) => {
-    const chapter = paged ? chapterOfAnchor(chapters, anchor) : undefined;
-    if (!chapter || chapter.id === page?.id) {
-      jump(anchor, 'smooth', true, true);
-      return true;
+    const atPage = pages.at(pageIndexOf(pages, entries, anchor));
+    if (paged) {
+      if (!atPage) return false;
+      if (atPage.anchor !== page?.anchor) return turn({ page: atPage }, atPage.anchor, true);
+    } else {
+      const atPart = partOfAnchor(parts, chapters, anchor);
+      if (atPart && atPart !== part) return turn({ part: atPart, ...(atPage ? { page: atPage } : {}) }, anchor, true);
     }
-    return goToPage(chapter, anchor, true);
+    jump(paged ? atPage!.anchor : anchor, 'smooth', true, true);
+    return true;
   };
   // Folded, the list column it holds keeps a dot per entry that jumps as the contents do.
   useBookColumnDots(place, entries, active, anchor => void jumpTo(anchor));
@@ -206,23 +214,26 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
     shownBefore.current = readingMode;
     const pending = arrival.current;
     arrival.current = null;
-    if (!paged) {
-      // Back to continuous, the reader is at the chapter the page showed, with focus left where it was.
-      if (modeChanged && page) {
+    if (!paged && modeChanged) {
+      // Back to continuous, the reader is at the note the page showed, with focus left where it was.
+      if (page) {
         jump(page.anchor, 'auto', false);
         jumped.current = body.scrollTop;
       }
       return;
     }
-    if (modeChanged || pending) body.scrollTop = 0;
+    if (modeChanged || pending) {
+      body.scrollTop = 0;
+      jumped.current = 0;
+    }
     if (!pending) return;
-    // The page's own heading is there at once, and takes focus; a folder's note section arrives with the folder's notes, and takes it then.
-    // A page the contents chose focuses the note section's editor instead, as the contents' jump does.
-    if (page && pending.anchor !== page.anchor) headings(body, page.anchor)?.focus({ preventScroll: true });
+    // The part's or page's own heading is there at once, and takes focus; a folder's note section arrives with the folder's notes, and takes it then.
+    // An entry the contents chose focuses the note section's editor instead, as the contents' jump does.
+    if (unitAnchor && pending.anchor !== unitAnchor) headings(body, unitAnchor)?.focus({ preventScroll: true });
     const reveal = () => {
       const heading = headings(body, pending.anchor);
       if (!heading) return false;
-      if (pending.anchor === page?.anchor) focusEntry(heading, pending.editor);
+      if (pending.anchor === unitAnchor) focusEntry(heading, pending.editor);
       else jump(pending.anchor, 'auto', true, pending.editor);
       return true;
     };
@@ -234,15 +245,15 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
       observer.disconnect();
       clearTimeout(stop);
     };
-    // `jump` reads only the body and the anchor; the effect runs when the page or the mode changes.
+    // `jump` reads only the body and the anchor; the effect runs when the part, the page or the mode changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page?.id, paged, body]);
+  }, [unit, paged, body]);
   // Reaching the last loaded page of a dynamic compilation loads the next batch, so Next stays available until every member is reachable.
   useEffect(() => {
-    if (paged && chapters.length && pageIndex >= chapters.length - 1 && laneNotes.hasMore && !laneNotes.loadingMore && !laneNotes.loading && !laneNotes.error) laneNotes.loadMore();
-    // `loadMore` is a new function each render; the page, the chapter count and the loading flags say when to ask.
+    if (paged && pages.length && pageIndex >= pages.length - 1 && laneNotes.hasMore && !laneNotes.loadingMore && !laneNotes.loading && !laneNotes.error) laneNotes.loadMore();
+    // `loadMore` is a new function each render; the page, the page count and the loading flags say when to ask.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paged, pageIndex, chapters.length, laneNotes.hasMore, laneNotes.loadingMore, laneNotes.loading, laneNotes.error]);
+  }, [paged, pageIndex, pages.length, laneNotes.hasMore, laneNotes.loadingMore, laneNotes.loading, laneNotes.error]);
   const swipe = useBookPageInput({ active: paged, book, editing: Boolean(editing), onStep: step });
   const closeDrawer = () => {
     setDrawer(false);
@@ -316,21 +327,28 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
           )}
         <div {...swipe} ref={setBody} className='compilation-book' aria-label={`${row.name} · ${t('screen.items')}`}>
           <InlineToolbarContext.Provider value={toolbar}>
-            {/* An insertion line between chapters, none above the first. */}
-            {shown.map((chapter, index) => (
-              <Fragment key={chapter.id}>
-                {index > 0 && <InsertGap at={{ before: chapter.id }} />}
-                <BookChapter chapter={chapter} assets={assets} notebooks={notebooks} folders={folders} writable={writable} onOpen={onOpen} onLiveTitle={onLiveTitle} onEntries={onEntries} />
-              </Fragment>
-            ))}
-          </InlineToolbarContext.Provider>{' '}
-          {laneNotes.error && <p role='alert' className='screen-error'>{laneNotes.error}</p>} {laneNotes.loading && <LoadingStatus className='screen-lane-empty'>{t('notes.loading')}</LoadingStatus>} {!paged && <NoteListSentinel hasMore={laneNotes.hasMore} loading={laneNotes.loadingMore} error={laneNotes.error} onLoadMore={laneNotes.loadMore} className='screen-lane-sentinel' />} {!chapters.length && !laneNotes.loading && <div className='screen-lane-empty'>{t(row.kind === 'custom' ? 'screen.emptyCustom' : 'screen.emptyDynamic')}</div>}
-          {/* 「＋ 新增一節」 ends the book; a paged book shows it on its last page. */}
-          {!laneNotes.loading && (!paged || pageIndex >= chapters.length - 1) && <InsertEnd place='book' />}
+            {/* An insertion line between the chapters a part shows, none above its first. */}
+            {chapters.map(chapter => {
+              const scope = scopeOf(chapter);
+              return (
+                <BookScopeProvider key={chapter.id} value={scope}>
+                  {scope === BOOK_SCOPE_ALL && chapter !== part?.chapters[0] && <InsertGap at={{ before: chapter.id }} />}
+                  <BookChapter chapter={chapter} assets={assets} notebooks={notebooks} folders={folders} writable={writable} onOpen={onOpen} onLiveTitle={onLiveTitle} onEntries={onEntries} />
+                </BookScopeProvider>
+              );
+            })}
+          </InlineToolbarContext.Provider>
+          {laneNotes.error && <p role='alert' className='screen-error'>{laneNotes.error}</p>}
+          {laneNotes.loading && <LoadingStatus className='screen-lane-empty'>{t('notes.loading')}</LoadingStatus>}
+          {!paged && last && <NoteListSentinel hasMore={laneNotes.hasMore} loading={laneNotes.loadingMore} error={laneNotes.error} onLoadMore={laneNotes.loadMore} className='screen-lane-sentinel' />}
+          {!chapters.length && !laneNotes.loading && <div className='screen-lane-empty'>{t(row.kind === 'custom' ? 'screen.emptyCustom' : 'screen.emptyDynamic')}</div>}
+          {/* 「＋ 新增一節」 ends the book, on its last part or page. */}
+          {!laneNotes.loading && last && <InsertEnd place='book' />}
+          {/* What is shown ends as a document does: the previous and the next part or page. */}
+          {(units.length > 1 || laneNotes.hasMore) && <BookPager unit={paged ? 'page' : 'section'} previous={units[unitIndex - 1]?.title ?? null} next={units[unitIndex + 1]?.title ?? null} more={laneNotes.hasMore && !laneNotes.loadingMore} onStep={step} />}
         </div>
         <BookOverviewRail body={body} />
       </div>
-      {paged && chapters.length > 0 && <BookPager index={pageIndex} total={chapters.length} hasMore={laneNotes.hasMore} loadingMore={laneNotes.loadingMore} onStep={step} />}
       {drawer && book && !column && (
         <BookDrawer
           {...contents}
