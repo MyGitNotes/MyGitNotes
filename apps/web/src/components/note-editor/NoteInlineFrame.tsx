@@ -7,6 +7,7 @@ import { MarkdownEditor, type MarkdownEditorHandle, type MarkdownEditorMode } fr
 import type { NoteEditorSessionState } from './useNoteEditorSession.js';
 import { isSlideNote } from '../../lib/slides/note.js';
 import { EditorModeGroup } from './EditorModeGroup.js';
+import { useClaimModes, useInlineToolbar } from '../../lib/inline-toolbar.js';
 
 interface NoteInlineFrameProps {
   note: NoteItem;
@@ -16,7 +17,8 @@ interface NoteInlineFrameProps {
   carry: MutableRefObject<LiveEditorCarry | null>;
   /**
    * Where the host shows the editor's toolbar (a Book's bar, a card's top): the note's title, its mode, the formatting
-   * tools and the save state go there. Without it the editor reads live with one quiet line of save state under it.
+   * tools and the save state go there, and the modes the host adds (a Book's reading modes) join the editor's own. Without it
+   * the editor reads live with one quiet line of save state under it.
    */
   actionsSlot?: HTMLElement | null;
 }
@@ -27,6 +29,9 @@ export function NoteInlineFrame({ note, session, editorRef, onCaret, carry, acti
   const [formatSlot, setFormatSlot] = useState<HTMLDivElement | null>(null);
   const isMarkdown = /\.(md|markdown|mdx)$/i.test(note.path);
   const toolbar = actionsSlot !== undefined;
+  const host = useInlineToolbar();
+  const hostModes = host?.modes;
+  useClaimModes(host, Boolean(actionsSlot));
   const status = (
     <p role='status' className='note-inline-status' data-state={session.editorState}>
       <span className={`note-inline-dot ${session.editorState === 'saving' ? 'animate-pulse' : ''}`} aria-hidden='true' />
@@ -42,7 +47,7 @@ export function NoteInlineFrame({ note, session, editorRef, onCaret, carry, acti
         ? actionsSlot && createPortal(
           <div className='note-inline-toolbar'>
             <span className='note-inline-title'>{session.title}</span>
-            {isMarkdown && <EditorModeGroup mode={mode} modes={['live', 'raw']} onChange={setMode} />}
+            {(isMarkdown || hostModes) && <div className='note-inline-modes'>{isMarkdown && <EditorModeGroup mode={mode} modes={['live', 'raw']} onChange={setMode} />} {hostModes}</div>}
             <div ref={setFormatSlot} className='note-inline-format' />
             {status}
           </div>,

@@ -34,7 +34,6 @@ export function compilationItemTitle(item: CompilationItem, notes: NoteListItem[
   return notes.find(note => note.path === item.path && note.notebookId === item.notebookId)?.title || assets.find(asset => asset.path === item.path && asset.notebookId === item.notebookId)?.name || item.path.split('/').pop() || item.path;
 }
 
-/** Where a click on a note card's chrome opens the note in zoom: not on a control, and not on the body, which its note slot handles. */
 /** A movable card is dragged by its header row, and its title takes Alt+arrows to move it one place. */
 export interface CardDrag {
   ref: (element: HTMLElement | null) => void;
@@ -43,7 +42,8 @@ export interface CardDrag {
   onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
 }
 
-const CHROME_SKIPPED = 'a,button,input,select,textarea,summary,[role="button"],.compilation-inline-reading,.compilation-inline-editor';
+/** Where a click on a note card's chrome opens the note in zoom: not on a control, and not on the body, which its note slot handles. */
+const CHROME_SKIPPED = 'a,button,input,select,textarea,summary,[role="button"],.compilation-inline-body';
 
 export function CompilationCard({ item, view, controls, drag, writable = false, ...content }: CompilationContentProps & { item: CompilationItem; view: CompilationRow['view']; controls?: ReactNode; drag?: CardDrag; /** Whether a note card offers editing in place. */ writable?: boolean; }) {
   const { t } = useTranslation();
@@ -91,7 +91,6 @@ export function CompilationCard({ item, view, controls, drag, writable = false, 
           if (note && !slot?.editing && !(event.target as HTMLElement).closest(CHROME_SKIPPED) && !window.getSelection()?.toString()) content.onOpen(item, note);
         }}
       >
-        {slot?.toolbar}
         <header ref={drag?.ref} {...drag?.listeners} className='screen-card-header' data-drag={drag ? '' : undefined} onKeyDown={drag?.onKeyDown}>
           {controls}
           {icon}

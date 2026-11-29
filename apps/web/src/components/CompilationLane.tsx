@@ -1,5 +1,5 @@
 import { Tooltip } from './Tooltip.js';
-import { Fragment, type HTMLAttributes, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, type HTMLAttributes, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { horizontalListSortingStrategy, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -9,6 +9,8 @@ import type { NotebookFacets } from '@mygitnotes/core/note-query';
 import type { FolderItem, NotebookConfig } from '../lib/types.js';
 import { useCompilationEditingContext, useHeldNotes, useHeldOrder } from '../lib/compilation-editing.js';
 import { useLaneNotes } from '../lib/compilation-queries.js';
+import { InlineToolbarContext, useModesClaim } from '../lib/inline-toolbar.js';
+import { useSlotInView } from '../lib/near-viewport.js';
 import type { StudyController } from '../lib/use-study-workspace.js';
 import { compilationRowItems, studyRowItems } from '../lib/compilation-content.js';
 import { dragChapters } from '../lib/compilation-drag.js';
@@ -133,7 +135,7 @@ function MovableDivider({ item, dragDisabled, remove, lane }: { item: Compilatio
 
 export function CompilationLane({ row, dragDisabled, disabled, study, facets, notebooks, assets, folders = [], onOpen, onStudy, onStudyChange, onView, onSort, onEditOrder, onRename, onAdd, onRemove, onCreateNote, onArrange, readOnly, extra }: Omit<CompilationContentProps, 'notes'> & { extra?: ReactNode; facets?: Record<string, NotebookFacets>; /** Names and orders the chapters of a dynamic compilation grouped by folder. */ folders?: FolderItem[]; row: CompilationRow; dragDisabled?: boolean; disabled: boolean; study: StudyController; readOnly?: boolean; onStudy?: () => void; onView?: (view: CompilationRow['view']) => void; onAdd?: () => void; onRemove?: (id: string) => void; onSort?: (sort: CompilationSort) => void; onEditOrder?: () => void; onArrange?: () => void; onRename?: () => void; onStudyChange?: (study: NonNullable<CompilationRow['study']>) => void; onCreateNote?: (context?: { notebookId?: string; folder?: string; tag?: string; }) => void; }) {
   const { t } = useTranslation();
-  const host = useRef<HTMLElement>(null), strip = useRef<HTMLDivElement>(null);
+  const host = useRef<HTMLElement>(null), strip = useRef<HTMLDivElement | null>(null);
   const [clock, setClock] = useState(() => new Date());
   useEffect(() => {
     const timer = setInterval(() => setClock(new Date()), 30000);
@@ -157,19 +159,29 @@ export function CompilationLane({ row, dragDisabled, disabled, study, facets, no
   const vertical = useLaneOrientation(host) === 'vertical';
   useAltWheelHorizontalScroll(host, strip, undefined, !vertical);
   // Crossing the width threshold only changes CSS and the sorting strategy, so a card that edits keeps its editor and unsaved text; it is scrolled back into view (L7).
-  const editingSlot = useCompilationEditingContext().editing?.slot;
+  const { editing, focused } = useCompilationEditingContext();
+  const editingSlot = editing?.slot;
+  // The card a phone edits, or the one that holds focus, which keeps its editor.
+  const keptSlot = editingSlot ?? focused?.slot;
   const seenVertical = useRef(vertical);
   useLayoutEffect(() => {
     if (seenVertical.current === vertical) return;
     seenVertical.current = vertical;
-    const card = [...strip.current?.querySelectorAll<HTMLElement>('[data-screen-item]') ?? []].find(element => element.dataset.screenItem === editingSlot);
+    const card = [...strip.current?.querySelectorAll<HTMLElement>('[data-screen-item]') ?? []].find(element => element.dataset.screenItem === keptSlot);
     card?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-  }, [vertical, editingSlot]);
+  }, [vertical, keptSlot]);
   // A keyboard move goes one place along the movable items: a dynamic lane's folder headings stay put, and an editing card is out of the order (E12).
   const order: Movable[] = canDrag ? items.filter(item => item.id !== editingSlot && (custom || item.kind !== 'heading')).map(item => ({ id: item.id, chapterId: chapters.get(item.id) })) : [];
   const keep = useKeptFocus(items.map(item => item.id).join('\n'));
   const laneMove: LaneMove = { axis: vertical ? 'vertical' : 'horizontal', order, titles: new Map(items.map(item => [item.id, compilationItemTitle(item, content.notes, content.assets)])), keep };
   const scrollButton = useHoldScroll(strip);
+  // One toolbar for every card, at the top of the lane: the card that has or last had focus, else the first in view, puts its editor's toolbar there.
+  const [toolbarTarget, setToolbarTarget] = useState<HTMLElement | null>(null);
+  const [stripElement, setStripElement] = useState<HTMLDivElement | null>(null);
+  const inView = useSlotInView(stripElement);
+  const { claimModes } = useModesClaim();
+  const bound = focused?.slot ?? inView;
+  const toolbar = useMemo(() => ({ target: toolbarTarget, bound, claimModes }), [toolbarTarget, bound, claimModes]);
   const handleCreateInLane = () => {
     const context = createLaneNoteContext(row, content.notebooks);
     if (context) onCreateNote?.(context);
@@ -177,23 +189,34 @@ export function CompilationLane({ row, dragDisabled, disabled, study, facets, no
   return (
     <section id={`screen-lane-${row.id}`} ref={host} data-orientation={vertical ? 'vertical' : 'horizontal'} className={`screen-lane screen-view-${view} ${row.kind === 'dynamic' ? 'screen-lane-dynamic' : ''}`} aria-label={row.name}>
       <CompilationHeader row={row} count={contentItems(items).length} disabled={disabled} readOnly={readOnly} notebooks={content.notebooks} facets={facets} extra={extra} onStudy={onStudy} onView={onView} onAdd={onAdd} onSort={onSort} onEditOrder={onEditOrder} onArrange={onArrange} onRename={onRename} onStudyChange={onStudyChange} onCreateInSource={handleCreateInLane} scrollButton={vertical ? undefined : scrollButton} />
+      <div ref={setToolbarTarget} className='compilation-lane-toolbar' />
       <div ref={readOnly ? undefined : drop.setNodeRef} className={!readOnly && drop.isOver ? 'screen-drop-target' : ''}>
-        <div ref={strip} className='screen-lane-strip' tabIndex={0} aria-label={`${row.name} · ${t('screen.items')}`}>
-          <SortableContext items={items.map(item => item.id)} strategy={vertical ? verticalListSortingStrategy : horizontalListSortingStrategy}>
-            {/* An insertion line between neighbouring cards and dividers, along the lane's axis. */}
-            {items.map((item, index) => (
-              <Fragment key={item.id}>
-                {index > 0 && <InsertGap at={{ before: item.id }} axis={vertical ? 'vertical' : 'horizontal'} />}
-                {item.kind === 'heading'
-                  ? custom ? <MovableDivider item={item} dragDisabled={!canDrag} remove={remove(item.id)} lane={laneMove} /> : (
-                    <div className='screen-card-slot screen-chapter-slot'>
-                      <ChapterDivider item={item} />
-                    </div>
-                  )
-                  : <MovableCard {...content} item={item} row={row} editable={editable} dragDisabled={!canDrag} chapterId={chapters.get(item.id)} remove={remove(item.id)} lane={laneMove} />}
-              </Fragment>
-            ))}
-          </SortableContext>
+        <div
+          ref={element => {
+            strip.current = element;
+            setStripElement(element);
+          }}
+          className='screen-lane-strip'
+          tabIndex={0}
+          aria-label={`${row.name} · ${t('screen.items')}`}
+        >
+          <InlineToolbarContext.Provider value={toolbar}>
+            <SortableContext items={items.map(item => item.id)} strategy={vertical ? verticalListSortingStrategy : horizontalListSortingStrategy}>
+              {/* An insertion line between neighbouring cards and dividers, along the lane's axis. */}
+              {items.map((item, index) => (
+                <Fragment key={item.id}>
+                  {index > 0 && <InsertGap at={{ before: item.id }} axis={vertical ? 'vertical' : 'horizontal'} />}
+                  {item.kind === 'heading'
+                    ? custom ? <MovableDivider item={item} dragDisabled={!canDrag} remove={remove(item.id)} lane={laneMove} /> : (
+                      <div className='screen-card-slot screen-chapter-slot'>
+                        <ChapterDivider item={item} />
+                      </div>
+                    )
+                    : <MovableCard {...content} item={item} row={row} editable={editable} dragDisabled={!canDrag} chapterId={chapters.get(item.id)} remove={remove(item.id)} lane={laneMove} />}
+                </Fragment>
+              ))}
+            </SortableContext>
+          </InlineToolbarContext.Provider>
           {items.length > 0 && !laneNotes.loading && <InsertEnd place='lane' />}
           {laneNotes.error && <p role='alert' className='screen-error'>{laneNotes.error}</p>}
           {laneNotes.loading && <LoadingStatus className='screen-lane-empty'>{t('notes.loading')}</LoadingStatus>}

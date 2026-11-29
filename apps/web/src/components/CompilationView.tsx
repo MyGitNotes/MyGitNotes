@@ -112,6 +112,18 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
       latest.current = null;
     };
   }, [row, scope, assets, disabled, dragDisabled]);
+  // Focus that leaves the compilation (not for one of its menus) lets the section it was in go: the order is no longer held for it, and the toolbar serves the section in view.
+  const root = useRef<HTMLDivElement>(null);
+  const { leave } = slots;
+  useEffect(() => {
+    const onFocus = (event: FocusEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element) || root.current?.contains(target) || target.closest('[data-radix-popper-content-wrapper]')) return;
+      leave();
+    };
+    document.addEventListener('focusin', onFocus);
+    return () => document.removeEventListener('focusin', onFocus);
+  }, [leave]);
   const { setHasOpenNote } = usePanelContext();
   // Like a zoomed note, a zoomed compilation hides the workspace rail before the first paint, so both dialogs share the same edges.
   useLayoutEffect(() => {
@@ -166,7 +178,11 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
   const startStudy = async () => {
     if (await editing.flushEditors()) navigate(compilationStudyRoute(notebookId, path));
   };
-  const change = (next: CompilationRow) => compilation.change({ rows: [next] });
+  // The reader's own changes to the compilation show at once, though a section in focus holds the order against its autosaves.
+  const change = (next: CompilationRow) => {
+    slots.rehold();
+    return compilation.change({ rows: [next] });
+  };
   /** Puts item `id` in `target`'s place, for a drop on it or a keyboard move onto it; resolves whether the order changed. */
   const reorder = async (id: string, target: string): Promise<boolean> => {
     if (!row || id === target || disabled || dragDisabled || row.study?.status || pendingDrop.current) return false;
@@ -176,6 +192,7 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
       const from = row.items.findIndex(item => item.id === id);
       const to = target === `lane:${row.id}` ? row.items.length - 1 : row.items.findIndex(item => item.id === target);
       if (from < 0 || to < 0 || from === to) return false;
+      slots.rehold();
       compilation.change(moveCompilationItem(compilation.page, id, row.id, to));
       void compilation.save();
       return true;
@@ -386,7 +403,7 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
         onRemove={id => {
           if (current.kind !== 'custom') return;
           const next = { ...current, items: current.items.filter(item => item.id !== id) };
-          if (slots.editing?.slot === id) void slots.finish().then(saved => saved && change(next));
+          if (slots.editing?.slot === id || slots.focused?.slot === id) void slots.finish().then(saved => saved && change(next));
           else change(next);
         }}
       />
@@ -395,7 +412,7 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
 
   return (
     <CompilationEditingProvider value={slots}>
-      <div className='compilation-view' data-frame={frame} data-arrangement={row && (page ? 'board' : shownView(row.view))}>
+      <div ref={root} className='compilation-view' data-frame={frame} data-arrangement={row && (page ? 'board' : shownView(row.view))}>
         {frame === 'zoom' && onClose && (
           <div className='compilation-frame-bar'>
             <Tooltip label={t('common.close')}>
