@@ -5,6 +5,7 @@ import { StudyProgressionSchema } from './study-stages.js';
 import { compilationExtensions, type CompilationYamlExtensions, takeCompilationExtensions, writeCompilationYaml } from './compilation-yaml.js';
 import { boardCounts, BoardSchema, checkBoard, orderedBoard } from './compilation-board.js';
 import { checkFocus, CompilationFocusSchema, focusCounts, orderedFocus } from './compilation-focus.js';
+import { FileSourceSchema, sourceScopeError } from './compilation-source.js';
 import { COMPILATION_MAX_HEADINGS, COMPILATION_MAX_ORDER, compilationId as id, compilationRepoPath as repoPath } from './compilation-primitives.js';
 
 /** The stored compilation file: its schema, parsing and writing, and the listing fields read from it. */
@@ -42,7 +43,6 @@ export const isFileItem = (item: CompilationItem): item is CompilationFileRef =>
 
 const fileReference = { id, path: repoPath };
 const FileItemSchema = z.discriminatedUnion('kind', [z.object({ ...fileReference, kind: z.literal('note'), anchor }).strict(), z.object({ ...fileReference, kind: z.literal('folder') }).strict(), z.object({ ...fileReference, kind: z.literal('asset') }).strict(), z.object({ id, kind: z.literal('youtube'), videoId, start, title: videoTitle }).strict(), HeadingItemSchema]);
-const FileSourceSchema = z.discriminatedUnion('kind', [z.object({ kind: z.literal('tag'), tag: z.string().min(1).max(200) }).strict(), z.object({ kind: z.literal('folder'), path: repoPath, recursive: z.boolean().default(true) }).strict()]);
 const SortSchema = z.object({ field: z.enum(['updated', 'created', 'title', 'status', 'manual']), order: z.enum(['asc', 'desc']) }).strict();
 const StudySchema = z.object({ filter: z.enum(['all', 'due', 'future', 'paused']), dueFirst: z.boolean(), status: z.string().max(200).optional() }).strict();
 const tag = z.string().trim().min(1).max(200);
@@ -98,12 +98,9 @@ export class CompilationError extends Error {
   }
 }
 
-const within = (file: string, root: string) => file === root || file.startsWith(root + '/');
-const stripSlash = (value: string) => value.replace(/\/+$/, '');
-
 /**
  * Parses a compilation file. `scope` holds the roots of every notebook in the compilation's repository: items may
- * name a path in any of them (a path in none renders missing), while a dynamic folder source must lie in one.
+ * name a path in any of them (a path in none renders missing), while a dynamic source's folder must lie in one.
  * Throws `CompilationError` naming the problem.
  */
 export function parseCompilation(raw: string, scope?: readonly string[]): CompilationFile {
@@ -123,11 +120,8 @@ export function parseCompilation(raw: string, scope?: readonly string[]): Compil
   if (file.description === undefined) delete file.description;
   const extensions = takeCompilationExtensions(document, knownCompilationKeys);
   if (extensions) file[compilationExtensions] = extensions;
-  if (scope !== undefined && file.source?.kind === 'folder') {
-    const roots = scope.map(stripSlash);
-    const folder = file.source.path;
-    if (!roots.some(root => within(folder, root))) throw new CompilationError(`${folder} is outside every notebook of the repository`);
-  }
+  const outside = scope === undefined ? undefined : sourceScopeError(file.source, scope);
+  if (outside) throw new CompilationError(outside);
   return file;
 }
 

@@ -4,6 +4,7 @@ import { isNoteHidden } from './note-status.js';
 import { compilationExtensions } from './compilation-yaml.js';
 import { type CompilationBoard, fitBoard, remapBoardItems } from './compilation-board.js';
 import { type CompilationFocus, fitFocus, remapFocusItems } from './compilation-focus.js';
+import { type CompilationSource, sourceFile, sourceRow, sourceTakes } from './compilation-source.js';
 import { COMPILATION_MAX_HEADINGS, COMPILATION_MAX_ORDER } from './compilation-primitives.js';
 import { COMPILATION_MAX_ITEMS, COMPILATION_SUFFIX, type CompilationExtraFields, type CompilationFile, compilationFileStem, type CompilationItem, type GraphLayout, isHeadingItem } from './compilation-format.js';
 
@@ -11,6 +12,7 @@ export * from './compilation-board.js';
 export * from './compilation-focus.js';
 export * from './board-placement.js';
 export * from './compilation-format.js';
+export * from './compilation-source.js';
 export * from './compilation-text-edits.js';
 export { COMPILATION_MAX_HEADINGS, COMPILATION_MAX_ORDER };
 
@@ -81,9 +83,6 @@ interface CompilationRowBase extends CompilationExtraFields {
   progression?: StudyProgression;
   study?: CompilationStudy;
 }
-export type CompilationTagSource = { kind: 'tag'; tag: string; notebookId: string; };
-export type CompilationFolderSource = { kind: 'folder'; path: string; recursive: boolean; notebookId: string; };
-export type CompilationSource = CompilationTagSource | CompilationFolderSource;
 export type CompilationRow = (CompilationRowBase & { kind: 'custom'; items: CompilationItem[]; }) | (CompilationRowBase & { kind: 'dynamic'; source: CompilationSource; sort?: CompilationSort; /** Member paths in the order the user set; kept while another sort is chosen. */ manualOrder?: string[]; /** One chapter per folder that holds members. */ group?: 'folder'; });
 /** What the browser holds of a notebook's compilations. */
 export interface CompilationPage {
@@ -103,7 +102,7 @@ export function compilationRow(file: CompilationFile, owner: { notebookId: strin
     return { ...base, kind: 'custom', items: file.items.map(item => item.kind === 'youtube' || item.kind === 'heading' ? item : { ...item, notebookId: notebookAt(item.path) }) };
   }
   const source = file.source!;
-  return { ...base, kind: 'dynamic', source: source.kind === 'tag' ? { ...source, notebookId: owner.notebookId } : { ...source, notebookId: notebookAt(source.path) }, ...(file.sort ? { sort: file.sort } : {}), ...(file.group ? { group: file.group } : {}), ...(file.manualOrder?.length ? { manualOrder: file.manualOrder } : {}) };
+  return { ...base, kind: 'dynamic', source: sourceRow(source, owner.notebookId, notebookAt), ...(file.sort ? { sort: file.sort } : {}), ...(file.group ? { group: file.group } : {}), ...(file.manualOrder?.length ? { manualOrder: file.manualOrder } : {}) };
 }
 
 /** Descriptive fields that belong to the whole compilation, independent of source and arrangement. */
@@ -123,8 +122,7 @@ export function compilationFile(row: CompilationRow): CompilationFile {
   // Likewise a removed item's tabs; its panes stay (D4).
   const focus = row.focus && fitFocus(row.focus, row.kind === 'custom' ? { items: row.items } : {});
   if (row.kind === 'custom') return { ...common, ...(board ? { board } : {}), ...(focus ? { focus } : {}), items: row.items.map(item => item.kind === 'youtube' || item.kind === 'heading' ? item : { id: item.id, kind: item.kind, path: item.path, ...(item.kind === 'note' && item.anchor ? { anchor: item.anchor } : {}) }) };
-  const source = row.source.kind === 'tag' ? { kind: 'tag' as const, tag: row.source.tag } : { kind: 'folder' as const, path: row.source.path, recursive: row.source.recursive };
-  return { ...common, ...(board ? { board } : {}), ...(focus ? { focus } : {}), source, ...(row.sort ? { sort: row.sort } : {}), ...(row.group ? { group: row.group } : {}), ...(row.manualOrder?.length ? { manualOrder: row.manualOrder } : {}) };
+  return { ...common, ...(board ? { board } : {}), ...(focus ? { focus } : {}), source: sourceFile(row.source), ...(row.sort ? { sort: row.sort } : {}), ...(row.group ? { group: row.group } : {}), ...(row.manualOrder?.length ? { manualOrder: row.manualOrder } : {}) };
 }
 
 /** A file name stem from a title: letters and digits of any script, dashes between words. */
@@ -178,8 +176,7 @@ export function compilationNotes<T extends MemberNote>(row: CompilationRow, note
     const source = row.source;
     if (note.notebookId !== source.notebookId) return false;
     if (isNoteHidden({ ...note.metadata, status: note.status })) return false;
-    if (source.kind === 'tag') return note.tags.includes(source.tag);
-    return note.path.startsWith(source.path + '/') && (source.recursive || !note.path.slice(source.path.length + 1).includes('/'));
+    return sourceTakes(source, note);
   });
 }
 export function compilationNotePaths<T extends MemberNote>(row: CompilationRow, notes: T[]): string[] {
