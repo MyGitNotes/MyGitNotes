@@ -6,7 +6,7 @@ import { type CompilationRow, contentItems } from '@mygitnotes/core/compilation'
 import type { NotebookFacets } from '@mygitnotes/core/note-query';
 import { allChapters, type BookChapter as Chapter, bookChapters, bookEntries, type BookEntry, slotAnchor } from '../lib/book-chapters.js';
 import { chapterOfAnchor, type PageStep, resolvePage } from '../lib/book-paging.js';
-import { useBookContentsPlace } from '../lib/book-contents-column.js';
+import { useBookColumnDots, useBookContentsPlace } from '../lib/book-contents-column.js';
 import { useBookReadingMode, writeBookReadingMode } from '../lib/book-reading.js';
 import { useCompilationEditingContext, useHeldNotes, useHeldOrder } from '../lib/compilation-editing.js';
 import { compilationRowItems, studyRowItems } from '../lib/compilation-content.js';
@@ -111,7 +111,7 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
   const onEntries = useCallback((chapterId: string, next: BookEntry[], leaving = false) => {
     if (leaving && pagedNow.current) return;
     setSections(current => {
-      const same = (current.get(chapterId) ?? []).length === next.length && next.every((entry, index) => current.get(chapterId)![index].anchor === entry.anchor && current.get(chapterId)![index].title === entry.title);
+      const same = (current.get(chapterId) ?? []).length === next.length && next.every((entry, index) => current.get(chapterId)![index].anchor === entry.anchor && current.get(chapterId)![index].title === entry.title && current.get(chapterId)![index].status === entry.status);
       if (same || (!next.length && !current.has(chapterId))) return current;
       const copy = new Map(current);
       if (next.length) copy.set(chapterId, next);
@@ -179,6 +179,8 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
     }
     return goToPage(chapter, anchor);
   };
+  // Folded, the list column it holds keeps a dot per entry that jumps as the contents do.
+  useBookColumnDots(place, entries, active, anchor => void jumpTo(anchor));
   useEffect(() => {
     if (!body) return;
     const modeChanged = shownBefore.current !== readingMode;

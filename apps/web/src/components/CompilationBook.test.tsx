@@ -14,6 +14,7 @@ import type { NotebookConfig } from '../lib/types.js';
 import { setNoteQueryScope } from '../lib/use-note-queries.js';
 import type { StudyController } from '../lib/use-study-workspace.js';
 import { CompilationBook } from './CompilationBook.js';
+import { FoldedBookDots } from './FoldedNoteDots.js';
 
 const flushEditors = vi.fn<(keys?: readonly string[]) => Promise<boolean>>();
 const editorProps = vi.fn<(note: { notebookId: string; }) => { readOnly: boolean; }>();
@@ -285,12 +286,14 @@ it('moves the contents into a drawer behind a Contents button: choosing an entry
 });
 
 /** The Notes page's side of the list column, and a book in a Focus pane beside it. */
-function ColumnPage({ available = true, active = true, inPane = true, showing }: { available?: boolean; active?: boolean; inPane?: boolean; showing?: BookColumnShowing; }) {
+function ColumnPage({ available = true, active = true, inPane = true, showing, folded = false, bookRow = row }: { available?: boolean; active?: boolean; inPane?: boolean; showing?: BookColumnShowing; /** The column is folded to its dots, as the Notes page does at the Focus's top left. */ folded?: boolean; bookRow?: CompilationRow; }) {
   const column = useBookColumn(available);
   useEffect(() => {
     if (showing && column.book && column.book.showing !== showing) column.book.onShow(showing);
   }, [showing, column.book]);
-  return createElement(BookColumnProvider, { value: column.value }, createElement('aside', { 'aria-label': 'List column', 'data-title': column.book?.title ?? '', 'data-showing': column.book?.showing ?? '' }, column.book?.showing === 'contents' && createElement('div', { ref: column.contentsRef })), book({ focusPane: inPane ? { active } : undefined }));
+  const dots = folded && column.book?.showing === 'contents' ? column.book.dots : null;
+  const body = folded ? dots && createElement(FoldedBookDots, dots) : column.book?.showing === 'contents' && createElement('div', { ref: column.contentsRef });
+  return createElement(BookColumnProvider, { value: column.value }, createElement('aside', { 'aria-label': 'List column', 'data-title': column.book?.title ?? '', 'data-showing': column.book?.showing ?? '' }, body), book({ row: bookRow, focusPane: inPane ? { active } : undefined }));
 }
 const listColumn = () => screen.getByRole('complementary', { name: 'List column' });
 
@@ -934,4 +937,22 @@ it('shows an anchored item whose heading is gone as missing in place, titled wit
   expect(within(contentsButtons()[1]).getByLabelText('This item may have moved or been deleted.')).toBeInTheDocument();
   fireEvent.click(within(chapters()[1]).getByRole('button', { name: 'Open the note' }));
   expect(onOpen).toHaveBeenCalledWith(expect.not.objectContaining({ anchor: expect.anything() }), expect.objectContaining({ path: 'notes/nb1/weekly.md' }));
+});
+
+// Boss: 「你怎麼沒有做收納起來的 dot 列表？」 Folded, the list column a book holds keeps a dot per section of its contents.
+it('hands the folded list column a dot per contents entry: a note in its status colour, a heading a dash, the entry in view marked, a press jumping there', async () => {
+  writeBookReadingMode('paged');
+  laneOverride.current = lane([{ ...noteA, status: 'todo' }]);
+  render(createElement(ColumnPage, { folded: true, bookRow: chapteredRow }), { wrapper });
+  const dots = () => within(within(listColumn()).getByRole('list', { name: 'Sections of the book' })).getAllByRole('button');
+  await waitFor(() => expect(dots().map(dot => dot.getAttribute('aria-label'))).toEqual(['Note A', 'Internal meetings', 'gone.md', 'A talk', 'Later']));
+  expect(screen.queryByRole('navigation', { name: 'Contents' })).not.toBeInTheDocument();
+  expect(dots()[0].querySelector('.status-dot')).not.toHaveClass('status-dot-empty');
+  expect(dots()[2].querySelector('.status-dot')).toHaveClass('status-dot-empty');
+  expect(dots().map(dot => Boolean(dot.querySelector('.browse-folded-dash')))).toEqual([false, true, false, false, true]);
+  const current = () => dots().filter(dot => dot.getAttribute('aria-current') === 'true').map(dot => dot.getAttribute('aria-label'));
+  expect(current()).toEqual(['Note A']);
+  fireEvent.click(dots()[4]);
+  await waitFor(() => expect(pageTitle()).toEqual(['Later']));
+  expect(current()).toEqual(['Later']);
 });

@@ -860,6 +860,7 @@ export const zhTW: Record<TranslationKey, string> = {
   'boards.breadcrumb': '白板位置',
   'book.contents': '目錄',
   'book.showContents': '顯示目錄',
+  'book.foldedContents': '書中各節',
   'book.hideContents': '收起目錄',
   'book.closeContents': '關閉目錄',
   'book.loadMore': '載入更多章節',

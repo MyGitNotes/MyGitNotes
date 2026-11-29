@@ -6,7 +6,7 @@ import { BrowseColumns, LIST_COLUMN_ID, NOTEBOOK_COLUMN_ID } from '../components
 import { Breadcrumbs } from '../components/Breadcrumbs.js';
 import { FilterChips } from '../components/FilterChips.js';
 import { FocusNoteList } from '../components/FocusNoteList.js';
-import { FoldedNoteDots } from '../components/FoldedNoteDots.js';
+import { FoldedBookDots, FoldedNoteDots } from '../components/FoldedNoteDots.js';
 import { FolderIndex } from '../components/FolderIndex.js';
 import { FolderLinks } from '../components/FolderLinks.js';
 import { HeaderUtilities } from '../components/Header.js';
@@ -348,7 +348,8 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
         {browseRegion()}
       </NoteListColumn>
     );
-    // At the note's top left while the list is folded away: the list back. The notebooks column has its own toggle, left of the logo.
+    // At the note's top left while the list is folded away: the list back, and a dot per note it holds (or per section of the book that holds it).
+    // The notebooks column has its own toggle, left of the logo.
     const bookContents = bookColumn.book?.showing === 'contents';
     const restoreLabel = t(bookContents ? 'book.showContents' : 'browse.expandList');
     const restoreColumns = (
@@ -358,7 +359,7 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
             <PanelLeft size={16} aria-hidden='true' />
           </button>
         </Tooltip>
-        {!bookContents && <FoldedNoteDots notes={[...listResult.uncommitted, ...displayedNotes]} openPath={activeNotePath} onOpenNote={note => void openFromBrowse(note)} />}
+        {bookContents ? bookColumn.book?.dots && <FoldedBookDots {...bookColumn.book.dots} /> : <FoldedNoteDots notes={[...listResult.uncommitted, ...displayedNotes]} openPath={activeNotePath} onOpenNote={note => void openFromBrowse(note)} />}
       </>
     );
     // At the Focus's top left while the board stands beside it: fold the board into the list column, the Focus taking the room.

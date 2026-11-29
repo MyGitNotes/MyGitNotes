@@ -858,6 +858,7 @@ export const en = {
   'boards.breadcrumb': 'Whiteboard path',
   'book.contents': 'Contents',
   'book.showContents': 'Show contents',
+  'book.foldedContents': 'Sections of the book',
   'book.hideContents': 'Hide contents',
   'book.closeContents': 'Close contents',
   'book.loadMore': 'Load more chapters',
