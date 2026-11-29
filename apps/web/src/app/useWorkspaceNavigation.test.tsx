@@ -14,7 +14,7 @@ import { useWorkspaceNavigation } from './useWorkspaceNavigation.js';
 
 const config = { workspace: { default_notebook: 'life' }, notebooks: [{ id: 'life', title: 'Life', root: 'notes/life' }, { id: 'thesis', title: 'Thesis', root: 'notes/thesis' }] };
 const editorRegistry = { flushEditors: async () => true } as never;
-const fileManagerRef: { current: { prepareLeave: () => Promise<boolean>; editMetadata: () => Promise<void>; } | null; } = { current: null };
+const fileManagerRef: { current: { prepareLeave: () => Promise<boolean>; } | null; } = { current: null };
 const resolveBareNotebook = () => null;
 const folders: FolderItem[] = [{ notebookId: 'life', path: 'journal', title: 'Journal', order: 0 }, { notebookId: 'life', path: 'archive', title: 'Archive', order: 1 }, { notebookId: 'thesis', path: 'sources/因果', title: 'Sources', order: 0 }];
 const folderKey = (id: string, repository = 'repo') => `github-notes:last-folder:${repository}:${id}`;
@@ -44,10 +44,9 @@ function notesAt(url: string, { foldersLoading = false, rememberedNotebook = nul
     const editorRoute = useMemo(() => parseWorkspaceRoute(location.pathname, location.search), [location.pathname, location.search]);
     const [queryState, setFilterQuery] = useQueryStates(filterParsers);
     const [filtersOpen, setFiltersOpen] = useState(false);
-    const [, setFileMetadataOpen] = useState(false);
     const selectedNotebookId = openingNotebook({ routed: editorRoute.notebook ?? undefined, remembered: rememberedNotebook, config });
     const workspaceConfig = config as never;
-    const browse = useBrowseRoute({ editorRoute, config: workspaceConfig, location, queryState, setFileMetadataOpen, loading: false, loadError: '', filtersOpen, setFiltersOpen, selectedNotebookId, focusNoteRoute: isFocusNoteState(location.state), phone: false, folders, foldersLoading, repositoryId });
+    const browse = useBrowseRoute({ editorRoute, config: workspaceConfig, location, queryState, loading: false, loadError: '', filtersOpen, setFiltersOpen, selectedNotebookId, focusNoteRoute: isFocusNoteState(location.state), phone: false, folders, foldersLoading, repositoryId });
     const navigation = useWorkspaceNavigation({ repositoryId, location, navigate, ...browse, editorRoute, selectedNotebookId, config: workspaceConfig, loading: false, resolveBareNotebook, queryState, setFilterQuery, viewMode: 'flat', editorRegistry, fileManagerRef: fileManagerRef as never });
     return { ...browse, location, navigation, navigationType, back: () => navigate(-1) };
   }, { wrapper, initialProps: { foldersLoading } });
@@ -64,7 +63,7 @@ it.each(['/files', '/assets/'])('replaces the old %s address and preserves noteb
 it('asks the file manager before leaving Settings → Files for another page, a settings section or another notebook', async () => {
   let stay = true;
   const asked: string[] = [];
-  fileManagerRef.current = { prepareLeave: async () => (asked.push('leave'), !stay), editMetadata: async () => {} };
+  fileManagerRef.current = { prepareLeave: async () => (asked.push('leave'), !stay) };
   const { result } = notesAt('/settings?section=files&notebook=life');
   expect(result.current.route.files).toBe(true);
   await act(() => result.current.navigation.setActiveTab('notes'));

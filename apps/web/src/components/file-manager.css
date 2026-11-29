@@ -70,8 +70,6 @@
 .file-metadata dt { color: var(--color-muted); margin-top: 12px; }
 .file-metadata dd { margin: 2px 0 0; }
 .file-metadata code { white-space: normal; }
-.file-metadata-panel { padding: 18px; }
-.file-metadata-panel h2 { font-size: 14px; font-weight: 600; }
 .file-metadata-disclosure { font-size: 12px; margin-bottom: 12px; color: var(--color-muted); }
 .file-metadata-disclosure summary { cursor: pointer; }
 .file-detail > .file-actions:empty { display: none; }
@@ -79,7 +77,6 @@
 .file-manager-toolbar .file-breadcrumbs { margin: 0; padding: 0; font-size: 12px; line-height: 1.35; }
 .file-manager-toolbar .file-breadcrumbs button { min-height: 0; min-width: 0; padding: 0; border: 0; line-height: inherit; }
 .file-edit-metadata { margin-top: 12px; }
-.file-metadata-panel .file-operation { padding: 12px; }
 @media (max-width: 700px) { .file-manager-toolbar { padding: 6px 10px; gap: 3px 4px; } .file-manager-toolbar .file-breadcrumbs { padding: 2px 0; } }
 
 @media (min-width: 701px) { .file-navigation-row { display: none; } }
