@@ -283,21 +283,22 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
   );
 
   return (
-    <section ref={setBook} id={`screen-lane-${row.id}`} className='screen-lane compilation-book-view' data-reading={readingMode} data-contents={place.kind === 'book' ? undefined : place.kind} aria-label={row.name} style={noteViewStyle(viewPreferences)}>
+    <section ref={setBook} id={`screen-lane-${row.id}`} className='screen-lane compilation-book-view' data-reading={readingMode} data-contents={place.kind === 'book' ? undefined : column?.released ? 'released' : place.kind} aria-label={row.name} style={noteViewStyle(viewPreferences)}>
       <CompilationHeader row={row} count={contentItems(items).length} notebooks={notebooks} facets={facets} extra={extra} {...header} noteActions={everyEditor && !paneActions && <div className='focus-pane-note-actions'>{actions}</div>} />
       {everyEditor && paneActions && createPortal(actions, paneActions)}
       {everyEditor && <div className='note-format-toolbar' ref={setFormatTarget} />}
       <div className='compilation-book-bar' data-editing={editingEntry ? '' : undefined}>
-        {!column && (
+        {/* Where the list column holds the contents, the person may have closed them there for the note list: this brings them back to the column. */}
+        {(!column || column.released) && (
           <Tooltip label={t('book.showContents')}>
             <Button
               ref={opener}
               type='button'
               className='compilation-book-contents-button'
               aria-label={t('book.showContents')}
-              aria-haspopup='dialog'
-              aria-expanded={drawer}
-              onClick={() => setDrawer(true)}
+              aria-haspopup={column ? undefined : 'dialog'}
+              aria-expanded={column ? false : drawer}
+              onClick={() => column ? column.reopen() : setDrawer(true)}
             >
               <List size={14} aria-hidden='true' />
               <span>{t('book.contents')}</span>

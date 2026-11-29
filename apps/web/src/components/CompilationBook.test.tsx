@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import type { CompilationRow } from '@mygitnotes/core/compilation';
 import { emptyStudyWorkspace } from '@mygitnotes/core/study';
-import { BookColumnProvider, type BookColumnShowing, useBookColumn } from '../lib/book-contents-column.js';
+import { BookColumnProvider, useBookColumn } from '../lib/book-contents-column.js';
 import { BOOK_READING_STORAGE_KEY, resetBookReadingMode, writeBookReadingMode } from '../lib/book-reading.js';
 import { CompilationEditingProvider, useCompilationEditing } from '../lib/compilation-editing.js';
 import { writeNoteViewPreferences } from '../lib/editor-preferences.js';
@@ -418,14 +418,11 @@ it('moves the contents into a drawer behind a Contents button: choosing an entry
 });
 
 /** The Notes page's side of the list column, and a book in a Focus pane beside it. */
-function ColumnPage({ available = true, active = true, inPane = true, showing, folded = false, bookRow = row }: { available?: boolean; active?: boolean; inPane?: boolean; showing?: BookColumnShowing; /** The column is folded to its dots, as the Notes page does at the Focus's top left. */ folded?: boolean; bookRow?: CompilationRow; }) {
+function ColumnPage({ available = true, active = true, inPane = true, folded = false, bookRow = row }: { available?: boolean; active?: boolean; inPane?: boolean; /** The column is folded to its dots, as the Notes page does at the Focus's top left. */ folded?: boolean; bookRow?: CompilationRow; }) {
   const column = useBookColumn(available);
-  useEffect(() => {
-    if (showing && column.book && column.book.showing !== showing) column.book.onShow(showing);
-  }, [showing, column.book]);
-  const dots = folded && column.book?.showing === 'contents' ? column.book.dots : null;
-  const body = folded ? dots && createElement(FoldedBookDots, dots) : column.book?.showing === 'contents' && createElement('div', { ref: column.contentsRef });
-  return createElement(BookColumnProvider, { value: column.value }, createElement('aside', { 'aria-label': 'List column', 'data-title': column.book?.title ?? '', 'data-showing': column.book?.showing ?? '' }, body), book({ row: bookRow, focusPane: inPane ? { active } : undefined }));
+  const dots = folded && column.book ? column.book.dots : null;
+  const body = folded ? dots && createElement(FoldedBookDots, dots) : column.book && createElement(Fragment, null, createElement('button', { type: 'button', onClick: column.book.onClose }, 'Close contents'), createElement('div', { ref: column.contentsRef }));
+  return createElement(BookColumnProvider, { value: column.value }, createElement('aside', { 'aria-label': 'List column', 'data-title': column.book?.title ?? '', 'data-showing': column.book ? 'contents' : '' }, body), book({ row: bookRow, focusPane: inPane ? { active } : undefined }));
 }
 const listColumn = () => screen.getByRole('complementary', { name: 'List column' });
 
@@ -444,10 +441,21 @@ it('puts the contents of the book in the active pane in the list column, named a
   expect(heading).toHaveFocus();
 });
 
-it('shows no contents anywhere while the column shows the note list, and opens on the contents again when the book becomes active again', async () => {
-  const view = render(createElement(ColumnPage, { showing: 'notes' }), { wrapper });
-  await waitFor(() => expect(listColumn()).toHaveAttribute('data-showing', 'notes'));
+// Owner report (0.51.0): the column's 目錄｜筆記 switch was a trap. ✕ in the column always gets back to the note list; the book's own Contents
+// button puts the contents back in the column.
+it('closes the contents for the note list from the column, brings them back from the book, and opens on them again when the book becomes active again', async () => {
+  const view = render(createElement(ColumnPage), { wrapper });
+  await waitFor(() => expect(within(listColumn()).getByRole('navigation', { name: 'Contents' })).toBeInTheDocument());
+  expect(screen.queryByRole('button', { name: 'Show contents' })).not.toBeInTheDocument();
+  fireEvent.click(within(listColumn()).getByRole('button', { name: 'Close contents' }));
+  await waitFor(() => expect(listColumn()).toHaveAttribute('data-showing', ''));
   expect(screen.queryByRole('navigation', { name: 'Contents' })).not.toBeInTheDocument();
+  expect(document.querySelector('.compilation-book-view')).toHaveAttribute('data-contents', 'released');
+  fireEvent.click(screen.getByRole('button', { name: 'Show contents' }));
+  await waitFor(() => expect(within(listColumn()).getByRole('navigation', { name: 'Contents' })).toBeInTheDocument());
+  expect(screen.queryByRole('dialog', { name: 'Contents' })).not.toBeInTheDocument();
+  fireEvent.click(within(listColumn()).getByRole('button', { name: 'Close contents' }));
+  await waitFor(() => expect(listColumn()).toHaveAttribute('data-showing', ''));
   view.rerender(createElement(ColumnPage, { active: false }));
   expect(listColumn()).toHaveAttribute('data-showing', '');
   view.rerender(createElement(ColumnPage));
