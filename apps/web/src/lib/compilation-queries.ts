@@ -21,7 +21,9 @@ export function laneNoteQuery(row: CompilationRow): Partial<NoteQuery> | null {
   const study = row.study?.status;
   // A study status other than the filter's leaves no member: no note both has that status and none.
   const status = study && filter.status && study !== filter.status ? { status: study, withoutStatus: true } : { status: study || filter.status };
-  return { ...filter, ...status, sort: !row.sort || row.sort.field === 'manual' ? 'title' : row.sort.field, order: row.sort?.order || 'asc', ...(row.group ? { group: row.group } : {}) };
+  // A filter that takes compilations takes the compilation's own file, which is never its member (`compilationNotes`).
+  const self = (filter.kind === 'compilation' || filter.kind === 'all') && row.path ? { exclude: [row.path] } : {};
+  return { ...filter, ...status, ...self, sort: !row.sort || row.sort.field === 'manual' ? 'title' : row.sort.field, order: row.sort?.order || 'asc', ...(row.group ? { group: row.group } : {}) };
 }
 
 /** Reads the full, unfiltered membership on demand, with the same paths → lookup and draft overlay as the order dialog. */

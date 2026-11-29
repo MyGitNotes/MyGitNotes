@@ -174,7 +174,8 @@ export function compilationNotes<T extends MemberNote>(row: CompilationRow, note
   return notes.filter(note => {
     if (row.study?.status && note.status !== row.study.status) return false;
     if (row.kind === 'custom') return row.items.some(item => item.kind === 'note' && item.path === note.path && item.notebookId === note.notebookId);
-    return takes!(note);
+    // A filter that takes compilations takes its own file too; a compilation is never a member of itself.
+    return takes!(note) && !(note.path === row.path && note.notebookId === row.notebookId);
   });
 }
 export function compilationNotePaths<T extends MemberNote>(row: CompilationRow, notes: T[]): string[] {

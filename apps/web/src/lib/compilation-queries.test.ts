@@ -36,3 +36,11 @@ it("narrows a filter's status by the study's, and asks for nothing when the two 
 it('reads a tag or folder source as ordinary, visible notes, as before', () => {
   expect(laneNoteQuery(dynamic)).toEqual({ notebookId: 'life', tags: ['idea'], tagMode: 'any', folders: [], descendants: true, status: null, kind: 'note', showHidden: false, sort: 'title', order: 'asc' });
 });
+
+it("leaves a dynamic compilation's own file out of the members a filter that takes compilations asks for, and changes no other query", () => {
+  const filter = (type: 'note' | 'outline' | 'compilation' | 'all'): CompilationRow => ({ ...base, id: 'every', kind: 'dynamic', source: { kind: 'filter', tags: [], match: 'any', folders: [], recursive: true, type, hidden: false, notebookId: 'life' } });
+  expect(laneNoteQuery(filter('compilation'))).toMatchObject({ kind: 'compilation', exclude: [base.path] });
+  expect(laneNoteQuery(filter('all'))).toMatchObject({ kind: 'all', exclude: [base.path] });
+  expect(laneNoteQuery(filter('outline'))).not.toHaveProperty('exclude');
+  expect(laneNoteQuery(dynamic)).not.toHaveProperty('exclude');
+});

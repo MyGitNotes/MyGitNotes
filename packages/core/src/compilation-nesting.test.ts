@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compilationFields, compilationRow, holdsCompilations, isCompilationItem, nestedDisplay, nestedItemShows, nestingRefusal, parseCompilation } from './compilation.js';
+import { compilationFields, compilationNotes, type CompilationRow, compilationRow, holdsCompilations, isCompilationItem, isCompilationPath, nestedDisplay, nestedItemShows, nestingRefusal, parseCompilation } from './compilation.js';
 
 const custom = (id: string, paths: string[]) => `version: 1\nid: ${id}\ntitle: ${id}\narrangement: book\nitems:\n${paths.map((path, index) => `  - { id: i${index}, kind: note, path: ${path} }`).join('\n')}\n`;
 const dynamic = (type: string) => `version: 1\nid: d\ntitle: D\narrangement: lane\nsource: { kind: filter, type: ${type} }\n`;
@@ -62,5 +62,23 @@ describe('showing nested compilations', () => {
     expect(nestedDisplay('focus')).toBe('book');
     expect(nestedDisplay('graph')).toBe('board');
     expect(['book', 'board', 'thumbnail', 'small', 'medium'].map(view => nestedDisplay(view as never))).toEqual(['book', 'board', 'thumbnail', 'small', 'medium']);
+  });
+});
+
+describe('a dynamic compilation that takes compilations', () => {
+  const path = 'notes/everything.compilation.yml';
+  const entry = (file: string, notebookId = 'main') => ({ notebookId, path: file, tags: [], metadata: {}, ...(isCompilationPath(file) ? { kind: 'compilation' as const } : {}) });
+  const rowOf = (type: string) => compilationRow(parseCompilation(dynamic(type)), { notebookId: 'main', path }) as Extract<CompilationRow, { kind: 'dynamic'; }>;
+
+  it('is never a member of itself, though its whole-notebook filter takes its own file', () => {
+    const notes = [entry(path), entry('notes/other.compilation.yml'), entry('notes/a.md')];
+    expect(compilationNotes(rowOf('all'), notes).map(note => note.path)).toEqual(['notes/other.compilation.yml', 'notes/a.md']);
+    expect(compilationNotes(rowOf('compilation'), notes).map(note => note.path)).toEqual(['notes/other.compilation.yml']);
+  });
+
+  it('still takes a file at the same path in another notebook, which is another file', () => {
+    const everywhere = rowOf('all');
+    const row: CompilationRow = { ...everywhere, source: { ...everywhere.source, notebookId: 'all' } };
+    expect(compilationNotes(row, [entry(path, 'other')])).toHaveLength(1);
   });
 });

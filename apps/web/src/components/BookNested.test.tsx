@@ -123,3 +123,13 @@ it('shows a nested compilation file that does not open as such, in its place', a
   expect(await within(chapters()[0]).findByText('This compilation file cannot be read. Fix the file and reload.')).toBeInTheDocument();
   expect(headings(chapters()[0], 2)).toEqual(['Inner']);
 });
+
+it('never reads a dynamic compilation that takes compilations as a chapter of itself, though its own file is among the loaded notes', async () => {
+  const everything = note('everything.compilation.yml', 'Everything', 'version: 1\nid: everything\ntitle: Everything\narrangement: book\nsource: { kind: filter, type: all }\n');
+  lane.notes = [noteA, inner, everything];
+  const dynamic: CompilationRow = { id: 'everything', path: everything.path, name: 'Everything', view: 'book', notebookId: 'nb1', kind: 'dynamic', source: { kind: 'filter', tags: [], match: 'any', folders: [], recursive: true, type: 'all', hidden: false, notebookId: 'nb1' } };
+  render(book({ row: dynamic }), { wrapper });
+  await waitFor(() => expect(chapters().map(chapter => within(chapter).getAllByRole('heading', { level: 2 })[0].textContent)).toEqual(['Inner', 'Note A']));
+  // Its title is the book's own header, never a heading of its body.
+  expect(within(document.querySelector<HTMLElement>('.compilation-book')!).queryByRole('heading', { name: 'Everything' })).toBeNull();
+});
