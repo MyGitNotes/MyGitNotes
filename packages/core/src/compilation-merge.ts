@@ -2,6 +2,7 @@ import { type CompilationFile, type CompilationFileItem, parseCompilation, seria
 import type { BoardArrow, BoardCard, BoardSection, BoardText, CompilationBoard } from './compilation-board.js';
 import { compilationExtensions, type CompilationYamlExtensions, extensionEntries, extensionsFromPairs, extensionsShape } from './compilation-yaml.js';
 import { CONFLICT, type Merged, mergeWhole, plain, sameCompilationValue, winner } from './compilation-merge-values.js';
+import { mergeFocus } from './compilation-focus.js';
 
 export { sameCompilationValue } from './compilation-merge-values.js';
 
@@ -164,15 +165,15 @@ function mergeExtensions(sides: (CompilationYamlExtensions | undefined)[]): Merg
   return { conflict: false, value: extensionsFromPairs(pairs.map(pair => pair.pair), sides[1] ?? sides[2]) };
 }
 
-/** The fields merged as values; `items` and `board` merge by entry. */
+/** The fields merged as values; `items` and `board` merge by entry, `focus` by node. */
 const FIELDS = ['version', 'id', 'title', 'description', 'arrangement', 'size', 'tags', 'status', 'source', 'sort', 'group', 'manualOrder', 'study', 'progression', 'graph'] as const;
 
 /**
  * Merges two compilations made from `base` by entry: items by id; board cards by item or path, sections by heading or
- * folder, texts and arrows by id; every other field, and each external field, as a value. One side's change wins, equal
- * changes agree, and different changes of one entry or field conflict, as do external fields that cannot be merged
- * without loss (`mergeExtensions`). The result is not validated: a merge of valid files can still name what the other
- * side removed.
+ * folder, texts and arrows by id; Focus nodes by id (`mergeFocus`); every other field, and each external field, as a
+ * value. One side's change wins, equal changes agree, and different changes of one entry or field conflict, as do
+ * external fields that cannot be merged without loss (`mergeExtensions`). The result is not validated: a merge of valid
+ * files can still name what the other side removed.
  */
 export function mergeCompilationFiles(base: CompilationFile, local: CompilationFile, remote: CompilationFile): { conflict: true; } | { conflict: false; file: CompilationFile; } {
   const file: Record<string | symbol, unknown> = {};
@@ -190,6 +191,9 @@ export function mergeCompilationFiles(base: CompilationFile, local: CompilationF
   const board = mergeBoard(base.board, local.board, remote.board);
   if (board.conflict) return CONFLICT;
   if (board.value) file.board = board.value;
+  const focus = mergeFocus(base.focus, local.focus, remote.focus);
+  if (focus.conflict) return CONFLICT;
+  if (focus.value) file.focus = focus.value;
   const extensions = mergeExtensions([base, local, remote].map(side => side[compilationExtensions]));
   if (extensions.conflict) return CONFLICT;
   if (extensions.value) file[compilationExtensions] = extensions.value;

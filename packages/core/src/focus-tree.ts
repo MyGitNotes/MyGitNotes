@@ -140,6 +140,15 @@ export function pruneFocus<T extends FocusTreeLayout<unknown>>(layout: T, exists
   return root === layout.root ? layout : { ...layout, root };
 }
 
+/** Each tab replaced by what `change` returns for it; panes stay. Same reference when every tab comes back unchanged. */
+export function mapFocusTabs<T extends FocusTreeLayout<unknown>>(layout: T, change: (tab: FocusTabOf<T>) => FocusTabOf<T>): T {
+  const root = mapPanes(layout.root as FocusTreeNode<FocusTabOf<T>>, pane => {
+    const tabs = pane.tabs.map(change);
+    return tabs.every((tab, index) => tab === pane.tabs[index]) ? pane : { ...pane, tabs };
+  });
+  return root === layout.root ? layout : { ...layout, root };
+}
+
 export type FocusEdge = 'left' | 'right' | 'top' | 'bottom';
 export const edgeOrientation = (edge: FocusEdge): FocusOrientation => edge === 'left' || edge === 'right' ? 'horizontal' : 'vertical';
 

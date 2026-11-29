@@ -3,10 +3,12 @@ import type { StudyProgression } from './study-stages.js';
 import { isNoteHidden } from './note-status.js';
 import { compilationExtensions } from './compilation-yaml.js';
 import { type CompilationBoard, fitBoard, remapBoardItems } from './compilation-board.js';
+import { type CompilationFocus, fitFocus, remapFocusItems } from './compilation-focus.js';
 import { COMPILATION_MAX_HEADINGS, COMPILATION_MAX_ORDER } from './compilation-primitives.js';
 import { COMPILATION_MAX_ITEMS, COMPILATION_SUFFIX, type CompilationExtraFields, type CompilationFile, compilationFileStem, type CompilationItem, type GraphLayout, isHeadingItem } from './compilation-format.js';
 
 export * from './compilation-board.js';
+export * from './compilation-focus.js';
 export * from './board-placement.js';
 export * from './compilation-format.js';
 export * from './compilation-text-edits.js';
@@ -48,8 +50,8 @@ export function addToChapter<T extends { id: string; kind: string; }>(items: rea
   return [...items.slice(0, at), item, ...items.slice(at)];
 }
 
-export type CompilationView = 'thumbnail' | 'small' | 'medium' | 'graph' | 'book' | 'board';
-export const COMPILATION_VIEWS: readonly CompilationView[] = ['thumbnail', 'small', 'medium', 'graph', 'book', 'board'];
+export type CompilationView = 'thumbnail' | 'small' | 'medium' | 'graph' | 'book' | 'board' | 'focus';
+export const COMPILATION_VIEWS: readonly CompilationView[] = ['thumbnail', 'small', 'medium', 'graph', 'book', 'board', 'focus'];
 export interface CompilationStudy {
   filter: 'all' | 'due' | 'future' | 'paused';
   dueFirst: boolean;
@@ -74,6 +76,8 @@ interface CompilationRowBase extends CompilationExtraFields {
   graph?: GraphLayout;
   /** Card positions, sections, text and arrows; kept whatever the arrangement, so switching back restores the board. */
   board?: CompilationBoard;
+  /** The Focus display's panes and tabs; kept whatever the arrangement, as `board` is. */
+  focus?: CompilationFocus;
   progression?: StudyProgression;
   study?: CompilationStudy;
 }
@@ -94,7 +98,7 @@ export interface CompilationPage {
 export function compilationRow(file: CompilationFile, owner: { notebookId: string; path: string; }, notebookOf: (path: string) => string | undefined = () => undefined): CompilationRow {
   const notebookAt = (path: string) => notebookOf(path) ?? owner.notebookId;
   const view: CompilationView = file.arrangement === 'lane' ? file.size ?? 'small' : file.arrangement;
-  const base = { ...compilationExtraFields(file), id: file.id, name: file.title, notebookId: owner.notebookId, path: owner.path, view, ...(file.size ? { size: file.size } : {}), ...(file.tags?.length ? { tags: file.tags } : {}), ...(file.status ? { status: file.status } : {}), ...(file.graph ? { graph: file.graph } : {}), ...(file.board ? { board: file.board } : {}), ...(file.progression ? { progression: file.progression } : {}), ...(file.study ? { study: file.study } : {}) };
+  const base = { ...compilationExtraFields(file), id: file.id, name: file.title, notebookId: owner.notebookId, path: owner.path, view, ...(file.size ? { size: file.size } : {}), ...(file.tags?.length ? { tags: file.tags } : {}), ...(file.status ? { status: file.status } : {}), ...(file.graph ? { graph: file.graph } : {}), ...(file.board ? { board: file.board } : {}), ...(file.focus ? { focus: file.focus } : {}), ...(file.progression ? { progression: file.progression } : {}), ...(file.study ? { study: file.study } : {}) };
   if (file.items) {
     return { ...base, kind: 'custom', items: file.items.map(item => item.kind === 'youtube' || item.kind === 'heading' ? item : { ...item, notebookId: notebookAt(item.path) }) };
   }
@@ -111,14 +115,16 @@ export function compilationExtraFields(value?: CompilationExtraFields): Compilat
 
 /** The stored form of a lane model; the inverse of `compilationRow`. */
 export function compilationFile(row: CompilationRow): CompilationFile {
-  const lane = row.view !== 'graph' && row.view !== 'book' && row.view !== 'board';
+  const lane = row.view !== 'graph' && row.view !== 'book' && row.view !== 'board' && row.view !== 'focus';
   const size = lane ? row.view as CompilationFile['size'] : row.size;
-  const common = { ...compilationExtraFields(row), version: 1 as const, id: row.id, title: row.name, arrangement: lane ? 'lane' as const : row.view as 'graph' | 'book' | 'board', ...(size ? { size } : {}), ...(row.tags?.length ? { tags: row.tags } : {}), ...(row.status ? { status: row.status } : {}), ...(row.study ? { study: row.study } : {}), ...(row.progression ? { progression: row.progression } : {}), ...(row.graph ? { graph: row.graph } : {}) };
+  const common = { ...compilationExtraFields(row), version: 1 as const, id: row.id, title: row.name, arrangement: lane ? 'lane' as const : row.view as 'graph' | 'book' | 'board' | 'focus', ...(size ? { size } : {}), ...(row.tags?.length ? { tags: row.tags } : {}), ...(row.status ? { status: row.status } : {}), ...(row.study ? { study: row.study } : {}), ...(row.progression ? { progression: row.progression } : {}), ...(row.graph ? { graph: row.graph } : {}) };
   // Every way the app removes an item writes through here, so a removed item's card, section and arrows go with it.
   const board = row.board && fitBoard(row.board, row.kind === 'custom' ? { items: row.items } : { group: row.group });
-  if (row.kind === 'custom') return { ...common, ...(board ? { board } : {}), items: row.items.map(item => item.kind === 'youtube' || item.kind === 'heading' ? item : { id: item.id, kind: item.kind, path: item.path, ...(item.kind === 'note' && item.anchor ? { anchor: item.anchor } : {}) }) };
+  // Likewise a removed item's tabs; its panes stay (D4).
+  const focus = row.focus && fitFocus(row.focus, row.kind === 'custom' ? { items: row.items } : {});
+  if (row.kind === 'custom') return { ...common, ...(board ? { board } : {}), ...(focus ? { focus } : {}), items: row.items.map(item => item.kind === 'youtube' || item.kind === 'heading' ? item : { id: item.id, kind: item.kind, path: item.path, ...(item.kind === 'note' && item.anchor ? { anchor: item.anchor } : {}) }) };
   const source = row.source.kind === 'tag' ? { kind: 'tag' as const, tag: row.source.tag } : { kind: 'folder' as const, path: row.source.path, recursive: row.source.recursive };
-  return { ...common, ...(board ? { board } : {}), source, ...(row.sort ? { sort: row.sort } : {}), ...(row.group ? { group: row.group } : {}), ...(row.manualOrder?.length ? { manualOrder: row.manualOrder } : {}) };
+  return { ...common, ...(board ? { board } : {}), ...(focus ? { focus } : {}), source, ...(row.sort ? { sort: row.sort } : {}), ...(row.group ? { group: row.group } : {}), ...(row.manualOrder?.length ? { manualOrder: row.manualOrder } : {}) };
 }
 
 /** A file name stem from a title: letters and digits of any script, dashes between words. */
@@ -148,7 +154,7 @@ export function copyCompilation(file: CompilationFile, usedIds: Iterable<string>
   const title = `${file.title} copy`.length <= 100 ? `${file.title} copy` : `${file.title.slice(0, 95).trimEnd()} copy`;
   const { [compilationExtensions]: _extensions, ...known } = file;
   const ids = new Map(file.items?.map(item => [item.id, makeId()]));
-  return { ...known, id: next, title, ...(file.items ? { items: file.items.map(item => ({ ...item, id: ids.get(item.id)! })) } : {}), ...(file.board ? { board: remapBoardItems(file.board, ids) } : {}) };
+  return { ...known, id: next, title, ...(file.items ? { items: file.items.map(item => ({ ...item, id: ids.get(item.id)! })) } : {}), ...(file.board ? { board: remapBoardItems(file.board, ids) } : {}), ...(file.focus ? { focus: remapFocusItems(file.focus, ids) } : {}) };
 }
 
 /** The file a copy of `path` is written to: `<name>-copy.compilation.yml` beside it. */
