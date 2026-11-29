@@ -6,11 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { parseCompilation } from '@mygitnotes/core/compilation';
 import { BOARD_NOTE_LINKS_STORAGE_KEY } from '../../lib/board/storage.js';
+import { publishMdxComponents } from '../../lib/mdx-components/availability.js';
 import { create, editing, fetches, note, notebooks, onOpenNote, openBoard as open, openExample, resetBoardTest, save } from './board-test-helpers.js';
 import { chooseDisplay } from '../compilation-test-helpers.js';
 
 // A book's note sections read here, far from view: their editors are the compilation tests' concern.
 vi.mock('../../lib/near-viewport.js', async importOriginal => ({ ...await importOriginal<typeof import('../../lib/near-viewport.js')>(), useNearViewport: () => false }));
+/** A component frame, were a card to mount one: a board's cards never do. */
+const mountFrame = vi.hoisted(() => vi.fn(() => ({ reload() {}, destroy() {} })));
+vi.mock('../../lib/mdx-components/frame.js', () => ({ mountComponentFrame: mountFrame }));
 vi.mock('../../lib/note-editing.js', async importOriginal => ({ ...await importOriginal<typeof import('../../lib/note-editing.js')>(), useEditorRegistry: () => () => () => {}, useNoteEditing: () => editing }));
 
 const cardButtons = (root: HTMLElement = document.body) => [...root.querySelectorAll<HTMLElement>('.board-card')];
@@ -270,4 +274,19 @@ describe('the board, drawn', () => {
     fireEvent.click(card);
     expect(onOpenNote).not.toHaveBeenCalled();
   });
+});
+
+it("shows a .mdx note's card by its title and opening words, and runs no component frame on the board even where the deployment runs components", async () => {
+  publishMdxComponents({ on: true, revision: 'r1' });
+  const raw = 'version: 1\nid: charts\ntitle: Charts\narrangement: board\nitems:\n  - id: m1\n    kind: note\n    path: notes/thesis/chart.mdx\nboard:\n  cards:\n    - { item: m1, x: 24, y: 56 }\n';
+  const content = 'import Chart from \'./components/Chart.tsx\'\n\n<Chart title="π">\nUnder the chart.\n</Chart>\n';
+  try {
+    open({ path: 'notes/thesis/charts.compilation.yml', notebookId: 'thesis', raw, notes: [note('thesis', 'notes/thesis/chart.mdx', 'Chart note', content)] });
+    const card = await screen.findByRole('button', { name: /^Chart note/ });
+    await waitFor(() => expect(card.querySelector('.board-card-excerpt')).toHaveTextContent('Under the chart.'));
+    expect(document.querySelector('.board-card iframe, .board-card .mdx-component-host')).toBeNull();
+    expect(mountFrame).not.toHaveBeenCalled();
+  } finally {
+    publishMdxComponents({ on: false, revision: '' });
+  }
 });

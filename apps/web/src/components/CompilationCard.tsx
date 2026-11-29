@@ -8,6 +8,7 @@ import type { AssetItem, NotebookConfig } from '../lib/types.js';
 import { itemSection, noteSummary, wholeNoteItem } from '../lib/compilation-content.js';
 import { outsideNotebook } from '../lib/compilation-rows.js';
 import { renderNoteKept } from '../lib/rendered-note-cache.js';
+import { withComponentImports } from '../lib/mdx-components/imports.js';
 import { noteLanguageTag } from '../lib/note-language.js';
 import { isSlideNote } from '../lib/slides/note.js';
 import { type I18nContextValue, useTranslation } from '../lib/i18n/index.js';
@@ -49,7 +50,10 @@ const CHROME_SKIPPED = 'a,button,input,select,textarea,summary,[role="button"]';
 /** What a note card renders of `note`: the heading's section for a heading-anchored item, else the whole note; nothing for a nested compilation, a thumbnail, or a note not loaded. */
 function noteCardSource(item: CompilationItem, note: NoteListItem | undefined, view: CompilationRow['view']): string | undefined {
   if (!note || view === 'thumbnail' || isCompilationItem(item)) return undefined;
-  return item.kind === 'note' && item.anchor ? itemSection(item, note)?.body : note.content;
+  if (item.kind !== 'note' || !item.anchor) return note.content;
+  // A heading's section names the components the whole note imports, so its blocks show their chips as they do in the note.
+  const body = itemSection(item, note)?.body;
+  return body === undefined ? undefined : withComponentImports(note.content ?? '', body, note.path);
 }
 
 /** The HTML a note card shows of `note`, or '' where it shows none; kept, so a lane can make it ahead of the card in idle time. */

@@ -46,6 +46,18 @@ function observe(element: Element, listener: Listener): () => void {
 }
 
 /**
+ * Tells `listener` whenever `element` comes within a scroller's size of the part of its scroller in view, or leaves it, for
+ * code outside React; where the browser cannot say, it is near at once. Returns the stop.
+ */
+export function observeNear(element: Element, listener: Listener): () => void {
+  if (typeof IntersectionObserver === 'undefined') {
+    listener(true);
+    return () => {};
+  }
+  return observe(element, listener);
+}
+
+/**
  * Whether `element` is within a scroller's size of the part of its scroller in view, so what it holds can be built before
  * the reader reaches it. False until the browser has said; true where the browser cannot say.
  */

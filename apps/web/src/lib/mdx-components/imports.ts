@@ -79,3 +79,24 @@ export function componentImports(source: string, notePath: string): ComponentImp
   }
   return entries;
 }
+
+/**
+ * `body`, a part of the `.mdx` note `source` (a heading's section), with the note's component import lines before it, so its
+ * component blocks name the files they name in the whole note; the rendering drops the lines again. Any other note's part is as it is.
+ */
+export function withComponentImports(source: string, body: string, notePath: string): string {
+  if (!/\.mdx$/i.test(notePath)) return body;
+  const inCode = fencedCodeLines();
+  const indentedCode = indentedCodeLines();
+  const lines: string[] = [];
+  for (const line of source.split('\n')) {
+    if (inCode(line)) {
+      indentedCode.interrupt();
+      continue;
+    }
+    if (indentedCode.line(line)) continue;
+    const match = IMPORT_LINE.exec(line);
+    if (match && COMPONENT_SPECIFIER.test(match[3]) && clauseBindings(match[1])) lines.push(line.replace(/\r$/, ''));
+  }
+  return lines.length ? `${lines.join('\n')}\n\n${body}` : body;
+}

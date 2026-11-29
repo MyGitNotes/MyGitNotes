@@ -1,5 +1,5 @@
 import { Button } from './Button.js';
-import { createContext, type ReactNode, useCallback, useContext, useRef, useState } from 'react';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
@@ -21,7 +21,12 @@ import { useNoteYouTubeEmbed } from '../lib/use-note-youtube-embed.js';
 const FILE_PREVIEW_LIMIT = 200_000;
 
 type BeforeNavigate = () => Promise<boolean>;
-const Context = createContext({ registerBeforeNavigate: (_handler: BeforeNavigate): () => void => () => {} });
+interface WorkspaceLinksValue {
+  registerBeforeNavigate: (handler: BeforeNavigate) => () => void;
+  /** Opens a component file (repository-relative) of a notebook in Files once the open editors have saved; outside the workspace, none. */
+  openComponentFile?: (notebookId: string, file: string) => void;
+}
+const Context = createContext<WorkspaceLinksValue>({ registerBeforeNavigate: () => () => {} });
 export const useWorkspaceLinks = () => useContext(Context);
 
 export function WorkspaceLinks({ notebooks, folders, children, onOpenNote }: {
@@ -56,6 +61,17 @@ export function WorkspaceLinks({ notebooks, folders, children, onOpenNote }: {
     for (const handler of before.current) if (!await handler()) return false;
     return true;
   };
+  const latestNavigate = useRef(navigate);
+  useEffect(() => {
+    latestNavigate.current = navigate;
+  });
+  const openComponentFile = useCallback((notebookId: string, file: string) => {
+    void (async () => {
+      for (const handler of before.current) if (!await handler()) return;
+      latestNavigate.current(filesRoute(notebookId, { asset: file }));
+    })();
+  }, []);
+  const value = useMemo(() => ({ registerBeforeNavigate, openComponentFile }), [registerBeforeNavigate, openComponentFile]);
   const open = async (element: HTMLElement, newTab: boolean) => {
     const href = element.dataset.workspaceLink || '';
     const sourcePath = element.dataset.sourcePath || '';
@@ -179,7 +195,7 @@ export function WorkspaceLinks({ notebooks, folders, children, onOpenNote }: {
     return target.closest<HTMLElement>('[data-workspace-link]');
   };
   return (
-    <Context.Provider value={{ registerBeforeNavigate }}>
+    <Context.Provider value={value}>
       <div
         ref={surfaceRef}
         className='workspace-link-surface'

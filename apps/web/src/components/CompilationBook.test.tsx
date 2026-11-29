@@ -11,6 +11,7 @@ import { BookColumnProvider, useBookColumn } from '../lib/book-contents-column.j
 import { BOOK_READING_STORAGE_KEY, resetBookReadingMode, writeBookReadingMode } from '../lib/book-reading.js';
 import { CompilationEditingProvider, useCompilationEditing } from '../lib/compilation-editing.js';
 import { writeNoteViewPreferences } from '../lib/editor-preferences.js';
+import { publishMdxComponents } from '../lib/mdx-components/availability.js';
 import { useInlineToolbar } from '../lib/inline-toolbar.js';
 import type { NotebookConfig } from '../lib/types.js';
 import { setNoteQueryScope } from '../lib/use-note-queries.js';
@@ -24,6 +25,15 @@ const editorProps = vi.fn<(note: { notebookId: string; }) => { readOnly: boolean
 /** Which note slots are near the part in view: none unless a test says otherwise, so a section reads as it does far from view. */
 const nearSlots = vi.hoisted(() => ({ all: false, slots: new Set<string>() }));
 vi.mock('../lib/near-viewport.js', async importOriginal => ({ ...await importOriginal<typeof import('../lib/near-viewport.js')>(), useNearViewport: (element: HTMLElement | null) => Boolean(element) && (nearSlots.all || nearSlots.slots.has(element!.dataset.inlineSlot ?? '')) }));
+/** The component frames mounted, by the block's name. */
+const frames = vi.hoisted(() => ({ mounted: [] as string[], destroyed: [] as string[] }));
+vi.mock('../lib/mdx-components/frame.js', () => ({
+  mountComponentFrame: (placeholder: HTMLElement) => {
+    const name = placeholder.dataset.mdxName ?? '';
+    frames.mounted.push(name);
+    return { reload() {}, destroy: () => void frames.destroyed.push(name) };
+  },
+}));
 vi.mock('../lib/note-editing.js', () => ({ useNoteEditing: () => ({ flushEditors, refreshNotes: async () => {}, editorProps }) }));
 /** What the editors were given to save, by note path. */
 const typed = vi.hoisted(() => vi.fn<(path: string, text: string) => void>());
@@ -1485,5 +1495,45 @@ it('shows no rail on the book while the view setting has the overview rail off',
     expect(document.querySelector('.overview-rail')).not.toBeInTheDocument();
   } finally {
     writeNoteViewPreferences({ overviewRail: true });
+  }
+});
+
+it("mounts a section's and an anchored chapter's component frames only once each block comes within a screen of view, and takes them down with the book", async () => {
+  const observers: { target: Element; margin: string | undefined; notify: () => void; }[] = [];
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(private callback: IntersectionObserverCallback, private options: IntersectionObserverInit = {}) {}
+      observe(target: Element) {
+        observers.push({ target, margin: this.options.rootMargin, notify: () => this.callback([{ isIntersecting: true, target } as unknown as IntersectionObserverEntry], this as unknown as IntersectionObserver) });
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  frames.mounted.length = 0;
+  frames.destroyed.length = 0;
+  publishMdxComponents({ on: true, revision: 'r1' });
+  const content = 'import Chart from \'./components/Chart.tsx\'\n\n# Charts\n\n<Chart title="one" />\n\n## Later\n\n<Chart title="two" />\n';
+  const chart = { ...noteA, id: 'notes/nb1/c.mdx', path: 'notes/nb1/c.mdx', title: 'Charts', content };
+  laneOverride.current = { notes: [chart] as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };
+  const mdxRow: CompilationRow = { ...row, items: [{ id: 'item-1', kind: 'note', notebookId: 'nb1', path: chart.path }, { id: 'item-2', kind: 'note', notebookId: 'nb1', path: chart.path, anchor: 'Later' }] };
+  try {
+    const view = render(book({ row: mdxRow }), { wrapper });
+    const blocks = () => observers.filter(observer => observer.target.matches('.mdx-component'));
+    await waitFor(() => expect(blocks()).toHaveLength(3));
+    expect(blocks().every(observer => observer.margin === '100% 100% 100% 100%')).toBe(true);
+    // Read, laid out and rendered, but out of view: no frame yet.
+    expect(frames.mounted).toEqual([]);
+    expect(document.querySelectorAll('.compilation-book .mdx-component-tag')).toHaveLength(3);
+    act(() => blocks()[2].notify());
+    expect(frames.mounted).toEqual(['Chart']);
+    expect(blocks()[2].target.closest('[data-anchored]')).not.toBeNull();
+    act(() => blocks()[0].notify());
+    expect(frames.mounted).toEqual(['Chart', 'Chart']);
+    view.unmount();
+    expect(frames.destroyed).toHaveLength(2);
+  } finally {
+    publishMdxComponents({ on: false, revision: '' });
   }
 });

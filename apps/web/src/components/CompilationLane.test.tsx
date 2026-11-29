@@ -14,6 +14,7 @@ import type { NotebookConfig } from '../lib/types.js';
 import { setNoteQueryScope } from '../lib/use-note-queries.js';
 import type { StudyController } from '../lib/use-study-workspace.js';
 import { renderNote } from '../lib/markdown.js';
+import { publishMdxComponents } from '../lib/mdx-components/availability.js';
 import { CompilationLane } from './CompilationLane.js';
 import { chooseDisplay, chooseListOption } from './compilation-test-helpers.js';
 
@@ -25,6 +26,9 @@ vi.mock('../lib/markdown.js', async importOriginal => {
   const actual = await importOriginal<typeof import('../lib/markdown.js')>();
   return { ...actual, renderNote: vi.fn(actual.renderNote) };
 });
+/** A component frame, were a card to mount one: a lane's cards never do. */
+const mountFrame = vi.hoisted(() => vi.fn(() => ({ reload() {}, destroy() {} })));
+vi.mock('../lib/mdx-components/frame.js', () => ({ mountComponentFrame: mountFrame }));
 vi.mock('@dnd-kit/sortable', async importOriginal => {
   const original = await importOriginal<typeof import('@dnd-kit/sortable')>();
   return { ...original, SortableContext: vi.fn(original.SortableContext), useSortable: vi.fn(original.useSortable) };
@@ -494,4 +498,21 @@ it('shows a compilation item as one card naming it, its display and its count, w
   expect(within(card(itemA.id)).queryByRole('textbox')).toBeNull();
   fireEvent.click(within(card('nest')).getByRole('button', { name: 'Inner' }));
   expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ path: inner.path }), expect.objectContaining({ title: 'Inner' }));
+});
+
+it('shows a component block on a card as its chip and children, and runs no frame there even where the deployment runs components', async () => {
+  publishMdxComponents({ on: true, revision: 'r1' });
+  const content = 'import Chart from \'./components/Chart.tsx\'\n\n<Chart title="π">\nUnder the **chart**.\n</Chart>\n\n## Later\n\n<Chart title="e" />\n';
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ revision: REVISION, notes: [{ id: 'm', path: 'notes/nb1/m.mdx', notebookId: 'nb1', title: 'Chart note', content, tags: [], metadata: {} }] })));
+  try {
+    render(lane({ row: { ...two, items: [{ id: 'mdx', kind: 'note', notebookId: 'nb1', path: 'notes/nb1/m.mdx' }, { id: 'later', kind: 'note', notebookId: 'nb1', path: 'notes/nb1/m.mdx', anchor: 'Later' }] } }), { wrapper });
+    await waitFor(() => expect(card('mdx').querySelector('.mdx-component .mdx-component-tag')).toHaveTextContent('Chart'));
+    expect(card('mdx').querySelector('.mdx-component-children strong')).toHaveTextContent('chart');
+    // A heading's section names the components the whole note imports.
+    expect(card('later').querySelector('.mdx-component[data-mdx-file="notes/nb1/components/Chart.tsx"] .mdx-component-tag')).toHaveTextContent('Chart');
+    expect(document.querySelector('iframe')).toBeNull();
+    expect(mountFrame).not.toHaveBeenCalled();
+  } finally {
+    publishMdxComponents({ on: false, revision: '' });
+  }
 });

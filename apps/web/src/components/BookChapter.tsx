@@ -16,6 +16,7 @@ import { Button } from './Button.js';
 import { NoteHtml } from './NoteHtml.js';
 import { wholeNoteItem } from '../lib/compilation-content.js';
 import { renderNote } from '../lib/markdown.js';
+import { withComponentImports } from '../lib/mdx-components/imports.js';
 import { noteLanguageTag } from '../lib/note-language.js';
 import { youtubeLabels } from '../lib/youtube-embed.js';
 import { useNoteEditing } from '../lib/note-editing.js';
@@ -89,7 +90,8 @@ function AnchoredChapter({ chapter, level, page, writable, onOpen }: Pick<BookCh
   const { editorProps } = useNoteEditing();
   const { item, note, section, title, anchor } = chapter;
   const tableLabel = t('preview.scrollableTable');
-  const html = useMemo(() => section && note ? renderNote(section.body, note.path, tableLabel, youtubeLabels(t), note.notebookId, { noteLang: noteLanguageTag(note.metadata) }) : '', [section, note, tableLabel, t]);
+  // The section names the components the whole note imports, so its blocks run as they do in the note.
+  const html = useMemo(() => section && note ? renderNote(withComponentImports(note.content ?? '', section.body, note.path), note.path, tableLabel, youtubeLabels(t), note.notebookId, { noteLang: noteLanguageTag(note.metadata) }) : '', [section, note, tableLabel, t]);
   if (item.kind !== 'note' || !note) return null;
   const Heading = HEADINGS[level];
   const label = t('compilation.editNote', { title });
@@ -112,7 +114,7 @@ function AnchoredChapter({ chapter, level, page, writable, onOpen }: Pick<BookCh
         )}
       </div>
       <div className='compilation-book-content'>
-        {section ? <NoteHtml className='prose-custom screen-markdown' html={html} notebookId={note.notebookId} /> : typeof note.content !== 'string' ? <LoadingStatus className='screen-summary'>{t('notes.loading')}</LoadingStatus> : (
+        {section ? <NoteHtml className='prose-custom screen-markdown' html={html} notebookId={note.notebookId} components /> : typeof note.content !== 'string' ? <LoadingStatus className='screen-summary'>{t('notes.loading')}</LoadingStatus> : (
           <div className='screen-heading-missing'>
             <p className='screen-missing'>{t('screen.headingMissing')}</p>
             <Button onClick={() => onOpen(wholeNoteItem(item), note)}>{t('screen.openWholeNote')}</Button>

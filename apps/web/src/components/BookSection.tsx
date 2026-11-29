@@ -79,6 +79,6 @@ export function BookSection({ anchor, slot, level, page = false, note, writable,
   const noteLang = noteLanguageTag(note.metadata);
   const html = useMemo(() => typeof note.content === 'string' ? renderNoteKept(note.content, note.path, tableLabel, youtubeLabels(t), note.notebookId, { slides: slides ? 'preview' : undefined, noteLang, sourceLines: true }) : '', [note.content, note.path, note.notebookId, tableLabel, t, slides, noteLang]);
   /* eslint-enable react/preserve-manual-memoization */
-  const reading = typeof note.content === 'string' ? <NoteHtml className='prose-custom screen-markdown' html={html} notebookId={note.notebookId} /> : <LoadingStatus className='screen-summary'>{t('notes.loading')}</LoadingStatus>;
+  const reading = typeof note.content === 'string' ? <NoteHtml className='prose-custom screen-markdown' html={html} notebookId={note.notebookId} components /> : <LoadingStatus className='screen-summary'>{t('notes.loading')}</LoadingStatus>;
   return <InlineNoteSlot slot={slot} notebookId={note.notebookId} path={note.path} title={note.title} writable={writable && !editorProps({ ...note, content: note.content ?? '' }).readOnly} layout='grow' page={page} reading={reading} source={note.content} onOpenZoom={onOpenZoom}>{parts => <SectionFrame anchor={anchor} level={level} page={page} parts={parts} noteTitle={note.title} status={note.status} onOpenZoom={onOpenZoom} onLiveTitle={onLiveTitle} />}</InlineNoteSlot>;
 }

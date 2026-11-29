@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { componentImports } from './imports.js';
+import { componentImports, withComponentImports } from './imports.js';
 
 describe('componentImports', () => {
   it('reads default, named and renamed imports of a component file', () => {
@@ -25,5 +25,14 @@ describe('componentImports', () => {
   it('skips import lines inside code', () => {
     const source = "```js\nimport C from './C.tsx'\n```\n\n    import D from './D.tsx'\n";
     expect(componentImports(source, 'notes/n.mdx')).toEqual([]);
+  });
+});
+
+describe('withComponentImports', () => {
+  it("puts a .mdx note's component import lines before a part of it, and leaves code, other imports and other notes alone", () => {
+    const source = ["import Chart from '../components/Chart.tsx'", "import { LineChart } from 'recharts'", '', '```mdx', "import Fake from './Fake.tsx'", '```', '', '## Later', '', '<Chart />'].join('\n');
+    expect(withComponentImports(source, '<Chart />', 'notes/a/n.mdx')).toBe("import Chart from '../components/Chart.tsx'\n\n<Chart />");
+    expect(withComponentImports(source, '<Chart />', 'notes/a/n.md')).toBe('<Chart />');
+    expect(withComponentImports('# Plain', 'Body', 'notes/a/n.mdx')).toBe('Body');
   });
 });
