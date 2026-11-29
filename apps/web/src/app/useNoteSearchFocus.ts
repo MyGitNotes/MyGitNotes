@@ -30,6 +30,8 @@ export function useNoteSearchFocus({ notesColumns, columns, activeTab, phoneNote
     if (noteSearch.current) return noteSearch.current.focus();
     if (activeTab === 'notes' && !phoneNoteScreen) return;
     noteSearchPending.current = true;
+    // On a phone's note screen the page is already Notes, so the list screen is asked for here; the effect focuses the search once it is back.
+    if (activeTab === 'notes') return setFocusNarrowView('browse');
     void setActiveTab('notes');
   };
   useEffect(() => {
