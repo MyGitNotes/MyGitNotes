@@ -190,7 +190,8 @@ it('names the focused section with its caret only while it is in view: scrolled 
   await waitFor(() => expect(editors().map(editor => editor.dataset.agent)).toEqual([`${pairRow.path} caret`, undefined]));
 });
 
-it('names the note a paged book shows, without its caret until focus is in it, and the note a turn shows, whose heading the turn focuses', async () => {
+// Coordinator decision (bookjump): a turn focuses the page's heading for the keyboard, which is not the person placing a caret.
+it('names the note a paged book shows, without its caret until focus is in it, and the note a turn shows without its caret until the person clicks or types in its editor', async () => {
   writeBookReadingMode('paged');
   nearSlots.all = true;
   laneOverride.current = { notes: [noteA, noteB] as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };
@@ -200,11 +201,47 @@ it('names the note a paged book shows, without its caret until focus is in it, a
   await waitFor(() => expect(editor().dataset.agent).toBe(pairRow.path));
   act(() => editor().focus());
   await waitFor(() => expect(editor().dataset.agent).toBe(`${pairRow.path} caret`));
-  // The focused note is on the page left behind; the turn focuses the next page's heading, so that note is named with its caret.
+  // The focused note is on the page left behind; the turn focuses the next page's heading, and that note is named without a caret.
   fireEvent.click(next());
   await waitFor(() => expect(plainTitle()).toEqual(['Note B']));
+  await waitFor(() => expect(chapters()[0].querySelector('[data-book-anchor]')).toHaveFocus());
+  await waitFor(() => expect(editor().dataset.agent).toBe(pairRow.path));
+  // Keys on the heading are not typing in the note.
+  fireEvent.keyDown(chapters()[0].querySelector('[data-book-anchor]')!, { key: 'ArrowDown' });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(editor().dataset.agent).toBe(pairRow.path);
+  // A click in the editor puts the person's caret there.
+  fireEvent.pointerDown(editor());
+  act(() => editor().focus());
+  await waitFor(() => expect(editor().dataset.agent).toBe(`${pairRow.path} caret`));
+  // A turn back holds the caret again until the person types in the editor.
+  fireEvent.click(previous());
+  await waitFor(() => expect(plainTitle()).toEqual(['Note A']));
+  await waitFor(() => expect(editor().dataset.agent).toBe(pairRow.path));
+  act(() => editor().focus());
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(editor().dataset.agent).toBe(pairRow.path);
+  fireEvent.keyDown(editor(), { key: 'x' });
   await waitFor(() => expect(editor().dataset.agent).toBe(`${pairRow.path} caret`));
   expect(published.size).toBe(0);
+});
+
+it("names the lead part's section without its caret after a turn back to it focuses that section's heading, until the person clicks in its editor", async () => {
+  nearSlots.all = true;
+  laneOverride.current = { notes: [noteA, noteB] as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };
+  const parted: CompilationRow = { ...row, items: [{ id: 'item-1', kind: 'note', notebookId: 'nb1', path: 'notes/nb1/a.md' }, { id: 'two', kind: 'heading', title: 'Two' }, { id: 'item-2', kind: 'note', notebookId: 'nb1', path: 'notes/nb1/b.md' }] };
+  render(book({ row: parted, readOnly: false, focusPane: { active: true } }), { wrapper });
+  await waitFor(() => expect(plainTitle()).toEqual(['Note A']));
+  fireEvent.click(next('Sections'));
+  await waitFor(() => expect(pageTitle()).toEqual(['Two']));
+  fireEvent.click(previous('Sections'));
+  await waitFor(() => expect(plainTitle()).toEqual(['Note A']));
+  const editor = () => within(chapters()[0]).getByLabelText('Note content');
+  await waitFor(() => expect(chapters()[0].querySelector('[data-book-anchor]')).toHaveFocus());
+  await waitFor(() => expect(editor().dataset.agent).toBe(parted.path));
+  fireEvent.pointerDown(editor());
+  act(() => editor().focus());
+  await waitFor(() => expect(editor().dataset.agent).toBe(`${parted.path} caret`));
 });
 
 it('names a section of the part being read continuously, and one of the next part after a turn', async () => {

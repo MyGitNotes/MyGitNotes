@@ -123,6 +123,9 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
   // What to do with the body once a turn has rendered: show its top, and focus the part's or page's heading or reveal the entry the contents chose.
   const arrival = useRef<{ anchor: string; editor: boolean; } | null>(null);
   const turning = useRef(false);
+  // The focus a turn puts on the part's or page's heading (or the editor the contents chose) is the book's, not a caret the person
+  // placed: until they click or type in an editor, the agent is told the note shown without its caret.
+  const [turnFocus, setTurnFocus] = useState(false);
   const shownBefore = useRef(readingMode);
 
   const onEntries = useCallback((chapterId: string, next: BookEntry[]) => {
@@ -181,6 +184,7 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
     try {
       if ((editing || everyEditor) && !await finish()) return false;
       arrival.current = { anchor, editor };
+      setTurnFocus(true);
       go(to);
       return true;
     } finally {
@@ -255,6 +259,18 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
     // `loadMore` is a new function each render; the page, the page count and the loading flags say when to ask.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paged, pageIndex, pages.length, laneNotes.hasMore, laneNotes.loadingMore, laneNotes.loading, laneNotes.error]);
+  useEffect(() => {
+    if (!body || !turnFocus) return;
+    const placed = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest('.compilation-inline-editor')) setTurnFocus(false);
+    };
+    body.addEventListener('pointerdown', placed, true);
+    body.addEventListener('keydown', placed, true);
+    return () => {
+      body.removeEventListener('pointerdown', placed, true);
+      body.removeEventListener('keydown', placed, true);
+    };
+  }, [body, turnFocus]);
   const swipe = useBookPageInput({ active: paged, book, editing: Boolean(editing), onStep: step });
   const closeDrawer = () => {
     setDrawer(false);
@@ -292,7 +308,8 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
   const bound = focused?.slot ?? inView;
   // The agent panel names the note being read: the section that edits on a phone or has (or last had) focus, else the one in view.
   // A focused section is named, with its caret, only while some of it is in view: scrolled away, the section in view is named without one.
-  const caretSlot = editing?.slot ?? focused?.slot ?? null;
+  // Focus a turn put there names no caret until the person clicks or types in an editor.
+  const caretSlot = editing?.slot ?? (turnFocus ? null : focused?.slot) ?? null;
   const caretShown = useSlotShown(body, caretSlot);
   const agentSlot = (focusPane ? focusPane.active : true) ? caretSlot && caretShown ? caretSlot : inView : null;
   const agentCaret = Boolean(agentSlot && caretSlot === agentSlot);
