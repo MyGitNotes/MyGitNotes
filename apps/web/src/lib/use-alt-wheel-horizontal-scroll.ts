@@ -5,6 +5,12 @@ type ElementRef = { readonly current: HTMLElement | null; };
 /** How long after its last event a sideways wheel gesture keeps its scroller, as a browser latches a scroll to one element. */
 const LATCH_MS = 200;
 
+/**
+ * Alt+wheel events a note cancelled only to hold its text still (`holdWithin`): that keeps the note from scrolling up or down, and
+ * a sideways scroller around the note (a lane of cards) still takes them.
+ */
+const heldEvents = new WeakSet<Event>();
+
 /** Whether `element` can scroll sideways: its style lets it and its content is wider than its box. */
 function scrollsSideways(element: HTMLElement): boolean {
   if (element.scrollWidth <= element.clientWidth + 1) return false;
@@ -29,7 +35,8 @@ function nestedScroller(target: EventTarget | null, root: HTMLElement, selector:
  * keeps its scroller until it pauses, so its momentum and a released Alt key do not turn it into a vertical scroll midway.
  *
  * With `holdWithin`, Alt+wheel over an element inside a match (the note's text) with nothing to scroll sideways is cancelled too: holding
- * Alt there never scrolls the note up or down.
+ * Alt there never scrolls the note up or down. A sideways scroller around the note still takes such an event, so a lane scrolls over
+ * the notes its cards show.
  *
  * `targetRef` must be an element with a box. Chrome asks the page whether to cancel a wheel event only over the boxes of elements with a
  * blocking wheel listener; over an element with `display: contents` it scrolls without asking, so the note scrolled up or down while its
@@ -45,14 +52,17 @@ export function useAltWheelHorizontalScroll(targetRef: ElementRef, scrollerRef: 
     let latched: { scroller: HTMLElement; until: number; } | null = null;
 
     const wheel = (event: WheelEvent) => {
-      if (event.defaultPrevented || event.ctrlKey) return;
+      if ((event.defaultPrevented && !heldEvents.has(event)) || event.ctrlKey) return;
       const now = event.timeStamp;
       const held = latched && now <= latched.until && target.contains(latched.scroller) ? latched.scroller : null;
       if (!held && !event.altKey) return;
       const activeScroller = held ?? (nestedSelector ? nestedScroller(event.target, target, nestedSelector) : scroller);
       if (!activeScroller) {
         const within = holdWithin && event.target instanceof Element ? event.target.closest(holdWithin) : null;
-        if (within && target.contains(within)) event.preventDefault();
+        if (within && target.contains(within)) {
+          event.preventDefault();
+          heldEvents.add(event);
+        }
         return;
       }
       latched = { scroller: activeScroller, until: now + LATCH_MS };

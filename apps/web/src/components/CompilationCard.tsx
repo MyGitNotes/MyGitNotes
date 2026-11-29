@@ -10,7 +10,7 @@ import { outsideNotebook } from '../lib/compilation-rows.js';
 import { renderNoteKept } from '../lib/rendered-note-cache.js';
 import { noteLanguageTag } from '../lib/note-language.js';
 import { isSlideNote } from '../lib/slides/note.js';
-import { useTranslation } from '../lib/i18n/index.js';
+import { type I18nContextValue, useTranslation } from '../lib/i18n/index.js';
 import { youtubeLabels } from '../lib/youtube-embed.js';
 import { useNoteList } from '../lib/use-note-queries.js';
 import { useNearViewport } from '../lib/near-viewport.js';
@@ -46,12 +46,28 @@ export interface CardDrag {
 /** Where a click on a note card opens the note: anywhere but a control or a link. */
 const CHROME_SKIPPED = 'a,button,input,select,textarea,summary,[role="button"]';
 
+/** What a note card renders of `note`: the heading's section for a heading-anchored item, else the whole note; nothing for a nested compilation, a thumbnail, or a note not loaded. */
+function noteCardSource(item: CompilationItem, note: NoteListItem | undefined, view: CompilationRow['view']): string | undefined {
+  if (!note || view === 'thumbnail' || isCompilationItem(item)) return undefined;
+  return item.kind === 'note' && item.anchor ? itemSection(item, note)?.body : note.content;
+}
+
+/** The HTML a note card shows of `note`, or '' where it shows none; kept, so a lane can make it ahead of the card in idle time. */
+export function noteCardHtml(item: CompilationItem, note: NoteListItem | undefined, view: CompilationRow['view'], t: I18nContextValue['t']): string {
+  const source = noteCardSource(item, note, view);
+  if (!source || !note) return '';
+  const anchored = item.kind === 'note' && Boolean(item.anchor);
+  return renderNoteKept(source, note.path, t('preview.scrollableTable'), youtubeLabels(t), note.notebookId, { slides: isSlideNote(note.metadata) ? 'preview' : undefined, noteLang: noteLanguageTag(note.metadata), sourceLines: !anchored });
+}
+
 /**
  * A card of a lane: a note as it reads (its excerpt in a thumbnail), an asset, a video or a folder's notes. A card is for looking, never
  * an editor; a click on a note card opens the note where the host opens notes. A note card renders its note only once it is near the part
- * of the lane in view, so a long lane opens at once; farther cards show the note's opening words in the card's size meanwhile.
+ * of the lane in view, so a long lane opens at once; farther cards show the note's opening words in the card's size meanwhile, and the
+ * lane makes their renderings in idle time (`noteCardHtml`), so a card that comes near shows its note at once. While the lane's notes
+ * load, a note card says so.
  */
-export function CompilationCard({ item, view, controls, drag, ...content }: CompilationContentProps & { item: CompilationItem; view: CompilationRow['view']; controls?: ReactNode; drag?: CardDrag; }) {
+export function CompilationCard({ item, view, controls, drag, loading = false, ...content }: CompilationContentProps & { item: CompilationItem; view: CompilationRow['view']; controls?: ReactNode; drag?: CardDrag; loading?: boolean; }) {
   const { t } = useTranslation();
   const [playing, setPlaying] = useState(false);
   const [frame, setFrame] = useState<HTMLElement | null>(null);
@@ -60,16 +76,14 @@ export function CompilationCard({ item, view, controls, drag, ...content }: Comp
   const asset = item.kind === 'asset' ? content.assets.find(asset => asset.path === item.path && asset.notebookId === item.notebookId) : undefined;
   const notebook = isFileItem(item) ? content.notebooks.find(nb => nb.id === item.notebookId) : undefined;
   const title = compilationItemTitle(item, content.notes, content.assets);
-  const tableLabel = t('preview.scrollableTable');
-  /* eslint-disable react/preserve-manual-memoization -- Memoization follows the note content/path and display inputs used by the renderer. */
-  const slides = isSlideNote(note?.metadata);
   // A heading-anchored note shows its heading's section only, rendered from the note's own path so its links and images resolve.
   const anchored = item.kind === 'note' && Boolean(item.anchor);
   // A compilation item is one card naming it, its display and its count; its YAML is not a note to read or edit here.
   const nested = note && isCompilationItem(item) ? note : undefined;
   const section = itemSection(item, note);
   const source = nested ? undefined : anchored ? section?.body : note?.content;
-  const html = useMemo(() => near && source && note && view !== 'thumbnail' ? renderNoteKept(source, note.path, tableLabel, youtubeLabels(t), note.notebookId, { slides: slides ? 'preview' : undefined, noteLang: noteLanguageTag(note.metadata), sourceLines: !anchored }) : '', [near, source, note, view, tableLabel, t, slides, anchored]);
+  /* eslint-disable react/preserve-manual-memoization -- Memoization follows the note, its item and the display the renderer reads. */
+  const html = useMemo(() => near ? noteCardHtml(item, note, view, t) : '', [near, item, note, view, t]);
   /* eslint-enable react/preserve-manual-memoization */
   const icon = nested ? <NestedDisplayIcon row={nestedCompilation(nested, content.notebooks)?.row} size={16} /> : item.kind === 'note' ? <FileText /> : item.kind === 'folder' ? <Folder /> : item.kind === 'asset' ? <ImageIcon /> : <Youtube />;
   // A folder outside its notebook's root is missing, not queried: it would list nothing, or the whole notebook.
@@ -158,6 +172,8 @@ export function CompilationCard({ item, view, controls, drag, ...content }: Comp
               </span>
             </button>
           )
+          : item.kind === 'note' && loading
+          ? <LoadingStatus className='screen-summary'>{t('notes.loading')}</LoadingStatus>
           : <p className='screen-missing'>{t('screen.missing')}</p>}
       </div>
       <Tooltip label={item.kind === 'youtube' ? item.videoId : isFileItem(item) ? item.path : undefined}>

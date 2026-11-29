@@ -13,12 +13,18 @@ import { emptyStudyWorkspace } from '@mygitnotes/core/study';
 import type { NotebookConfig } from '../lib/types.js';
 import { setNoteQueryScope } from '../lib/use-note-queries.js';
 import type { StudyController } from '../lib/use-study-workspace.js';
+import { renderNote } from '../lib/markdown.js';
 import { CompilationLane } from './CompilationLane.js';
 import { chooseDisplay, chooseListOption } from './compilation-test-helpers.js';
 
 /** Which note slots are near the part in view; every one unless a test says otherwise. */
 const nearSlots = vi.hoisted(() => ({ all: true, slots: new Set<string>() }));
 vi.mock('../lib/near-viewport.js', async importOriginal => ({ ...await importOriginal<typeof import('../lib/near-viewport.js')>(), useNearViewport: (element: HTMLElement | null) => Boolean(element) && (nearSlots.all || nearSlots.slots.has(element!.dataset.screenItem ?? '')) }));
+/** Markdown rendering, watched: what a lane renders and when. */
+vi.mock('../lib/markdown.js', async importOriginal => {
+  const actual = await importOriginal<typeof import('../lib/markdown.js')>();
+  return { ...actual, renderNote: vi.fn(actual.renderNote) };
+});
 vi.mock('@dnd-kit/sortable', async importOriginal => {
   const original = await importOriginal<typeof import('@dnd-kit/sortable')>();
   return { ...original, SortableContext: vi.fn(original.SortableContext), useSortable: vi.fn(original.useSortable) };
@@ -41,6 +47,24 @@ const row: CompilationRow = { id: 'row-1', path: 'notes/nb1/pinned.compilation.y
 const two: CompilationRow = { ...row, view: 'small', items: [itemA, itemB] };
 const study: StudyController = { study: emptyStudyWorkspace(), save: async () => false, action: async () => false, reload: async () => {}, loading: false, saving: false, error: '', writable: false };
 
+/** Idle callbacks the page asked for, run by the test one at a time with as much of the idle period left as it says. */
+function idleCallbacks() {
+  const callbacks = new Map<number, IdleRequestCallback>();
+  let id = 0;
+  vi.stubGlobal('requestIdleCallback', (run: IdleRequestCallback) => {
+    callbacks.set(++id, run);
+    return id;
+  });
+  vi.stubGlobal('cancelIdleCallback', (handle: number) => callbacks.delete(handle));
+  const runNext = (left: number) => {
+    const [handle, run] = [...callbacks][0];
+    callbacks.delete(handle);
+    act(() => run({ didTimeout: false, timeRemaining: () => left }));
+  };
+  return { callbacks, runNext };
+}
+/** The page's idle callbacks: none runs unless a test runs it, so the lane's background work never races a test. */
+let idle: ReturnType<typeof idleCallbacks>;
 let resizeCallbacks: ResizeObserverCallback[];
 beforeEach(() => {
   nearSlots.all = true;
@@ -51,6 +75,7 @@ beforeEach(() => {
   refreshNotes.mockReset().mockResolvedValue();
   editorProps.mockReset().mockReturnValue({ readOnly: false });
   resizeCallbacks = [];
+  idle = idleCallbacks();
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -222,6 +247,107 @@ it('renders a note only on the cards near the part of the lane in view; the othe
   await waitFor(() => expect(card('item-1').querySelector('.screen-markdown strong')).toHaveTextContent('A'));
   expect(card('item-2').querySelector('.screen-markdown')).toBeNull();
   expect(within(card('item-2')).getByText('Body of B')).toHaveClass('screen-summary');
+});
+
+// Owner report (0.53.0): 「lazy 感覺確實有做，但是滾輪後面還沒 render 的部分卻變得顯示不出來了，背景 loading 好像也沒在跑」.
+it('hands Alt+wheel over ordinary Markdown to the horizontal strip, but scrolls a wide table first', async () => {
+  render(lane({ row: two }), { wrapper });
+  const text = await within(card('item-1')).findByText('Body of A');
+  const strip = document.querySelector<HTMLElement>('.screen-lane-strip')!;
+  fireEvent.wheel(text, { altKey: true, deltaY: 800 });
+  expect(strip.scrollLeft).toBe(800);
+  const table = text.appendChild(document.createElement('span'));
+  table.style.overflowX = 'auto';
+  Object.defineProperty(table, 'scrollWidth', { value: 600 });
+  fireEvent.wheel(table, { altKey: true, deltaY: 100 });
+  expect(table.scrollLeft).toBe(100);
+  expect(strip.scrollLeft).toBe(800);
+});
+
+it('makes the notes of the cards past the view in idle time, a few at a time, so a card that comes near shows its note without rendering it then, and mounts no editor', async () => {
+  nearSlots.all = false;
+  // Bodies no other test renders, so the kept renderings hold none of them yet.
+  const three: CompilationRow = { ...two, items: [itemA, itemB, { id: 'item-3', kind: 'note', notebookId: 'nb1', path: 'notes/nb1/c.md' }] };
+  vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ revision: REVISION, notes: ['a', 'b', 'c'].map(name => ({ id: name, path: `notes/nb1/${name}.md`, notebookId: 'nb1', title: `Note ${name}`, content: `Ahead **${name}**`, tags: [], metadata: {} })) }), { headers: { 'Content-Type': 'application/json' } }));
+  const rendered = () => vi.mocked(renderNote).mock.calls.filter(([content]) => content.startsWith('Ahead')).map(([content]) => content);
+  const { rerender } = render(lane({ row: three }), { wrapper });
+  await waitFor(() => expect(idle.callbacks.size).toBe(1));
+  expect(rendered()).toEqual([]);
+  expect(within(card('item-2')).getByText('Ahead b')).toHaveClass('screen-summary');
+  // A busy browser gives an idle period with no time left: one note, and the rest wait for the next one.
+  idle.runNext(0);
+  expect(rendered()).toEqual(['Ahead **a**']);
+  idle.runNext(10);
+  expect(rendered()).toEqual(['Ahead **a**', 'Ahead **b**', 'Ahead **c**']);
+  expect(idle.callbacks.size).toBe(0);
+  // Far cards keep their opening words; one that comes near shows the rendering made for it.
+  expect(document.querySelectorAll('.screen-markdown')).toHaveLength(0);
+  nearSlots.slots.add('item-2');
+  rerender(lane({ row: three }));
+  expect(card('item-2').querySelector('.screen-markdown strong')).toHaveTextContent('b');
+  expect(rendered()).toHaveLength(3);
+  expect(screen.queryByLabelText(/^Editor /)).toBeNull();
+});
+
+it('stops making renderings once the lane goes, and makes none for thumbnails', async () => {
+  nearSlots.all = false;
+  const shown = render(lane({ row: two }), { wrapper });
+  await waitFor(() => expect(idle.callbacks.size).toBe(1));
+  idle.runNext(0);
+  expect(idle.callbacks.size).toBe(1);
+  shown.unmount();
+  expect(idle.callbacks.size).toBe(0);
+  render(lane({ row }), { wrapper });
+  await within(card('item-1')).findByText('Body of A');
+  expect(idle.callbacks.size).toBe(0);
+});
+
+it('says a note card is loading while the lane reads its notes, not that the note moved or was deleted', async () => {
+  let answer: (response: Response) => void = () => {};
+  vi.mocked(fetch).mockImplementation(() => new Promise<Response>(resolve => answer = resolve));
+  render(lane({ row: two }), { wrapper });
+  await waitFor(() => expect(within(card('item-1')).getByText('Loading notes…')).toBeInTheDocument());
+  expect(screen.queryByText('This item may have moved or been deleted.')).toBeNull();
+  answer(new Response(JSON.stringify({ revision: REVISION, notes: [] }), { headers: { 'Content-Type': 'application/json' } }));
+  expect(await within(card('item-1')).findByText('This item may have moved or been deleted.')).toBeInTheDocument();
+});
+
+/** Intersection observers the page makes, with what they watch and from where; `notify` says the target came within the margin. */
+function watchedObservers() {
+  const observers: { target: Element; root: Element | Document | null | undefined; margin: string | undefined; notify: () => void; }[] = [];
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(private callback: IntersectionObserverCallback, private options: IntersectionObserverInit = {}) {}
+      observe(target: Element) {
+        observers.push({ target, root: this.options.root, margin: this.options.rootMargin, notify: () => this.callback([{ isIntersecting: true, target } as unknown as IntersectionObserverEntry], this as unknown as IntersectionObserver) });
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  return observers;
+}
+
+it("reads a dynamic compilation's next members while the end of the lane is still two lane widths away, not once the reader is there", async () => {
+  const observers = watchedObservers();
+  const scrolls = document.head.appendChild(document.createElement('style'));
+  scrolls.textContent = '.screen-lane-strip { overflow-x: auto; }';
+  const dynamic: CompilationRow = { id: 'row-2', path: 'notes/nb1/live.compilation.yml', name: 'Live', view: 'small', notebookId: 'nb1', kind: 'dynamic', source: { kind: 'folder', path: 'notes/nb1', recursive: true, notebookId: 'nb1' } };
+  const page = (name: string, nextCursor?: string) => new Response(JSON.stringify({ revision: REVISION, total: 2, nextCursor, notes: [{ id: name, path: `notes/nb1/${name}.md`, notebookId: 'nb1', title: `Note ${name}`, content: `Body of ${name}`, tags: [], metadata: {} }] }), { headers: { 'Content-Type': 'application/json' } });
+  vi.mocked(fetch).mockImplementation(async input => String(input).includes('cursor=next') ? page('b') : page('a', 'next'));
+  try {
+    render(lane({ row: dynamic }), { wrapper });
+    await screen.findByText('Note a');
+    const sentinel = await waitFor(() => observers.find(observer => observer.target.matches('.screen-lane-sentinel'))!);
+    expect(sentinel.root).toBe(document.querySelector('.screen-lane-strip'));
+    expect(sentinel.margin).toBe('200% 200% 200% 200%');
+    expect(screen.queryByText('Note b')).toBeNull();
+    act(() => sentinel.notify());
+    expect(await screen.findByText('Note b')).toBeInTheDocument();
+  } finally {
+    scrolls.remove();
+  }
 });
 
 it('drags a card by its header row only', async () => {
