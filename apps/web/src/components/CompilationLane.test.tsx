@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
-import { createElement, type ReactNode } from 'react';
+import { createElement, type ReactNode, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { horizontalListSortingStrategy, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { DndContext, KeyboardSensor, useSensor, useSensors } from '@dnd-kit/core';
+import { DndContext } from '@dnd-kit/core';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { type CompilationRow, moveCompilationItem } from '@mygitnotes/core/compilation';
-import { screenCollision, screenKeyboardCoordinates } from '../lib/compilation-drag.js';
+import { screenCollision } from '../lib/compilation-drag.js';
+import { CompilationMoveContext } from '../lib/compilation-move.js';
 import { emptyStudyWorkspace } from '@mygitnotes/core/study';
 import type { NotebookConfig } from '../lib/types.js';
 import { CompilationEditingProvider, useCompilationEditing } from '../lib/compilation-editing.js';
@@ -89,7 +90,7 @@ it('read-only: renders cards and scroll buttons but no editing controls', async 
   expect(screen.queryByLabelText('View size: Pinned')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Start studying: Pinned')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Add item: Pinned')).not.toBeInTheDocument();
-  expect(screen.queryByLabelText('Move item: Note A')).not.toBeInTheDocument();
+  expect(document.querySelector('.screen-card-header[data-drag]')).toBeNull();
   expect(screen.queryByLabelText('Unpin: Note A')).not.toBeInTheDocument();
 });
 
@@ -121,6 +122,8 @@ const altWheel = (target: Element) => {
   target.dispatchEvent(event);
   return event.defaultPrevented;
 };
+/** Whether the card titled `title` is dragged by its header. */
+const draggable = (title: string) => [...document.querySelectorAll('.screen-card')].find(card => card.querySelector('.screen-card-title')?.textContent === title)?.querySelector('.screen-card-header')?.hasAttribute('data-drag');
 const sortableStrategy = () => vi.mocked(SortableContext).mock.calls.at(-1)?.[0].strategy;
 
 it('keeps the strip, its scroll buttons and Alt+wheel at 560px of compilation width', async () => {
@@ -141,7 +144,7 @@ it('lists cards top to bottom under 560px: no scroll buttons, no Alt+wheel, a ve
   expect(screen.queryByLabelText('Scroll right: Pinned')).not.toBeInTheDocument();
   expect(altWheel(document.querySelector('.screen-lane-strip')!)).toBe(false);
   expect(sortableStrategy()).toBe(verticalListSortingStrategy);
-  expect(screen.getByLabelText('Move item: Note A')).toBeInTheDocument();
+  expect(draggable('Note A')).toBe(true);
 });
 
 it('switches layout when the compilation is resized across 560px without writing anything', async () => {
@@ -247,17 +250,17 @@ it('keeps asset and folder cards as they are, with no Edit control (E14)', async
 it('takes only the editing card out of the sortable list and restores its handle on Done (E12)', async () => {
   const onOpen = vi.fn();
   render(lane({ row: two, onOpen, onRemove: vi.fn() }), { wrapper });
-  expect(await screen.findByRole('button', { name: 'Move item: Note A' })).toBeInTheDocument();
+  await waitFor(() => expect(draggable('Note A')).toBe(true));
   fireEvent.click(screen.getByRole('button', { name: 'Edit Note A' }));
   await waitFor(() => expect(card('item-1')).toHaveAttribute('data-editing'));
   const sortable = (id: string) => vi.mocked(useSortable).mock.calls.filter(([args]) => args.id === id).at(-1)?.[0];
   expect(sortable('item-1')?.disabled).toEqual({ draggable: true, droppable: true });
   expect(sortable('item-2')?.disabled).toEqual({ draggable: false, droppable: false });
-  expect(screen.queryByRole('button', { name: 'Move item: Note A' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Move item: Note B' })).toBeInTheDocument();
+  expect(draggable('Note A')).toBe(false);
+  expect(draggable('Note B')).toBe(true);
   expect(screen.getByRole('button', { name: 'Unpin: Note A' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Finish editing Note A' }));
-  expect(await screen.findByRole('button', { name: 'Move item: Note A' })).toBeInTheDocument();
+  await waitFor(() => expect(draggable('Note A')).toBe(true));
   mouseClick(screen.getByText('Body of B'));
   await waitFor(() => expect(card('item-2')).toHaveAttribute('data-editing'));
   expect(onOpen).not.toHaveBeenCalled();
@@ -382,47 +385,51 @@ it('removes a divider alone, keeping its items, and offers no Edit or open on it
   expect(onRemove).toHaveBeenCalledWith('h1');
 });
 
-/** The lane inside the drag context the compilation view gives it, storing where a drop leaves the items. */
+/** The lane inside the drag context and reorder the compilation view gives it, storing where a move leaves the items. */
 function DragHarness({ start, onMoved }: { start: CompilationRow; onMoved: (ids: string[]) => void; }) {
-  const sensors = useSensors(useSensor(KeyboardSensor, { coordinateGetter: screenKeyboardCoordinates }));
-  return createElement(DndContext, {
-    sensors,
-    collisionDetection: screenCollision,
-    onDragEnd: ({ active, over }) => {
-      if (!over || active.id === over.id || start.kind !== 'custom') return;
-      const moved = moveCompilationItem({ rows: [start] }, String(active.id), start.id, start.items.findIndex(item => item.id === over.id)).rows[0];
-      if (moved.kind === 'custom') onMoved(moved.items.map(item => item.id));
-    },
-  }, lane({ row: start }));
+  const [current, setCurrent] = useState(start);
+  const reorder = (id: string, target: string) => {
+    if (current.kind !== 'custom') return;
+    const moved = moveCompilationItem({ rows: [current] }, id, current.id, current.items.findIndex(item => item.id === target)).rows[0];
+    setCurrent(moved);
+    if (moved.kind === 'custom') onMoved(moved.items.map(item => item.id));
+  };
+  return createElement(DndContext, { collisionDetection: screenCollision, onDragEnd: ({ active, over }) => over && active.id !== over.id && reorder(String(active.id), String(over.id)) }, createElement(CompilationMoveContext.Provider, { value: ({ id, target }) => reorder(id, target) }, lane({ row: current })));
 }
 
-it('moves a card across a divider into the next chapter, and a divider alone, with the keyboard', async () => {
-  // Each slot of the strip sits 200px right of the one before it.
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function(this: HTMLElement) {
-    const slot = this.closest('.screen-card-slot');
-    const index = slot ? [...slot.parentElement!.children].indexOf(slot) : 0;
-    return { x: index * 200, y: 0, left: index * 200, top: 0, width: 180, height: 300, right: index * 200 + 180, bottom: 300, toJSON() {} } as DOMRect;
-  });
-  const drag = async (label: string, presses: number) => {
-    const handle = screen.getByRole('button', { name: label });
-    handle.focus();
-    fireEvent.keyDown(handle, { code: 'Space', key: ' ' });
-    // The sensor listens for the moves from the next task on.
-    await act(() => new Promise(resolve => setTimeout(resolve, 0)));
-    for (let n = 0; n < presses; n++) await act(async () => void fireEvent.keyDown(handle, { code: 'ArrowRight', key: 'ArrowRight' }));
-    await act(async () => void fireEvent.keyDown(handle, { code: 'Space', key: ' ' }));
-  };
+const altArrow = (target: Element, key: string) => fireEvent.keyDown(target, { key, code: key, altKey: true });
+
+it('drags a card by its header and a divider by itself, with no grip button', async () => {
+  render(createElement(DragHarness, { start: chaptered, onMoved: vi.fn() }), { wrapper });
+  await waitFor(() => expect(screen.getByText('Note A')).toBeInTheDocument());
+  expect(screen.queryByRole('button', { name: /^Move (item|chapter heading):/ })).not.toBeInTheDocument();
+  const sortable = (id: string) => vi.mocked(useSortable).mock.results.filter((_, index) => vi.mocked(useSortable).mock.calls[index][0].id === id).at(-1)?.value as ReturnType<typeof useSortable>;
+  const header = card('item-1').querySelector('.screen-card-header')!;
+  expect(header).toHaveAttribute('data-drag');
+  expect(Object.keys(sortable('item-1').listeners ?? {})).toContain('onPointerDown');
+  expect(screen.getByRole('button', { name: 'Note A' })).toHaveAttribute('aria-keyshortcuts', 'Alt+ArrowLeft Alt+ArrowRight');
+  expect(screen.getByRole('group', { name: 'Move chapter heading: External meetings' })).toHaveAttribute('data-drag');
+});
+
+it('moves a card across a divider into the next chapter, and a divider alone, with Alt+arrows', async () => {
   const moved = vi.fn();
   render(createElement(DragHarness, { start: chaptered, onMoved: moved }), { wrapper });
   await waitFor(() => expect(screen.getByText('Note A')).toBeInTheDocument());
-  await drag('Move item: Note A', 1);
+  const title = screen.getByRole('button', { name: 'Note A' });
+  title.focus();
+  altArrow(title, 'ArrowRight');
   await waitFor(() => expect(moved).toHaveBeenLastCalledWith(['h1', 'h2', 'item-1', 'item-2']));
-  cleanup();
-  render(createElement(DragHarness, { start: chaptered, onMoved: moved }), { wrapper });
-  await waitFor(() => expect(screen.getByText('Note A')).toBeInTheDocument());
-  await drag('Move chapter heading: External meetings', 1);
+  // The moved card keeps keyboard focus, and moves back the other way.
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Note A' })).toHaveFocus());
+  altArrow(screen.getByRole('button', { name: 'Note A' }), 'ArrowLeft');
+  await waitFor(() => expect(moved).toHaveBeenLastCalledWith(['h1', 'item-1', 'h2', 'item-2']));
+  // Plain arrows and the cross axis do nothing.
+  moved.mockClear();
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Note A' }), { key: 'ArrowRight', code: 'ArrowRight' });
+  altArrow(screen.getByRole('button', { name: 'Note A' }), 'ArrowDown');
+  expect(moved).not.toHaveBeenCalled();
+  altArrow(screen.getByRole('group', { name: 'Move chapter heading: External meetings' }), 'ArrowRight');
   await waitFor(() => expect(moved).toHaveBeenLastCalledWith(['h1', 'item-1', 'item-2', 'h2']));
-  vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockRestore();
 });
 
 it('offers Arrange contents on a writable custom compilation', async () => {

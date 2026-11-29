@@ -1,8 +1,10 @@
 import { Tooltip } from './Tooltip.js';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { AlertCircle, GripVertical } from 'lucide-react';
+import { CSS } from '@dnd-kit/utilities';
+import { AlertCircle } from 'lucide-react';
 import type { BookEntry } from '../lib/book-chapters.js';
+import { moveShortcuts, moveStep, moveTarget, useCompilationMove, useKeptFocus } from '../lib/compilation-move.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { Button } from './Button.js';
 
@@ -23,10 +25,33 @@ interface ContentsDragItem {
   chapterId?: string;
 }
 
-/** The contents keep the entry in view visible. Each entry jumps to its section; orderable entries also have a separate handle. */
+/** A movable row and the plain rows it carries: a folder's note sections move with their folder. */
+interface ContentsGroup {
+  entry: BookEntry;
+  dragItem?: ContentsDragItem;
+  sections: BookEntry[];
+}
+
+function contentsGroups(entries: readonly BookEntry[], dragItems: ReadonlyMap<string, ContentsDragItem> | undefined): ContentsGroup[] {
+  const groups: ContentsGroup[] = [];
+  for (const entry of entries) {
+    const owner = groups.at(-1);
+    if (owner?.dragItem && entry.anchor.startsWith(`${owner.entry.anchor}/`)) owner.sections.push(entry);
+    else groups.push({ entry, dragItem: dragItems?.get(entry.anchor), sections: [] });
+  }
+  return groups;
+}
+
+/**
+ * The contents keep the entry in view visible. Each entry jumps to its section; an orderable entry is dragged by its
+ * whole row once the pointer moves (a long press on touch), or moved one place with Alt+Up/Down.
+ */
 export function BookContents({ entries, dragItems, active, hasMore, loadingMore, onLoadMore, onJump }: BookContentsProps) {
   const { t } = useTranslation();
   const nav = useRef<HTMLElement>(null);
+  const move = useCompilationMove();
+  const order = dragItems ? [...dragItems.values()] : [];
+  const keep = useKeptFocus(order.map(item => item.id).join('\n'));
   // The list scrolls itself, not the page, to keep the highlighted entry visible.
   useEffect(() => {
     const list = nav.current;
@@ -36,42 +61,49 @@ export function BookContents({ entries, dragItems, active, hasMore, loadingMore,
     if (entry.top < bounds.top) list.scrollTop -= bounds.top - entry.top;
     else if (entry.bottom > bounds.bottom) list.scrollTop += entry.bottom - bounds.bottom;
   }, [active]);
+  const titles = new Map(entries.flatMap(entry => {
+    const item = dragItems?.get(entry.anchor);
+    return item ? [[item.id, entry.title] as const] : [];
+  }));
+  const moveByKey = (event: KeyboardEvent<HTMLElement>, item: ContentsDragItem) => {
+    const step = moveStep(event, 'vertical');
+    if (!step || !move) return;
+    event.preventDefault();
+    const target = moveTarget(order, item.id, step);
+    if (!target) return;
+    keep(event.currentTarget);
+    move({ id: item.id, target: target.id, title: titles.get(item.id) ?? item.id, targetTitle: titles.get(target.id) ?? target.id, after: step > 0 });
+  };
+  const jump = (entry: BookEntry, item?: ContentsDragItem) => (
+    <Tooltip label={entry.title}>
+      <button type='button' className='compilation-book-jump' aria-current={entry.anchor === active ? 'location' : undefined} aria-keyshortcuts={item && move ? moveShortcuts('vertical') : undefined} onClick={() => onJump(entry.anchor)} onKeyDown={item ? event => moveByKey(event, item) : undefined}>
+        <span>{entry.title}</span>
+        {entry.missing && <AlertCircle size={13} role='img' aria-label={t('screen.missing')} />}
+      </button>
+    </Tooltip>
+  );
   return (
     <nav ref={nav} className='compilation-book-contents' aria-label={t('book.contents')}>
-      <SortableContext items={dragItems ? [...dragItems.values()].map(item => item.id) : []} strategy={verticalListSortingStrategy}>
-        <ol>
-          {entries.map(entry => {
-            const dragItem = dragItems?.get(entry.anchor);
-            const jump = (
-              <Tooltip label={entry.title}>
-                <button type='button' className='compilation-book-jump' aria-current={entry.anchor === active ? 'location' : undefined} onClick={() => onJump(entry.anchor)}>
-                  <span>{entry.title}</span>
-                  {entry.missing && <AlertCircle size={13} role='img' aria-label={t('screen.missing')} />}
-                </button>
-              </Tooltip>
-            );
-            return dragItem ? <SortableContentsRow key={entry.anchor} entry={entry} dragItem={dragItem}>{jump}</SortableContentsRow> : <li key={entry.anchor} data-level={entry.level} data-heading={entry.heading || undefined}>{jump}</li>;
-          })}
-        </ol>
+      <SortableContext items={order.map(item => item.id)} strategy={verticalListSortingStrategy}>
+        <ol>{contentsGroups(entries, dragItems).map(({ entry, dragItem, sections }) => dragItem ? <SortableContentsRow key={entry.anchor} entry={entry} dragItem={dragItem} sections={sections} render={jump} /> : <li key={entry.anchor} data-level={entry.level} data-heading={entry.heading || undefined}>{jump(entry)}</li>)}</ol>
       </SortableContext>
       {hasMore && <Button type='button' className='compilation-book-load-more' disabled={loadingMore} onClick={onLoadMore}>{t('book.loadMore')}</Button>}
     </nav>
   );
 }
 
-/** The drop target is tinted rather than shifting rows: plain folder sub-sections must stay with their parent. */
-function SortableContentsRow({ entry, dragItem, children }: { entry: BookEntry; dragItem: ContentsDragItem; children: ReactNode; }) {
-  const { t } = useTranslation();
+/** The whole row is the drag activator; rows shift to open the gap, and a folder's note sections travel with their row. */
+function SortableContentsRow({ entry, dragItem, sections, render }: { entry: BookEntry; dragItem: ContentsDragItem; sections: readonly BookEntry[]; render: (entry: BookEntry, item?: ContentsDragItem) => ReactNode; }) {
   const { id, chapterId } = dragItem;
   const sort = useSortable({ id, data: { chapterId, title: entry.title } });
+  const style = { transform: CSS.Translate.toString(sort.transform), transition: sort.transition };
+  const dragging = sort.isDragging || undefined;
   /* eslint-disable react/refs -- dnd-kit exposes callback refs and render state, not values read from refs. */
   return (
-    <li ref={sort.setNodeRef} data-level={entry.level} data-heading={entry.heading || undefined} data-drop-target={sort.isOver && !sort.isDragging || undefined} data-dragging={sort.isDragging || undefined}>
-      <Button type='button' size='icon' ref={sort.setActivatorNodeRef} {...sort.attributes} {...sort.listeners} className='screen-drag-handle' data-key-scope='book-reorder' aria-label={`${t(entry.heading ? 'compilation.moveChapter' : 'screen.moveItem')}: ${entry.title}`}>
-        <GripVertical size={14} aria-hidden='true' />
-      </Button>
-      {children}
-    </li>
+    <>
+      <li ref={sort.setNodeRef} {...sort.listeners} className='compilation-book-movable' style={style} data-level={entry.level} data-heading={entry.heading || undefined} data-dragging={dragging}>{render(entry, dragItem)}</li>
+      {sections.map(section => <li key={section.anchor} style={style} data-level={section.level} data-dragging={dragging}>{render(section)}</li>)}
+    </>
   );
   /* eslint-enable react/refs */
 }

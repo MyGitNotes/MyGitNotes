@@ -872,6 +872,8 @@ export const en = {
   // Compilation chapters (章／節), heading-anchored items and dynamic grouping
   'book.emptyChapter': 'No items in this chapter',
   'compilation.moveChapter': 'Move chapter heading',
+  'compilation.movedBefore': '{title} moved before {target}',
+  'compilation.movedAfter': '{title} moved after {target}',
   'compilation.removeChapter': 'Remove chapter heading (items stay)',
   'compilation.arrange': 'Arrange contents',
   'compilation.arrangeHint': 'Starts from the current contents. Drag a row by its handle, or focus the handle and use Space and the arrow keys. A chapter holds the items after its heading, up to the next one.',
