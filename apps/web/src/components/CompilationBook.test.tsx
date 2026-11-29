@@ -391,6 +391,38 @@ it('ends the contents list with Load more chapters while a paging dynamic compil
   expect(screen.queryByRole('button', { name: 'Load more chapters' })).not.toBeInTheDocument();
 });
 
+// Owner report (0.53.0): 「背景 loading 好像也沒在跑」: a dynamic compilation's later members came only once the reader reached the end.
+it("reads a dynamic compilation's next batch while the end of the book is still two screens away, not once the reader is there", async () => {
+  const observers: { target: Element; root: Element | Document | null | undefined; margin: string | undefined; notify: () => void; }[] = [];
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(private callback: IntersectionObserverCallback, private options: IntersectionObserverInit = {}) {}
+      observe(target: Element) {
+        observers.push({ target, root: this.options.root, margin: this.options.rootMargin, notify: () => this.callback([{ isIntersecting: true, target } as unknown as IntersectionObserverEntry], this as unknown as IntersectionObserver) });
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  const scrolls = document.head.appendChild(document.createElement('style'));
+  scrolls.textContent = '.compilation-book { overflow-y: auto; }';
+  const loadMore = vi.fn();
+  laneOverride.current = { notes: [noteA] as never, loading: false, error: '', hasMore: true, loadingMore: false, loadMore };
+  const dynamic: CompilationRow = { id: 'live', path: 'notes/nb1/live.compilation.yml', name: 'Live', view: 'book', notebookId: 'nb1', kind: 'dynamic', source: { kind: 'tag', tag: 'clue', notebookId: 'nb1' }, sort: { field: 'title', order: 'asc' } };
+  try {
+    render(book({ row: dynamic }), { wrapper });
+    const sentinel = await waitFor(() => observers.find(observer => observer.target.matches('.screen-lane-sentinel'))!);
+    expect(sentinel.root).toBe(document.querySelector('.compilation-book'));
+    expect(sentinel.margin).toBe('200% 200% 200% 200%');
+    expect(loadMore).not.toHaveBeenCalled();
+    sentinel.notify();
+    expect(loadMore).toHaveBeenCalledTimes(1);
+  } finally {
+    scrolls.remove();
+  }
+});
+
 it('moves the contents into a drawer behind a Contents button: choosing an entry closes it and jumps, Escape or the close button returns focus', async () => {
   render(book(), { wrapper });
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Chapter One' })).toBeInTheDocument());

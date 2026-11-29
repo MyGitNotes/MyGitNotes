@@ -211,7 +211,7 @@ export function CompilationLane({ row, dragDisabled, disabled, study, facets, no
           {items.length > 0 && !laneNotes.loading && <InsertEnd place='lane' />}
           {laneNotes.error && <p role='alert' className='screen-error'>{laneNotes.error}</p>}
           {laneNotes.loading && <LoadingStatus className='screen-lane-empty'>{t('notes.loading')}</LoadingStatus>}
-          <NoteListSentinel hasMore={laneNotes.hasMore} loading={laneNotes.loadingMore} error={laneNotes.error} onLoadMore={laneNotes.loadMore} className='screen-lane-sentinel' />
+          <NoteListSentinel hasMore={laneNotes.hasMore} loading={laneNotes.loadingMore} error={laneNotes.error} onLoadMore={laneNotes.loadMore} className='screen-lane-sentinel' ahead />
           {!contentItems(items).length && !laneNotes.loading && (
             <div className='screen-lane-empty'>
               {t(row.kind === 'custom' ? 'screen.emptyCustom' : 'screen.emptyDynamic')}

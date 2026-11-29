@@ -302,6 +302,44 @@ it('stops making renderings once the lane goes, and makes none for thumbnails', 
   expect(idle.callbacks.size).toBe(0);
 });
 
+/** Intersection observers the page makes, with what they watch and from where; `notify` says the target came within the margin. */
+function watchedObservers() {
+  const observers: { target: Element; root: Element | Document | null | undefined; margin: string | undefined; notify: () => void; }[] = [];
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(private callback: IntersectionObserverCallback, private options: IntersectionObserverInit = {}) {}
+      observe(target: Element) {
+        observers.push({ target, root: this.options.root, margin: this.options.rootMargin, notify: () => this.callback([{ isIntersecting: true, target } as unknown as IntersectionObserverEntry], this as unknown as IntersectionObserver) });
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  return observers;
+}
+
+it("reads a dynamic compilation's next members while the end of the lane is still two lane widths away, not once the reader is there", async () => {
+  const observers = watchedObservers();
+  const scrolls = document.head.appendChild(document.createElement('style'));
+  scrolls.textContent = '.screen-lane-strip { overflow-x: auto; }';
+  const dynamic: CompilationRow = { id: 'row-2', path: 'notes/nb1/live.compilation.yml', name: 'Live', view: 'small', notebookId: 'nb1', kind: 'dynamic', source: { kind: 'folder', path: 'notes/nb1', recursive: true, notebookId: 'nb1' } };
+  const page = (name: string, nextCursor?: string) => new Response(JSON.stringify({ revision: REVISION, total: 2, nextCursor, notes: [{ id: name, path: `notes/nb1/${name}.md`, notebookId: 'nb1', title: `Note ${name}`, content: `Body of ${name}`, tags: [], metadata: {} }] }), { headers: { 'Content-Type': 'application/json' } });
+  vi.mocked(fetch).mockImplementation(async input => String(input).includes('cursor=next') ? page('b') : page('a', 'next'));
+  try {
+    render(lane({ row: dynamic }), { wrapper });
+    await screen.findByText('Note a');
+    const sentinel = await waitFor(() => observers.find(observer => observer.target.matches('.screen-lane-sentinel'))!);
+    expect(sentinel.root).toBe(document.querySelector('.screen-lane-strip'));
+    expect(sentinel.margin).toBe('200% 200% 200% 200%');
+    expect(screen.queryByText('Note b')).toBeNull();
+    act(() => sentinel.notify());
+    expect(await screen.findByText('Note b')).toBeInTheDocument();
+  } finally {
+    scrolls.remove();
+  }
+});
+
 it('drags a card by its header row only', async () => {
   const onDragStart = vi.fn();
   render(createElement(DndContext, { onDragStart }, lane({ row: two, onRemove: vi.fn() })), { wrapper });
