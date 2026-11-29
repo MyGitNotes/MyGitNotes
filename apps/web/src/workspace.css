@@ -160,12 +160,13 @@
 .compilation-book-turn-label { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--color-muted); }
 .compilation-book-turn-title { max-width: 100%; overflow: hidden; font-weight: 600; color: var(--color-primary); text-overflow: ellipsis; white-space: nowrap; }
 .compilation-book-view[data-reading='paged'] .compilation-book { overscroll-behavior-x: contain; }
-/* A paged book's page reads as a Focus pane's note: no section frame or heading row around it, the note's own width. */
-.compilation-book > .compilation-book-section[data-page] { max-width: none; border: 0; border-radius: 0; background: transparent; }
-.compilation-book-section[data-page] { position: relative; }
-.compilation-book-section[data-page] > .compilation-book-heading-row { border-bottom: 0; }
-/* A note page's heading is for the contents, a page turn's focus and a screen reader; the note's own text is what shows. */
-.compilation-book-heading-row.compilation-book-page-title { position: absolute; top: 0; left: 0; width: 1px; height: 1px; margin: 0; padding: 0; overflow: hidden; border: 0; clip-path: inset(50%); white-space: nowrap; }
+/* A paged book reads as a Focus pane: the body is the pane's ground with no page container, a note page has no section frame, its
+   title row is the pane's, and the note's card is the editor's own at the pane's width (the rail's room is the body's, not the card's). */
+.compilation-book-view[data-reading='paged'] .compilation-book { gap: 0; padding-top: 0; background: var(--color-bg); }
+.compilation-book > .compilation-book-section[data-page] { --overview-rail-space: 0px; max-width: none; border: 0; border-radius: 0; background: transparent; }
+.compilation-book-view[data-reading='paged'] .compilation-book > .compilation-book-pager { max-width: 912px; margin: 8px auto 0; padding-inline: 16px; }
+.compilation-book-page-head { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 45px; }
+.compilation-book-page-head > .compilation-book-heading { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; font-family: inherit; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 767px), (pointer: coarse) { .compilation-book-bar .compilation-book-contents-button { min-height: 44px; } .screen-lane-heading .compilation-list-button { width: 44px; height: 44px; } .compilation-book-modes > .toolbar-icon-button { width: 44px; height: 44px; } }
 .compilation-book-layout { display: grid; flex: 1 1 auto; grid-template-columns: minmax(160px, 240px) minmax(0, 1fr); gap: 16px; min-height: 0; }
 .compilation-book-contents { min-height: 0; overflow-y: auto; padding: 2px 4px 16px 8px; font-size: 13px; }

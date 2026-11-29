@@ -606,15 +606,15 @@ it('reads continuously until this device picks paging, and keeps the choice in t
 });
 
 // Owner (2026-11-29): 「我現在切換成分頁，一次應該就只看一篇。這樣的話分頁模式就不需要有頁 container。讀到最後再出現上下頁的切換，和一般文件一樣」.
-it('shows one note per page as a Focus pane shows it, with no section frame or heading row, and ends the page with Previous and Next named by their titles, disabled at the ends', async () => {
+it('shows one note per page as a Focus pane shows it, with no section frame, and ends the page with Previous and Next named by their titles, disabled at the ends', async () => {
   writeBookReadingMode('paged');
   nearSlots.all = true;
   render(book(), { wrapper });
   await waitFor(() => expect(plainTitle()).toEqual(['Note A']));
   const page = chapters()[0];
   expect(page).toHaveAttribute('data-page');
-  // Its heading row is out of sight, and its title no button: the note's own text is what shows.
-  expect(page.querySelector('.compilation-book-heading-row')).toHaveClass('compilation-book-page-title');
+  // No section heading row: the page has the Focus pane's title row instead, its title text and no button.
+  expect(page.querySelector('.compilation-book-heading-row')).toBeNull();
   expect(within(within(page).getByRole('heading', { level: 2 })).queryByRole('button')).not.toBeInTheDocument();
   // The note's editor is a Focus pane's, not a section's continuous one.
   await waitFor(() => expect(continuity.get('notes/nb1/a.md')).toBe(false));
@@ -820,6 +820,26 @@ it('opens paged on the chapter that edits without remounting its editor, so noth
   expect(screen.getByLabelText('Note content')).toBe(editor);
   expect(editor).toHaveValue('typed and not yet saved');
   expect(toggle).toHaveFocus();
+});
+
+// Coordinator review of b7619978: paged showed no title at all, so only the contents said which note was open.
+it("heads a note page with the Focus pane's title row: the note's title as its editor names it, and its status read only", async () => {
+  writeBookReadingMode('paged');
+  nearSlots.all = true;
+  laneOverride.current = lane([{ ...noteA, status: 'todo' }, noteB]);
+  render(book({ row: pairRow }), { wrapper });
+  await waitFor(() => expect(plainTitle()).toEqual(['Note A']));
+  const head = chapters()[0].querySelector<HTMLElement>('.compilation-book-page-head')!;
+  expect(head).toBeInTheDocument();
+  expect(head).toHaveClass('border-b', 'bg-sidebar/60');
+  // The heading is the row's own, visible, and follows the editor's title.
+  const heading = within(head).getByRole('heading', { level: 2 });
+  await waitFor(() => expect(heading).toHaveTextContent('Editing notes/nb1/a.md'));
+  expect(heading).toHaveAttribute('data-book-anchor', 'chapter:item-1');
+  expect(within(head).getByRole('combobox', { name: 'Status' })).toBeDisabled();
+  fireEvent.click(next());
+  await waitFor(() => expect(plainTitle()).toEqual(['Note B']));
+  expect(within(chapters()[0].querySelector<HTMLElement>('.compilation-book-page-head')!).queryByRole('combobox')).toBeNull();
 });
 
 it("pages a folder's notes one by one, each a page of its own without the folder's frame", async () => {

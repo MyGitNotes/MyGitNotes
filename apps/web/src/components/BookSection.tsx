@@ -10,6 +10,7 @@ import { youtubeLabels } from '../lib/youtube-embed.js';
 import { InlineNoteSlot, type InlineNoteSlotParts } from './InlineNoteSlot.js';
 import { LoadingStatus } from './LoadingStatus.js';
 import { NoteHtml } from './NoteHtml.js';
+import { NoteStatusSelect } from './NoteStatusSelect.js';
 
 export interface BookSectionProps {
   /** The heading's anchor in the book body. */
@@ -18,7 +19,7 @@ export interface BookSectionProps {
   slot: string;
   /** 2 for a chapter, 3 for an item under a chapter heading or a note listed under a folder chapter, 4 for a note of a folder under a chapter heading. */
   level: 2 | 3 | 4;
-  /** The note is a paged book's page: it reads as a Focus pane's note does, with no section frame and its heading out of sight. */
+  /** The note is a paged book's page: it reads as a Focus pane's note does, under the pane's title row and with no section frame. */
   page?: boolean;
   note: NoteListItem;
   /** Whether the compilation can be edited; the note's own repository must allow it too. */
@@ -30,7 +31,8 @@ export interface BookSectionProps {
 }
 
 /** The frame of a section: its heading row, then the note. It reports the live title upward, which a render prop cannot do. */
-function SectionFrame({ anchor, level, page, parts, noteTitle, onOpenZoom, onLiveTitle }: Pick<BookSectionProps, 'anchor' | 'level' | 'page' | 'onOpenZoom' | 'onLiveTitle'> & { parts: InlineNoteSlotParts; noteTitle: string; }) {
+function SectionFrame({ anchor, level, page, parts, noteTitle, status, onOpenZoom, onLiveTitle }: Pick<BookSectionProps, 'anchor' | 'level' | 'page' | 'onOpenZoom' | 'onLiveTitle'> & { parts: InlineNoteSlotParts; noteTitle: string; status?: string; }) {
+  const { t } = useTranslation();
   const { title, body, frameProps } = parts;
   const live = title === noteTitle ? undefined : title;
   useEffect(() => {
@@ -38,19 +40,30 @@ function SectionFrame({ anchor, level, page, parts, noteTitle, onOpenZoom, onLiv
     return () => onLiveTitle(anchor, undefined);
   }, [anchor, live, onLiveTitle]);
   const Heading = (['h2', 'h3', 'h4'] as const)[level - 2];
-  // A page reads as a Focus pane's note: its heading stays for the contents, a page turn's focus and a screen reader, out of sight. The
-  // section keeps its shape either way, so turning a section into a page keeps its editor mounted.
+  // A page reads as a Focus pane's note: the pane's title row (the title, its status read only), then the note's own card. The section
+  // keeps its shape either way, so turning a section into a page keeps its editor mounted.
   return (
     <section className='compilation-book-section' data-level={level} data-page={page ? '' : undefined} {...frameProps}>
-      <div className={page ? 'compilation-book-heading-row compilation-book-page-title' : 'compilation-book-heading-row'}>
-        <Heading className='compilation-book-heading' data-book-anchor={anchor} tabIndex={-1}>
-          {page ? <span>{title}</span> : (
-            <Tooltip label={title}>
-              <button type='button' className='compilation-book-title' onClick={onOpenZoom}>{title}</button>
-            </Tooltip>
-          )}
-        </Heading>
-      </div>
+      {page
+        ? (
+          <div className='compilation-book-page-head px-4 py-2 border-b border-line bg-sidebar/60'>
+            <Heading className='compilation-book-heading note-title font-semibold text-fg text-sm' data-book-anchor={anchor} tabIndex={-1}>
+              <Tooltip label={title}>
+                <span>{title}</span>
+              </Tooltip>
+            </Heading>
+            {status && <NoteStatusSelect status={status} statuses={[]} readOnly onChange={() => {}} label={t('editor.status')} />}
+          </div>
+        )
+        : (
+          <div className='compilation-book-heading-row'>
+            <Heading className='compilation-book-heading' data-book-anchor={anchor} tabIndex={-1}>
+              <Tooltip label={title}>
+                <button type='button' className='compilation-book-title' onClick={onOpenZoom}>{title}</button>
+              </Tooltip>
+            </Heading>
+          </div>
+        )}
       {body}
     </section>
   );
@@ -67,5 +80,5 @@ export function BookSection({ anchor, slot, level, page = false, note, writable,
   const html = useMemo(() => typeof note.content === 'string' ? renderNoteKept(note.content, note.path, tableLabel, youtubeLabels(t), note.notebookId, { slides: slides ? 'preview' : undefined, noteLang, sourceLines: true }) : '', [note.content, note.path, note.notebookId, tableLabel, t, slides, noteLang]);
   /* eslint-enable react/preserve-manual-memoization */
   const reading = typeof note.content === 'string' ? <NoteHtml className='prose-custom screen-markdown' html={html} notebookId={note.notebookId} /> : <LoadingStatus className='screen-summary'>{t('notes.loading')}</LoadingStatus>;
-  return <InlineNoteSlot slot={slot} notebookId={note.notebookId} path={note.path} title={note.title} writable={writable && !editorProps({ ...note, content: note.content ?? '' }).readOnly} layout='grow' page={page} reading={reading} source={note.content} onOpenZoom={onOpenZoom}>{parts => <SectionFrame anchor={anchor} level={level} page={page} parts={parts} noteTitle={note.title} onOpenZoom={onOpenZoom} onLiveTitle={onLiveTitle} />}</InlineNoteSlot>;
+  return <InlineNoteSlot slot={slot} notebookId={note.notebookId} path={note.path} title={note.title} writable={writable && !editorProps({ ...note, content: note.content ?? '' }).readOnly} layout='grow' page={page} reading={reading} source={note.content} onOpenZoom={onOpenZoom}>{parts => <SectionFrame anchor={anchor} level={level} page={page} parts={parts} noteTitle={note.title} status={note.status} onOpenZoom={onOpenZoom} onLiveTitle={onLiveTitle} />}</InlineNoteSlot>;
 }
