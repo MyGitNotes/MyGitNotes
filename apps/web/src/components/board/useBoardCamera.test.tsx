@@ -11,7 +11,8 @@ function Board({ phone }: { phone: boolean; }) {
   const camera = useBoardCamera({ board: BOARD, bounds: { x: 0, y: 0, w: 9000, h: 4000 }, loaded: true, phone });
   /* eslint-disable react/globals, react/refs -- The test probe captures the camera for assertions after React commits, and hands the viewport its ref as the board does. */
   latest = camera;
-  return <div ref={camera.viewport} />;
+  const { onPointerDown, onPointerMove, onPointerUp } = camera.handlers;
+  return <div ref={camera.viewport} onPointerDown={event => onPointerDown(event)} onPointerMove={onPointerMove} onPointerUp={onPointerUp} />;
   /* eslint-enable react/globals, react/refs */
 }
 
@@ -155,4 +156,23 @@ it('keeps a camera the person chose, and on a phone opens with the whole board i
   render(<Board phone />);
   expect(latest!.camera.zoom).toBeLessThan(.1);
   expect(readBoardCamera(BOARD)).toBeUndefined();
+});
+
+// iOS and iPadOS Safari send a two-finger pinch as touch pointers and gesture events both: the pointers zoom, once.
+it('zooms a touch pinch once though Safari also sends its gesture events', () => {
+  const { before } = renderAt();
+  const viewport = latest!.viewport.current!;
+  const gesture = (type: string, scale: number) => {
+    const event = new Event(type, { bubbles: true, cancelable: true });
+    Object.assign(event, { scale, clientX: 200, clientY: 300 });
+    fireEvent(viewport, event);
+    return event;
+  };
+  fireEvent.pointerDown(viewport, { pointerId: 1, pointerType: 'touch', isPrimary: true, clientX: 200, clientY: 300 });
+  fireEvent.pointerDown(viewport, { pointerId: 2, pointerType: 'touch', isPrimary: false, clientX: 300, clientY: 300 });
+  gesture('gesturestart', 1);
+  fireEvent.pointerMove(viewport, { pointerId: 2, pointerType: 'touch', clientX: 350, clientY: 300 });
+  expect(gesture('gesturechange', 1.5).defaultPrevented).toBe(false);
+  gesture('gestureend', 1.5);
+  expect(latest!.camera.zoom).toBeCloseTo(before.zoom * 1.5);
 });

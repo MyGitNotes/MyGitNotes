@@ -73,6 +73,9 @@ export function useBoardCamera({ board, bounds, loaded, phone = false }: { /** T
     return () => clearTimeout(timer);
   }, [state, board, size, placedFor]);
 
+  // Pointers down on the board: one pans once it moves past the threshold, two pinch.
+  const pointers = useRef(new Map<number, Point>());
+
   // Wheel, trackpad and Safari's pinch: React's wheel listener is passive, and the page must not scroll or zoom instead.
   useEffect(() => {
     const element = viewport.current;
@@ -120,10 +123,16 @@ export function useBoardCamera({ board, bounds, loaded, phone = false }: { /** T
       } else if (!event.deltaX && next.device !== 'trackpad') zoomAt(event, Math.exp(wheelZoomExponent(tick, unit)));
       else pan();
     };
-    // Safari's trackpad pinch: `scale` runs from 1 at the start of the gesture.
-    let scale = 1;
+    // Safari's trackpad pinch: `scale` runs from 1 at the start of the gesture. On a touch screen iOS sends a pinch as
+    // touch pointers too, which zoom it: a gesture that starts with fingers down is left to them, to its end.
+    let scale = 1, touch = false;
     const gesture = (event: Event) => {
       if (inDialog(event)) return;
+      if (event.type === 'gesturestart') touch = pointers.current.size > 0;
+      if (touch || pointers.current.size) {
+        if (event.type === 'gestureend') touch = false;
+        return;
+      }
       event.preventDefault();
       const { scale: next, clientX, clientY } = event as Event & { scale: number; clientX: number; clientY: number; };
       if (event.type === 'gesturestart') {
@@ -143,8 +152,6 @@ export function useBoardCamera({ board, bounds, loaded, phone = false }: { /** T
     };
   }, [move]);
 
-  // Pointers down on the board: one pans once it moves past the threshold, two pinch.
-  const pointers = useRef(new Map<number, Point>());
   const panning = useRef(false);
   const tap = useRef<(() => void) | undefined>(undefined);
   const suppressClick = useRef(false);
