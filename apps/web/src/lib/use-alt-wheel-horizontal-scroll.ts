@@ -30,6 +30,10 @@ function nestedScroller(target: EventTarget | null, root: HTMLElement, selector:
  *
  * With `holdWithin`, Alt+wheel over an element inside a match (the note's text) with nothing to scroll sideways is cancelled too: holding
  * Alt there never scrolls the note up or down.
+ *
+ * `targetRef` must be an element with a box. Chrome asks the page whether to cancel a wheel event only over the boxes of elements with a
+ * blocking wheel listener; over an element with `display: contents` it scrolls without asking, so the note scrolled up or down while its
+ * table scrolled sideways. Such a target throws.
  */
 export function useAltWheelHorizontalScroll(targetRef: ElementRef, scrollerRef: ElementRef, nestedSelector?: string, enabled = true, holdWithin?: string) {
   useEffect(() => {
@@ -37,6 +41,7 @@ export function useAltWheelHorizontalScroll(targetRef: ElementRef, scrollerRef: 
     const target = targetRef.current;
     const scroller = scrollerRef.current;
     if (!target || !scroller) return;
+    if (getComputedStyle(target).display === 'contents') throw new Error('Alt+wheel scrolling needs an element with a box: Chrome cannot cancel wheel events over display: contents.');
     let latched: { scroller: HTMLElement; until: number; } | null = null;
 
     const wheel = (event: WheelEvent) => {

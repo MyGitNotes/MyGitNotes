@@ -93,6 +93,15 @@ describe('Alt wheel horizontal scrolling', () => {
     const { added } = setup(false, false);
     expect(added).not.toHaveBeenCalled();
   });
+  // Boss: Alt+wheel over a table or diagram in the editor still scrolled the note up or down, since Chrome cannot cancel a wheel event
+  // over the display: contents surface the listener sat on.
+  it('refuses a target without a box, over which Chrome cannot cancel the wheel', () => {
+    const host = box('div', 'surface');
+    host.style.display = 'contents';
+    document.body.append(host);
+    /* eslint-disable-next-line react-hooks/rules-of-hooks -- The mocked useEffect runs the effect at once. */
+    expect(() => useAltWheelHorizontalScroll({ current: host }, { current: host }, '.prose-custom *')).toThrow(/display: contents/);
+  });
   it('leaves events already handled by a nested scroller alone', () => {
     const { host, text } = setup(false);
     text.addEventListener('wheel', event => event.preventDefault());

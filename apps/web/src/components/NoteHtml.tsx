@@ -4,6 +4,7 @@ import { loadLucideIcons } from '../lib/icons/lucide-registry.js';
 import { useMermaidDiagrams } from '../lib/use-mermaid-diagrams.js';
 import { usePdfFigures } from '../lib/use-pdf-figures.js';
 import { useQrCodes } from '../lib/use-qrcodes.js';
+import { useAltWheelHorizontalScroll } from '../lib/use-alt-wheel-horizontal-scroll.js';
 
 /** A surface nothing is drawn on. */
 const UNDRAWN = { current: null };
@@ -18,6 +19,8 @@ export function NoteHtml({ html, className, notebookId, untrusted = false }: { h
   useMermaidDiagrams(untrusted ? UNDRAWN : surface, html);
   usePdfFigures(untrusted ? UNDRAWN : surface, html);
   useQrCodes(untrusted ? UNDRAWN : surface, html);
+  // Alt+wheel scrolls the sideways scroller under the pointer (a table, a diagram, a code block) and never the note up or down.
+  useAltWheelHorizontalScroll(surface, surface, '[data-markdown-view] *', true, '[data-markdown-view]');
   // Icons named in the note draw once their set has loaded; this surface may have been mounted after the load finished.
   useEffect(() => {
     if (!html.includes('lucide-icon-pending')) return;

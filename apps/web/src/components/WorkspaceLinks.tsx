@@ -12,7 +12,6 @@ import { notebookRoute, noteRoute, parseWorkspaceRoute } from '../lib/routes.js'
 import { headingSlug, notebookOfPath, resolveWorkspaceHref } from '../lib/workspace-links.js';
 import { WorkspaceDialog } from './WorkspaceDialog.js';
 import { useTranslation } from '../lib/i18n/index.js';
-import { useAltWheelHorizontalScroll } from '../lib/use-alt-wheel-horizontal-scroll.js';
 import { keyedLink, linkAliases, linkedNote, linkScope, useLinkedNotePreload } from '../lib/use-linked-note-preload.js';
 import { DEMO_BASE, useDemo } from '../lib/demo.js';
 import { newTabRel } from '../lib/same-origin.js';
@@ -41,9 +40,6 @@ export function WorkspaceLinks({ notebooks, folders, children, onOpenNote }: {
   const scope = useNoteQueryScope();
   const before = useRef(new Set<BeforeNavigate>());
   const surfaceRef = useRef<HTMLDivElement>(null);
-  // Every sideways scroller in a note's text (a table, a diagram, a code block, one inside a directive) takes Alt+wheel; elsewhere in a note's
-  // reading view or editor, Alt+wheel does nothing rather than scroll the note up or down.
-  useAltWheelHorizontalScroll(surfaceRef, surfaceRef, ':is(.prose-custom, .cm-content) *', true, '.prose-custom, .cm-editor');
   useNoteYouTubeEmbed(surfaceRef);
   useLinkedNotePreload(surfaceRef, notebooks);
   const [error, setError] = useState('');

@@ -47,6 +47,7 @@ import { isOutlinePath } from '@mygitnotes/core/outline';
 import { applyOutlineCommand, outlineKeymap } from './live-markdown/outline-commands.js';
 import { outlineDrag } from './live-markdown/outline-drag.js';
 import { scrollbarPressGuard } from './live-markdown/scrollbar-press.js';
+import { useAltWheelHorizontalScroll } from '../lib/use-alt-wheel-horizontal-scroll.js';
 import type { OutlineCommand } from '../lib/outline-editing.js';
 import { textChange } from '../lib/text-change.js';
 import { blockInsertion } from '../lib/directive-editing.js';
@@ -131,6 +132,8 @@ export const LiveMarkdownEditor = forwardRef<LiveMarkdownHandle, Props>(({ conte
   const tableLabel = t('preview.scrollableTable'), pageLabel = t('editor.page');
   const location = useLocation();
   const host = useRef<HTMLDivElement>(null);
+  // Alt+wheel scrolls a drawn block's sideways scroller (a table, a diagram) and never the note up or down.
+  useAltWheelHorizontalScroll(host, host, '.cm-content *', true, '.cm-editor');
   const editor = useRef<EditorView>();
   const youtubeOwner = useRef('');
   /* eslint-disable react/refs -- The persistent CodeMirror view reads current callbacks and options through refs. */
