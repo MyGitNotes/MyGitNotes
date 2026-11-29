@@ -75,9 +75,23 @@ describe('editing the board', () => {
     expect(selected()).toEqual([]);
   });
 
-  it('frames a box selection from empty board: the cards and text it touches, no section it does not hold whole', async () => {
+  it('pans a plain empty-board drag in screen pixels without changing the selection', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(500);
     await ready();
-    drag(region(), [1300, 800], [20, 200]);
+    press(at('n1'), 50, 80);
+    const origin = () => region().style.backgroundPosition.split(' ').map(parseFloat);
+    const [x, y] = origin();
+    drag(region(), [700, 420], [745, 385]);
+    expect(origin()[0]).toBeCloseTo(x + 45);
+    expect(origin()[1]).toBeCloseTo(y - 35);
+    expect(selected()).toEqual(['card:n1']);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('Shift-drags a box from empty board: the cards and text it touches, no section it does not hold whole', async () => {
+    await ready();
+    drag(region(), [1300, 800], [20, 200], { shiftKey: true });
     expect(selected().sort()).toEqual(['card:n2', 'card:n5', 'text:t8k2m']);
     expect(save).not.toHaveBeenCalled();
   });
@@ -162,7 +176,7 @@ describe('editing the board', () => {
 
   it('deletes a section framed whole by a box, its cards staying with their arrows', async () => {
     await ready();
-    drag(region(), [-20, -20], [300, 400]);
+    drag(region(), [-20, -20], [300, 400], { shiftKey: true });
     expect(selected().sort()).toEqual(['card:n1', 'card:n2', 'section:h1']);
     fireEvent.keyDown(document.activeElement!, { key: 'Delete' });
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Delete section?' })).getByRole('button', { name: 'Delete section' }));

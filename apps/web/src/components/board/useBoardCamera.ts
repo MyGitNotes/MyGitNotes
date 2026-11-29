@@ -6,6 +6,9 @@ import { BOARD_FIT_RANGE, BOARD_ZOOM_MIN, type Camera, cameraAt, cameraCentre, f
 /** A press that moves farther than this, in CSS px, pans instead of clicking. */
 const PAN_THRESHOLD = 4;
 const SAVE_DELAY = 400;
+// WheelEvent has no device type. Line/page ticks and coarse integer vertical pixels suggest a wheel;
+// fine, fractional or sideways pixels suggest a trackpad. Keep a pan through its faster momentum ticks.
+const NOTCH_PX = 48, PAN_BURST_MS = 180;
 /** The margin a fitted board keeps, and above it the room the floating controls take. */
 const FIT_MARGIN = 32, FIT_TOP = 64;
 
@@ -20,13 +23,13 @@ export interface BoardCamera {
   zoomStep: (direction: 1 | -1) => void;
   fit: () => void;
   centreOn: (point: Point) => void;
-  handlers: { onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => void; onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void; onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => void; onPointerCancel: (event: ReactPointerEvent<HTMLDivElement>) => void; onClickCapture: (event: ReactMouseEvent<HTMLDivElement>) => void; onFocus: (event: FocusEvent<HTMLDivElement>) => void; onScroll: (event: React.UIEvent<HTMLDivElement>) => void; };
+  handlers: { onPointerDown: (event: ReactPointerEvent<HTMLDivElement>, onTap?: () => void) => void; onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => void; onPointerUp: (event: ReactPointerEvent<HTMLDivElement>) => void; onPointerCancel: (event: ReactPointerEvent<HTMLDivElement>) => void; onClickCapture: (event: ReactMouseEvent<HTMLDivElement>) => void; onFocus: (event: FocusEvent<HTMLDivElement>) => void; onScroll: (event: React.UIEvent<HTMLDivElement>) => void; };
 }
 
 /**
  * The camera of one board: it opens fitted to the content (60%–100%; on a phone, all of it) unless this device saved one for the board, and
- * it pans by a drag (any button but the right one, one finger on a phone), by scrolling or two trackpad fingers, and
- * zooms by Mod+wheel, a trackpad or two-finger pinch around the pointer, or the zoom control. The camera is saved
+ * it pans by dragging empty space, scrolling a trackpad or dragging one finger on a phone. The mouse wheel,
+ * Mod+wheel and pinch zoom around the pointer; the zoom buttons zoom around the centre. The camera is saved
  * per device, as the board point at the viewport's centre, so another window size shows the same place.
  */
 export function useBoardCamera({ board, bounds, loaded, phone = false }: { /** The board's key on this device: notebook and path. */ board: string; bounds?: Rect; /** Whether every card is known, so the first fit sees the whole board. */ loaded: boolean; /** A phone opens the whole board in view; elsewhere, a narrow Focus pane too, it opens readable. */ phone?: boolean; }): BoardCamera {
@@ -74,25 +77,33 @@ export function useBoardCamera({ board, bounds, loaded, phone = false }: { /** T
   useEffect(() => {
     const element = viewport.current;
     if (!element) return;
+    const surface = element.closest<HTMLElement>('.board-stage') ?? element; // Include the floating toolbar and minimap.
+    let lastPan = -Infinity;
     const wheel = (event: WheelEvent) => {
+      if (event.target instanceof Element && event.target.closest('dialog')) return;
       event.preventDefault();
+      event.stopPropagation();
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientHeight : 1;
-      if (event.ctrlKey || event.metaKey) {
+      const modified = event.ctrlKey || event.metaKey; // Browsers report a trackpad pinch as Ctrl+wheel.
+      const notch = !event.deltaX && (event.deltaMode !== 0 || (Number.isInteger(event.deltaY) && Math.abs(event.deltaY) >= NOTCH_PX && event.timeStamp - lastPan > PAN_BURST_MS));
+      if (modified || notch) {
         const box = element.getBoundingClientRect();
-        const delta = Math.max(-50, Math.min(50, event.deltaY * unit));
-        move(camera => zoomAround(camera, { x: event.clientX - box.left, y: event.clientY - box.top }, camera.zoom * Math.exp(-delta * .01)));
+        const exponent = Math.max(-.5, Math.min(.5, -event.deltaY * unit * (modified ? .01 : .002)));
+        move(camera => zoomAround(camera, { x: event.clientX - box.left, y: event.clientY - box.top }, camera.zoom * Math.exp(exponent)));
         return;
       }
+      lastPan = event.timeStamp;
       const dx = (event.shiftKey && !event.deltaX ? event.deltaY : event.deltaX) * unit, dy = (event.shiftKey && !event.deltaX ? 0 : event.deltaY) * unit;
       move(camera => ({ ...camera, x: camera.x - dx, y: camera.y - dy }));
     };
-    element.addEventListener('wheel', wheel, { passive: false });
-    return () => element.removeEventListener('wheel', wheel);
+    surface.addEventListener('wheel', wheel, { passive: false });
+    return () => surface.removeEventListener('wheel', wheel);
   }, [move]);
 
   // Pointers down on the board: one pans once it moves past the threshold, two pinch.
   const pointers = useRef(new Map<number, Point>());
   const panning = useRef(false);
+  const tap = useRef<(() => void) | undefined>(undefined);
   const suppressClick = useRef(false);
   const local = (event: { clientX: number; clientY: number; }): Point => {
     const box = viewport.current!.getBoundingClientRect();
@@ -100,13 +111,14 @@ export function useBoardCamera({ board, bounds, loaded, phone = false }: { /** T
   };
   const start = useRef<Point>({ x: 0, y: 0 });
   const handlers: BoardCamera['handlers'] = {
-    onPointerDown: event => {
+    onPointerDown: (event, onTap) => {
       if (event.button === 2 || (event.target as Element).closest('.board-minimap, [data-board-control]')) return;
       // The middle button would start the browser's autoscroll.
       if (event.button === 1) event.preventDefault();
       // A first finger starts afresh: a lift the board never heard (a sheet that opened over it on a hold) leaves no pointer behind.
       if (event.isPrimary) pointers.current.clear();
       pointers.current.set(event.pointerId, local(event));
+      tap.current = pointers.current.size === 1 ? onTap : undefined;
       if (pointers.current.size === 1) {
         start.current = local(event);
         panning.current = false;
@@ -135,7 +147,9 @@ export function useBoardCamera({ board, bounds, loaded, phone = false }: { /** T
       pointers.current.set(event.pointerId, point);
     },
     onPointerUp: event => {
-      pointers.current.delete(event.pointerId);
+      if (!pointers.current.delete(event.pointerId)) return;
+      if (!panning.current) tap.current?.();
+      tap.current = undefined;
       // A drag that panned is not a click on what it started on.
       if (panning.current && !pointers.current.size) {
         suppressClick.current = true;
@@ -144,6 +158,7 @@ export function useBoardCamera({ board, bounds, loaded, phone = false }: { /** T
       }
     },
     onPointerCancel: event => {
+      tap.current = undefined;
       pointers.current.delete(event.pointerId);
       if (!pointers.current.size) panning.current = false;
     },

@@ -777,6 +777,7 @@ export const zhTW: Record<TranslationKey, string> = {
   'board.tools': '白板工具',
   'board.toolGroup': '工具',
   'board.tool.select': '選取',
+  'board.selectHint': '拖曳空白處移動畫布，按住 Shift 拖曳可框選。滑鼠滾輪可縮放；用觸控板時，雙指滑動可平移，捏合或張開可縮放。',
   'board.tool.text': '文字',
   'board.tool.section': '區塊',
   'board.tool.arrow': '箭頭',

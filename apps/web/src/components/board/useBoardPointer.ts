@@ -31,7 +31,7 @@ interface Base {
   screen: Point;
   moved: boolean;
 }
-type Gesture = Base & { kind: 'card'; } | Base & { kind: 'move'; keys: BoardSelectionKey[]; collapse?: BoardSelectionKey; additive?: boolean; } | Base & { kind: 'box'; target?: BoardSelectionKey; additive: boolean; base: ReadonlySet<BoardSelectionKey>; } | Base & { kind: 'section'; } | Base & { kind: 'text'; target?: BoardSelectionKey; } | Base & { kind: 'arrow'; from: BoardElementKey; } | Base & { kind: 'resize'; key: string; frame: Rect; corner: Point; };
+type Gesture = Base & { kind: 'card'; } | Base & { kind: 'move'; keys: BoardSelectionKey[]; collapse?: BoardSelectionKey; additive?: boolean; } | Base & { kind: 'box'; target?: BoardSelectionKey; base: ReadonlySet<BoardSelectionKey>; } | Base & { kind: 'section'; } | Base & { kind: 'text'; target?: BoardSelectionKey; } | Base & { kind: 'arrow'; from: BoardElementKey; } | Base & { kind: 'resize'; key: string; frame: Rect; corner: Point; };
 
 export interface PointerInput {
   row: CompilationRow;
@@ -60,8 +60,8 @@ export interface PointerInput {
 
 /**
  * The pointer on an editable board. With 選取 a press on a card, text or section title selects it (Shift or Mod adds)
- * and a drag moves the selection; a press on empty board, or inside a section that is not selected, frames a box
- * selection; a selected section's corner resizes it. 文字 places text, 區塊 draws a section, 箭頭 pulls an arrow from
+ * and a drag moves the selection. Dragging empty board or the body of an unselected section pans the view;
+ * holding Shift frames a box instead. A selected section's corner resizes it. 文字 places text, 區塊 draws a section, 箭頭 pulls an arrow from
  * one element onto another. The middle button, Space held, and touch pan instead, through the camera, as every drag
  * does on a board that cannot be edited.
  */
@@ -136,10 +136,16 @@ export function useBoardPointer(input: PointerInput): BoardGestures {
       setSelection(additive ? toggled(selection, hit) : new Set([hit]));
       return;
     }
-    // A section is grabbed by its title, or anywhere once selected; elsewhere inside it a drag frames a box.
+    // A section is grabbed by its title, or anywhere once selected; its unselected body behaves like empty canvas.
     const grabbed = hit && (!hit.startsWith('section:') || selection.has(hit) || onSectionTitle(placed, splitKey(hit).id, start) || Boolean(element.closest('.board-section-title')));
     if (!hit || !grabbed) {
-      gesture.current = { ...base, kind: 'box', ...(hit ? { target: hit } : {}), additive, base: additive ? selection : new Set() };
+      if (event.shiftKey) gesture.current = { ...base, kind: 'box', target: hit, base: selection };
+      else {
+        camera.handlers.onPointerDown(event, () => {
+          if (hit) setSelection(additive ? toggled(selection, hit) : new Set([hit]));
+          else if (!additive) setSelection(new Set());
+        });
+      }
       return;
     }
     if (additive) {
@@ -208,10 +214,7 @@ export function useBoardPointer(input: PointerInput): BoardGestures {
         else if (current.collapse) setSelection(new Set([current.collapse]));
         break;
       case 'box':
-        if (current.moved) break;
-        // A click: on a section it selects the section, on empty board it clears the selection.
-        if (current.target) setSelection(current.additive ? toggled(selection, current.target) : new Set([current.target]));
-        else if (!current.additive) setSelection(new Set());
+        if (!current.moved && current.target) setSelection(toggled(selection, current.target));
         break;
       case 'section':
         newSection(current.moved ? spanRect(current.start, point) : { x: point.x, y: point.y, w: 0, h: 0 });
