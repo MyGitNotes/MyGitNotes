@@ -113,14 +113,15 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
       latest.current = null;
     };
   }, [row, scope, assets, disabled, dragDisabled]);
-  // Focus that leaves the compilation (not for one of its menus) lets the section it was in go: the order is no longer held for it, and the toolbar serves the section in view.
+  // Focus that leaves the compilation (not for one of its menus, nor for the agent panel, which names that section and its caret) lets the
+  // section it was in go: the order is no longer held for it, and the toolbar serves the section in view.
   const root = useRef<HTMLDivElement>(null);
   const { leave } = slots;
   const paneActions = useCompilationPaneActions();
   useEffect(() => {
     const onFocus = (event: FocusEvent) => {
       const target = event.target;
-      if (!(target instanceof Element) || root.current?.contains(target) || paneActions?.contains(target) || target.closest('[data-radix-popper-content-wrapper]')) return;
+      if (!(target instanceof Element) || root.current?.contains(target) || paneActions?.contains(target) || target.closest('[data-radix-popper-content-wrapper], .pi-agent-panel')) return;
       leave();
     };
     document.addEventListener('focusin', onFocus);

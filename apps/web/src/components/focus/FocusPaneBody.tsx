@@ -82,9 +82,12 @@ function useShownEditorKey(tabs: readonly string[], shown: string | undefined): 
   return next.key;
 }
 
-/** A compilation has no editor to name itself to the agent panel, so its pane names the file, without a caret. */
+/**
+ * A compilation has no editor of its own, so its pane names the compilation, as the file too, without a caret. A book's
+ * section being read (see BookAgentContext) covers it, naming its note as the file and this as its compilation.
+ */
 function CompilationAgentTarget({ notebookId, path, active }: { notebookId: string; path: string; active: boolean; }) {
-  const target = useMemo(() => ({ notebookId, path }), [notebookId, path]);
+  const target = useMemo(() => ({ notebookId, path, compilation: path, rank: 'container' as const }), [notebookId, path]);
   usePublishAgentTarget(target, active);
   return null;
 }

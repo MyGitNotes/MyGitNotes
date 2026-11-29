@@ -13,6 +13,7 @@ import { useTranslation } from '../lib/i18n/index.js';
 import type { NoteEditorSession } from './note-editor/types.js';
 import { Button } from './Button.js';
 import { HostedNoteEditor } from './NoteEditorHost.js';
+import { useBookSectionAgent } from '../lib/pi-agent/book-target.js';
 
 /** Where a click on a note's body is meant for the thing clicked, not for the note: links, controls and embeds. */
 const INTERACTIVE = 'a,button,input,select,textarea,summary,label,[role="button"],iframe,video,audio,.note-youtube-embed,.mermaid,[data-mermaid]';
@@ -161,6 +162,7 @@ function EditorSlot({ slot, notebookId, path, title, layout, reading, children }
   const [ready, setReady] = useState(false);
   if (!editor && ready) setReady(false);
   const shown = session?.title || title;
+  const agentSection = useBookSectionAgent(slot, notebookId, path, editor);
 
   useEffect(() => editor ? mount(key) : undefined, [editor, mount, key]);
   // A slot that goes (its item removed, its page turned) no longer holds the toolbar or the order.
@@ -203,7 +205,7 @@ function EditorSlot({ slot, notebookId, path, title, layout, reading, children }
       {!(editor && ready) && <div className='compilation-inline-reading'>{reading}</div>}
       {editor && (
         <div ref={setHolder} className='compilation-inline-editor' role='group' aria-label={shown} data-layout={layout} data-pending={ready ? undefined : ''}>
-          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' active={false} actionsSlot={actionsSlot} onSession={setSession} />
+          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' active={false} actionsSlot={actionsSlot} agentSection={agentSection} onSession={setSession} />
         </div>
       )}
     </div>
@@ -249,6 +251,7 @@ function ReadingSlot({ slot, notebookId, path, title, writable, layout, reading,
   const caret = useRef(0);
   const zoomTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const shown = editing ? session?.title || title : title;
+  const agentSection = useBookSectionAgent(slot, notebookId, path, editing);
 
   const begin = async (at = 0) => {
     caret.current = at;
@@ -350,7 +353,7 @@ function ReadingSlot({ slot, notebookId, path, title, writable, layout, reading,
     ? (
       <div className='compilation-inline-body' data-layout={layout}>
         <div className='compilation-inline-editor' role='group' aria-label={shown} data-layout={layout}>
-          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' active={false} claim actionsSlot={toolbarTarget === undefined ? undefined : actions} onSession={setSession} />
+          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' active={false} claim actionsSlot={toolbarTarget === undefined ? undefined : actions} agentSection={agentSection} onSession={setSession} />
           {toolbarTarget && createPortal(toolbar, toolbarTarget)}
         </div>
       </div>

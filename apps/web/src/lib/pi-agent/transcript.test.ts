@@ -26,6 +26,18 @@ describe('focus prefix', () => {
     expect(splitFocus(withFocus('Look', { file: 'notes/plan.md', notebookId: 'nb' }))).toEqual({ text: 'Look', focus: { file: 'notes/plan.md', notebookId: 'nb' } });
   });
 
+  it('names the compilation a book section is read in apart from the note, and still reads blocks written without it', () => {
+    const focus = { file: 'posts/identity/reading-guide.md', notebookId: 'blog', compilation: 'posts/identity/identity.compilation.yml', line: 28, column: 1 };
+    const message = withFocus('Fix line 28', focus);
+    expect(message).toBe('<editor-context>\nfile: posts/identity/reading-guide.md\nnotebook: blog\ncompilation: posts/identity/identity.compilation.yml\ncursor: line 28, column 1\n</editor-context>\n\nFix line 28');
+    expect(splitFocus(message)).toEqual({ text: 'Fix line 28', focus });
+    expect(focusLabel(focus)).toBe('reading-guide.md:28:1');
+    const lane = { file: 'posts/x.compilation.yml', notebookId: 'blog', compilation: 'posts/x.compilation.yml' };
+    expect(splitFocus(withFocus('Look', lane))).toEqual({ text: 'Look', focus: lane });
+    const old = '<editor-context>\nfile: posts/x.compilation.yml\nnotebook: blog\n</editor-context>\n\nOld';
+    expect(splitFocus(old)).toEqual({ text: 'Old', focus: { file: 'posts/x.compilation.yml', notebookId: 'blog' } });
+  });
+
   it('names a selection by both ends, labelled by lines or by columns within one line', () => {
     const lines = { file: '/home/me/notes/a.md', line: 3, column: 2, endLine: 7, endColumn: 4 };
     const message = withFocus('Rewrite this', lines);

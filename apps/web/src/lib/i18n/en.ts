@@ -2388,6 +2388,7 @@ export const en = {
   'piAgent.context.line': 'Line',
   'piAgent.context.path': 'Path only',
   'piAgent.context.none': 'None',
+  'piAgent.context.compilation': 'Read in the compilation {name}',
   'piAgent.context.noFile': 'No file',
   'piAgent.scope': 'Pi may edit',
   'piAgent.scope.open': '(open)',

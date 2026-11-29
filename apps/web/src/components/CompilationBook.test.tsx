@@ -30,7 +30,7 @@ const typed = vi.hoisted(() => vi.fn<(path: string, text: string) => void>());
 /** Paths whose editor renders into the page's body instead of the section, as a note's zoom borrowing it does. */
 const portalled = new Set<string>();
 vi.mock('./NoteEditorHost.js', () => ({
-  HostedNoteEditor: ({ path, onSession, actionsSlot }: { path: string; actionsSlot?: HTMLElement | null; onSession?: (session: { content: string; title: string; dirty: boolean; locked: boolean; } | null) => void; }) => {
+  HostedNoteEditor: ({ path, onSession, actionsSlot, agentSection }: { path: string; actionsSlot?: HTMLElement | null; agentSection?: { compilation: string; caret: boolean; }; onSession?: (session: { content: string; title: string; dirty: boolean; locked: boolean; } | null) => void; }) => {
     useEffect(() => {
       onSession?.({ content: 'body', title: `Editing ${path}`, dirty: false, locked: false });
       return () => onSession?.(null);
@@ -39,10 +39,24 @@ vi.mock('./NoteEditorHost.js', () => ({
     // mode group whatever modes the host hands it.
     const host = useInlineToolbar() as { modes?: ReactNode; } | undefined;
     const toolbar = actionsSlot && createPortal(createElement('div', { 'role': 'toolbar', 'aria-label': `Toolbar of ${path}` }, createElement('div', { 'role': 'group', 'aria-label': 'Editor modes' }, host?.modes)), actionsSlot);
-    const editor = createElement('textarea', { 'aria-label': portalled.has(path) ? 'Zoom editor' : 'Note content', 'defaultValue': 'body', 'onChange': (event: { target: { value: string; }; }) => typed(path, event.target.value) });
+    const editor = createElement('textarea', { 'aria-label': portalled.has(path) ? 'Zoom editor' : 'Note content', 'defaultValue': 'body', 'data-agent': agentSection && `${agentSection.compilation}${agentSection.caret ? ' caret' : ''}`, 'onChange': (event: { target: { value: string; }; }) => typed(path, event.target.value) });
     return createElement(Fragment, null, portalled.has(path) ? createPortal(editor, document.body) : editor, toolbar);
   },
 }));
+/** The targets a section without an editor names to the agent panel, while they are published. */
+const published = vi.hoisted(() => new Set<unknown>());
+vi.mock('../lib/pi-agent/session.js', async importOriginal => {
+  const { useEffect: effect } = await import('react');
+  return {
+    ...await importOriginal<typeof import('../lib/pi-agent/session.js')>(),
+    usePublishAgentTarget: (target: unknown, active: boolean) =>
+      effect(() => {
+        if (!active || !target) return;
+        published.add(target);
+        return () => void published.delete(target);
+      }, [target, active]),
+  };
+});
 const laneOverride: { current: ReturnType<typeof import('../lib/compilation-queries.js').useLaneNotes> | null; } = { current: null };
 vi.mock('../lib/compilation-queries.js', async importOriginal => {
   const actual = await importOriginal<typeof import('../lib/compilation-queries.js')>();
@@ -67,6 +81,7 @@ beforeEach(() => {
   nearSlots.all = false;
   nearSlots.slots.clear();
   laneOverride.current = null;
+  published.clear();
   vi.stubGlobal(
     'IntersectionObserver',
     class {
@@ -123,6 +138,60 @@ it("makes each note section its note's editor at once, as a Focus pane is: typin
   expect(first).toHaveValue('body');
   expect(within(chapters()[1]).getByRole('heading', { level: 2 })).toHaveTextContent('Editing notes/nb1/b.md');
   expect(await within(screen.getByRole('navigation', { name: 'Contents' })).findByRole('button', { name: /Editing notes\/nb1\/b\.md/ })).toBeInTheDocument();
+});
+
+// Owner report (0.53.0): reading a book, the agent was told only the .compilation.yml, and read "line 28" as the YAML's.
+it('names the section being read to the agent: the one in view, then the one focus moves to with its caret, with the compilation, and none in an inactive pane', async () => {
+  nearSlots.all = true;
+  laneOverride.current = { notes: [noteA, noteB] as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };
+  const view = render(book({ row: pairRow, readOnly: false, focusPane: { active: true } }), { wrapper });
+  await waitFor(() => expect(chapters()).toHaveLength(2));
+  const editors = () => chapters().map(chapter => within(chapter).getByLabelText('Note content'));
+  // In view only, the section is named without its caret; once focus is in a section, that one is named with its caret.
+  await waitFor(() => expect(editors().map(editor => editor.dataset.agent)).toEqual([pairRow.path, undefined]));
+  act(() => editors()[1].focus());
+  await waitFor(() => expect(editors().map(editor => editor.dataset.agent)).toEqual([undefined, `${pairRow.path} caret`]));
+  expect(published.size).toBe(0);
+  view.rerender(book({ row: pairRow, readOnly: false, focusPane: { active: false } }));
+  await waitFor(() => expect(editors().map(editor => editor.dataset.agent)).toEqual([undefined, undefined]));
+});
+
+// Coordinator follow-up: a focused section scrolled out of view must not stay named, or "line 28" edits the article left behind.
+it('names the focused section with its caret only while it is in view: scrolled away, the section in view without a caret; scrolled back, the focused one again', async () => {
+  nearSlots.all = true;
+  laneOverride.current = { notes: [noteA, noteB] as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };
+  render(book({ row: pairRow, readOnly: false, focusPane: { active: true } }), { wrapper });
+  await waitFor(() => expect(chapters()).toHaveLength(2));
+  const body = document.querySelector<HTMLElement>('.compilation-book')!;
+  /** How far the reader has scrolled: each section is 1000px tall, the view 800px. */
+  let scrolled = 0;
+  const rect = (top: number, height: number) => ({ top, bottom: top + height, left: 0, right: 800, width: 800, height }) as DOMRect;
+  body.getBoundingClientRect = () => rect(0, 800);
+  chapters().forEach((chapter, index) => {
+    chapter.getBoundingClientRect = () => rect(index * 1000 - scrolled, 1000);
+  });
+  const editors = () => chapters().map(chapter => within(chapter).getByLabelText('Note content'));
+  const scrollTo = async (to: number) => {
+    scrolled = to;
+    await act(async () => {
+      body.dispatchEvent(new Event('scroll'));
+      await new Promise(resolve => setTimeout(resolve, 50));
+    });
+  };
+  act(() => editors()[0].focus());
+  await waitFor(() => expect(editors().map(editor => editor.dataset.agent)).toEqual([`${pairRow.path} caret`, undefined]));
+  await scrollTo(1100);
+  await waitFor(() => expect(editors().map(editor => editor.dataset.agent)).toEqual([undefined, pairRow.path]));
+  await scrollTo(0);
+  await waitFor(() => expect(editors().map(editor => editor.dataset.agent)).toEqual([`${pairRow.path} caret`, undefined]));
+});
+
+it("names a phone's section that reads, which has no editor, by its note without a caret (phone)", async () => {
+  phone();
+  laneOverride.current = { notes: [noteA, noteB] as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };
+  render(book({ row: pairRow }), { wrapper });
+  await readingOf('Note A');
+  await waitFor(() => expect([...published]).toEqual([{ notebookId: 'nb1', path: 'notes/nb1/a.md', compilation: pairRow.path, rank: 'section' }]));
 });
 
 it('mounts editors only for the sections near the part of the book in view; the others read as they render', async () => {
