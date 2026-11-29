@@ -56,7 +56,8 @@ function handlePathValidationError(res: express.Response, error: unknown): void 
 }
 
 /** Routes over the local worktrees; each request resolves its repository through the request workspace. */
-export function createLocalApp(appRoot: string): express.Express {
+/** `mdxComponents`: the deployment switch `createApp` read at start (mdx-components-setting.ts). */
+export function createLocalApp(appRoot: string, options: { mdxComponents: boolean; }): express.Express {
   const app = express();
   // Product updates use the Core checkout, independently of workspace write eligibility.
   app.use('/api/core', express.json({ limit: '8mb' }), createLocalCoreUpdateRouter(appRoot));
@@ -91,7 +92,7 @@ export function createLocalApp(appRoot: string): express.Express {
 
   app.use('/raw-assets', createLocalRawAssetsRouter());
 
-  app.use('/api/workspace', createLocalWorkspaceRouter());
+  app.use('/api/workspace', createLocalWorkspaceRouter(options));
   app.use('/api/notes', createLocalNotesRouter());
   app.use(createLocalFoldersTemplatesRouter());
   app.use('/api/tags', createLocalTagsRouter());

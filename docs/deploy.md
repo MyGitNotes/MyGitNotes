@@ -293,6 +293,18 @@ GitHub OAuth requests `repo workflow gist`; `gist` lets a note's Info tab publis
 
 GitHub App installations configure **Contents**, **Workflows**, **Actions**, and **Secrets** write permissions in the App settings; App sign-in does not request OAuth scopes. GitLab Core updates are not supported yet, and GitLab sign-in retains its existing `api` scope.
 
+## React components in `.mdx` notes
+
+`MYGITNOTES_MDX_COMPONENTS` decides whether `.mdx` notes run the workspace owner's own React components (`.tsx` or `.jsx` files in a notebook, imported with a relative path), each in a sandboxed frame.
+
+| Value | Meaning |
+| --- | --- |
+| unset or empty | On in the local app; off on a remote deployment. |
+| `on` | Run components. |
+| `off` | Show each component as a placeholder chip with its children, as before. |
+
+Any other value stops the server at start. Turn it on only where the person who runs the site writes the components, such as a self-hosted deployment of your own notes: a component runs the owner's code in every reader's browser. A deployment whose readers bring their own repositories (visitors choose their repository, or an edition such as Pro) refuses `on` at start. Nothing in a repository (manifest, frontmatter, notebook) turns it on.
+
 ## Update and migrate
 
 Run `pnpm update-core` from a clean `core` checkout to fast-forward the product branch from `upstream/core` (or `origin/core` when no `upstream` remote exists) and migrate its configured workspace; then run `pnpm install && pnpm dev` to restart with the updated Core. Run `pnpm migrate-workspace` from that checkout to migrate the workspace on its own. If `schema_version` is incompatible, the local server stops and its error names `pnpm migrate-workspace` or, when the workspace requires a newer Core, `pnpm update-core`.
