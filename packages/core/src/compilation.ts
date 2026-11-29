@@ -1,10 +1,11 @@
 import { parseNotebookKey } from './notebook-key.js';
 import type { StudyProgression } from './study-stages.js';
-import { isNoteHidden } from './note-status.js';
+import type { FilterableNote } from './note-query.js';
 import { compilationExtensions } from './compilation-yaml.js';
 import { type CompilationBoard, fitBoard, remapBoardItems } from './compilation-board.js';
 import { type CompilationFocus, fitFocus, remapFocusItems } from './compilation-focus.js';
 import { type CompilationSource, sourceFile, sourceRow, sourceTakes } from './compilation-source.js';
+import type { BuiltinSortField, MetadataSortField } from './note-sort.js';
 import { COMPILATION_MAX_HEADINGS, COMPILATION_MAX_ORDER } from './compilation-primitives.js';
 import { COMPILATION_MAX_ITEMS, COMPILATION_SUFFIX, type CompilationExtraFields, type CompilationFile, compilationFileStem, type CompilationItem, type GraphLayout, isHeadingItem } from './compilation-format.js';
 
@@ -60,8 +61,8 @@ export interface CompilationStudy {
   status?: string;
 }
 export interface CompilationSort {
-  /** `manual` follows the row's `manualOrder`, then the members it does not name, oldest update first. */
-  field: 'updated' | 'created' | 'title' | 'status' | 'manual';
+  /** `manual` follows the row's `manualOrder`, then the members it does not name, oldest update first; `metadata.<key>` sorts by a frontmatter key, as the Notes list does. */
+  field: BuiltinSortField | MetadataSortField | 'manual';
   order: 'asc' | 'desc';
 }
 interface CompilationRowBase extends CompilationExtraFields {
@@ -161,22 +162,18 @@ export function compilationCopyPath(path: string, taken: (path: string) => boole
   return uniqueCompilationPath(path.slice(0, Math.max(slash, 0)), `${compilationFileStem(path)}-copy`, taken);
 }
 
-interface MemberNote {
-  notebookId: string;
-  path: string;
-  status?: string;
-  tags: string[];
-  metadata: Record<string, unknown>;
-}
-/** Membership is shared by lane cards and graph views; folder shortcuts stay shortcuts. A pinned note matches by its own notebook and path, a dynamic member by the source's notebook. */
+type MemberNote = FilterableNote;
+/**
+ * Membership, the one test for every caller (lane cards, boards holding a note, study, the order dialog); folder
+ * shortcuts stay shortcuts. A pinned note matches by its own notebook and path, a dynamic member by its source's
+ * filter, read as the server reads it for the source's query (`sourceNoteQuery`).
+ */
 export function compilationNotes<T extends MemberNote>(row: CompilationRow, notes: T[]): T[] {
+  const takes = row.kind === 'dynamic' ? sourceTakes(row.source) : undefined;
   return notes.filter(note => {
     if (row.study?.status && note.status !== row.study.status) return false;
     if (row.kind === 'custom') return row.items.some(item => item.kind === 'note' && item.path === note.path && item.notebookId === note.notebookId);
-    const source = row.source;
-    if (note.notebookId !== source.notebookId) return false;
-    if (isNoteHidden({ ...note.metadata, status: note.status })) return false;
-    return sourceTakes(source, note);
+    return takes!(note);
   });
 }
 export function compilationNotePaths<T extends MemberNote>(row: CompilationRow, notes: T[]): string[] {

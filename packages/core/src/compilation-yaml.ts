@@ -206,6 +206,7 @@ export function spliceTopLevelField(raw: string, key: string, value: string | re
 export function stringifyCompilationYaml(document: Document, extensions?: CompilationYamlExtensions): string {
   if (extensions && YAML.isMap(document.contents)) document.contents.items.push(...extensions.entries);
   unpaddedFocusSequences(document);
+  for (const list of sourceLists(document)) unpadded(list);
   // A double-quoted scalar with line breaks stays on one line, as `\n`, however long: a board entry is one line.
   return document.toString({ lineWidth: 0, doubleQuotedMinMultiLineLength: Number.MAX_SAFE_INTEGER });
 }
@@ -263,11 +264,24 @@ function flowFocusPanes(document: Document) {
   }
 }
 
+/** Writes a filter source's tags and folders as one-line flow lists (`tags: [seminar, reading]`), as the format's example has them. */
+function flowSourceLists(document: Document) {
+  for (const list of sourceLists(document)) list.flow = true;
+}
+
+/** A filter source's `tags` and `folders` lists. */
+function sourceLists(document: Document): YAML.YAMLSeq[] {
+  const source = document.get('source', true);
+  if (!YAML.isMap(source)) return [];
+  return ['tags', 'folders'].map(key => source.get(key, true)).filter(list => YAML.isSeq(list));
+}
+
 /** Builds a fresh known section in the source schema so external tagged scalars can still stringify. */
 export function writeCompilationYaml(known: object, extensions?: CompilationYamlExtensions): string {
   const document = new YAML.Document(known, { schema: extensions?.schema });
   if (extensions?.directives) document.directives = extensions.directives.clone();
   flowBoardEntries(document);
   flowFocusPanes(document);
+  flowSourceLists(document);
   return stringifyCompilationYaml(document, extensions);
 }

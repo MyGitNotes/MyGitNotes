@@ -853,6 +853,7 @@ export const en = {
   'boards.sections': '{count} sections',
   'boards.dynamicTag': 'Cards from a tag',
   'boards.dynamicFolder': 'Cards from a folder',
+  'boards.dynamicFilter': 'Cards from a filter',
   'boards.edited': 'Edited {date}',
   'boards.back': 'Whiteboards',
   'boards.breadcrumb': 'Whiteboard path',

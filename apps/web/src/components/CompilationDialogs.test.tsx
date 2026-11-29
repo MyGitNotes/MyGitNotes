@@ -94,6 +94,17 @@ it('carries the Focus panes and the board of a compilation through an edit uncha
   expect(onApply.mock.calls[0][0].board).toEqual(board);
 });
 
+it('keeps a filter source, which the dialog cannot edit yet, through an edit, and offers no source type for it', () => {
+  const source = { kind: 'filter' as const, tags: ['seminar', 'reading'], match: 'all' as const, folders: ['notes/b/thesis'], recursive: false, status: 'doing', type: 'outline' as const, hidden: true, notebookId: 'r~b' };
+  const row: CompilationRow = { id: 'row', name: 'Seminar', view: 'book', notebookId: 'r~a', path: 'notes/a/s.compilation.yml', kind: 'dynamic', source, group: 'folder' };
+  const onApply = vi.fn();
+  render(createElement(CompilationEditRow, { row, notebooks, assets: [], folders: [], selectedNotebookId: 'r~a', onApply, onRemove: () => {}, onClose: () => {} }), { wrapper });
+  expect(screen.queryByRole('combobox', { name: 'Compilation type' })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Compilation name' }), { target: { value: 'Seminar notes' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  expect(onApply.mock.calls[0][0]).toMatchObject({ name: 'Seminar notes', kind: 'dynamic', group: 'folder', source });
+});
+
 const meetings: CompilationItem[] = [{ id: 'internal', kind: 'heading', title: 'Internal meetings' }, { id: 'm1', kind: 'note', notebookId: 'r~a', path: 'notes/a/m1.md' }, { id: 'external', kind: 'heading', title: 'External meetings' }, { id: 'm2', kind: 'note', notebookId: 'r~a', path: 'notes/a/m2.md' }, { id: 'product', kind: 'heading', title: 'Product meetings' }, { id: 'm3', kind: 'note', notebookId: 'r~a', path: 'notes/a/m3.md' }];
 
 it('offers no Chapter select when the compilation has no headings', () => {

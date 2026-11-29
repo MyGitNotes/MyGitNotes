@@ -5,7 +5,8 @@ import { StudyProgressionSchema } from './study-stages.js';
 import { compilationExtensions, type CompilationYamlExtensions, takeCompilationExtensions, writeCompilationYaml } from './compilation-yaml.js';
 import { boardCounts, BoardSchema, checkBoard, orderedBoard } from './compilation-board.js';
 import { checkFocus, CompilationFocusSchema, focusCounts, orderedFocus } from './compilation-focus.js';
-import { FileSourceSchema, sourceScopeError } from './compilation-source.js';
+import { FileSourceSchema, orderedSource, sourceScopeError } from './compilation-source.js';
+import { type BuiltinSortField, isSortField, type MetadataSortField } from './note-sort.js';
 import { COMPILATION_MAX_HEADINGS, COMPILATION_MAX_ORDER, compilationId as id, compilationRepoPath as repoPath } from './compilation-primitives.js';
 
 /** The stored compilation file: its schema, parsing and writing, and the listing fields read from it. */
@@ -43,7 +44,9 @@ export const isFileItem = (item: CompilationItem): item is CompilationFileRef =>
 
 const fileReference = { id, path: repoPath };
 const FileItemSchema = z.discriminatedUnion('kind', [z.object({ ...fileReference, kind: z.literal('note'), anchor }).strict(), z.object({ ...fileReference, kind: z.literal('folder') }).strict(), z.object({ ...fileReference, kind: z.literal('asset') }).strict(), z.object({ id, kind: z.literal('youtube'), videoId, start, title: videoTitle }).strict(), HeadingItemSchema]);
-const SortSchema = z.object({ field: z.enum(['updated', 'created', 'title', 'status', 'manual']), order: z.enum(['asc', 'desc']) }).strict();
+/** A built-in field, `metadata.<key>` as the Notes list sorts, or `manual`. */
+const sortField = z.custom<BuiltinSortField | MetadataSortField | 'manual'>(value => value === 'manual' || isSortField(value), 'Invalid sort field: give updated, created, title, status, manual or metadata.<key>');
+const SortSchema = z.object({ field: sortField, order: z.enum(['asc', 'desc']) }).strict();
 const StudySchema = z.object({ filter: z.enum(['all', 'due', 'future', 'paused']), dueFirst: z.boolean(), status: z.string().max(200).optional() }).strict();
 const tag = z.string().trim().min(1).max(200);
 
@@ -128,7 +131,7 @@ export function parseCompilation(raw: string, scope?: readonly string[]): Compil
 export function serializeCompilation(file: CompilationFile): string {
   const { version, id, title, arrangement, size, tags, status, items, source, sort, group, manualOrder, study, progression, graph, board, focus } = file;
   const description = file.description?.trim();
-  const ordered = { version, id, title, ...(description ? { description } : {}), arrangement, ...(size ? { size } : {}), ...(tags?.length ? { tags } : {}), ...(status ? { status } : {}), ...(items ? { items } : {}), ...(source ? { source } : {}), ...(sort ? { sort } : {}), ...(group ? { group } : {}), ...(manualOrder?.length ? { manualOrder } : {}), ...(study ? { study } : {}), ...(progression ? { progression } : {}), ...(graph ? { graph } : {}), ...(board ? { board: orderedBoard(board) } : {}), ...(focus ? { focus: orderedFocus(focus) } : {}) };
+  const ordered = { version, id, title, ...(description ? { description } : {}), arrangement, ...(size ? { size } : {}), ...(tags?.length ? { tags } : {}), ...(status ? { status } : {}), ...(items ? { items } : {}), ...(source ? { source: orderedSource(source) } : {}), ...(sort ? { sort } : {}), ...(group ? { group } : {}), ...(manualOrder?.length ? { manualOrder } : {}), ...(study ? { study } : {}), ...(progression ? { progression } : {}), ...(graph ? { graph } : {}), ...(board ? { board: orderedBoard(board) } : {}), ...(focus ? { focus: orderedFocus(focus) } : {}) };
   return writeCompilationYaml(ordered, file[compilationExtensions]);
 }
 
@@ -142,10 +145,12 @@ export interface CompilationFields {
   invalid?: string;
 }
 
-/** The listing counts of pinned items: content items, and chapters only when there are any. */
+/** The listing counts of pinned items: content items, and chapters and compilation items only when there are any. */
 function listedItems(items: readonly CompilationFileItem[]) {
   const chapterCount = items.filter(isHeadingItem).length;
-  return { itemCount: items.length - chapterCount, ...(chapterCount ? { chapterCount } : {}) };
+  // A note item that is itself a compilation; nesting is checked against this count.
+  const compilations = items.filter(item => item.kind === 'note' && isCompilationPath(item.path)).length;
+  return { itemCount: items.length - chapterCount, ...(chapterCount ? { chapterCount } : {}), ...(compilations ? { compilations } : {}) };
 }
 
 /** A compilation file's name without its directory and suffix. */

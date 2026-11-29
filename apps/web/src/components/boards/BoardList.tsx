@@ -66,7 +66,7 @@ export function BoardList({ rows, notebooks, folders, tiles, error, busy = false
                     ? (
                       <span>
                         <Zap size={12} aria-hidden='true' />
-                        {t(tile.source === 'tag' ? 'boards.dynamicTag' : 'boards.dynamicFolder')}
+                        {t(tile.source === 'tag' ? 'boards.dynamicTag' : tile.source === 'folder' ? 'boards.dynamicFolder' : 'boards.dynamicFilter')}
                       </span>
                     )
                     : (

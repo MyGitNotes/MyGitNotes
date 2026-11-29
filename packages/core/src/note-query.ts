@@ -195,8 +195,11 @@ const PENDING_PATH = /^(.+)\/\.live\/[A-Za-z0-9_-]{1,64}\.md$/;
 /** The folder a note is listed in: its path's directory, or for a pending live note the notebook root it sits under. */
 export const noteDirectory = (path: string) => PENDING_PATH.exec(path)?.[1] ?? path.slice(0, path.lastIndexOf('/'));
 
+/** What the filters of a query read of a note: no title, body or dates. */
+export type FilterableNote = Pick<NoteListItem, 'notebookId' | 'path' | 'tags' | 'metadata' | 'status' | 'kind' | 'live'>;
+
 /** Every rule of `noteMatchesQuery` but the free text: the search's live tokens still apply, and no content is needed. */
-export function noteMatchesFilters(note: NoteListItem, query: NoteQuery): boolean {
+export function noteMatchesFilters(note: FilterableNote, query: NoteQuery): boolean {
   const kind = query.kind ?? DEFAULT_NOTE_QUERY.kind;
   if (kind !== 'all' && entryKind(note) !== kind) return false;
   if (!query.showHidden && isNoteHidden({ ...note.metadata, status: note.status })) return false;
