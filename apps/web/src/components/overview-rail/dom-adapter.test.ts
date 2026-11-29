@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
+import { markdown } from '@codemirror/lang-markdown';
+import { EditorState } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
 import { afterEach, expect, it, vi } from 'vitest';
+import { codeMirrorRail } from './codemirror-adapter.js';
 import { domRailAdapter } from './dom-adapter.js';
 
 const BOOK = `
@@ -148,6 +152,46 @@ it('tells the rail of a scroll as layout and of a change to the content as text,
   scroller.querySelector('.screen-markdown')!.append(document.createElement('p'));
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(listener).not.toHaveBeenCalled();
+});
+
+// Owner report (bookjump): a book's rail drew only the top of a note that a live editor shows, and blank below it, as if the rail
+// covered more than the page or part shown: the editor draws only the lines near the view.
+it("reads a live editor's whole note, not only the lines it has drawn: the headings and paragraphs past them are on the rail, below the drawn ones", () => {
+  const scroller = mount(`<section class="compilation-book-section" data-level="2"><div class="compilation-book-heading-row"><h2 data-book-anchor="n"><button>Long note</button></h2></div><div class="host"></div></section>`);
+  const rail = codeMirrorRail({ labels: () => ({ page: 'Page', block: () => '' }) });
+  const paragraphs = Array.from({ length: 1500 }, (_, index) => `Paragraph ${index} of the note.`);
+  const text = ['# First', ...paragraphs, '# Last', 'The end.'].join('\n\n');
+  const view = new EditorView({ state: EditorState.create({ doc: text, extensions: [markdown(), rail.extension] }), parent: scroller.querySelector<HTMLElement>('.host')! });
+  const drawn = view.contentDOM.querySelectorAll('.cm-line').length;
+  expect(drawn).toBeLessThan(view.state.doc.lines);
+  const adapter = domRailAdapter(scroller, { entries: '[data-book-anchor]' });
+  const { headings, blocks } = adapter.landmarks();
+  expect(headings.map(({ label, depth }) => [label, depth])).toEqual([['Long note', 1], ['First', 2], ['Last', 2]]);
+  expect(blocks.filter(block => block.kind === 'text')).toHaveLength(paragraphs.length + 1);
+  const [first, last] = adapter.tops(headings.slice(1).map(heading => ({ line: heading.line, column: 0 })));
+  expect(last).toBeGreaterThan(first + 1500 * 10);
+  // Typing changes what is read; what was read is kept only while the text is the same.
+  expect(adapter.landmarks().headings).toHaveLength(3);
+  view.dispatch({ changes: { from: view.state.doc.length, insert: '\n\n## Typed' } });
+  expect(adapter.landmarks().headings.map(heading => heading.label)).toEqual(['Long note', 'First', 'Last', 'Typed']);
+  view.destroy();
+  // A live editor no longer there is read by its elements, of which none are left.
+  expect(adapter.landmarks().headings.map(heading => heading.label)).toEqual(['Long note']);
+});
+
+it("reads a source textarea's note by its lines, which it draws as no elements, at their places in the body", () => {
+  const scroller = mount(`<section class="compilation-book-section" data-level="2"><div class="compilation-book-heading-row"><h2 data-book-anchor="n"><button>Source note</button></h2></div><div data-markdown-editor><div><div><textarea style="line-height: 20px; padding-top: 10px"></textarea></div></div></div></section>`);
+  const area = scroller.querySelector('textarea')!;
+  area.value = '# One\n\nSome text.\n\n## Two\n\nMore text.';
+  const adapter = domRailAdapter(scroller, { entries: '[data-book-anchor]' });
+  const { headings, blocks } = adapter.landmarks();
+  expect(headings.map(({ label, depth }) => [label, depth])).toEqual([['Source note', 1], ['One', 2], ['Two', 3]]);
+  expect(blocks.filter(block => block.kind === 'text')).toHaveLength(2);
+  place(scroller, 100);
+  scroller.scrollTop = 50;
+  place(area, 300, 160);
+  // `## Two` is the textarea's fifth line: 300 - 100 + 50 + 10 + 4 × 20.
+  expect(adapter.extents([headings[2].line])).toEqual([{ top: 340, bottom: 360 }]);
 });
 
 it('has no scroller once the body leaves the page, and shows no caret', () => {
