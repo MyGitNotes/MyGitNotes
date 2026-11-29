@@ -3,7 +3,7 @@ import { createElement, type ReactNode } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { type CompilationRow, parseCompilation } from '@mygitnotes/core/compilation';
 import type { NoteRef } from '@mygitnotes/core/note-query';
@@ -102,20 +102,19 @@ function open(row: CompilationRow, visible = [noteA, noteB], all = visible, opti
   return requests;
 }
 
-async function pickUp(label: string, root: HTMLElement = document.body) {
-  const handle = await within(root).findByRole('button', { name: label });
-  handle.focus();
-  fireEvent.keyDown(handle, { code: 'Space', key: ' ' });
-  // The keyboard sensor attaches its document listener on the next task.
-  await new Promise(resolve => setTimeout(resolve, 0));
-  expect(handle).toHaveAttribute('aria-pressed', 'true');
-  return handle;
+/** The row or card title (or divider, by its label) that Alt+arrows move: a contents row in a book, a card title in a lane. */
+async function movable(name: string, root: HTMLElement = document.body) {
+  return await waitFor(() => {
+    const found = [...root.querySelectorAll<HTMLElement>('[aria-keyshortcuts]')].find(element => element.getAttribute('aria-label') === name || element.textContent?.trim() === name);
+    expect(found).toBeTruthy();
+    return found!;
+  });
 }
 
-async function drag(label: string, direction: 'ArrowDown' | 'ArrowRight' | 'ArrowUp' | 'ArrowLeft', root: HTMLElement = document.body) {
-  const handle = await pickUp(label, root);
-  fireEvent.keyDown(handle, { code: direction, key: direction });
-  fireEvent.keyDown(handle, { code: 'Space', key: ' ' });
+async function drag(name: string, direction: 'ArrowDown' | 'ArrowRight' | 'ArrowUp' | 'ArrowLeft', root: HTMLElement = document.body) {
+  const control = await movable(name, root);
+  control.focus();
+  fireEvent.keyDown(control, { key: direction, code: direction, altKey: true });
 }
 
 const written = () => parseCompilation(save.mock.calls.at(-1)![1], [root]);
@@ -136,24 +135,49 @@ it('shows the description and preserves external YAML when applying compilation 
   expect(save.mock.calls[0][1].endsWith(external)).toBe(true);
 });
 
-it.each([{ handle: 'Move item: Note A', expected: ['heading', 'b', 'a'] }, { handle: 'Move chapter heading: Chapter', expected: ['a', 'heading', 'b'] }])('saves a custom book contents drop from $handle', async ({ handle, expected }) => {
+it.each([{ handle: 'Note A', expected: ['heading', 'b', 'a'] }, { handle: 'Chapter', expected: ['a', 'heading', 'b'] }])('saves a custom book contents move of $handle with Alt+Down, announcing it', async ({ handle, expected }) => {
   open(custom);
   await screen.findByText('Body: Note A');
   const contents = screen.getByRole('navigation', { name: 'Contents' });
+  expect(within(contents).queryByRole('button', { name: /^Move (item|chapter heading):/ })).not.toBeInTheDocument();
   await drag(handle, 'ArrowDown', contents);
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
   expect(written().items?.map(entry => entry.id)).toEqual(expected);
+  expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(`${handle} moved after ${handle === 'Note A' ? 'Note B' : 'Note A'}`);
+  // The moved row keeps keyboard focus for the next move.
+  await waitFor(() => expect(within(contents).getByRole('button', { name: handle })).toHaveFocus());
 });
 
-it('saves a touch pointer drag started on the book handle', async () => {
+it('does not move the first contents row up, nor on a plain arrow', async () => {
   open(custom);
   await screen.findByText('Body: Note A');
-  const handle = screen.getByRole('button', { name: 'Move item: Note A' });
-  // The same pointer sensor drives a mouse or touch handle. Move far enough to activate, then onto Note B.
-  const pointer = (target: HTMLElement | Document, type: string, y: number) => {
-    fireEvent(target, new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerType: 'touch', clientX: 10, clientY: y }));
-  };
-  pointer(handle, 'pointerdown', 55);
+  const contents = screen.getByRole('navigation', { name: 'Contents' });
+  await drag('Chapter', 'ArrowUp', contents);
+  fireEvent.keyDown(await movable('Note A', contents), { key: 'ArrowDown', code: 'ArrowDown' });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  expect(save).not.toHaveBeenCalled();
+});
+
+const pointer = (target: HTMLElement | Document, type: string, y: number, pointerType = 'mouse') => {
+  fireEvent(target, new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerType, button: 0, clientX: 10, clientY: y }));
+};
+
+it('drags a contents row by the row itself, and a click without movement still jumps', async () => {
+  open(custom);
+  await screen.findByText('Body: Note A');
+  const contents = screen.getByRole('navigation', { name: 'Contents' });
+  const row = within(contents).getByRole('button', { name: 'Note A' });
+  const scrollTo = vi.fn();
+  Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scrollTo });
+  onTestFinished(() => void delete (HTMLElement.prototype as Partial<HTMLElement>).scrollTo);
+  // A press and release in place is a click: it jumps and saves nothing.
+  pointer(row, 'pointerdown', 55);
+  pointer(document, 'pointerup', 55);
+  fireEvent.click(row);
+  await waitFor(() => expect(scrollTo).toHaveBeenCalled());
+  expect(save).not.toHaveBeenCalled();
+  // Moving past the threshold drags the row onto Note B.
+  pointer(row, 'pointerdown', 55);
   pointer(document, 'pointermove', 65);
   pointer(document, 'pointermove', 95);
   pointer(document, 'pointerup', 95);
@@ -163,45 +187,68 @@ it('saves a touch pointer drag started on the book handle', async () => {
   expect(written().items?.map(entry => entry.id)).toEqual(['heading', 'b', 'a']);
 });
 
-it('keeps the contents drawer open after cancelling a drag or dropping a row', async () => {
+it('drags a contents row on touch after a long press, and a touch swipe starts no drag', async () => {
+  open(custom);
+  await screen.findByText('Body: Note A');
+  const row = within(screen.getByRole('navigation', { name: 'Contents' })).getByRole('button', { name: 'Note A' });
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y: number) => fireEvent[type](row, { touches: type === 'touchEnd' ? [] : [{ clientX: 10, clientY: y }], changedTouches: [{ clientX: 10, clientY: y }] });
+  // A touch pointer alone never drags: that is a swipe over the list.
+  pointer(row, 'pointerdown', 55, 'touch');
+  pointer(document, 'pointermove', 95, 'touch');
+  pointer(document, 'pointerup', 95, 'touch');
+  touch('touchStart', 55);
+  touch('touchMove', 95);
+  touch('touchEnd', 95);
+  await new Promise(resolve => setTimeout(resolve, 300));
+  expect(save).not.toHaveBeenCalled();
+  touch('touchStart', 55);
+  await new Promise(resolve => setTimeout(resolve, 300));
+  touch('touchMove', 65);
+  touch('touchMove', 95);
+  touch('touchEnd', 95);
+  // dnd-kit keeps its document click suppressor for 50 ms after the drop.
+  await new Promise(resolve => setTimeout(resolve, 55));
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  expect(written().items?.map(entry => entry.id)).toEqual(['heading', 'b', 'a']);
+});
+
+it('keeps the contents drawer open after moving a row', async () => {
   open(custom);
   await screen.findByText('Body: Note A');
   fireEvent.click(screen.getByRole('button', { name: 'Show contents' }));
   const drawer = screen.getByRole('dialog', { name: 'Contents' });
-  const handle = await pickUp('Move item: Note A', drawer);
-  fireEvent.keyDown(handle, { code: 'ArrowDown', key: 'ArrowDown' });
-  fireEvent.keyDown(handle, { code: 'Escape', key: 'Escape' });
-  expect(drawer).toBeInTheDocument();
-  expect(save).not.toHaveBeenCalled();
-  await drag('Move item: Note A', 'ArrowDown', drawer);
+  await drag('Note A', 'ArrowDown', drawer);
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
   expect(drawer).toBeInTheDocument();
   expect(written().items?.map(entry => entry.id)).toEqual(['heading', 'b', 'a']);
 });
 
-it('leaves a pinned folder’s note sections as plain jump rows', async () => {
+it('leaves a pinned folder’s note sections as plain jump rows that travel with the folder row', async () => {
   open({ ...custom, items: [{ id: 'folder', kind: 'folder', notebookId, path: `${root}/alpha` }] }, [noteA]);
   const contents = await screen.findByRole('navigation', { name: 'Contents' });
-  expect(await within(contents).findByRole('button', { name: 'Note A' })).toBeInTheDocument();
-  expect(within(contents).queryByRole('button', { name: 'Move item: Note A' })).not.toBeInTheDocument();
-  expect(within(contents).getByRole('button', { name: 'Move item: alpha' })).toBeInTheDocument();
+  expect(await within(contents).findByRole('button', { name: 'Note A' })).not.toHaveAttribute('aria-keyshortcuts');
+  expect(within(contents).getByRole('button', { name: 'alpha' })).toHaveAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
+  const [folderRow, sectionRow] = within(contents).getAllByRole('listitem');
+  expect(folderRow).toHaveClass('compilation-book-movable');
+  expect(sectionRow).not.toHaveClass('compilation-book-movable');
 });
 
 it.each(['small', 'book'] as const)('hides %s handles on read-only or study-filtered compilations', async view => {
   open({ ...custom, view }, undefined, undefined, { readOnly: true });
   await screen.findByText('Body: Note A');
-  expect(screen.queryByRole('button', { name: /^Move (item|chapter heading):/ })).not.toBeInTheDocument();
+  expect(document.querySelector('[aria-keyshortcuts], [data-drag], .compilation-book-movable')).toBeNull();
   cleanup();
   open({ ...custom, view, study: { status: 'Review', filter: 'all', dueFirst: false } });
   expect(await screen.findByRole('region', { name: custom.name })).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: /^Move (item|chapter heading):/ })).not.toBeInTheDocument();
+  expect(document.querySelector('[aria-keyshortcuts], [data-drag], .compilation-book-movable')).toBeNull();
 });
 
-it('drags a lane card from its always-available handle without a toggle in the header', async () => {
+it('moves a lane card from its title with Alt+Right, with no grip or toggle in the header', async () => {
   open({ ...custom, view: 'small' });
   await screen.findByText('Body: Note A');
   expect(screen.queryByRole('button', { name: 'Toggle drag handles' })).not.toBeInTheDocument();
-  await drag('Move item: Note A', 'ArrowRight');
+  expect(screen.queryByRole('button', { name: /^Move (item|chapter heading):/ })).not.toBeInTheDocument();
+  await drag('Note A', 'ArrowRight');
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
   expect(written().items?.map(entry => entry.id)).toEqual(['heading', 'b', 'a']);
 });
@@ -210,7 +257,7 @@ it.each(['small', 'book'] as const)('saves every dynamic member in manual order 
   const requests = open({ ...dynamic, view }, [noteA, noteC], [noteA, noteB, noteC, noteD]);
   await screen.findByText('Body: Note A');
   expect(screen.queryByText('Body: Note B')).not.toBeInTheDocument();
-  await drag('Move item: Note A', view === 'book' ? 'ArrowDown' : 'ArrowRight');
+  await drag('Note A', view === 'book' ? 'ArrowDown' : 'ArrowRight');
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
   expect(requests.mock.calls.some(([url]) => url.includes('select=paths'))).toBe(true);
   expect(written()).toMatchObject({ sort: { field: 'manual', order: 'asc' }, manualOrder: [noteB.path, noteC.path, noteA.path, noteD.path] });
@@ -219,8 +266,8 @@ it.each(['small', 'book'] as const)('saves every dynamic member in manual order 
 it.each(['small', 'book'] as const)('refuses a %s drag from one folder chapter to another', async view => {
   const requests = open({ ...dynamic, view, group: 'folder' }, [noteA, noteC]);
   await screen.findByText('Body: Note A');
-  expect(screen.queryByRole('button', { name: /^Move chapter heading:/ })).not.toBeInTheDocument();
-  await drag('Move item: Note A', view === 'book' ? 'ArrowDown' : 'ArrowRight');
+  expect(screen.queryByRole('group', { name: /^Move chapter heading:/ })).not.toBeInTheDocument();
+  await drag('Note A', view === 'book' ? 'ArrowDown' : 'ArrowRight');
   expect(requests.mock.calls.some(([url]) => url.includes('select=paths'))).toBe(false);
   expect(save).not.toHaveBeenCalled();
 });
@@ -229,7 +276,7 @@ it('keeps folder chapters fixed but can move an asset ahead of a note in its own
   const asset = { path: `${root}/alpha/diagram.pdf`, name: 'diagram.pdf' };
   open({ ...dynamic, group: 'folder' }, [noteA, noteB, noteC], undefined, { assets: [asset] });
   await screen.findByText('Body: Note B');
-  await drag('Move item: diagram.pdf', 'ArrowLeft');
+  await drag('diagram.pdf', 'ArrowLeft');
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
   expect(written().manualOrder).toEqual([noteA.path, asset.path, noteB.path, noteC.path]);
   await waitFor(() => expect([...document.querySelectorAll('.screen-card-title')].map(card => card.textContent)).toEqual(['Note A', 'diagram.pdf', 'Note B', 'Note C']));
@@ -238,7 +285,7 @@ it('keeps folder chapters fixed but can move an asset ahead of a note in its own
 it('reports a failed full-membership read without saving a partial order', async () => {
   open(dynamic, [noteA, noteC], [noteA, noteB, noteC], { failPaths: true });
   await screen.findByText('Body: Note A');
-  await drag('Move item: Note A', 'ArrowRight');
+  await drag('Note A', 'ArrowRight');
   expect(await screen.findByRole('alert')).toHaveTextContent('Membership unavailable');
   expect(save).not.toHaveBeenCalled();
 });
@@ -246,7 +293,7 @@ it('reports a failed full-membership read without saving a partial order', async
 it('does not write if a listed member disappears from the full lookup', async () => {
   open(dynamic, [noteA, noteC], [noteA, noteB, noteC], { missingFromLookup: noteB.path });
   await screen.findByText('Body: Note A');
-  await drag('Move item: Note A', 'ArrowRight');
+  await drag('Note A', 'ArrowRight');
   expect(await screen.findByRole('alert')).toHaveTextContent('Drag the item again');
   expect(save).not.toHaveBeenCalled();
 });

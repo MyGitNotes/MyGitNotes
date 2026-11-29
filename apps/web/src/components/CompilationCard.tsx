@@ -1,5 +1,6 @@
 import { Tooltip } from './Tooltip.js';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useMemo, useState } from 'react';
+import type { useSortable } from '@dnd-kit/sortable';
 import { ExternalLink, FileText, Folder, Image as ImageIcon, Play, Youtube } from 'lucide-react';
 import { type CompilationItem, type CompilationRow, isFileItem } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
@@ -34,9 +35,17 @@ export function compilationItemTitle(item: CompilationItem, notes: NoteListItem[
 }
 
 /** Where a click on a note card's chrome opens the note in zoom: not on a control, and not on the body, which its note slot handles. */
+/** A movable card is dragged by its header row, and its title takes Alt+arrows to move it one place. */
+export interface CardDrag {
+  ref: (element: HTMLElement | null) => void;
+  listeners: ReturnType<typeof useSortable>['listeners'];
+  shortcuts?: string;
+  onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
+}
+
 const CHROME_SKIPPED = 'a,button,input,select,textarea,summary,[role="button"],.compilation-inline-reading,.compilation-inline-editor';
 
-export function CompilationCard({ item, view, controls, writable = false, ...content }: CompilationContentProps & { item: CompilationItem; view: CompilationRow['view']; controls?: ReactNode; /** Whether a note card offers editing in place. */ writable?: boolean; }) {
+export function CompilationCard({ item, view, controls, drag, writable = false, ...content }: CompilationContentProps & { item: CompilationItem; view: CompilationRow['view']; controls?: ReactNode; drag?: CardDrag; /** Whether a note card offers editing in place. */ writable?: boolean; }) {
   const { t } = useTranslation();
   const { editorProps } = useNoteEditing();
   const [playing, setPlaying] = useState(false);
@@ -82,11 +91,11 @@ export function CompilationCard({ item, view, controls, writable = false, ...con
           if (note && !slot?.editing && !(event.target as HTMLElement).closest(CHROME_SKIPPED) && !window.getSelection()?.toString()) content.onOpen(item, note);
         }}
       >
-        <header className='screen-card-header'>
+        <header ref={drag?.ref} {...drag?.listeners} className='screen-card-header' data-drag={drag ? '' : undefined} onKeyDown={drag?.onKeyDown}>
           {controls}
           {icon}
           <Tooltip label={slot?.title ?? title}>
-            <button type='button' className='screen-card-title' onClick={() => content.onOpen(item, note)}>{slot?.title ?? title}</button>
+            <button type='button' className='screen-card-title' aria-keyshortcuts={drag?.shortcuts} onClick={() => content.onOpen(item, note)}>{slot?.title ?? title}</button>
           </Tooltip>
           {slot?.controls}
           {item.kind !== 'note' && (

@@ -875,6 +875,8 @@ export const zhTW: Record<TranslationKey, string> = {
   // Compilation chapters (章／節), heading-anchored items and dynamic grouping
   'book.emptyChapter': '這一章還沒有項目',
   'compilation.moveChapter': '移動章名',
+  'compilation.movedBefore': '已將「{title}」移到「{target}」前面',
+  'compilation.movedAfter': '已將「{title}」移到「{target}」後面',
   'compilation.removeChapter': '移除章名（項目保留）',
   'compilation.arrange': '編排目錄',
   'compilation.arrangeHint': '從目前的目錄開始。拖曳一列的把手，或聚焦把手後用空白鍵與方向鍵移動。每一章包含章名之後、下一個章名之前的項目。',

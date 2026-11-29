@@ -1,9 +1,9 @@
 import { Tooltip } from './Tooltip.js';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { DndContext, type DragEndEvent, DragOverlay, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
+import { DndContext, DragOverlay, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { useQueryClient } from '@tanstack/react-query';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Copy, FolderInput, GripVertical, LayoutGrid, ListTree, MoreHorizontal, Pencil, Trash2, X } from 'lucide-react';
+import { Copy, FolderInput, LayoutGrid, ListTree, MoreHorizontal, Pencil, Trash2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { insideAssistantDock } from '../lib/assistant-dock.js';
 import { COMPILATION_MAX_ORDER, type CompilationItem, type CompilationRow, moveCompilationItem } from '@mygitnotes/core/compilation';
@@ -15,7 +15,8 @@ import { useOutlineActions } from '../lib/outline-actions.js';
 import { planCompilationCopy } from '../lib/compilation-copy.js';
 import { initialCompilationStatus } from '../lib/compilation-status.js';
 import { compilationRowItems } from '../lib/compilation-content.js';
-import { dynamicOrderAfterDrop, screenCollision, screenKeyboardCoordinates } from '../lib/compilation-drag.js';
+import { dynamicOrderAfterDrop, screenCollision } from '../lib/compilation-drag.js';
+import { CompilationMoveContext, type KeyboardMove, MousePenSensor, TOUCH_DRAG_CONSTRAINT } from '../lib/compilation-move.js';
 import { readLaneMembers } from '../lib/compilation-queries.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { usePanelContext } from '../lib/panel-context.js';
@@ -88,7 +89,9 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
   const [notice, setNotice] = useState('');
   const row = compilation.page.rows[0] as CompilationRow | undefined;
   const itemOpen = useCompilationItemOpen({ notebooks, assets, onOpenNote, onMissing: () => setMissing(true), beforeLeave: () => editing.flushEditors() });
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor, { coordinateGetter: screenKeyboardCoordinates }));
+  // Rows and card headers are the drag activators, so a mouse drag waits for movement (a click still clicks) and a touch drag for a long press (a swipe still scrolls). Alt+arrows move from the keyboard.
+  const sensors = useSensors(useSensor(MousePenSensor, { activationConstraint: { distance: 6 } }), useSensor(TouchSensor, { activationConstraint: TOUCH_DRAG_CONSTRAINT }));
+  const [announcement, setAnnouncement] = useState('');
   // On a phone a board is for looking: nothing there changes the compilation file, the outline or the compilation's place.
   const phone = usePhone();
   // The 白板 page draws any compilation it lists as a board, whatever its arrangement.
@@ -160,39 +163,43 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
     if (await editing.flushEditors()) navigate(compilationStudyRoute(notebookId, path));
   };
   const change = (next: CompilationRow) => compilation.change({ rows: [next] });
-  const dropItem = async ({ active, over }: DragEndEvent) => {
-    setDragging(undefined);
-    if (!row || !over || active.id === over.id || disabled || dragDisabled || row.study?.status || pendingDrop.current) return;
-    const id = String(active.id), target = String(over.id);
-    if (slots.editing?.slot === id) return;
+  /** Puts item `id` in `target`'s place, for a drop on it or a keyboard move onto it; resolves whether the order changed. */
+  const reorder = async (id: string, target: string): Promise<boolean> => {
+    if (!row || id === target || disabled || dragDisabled || row.study?.status || pendingDrop.current) return false;
+    if (slots.editing?.slot === id) return false;
     if (row.kind === 'custom') {
       // A heading moves alone, shifting the chapter boundary. A card lands in the chapter its drop index falls in.
       const from = row.items.findIndex(item => item.id === id);
       const to = target === `lane:${row.id}` ? row.items.length - 1 : row.items.findIndex(item => item.id === target);
-      if (from < 0 || to < 0 || from === to) return;
+      if (from < 0 || to < 0 || from === to) return false;
       compilation.change(moveCompilationItem(compilation.page, id, row.id, to));
       void compilation.save();
-      return;
+      return true;
     }
     pendingDrop.current = true;
     setReadingOrder(true);
     try {
       const notes = await readLaneMembers(queryClient, scope, row);
       const current = latest.current;
-      if (!current || current.row !== row || current.blocked) return;
+      if (!current || current.row !== row || current.blocked) return false;
       if (!notes || current.scope !== scope || current.assets !== assets) throw new Error(t('compilation.orderChanged'));
       const items = compilationRowItems(row, notes, assets, notebooks, folders);
       const manualOrder = dynamicOrderAfterDrop(items, row.group === 'folder', id, target);
-      if (!manualOrder) return;
+      if (!manualOrder) return false;
       if (manualOrder.length > COMPILATION_MAX_ORDER) throw new Error(t('compilation.orderTooLong', { limit: COMPILATION_MAX_ORDER }));
       change({ ...row, sort: { field: 'manual', order: 'asc' }, manualOrder });
       void compilation.save();
+      return true;
     } catch (error) {
       if (latest.current?.row === row) compilation.setError((error as Error).message);
+      return false;
     } finally {
       pendingDrop.current = false;
       if (latest.current) setReadingOrder(false);
     }
+  };
+  const moveByKey = (move: KeyboardMove) => {
+    void reorder(move.id, move.target).then(moved => moved && setAnnouncement(t(move.after ? 'compilation.movedAfter' : 'compilation.movedBefore', { title: move.title, target: move.targetTitle })));
   };
   // A change of arrangement unmounts the slot being edited, so its note is saved first and a failed save keeps everything as it is (E8).
   const rearrange = (current: CompilationRow, next: CompilationRow) => {
@@ -354,6 +361,7 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
           {missing && <p role='alert' className='screen-error'>{t('screen.missing')}</p>}
           {notice && <p role='status' className='screen-dialog-hint'>{notice}</p>}
           {readingOrder && <p role='status' className='screen-dialog-hint'>{t('compilation.loadingOrder')}</p>}
+          <p className='sr-only' aria-live='polite'>{announcement}</p>
           {compilation.loading ? <LoadingStatus>{t('screen.loading')}</LoadingStatus> : compilation.missing ? <p role='alert' className='screen-error'>{t('compilation.notFound')}</p> : !row
             ? (
               <div className='screen-board-empty' role='alert'>
@@ -363,15 +371,22 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
               </div>
             )
             : (
-              <DndContext sensors={sensors} collisionDetection={screenCollision} onDragStart={({ active }) => setDragging(String(active.data.current?.title ?? active.id))} onDragCancel={() => setDragging(undefined)} onDragEnd={event => void dropItem(event)}>
-                {view(row)}
+              <DndContext
+                sensors={sensors}
+                collisionDetection={screenCollision}
+                onDragStart={({ active }) => setDragging(String(active.data.current?.title ?? active.id))}
+                onDragCancel={() => setDragging(undefined)}
+                onDragEnd={({ active, over }) => {
+                  setDragging(undefined);
+                  if (over) void reorder(String(active.id), String(over.id));
+                }}
+              >
+                <CompilationMoveContext.Provider value={moveByKey}>{view(row)}</CompilationMoveContext.Provider>
                 <DragOverlay dropAnimation={null} style={{ pointerEvents: 'none' }}>
                   {dragging !== undefined && (
                     // Keep the measured drag rectangle as large as the source, even though the label is compact.
                     <div className='screen-drag-overlay-frame'>
-                      <div className='screen-drag-overlay'>
-                        <GripVertical size={16} aria-hidden='true' /> {dragging}
-                      </div>
+                      <div className='screen-drag-overlay'>{dragging}</div>
                     </div>
                   )}
                 </DragOverlay>
