@@ -18,6 +18,8 @@ export interface BookSectionProps {
   slot: string;
   /** 2 for a chapter, 3 for an item under a chapter heading or a note listed under a folder chapter, 4 for a note of a folder under a chapter heading. */
   level: 2 | 3 | 4;
+  /** The note is a paged book's page: it reads as a Focus pane's note does, with no section frame or heading row around it. */
+  page?: boolean;
   note: NoteListItem;
   /** Whether the compilation can be edited; the note's own repository must allow it too. */
   writable: boolean;
@@ -28,7 +30,7 @@ export interface BookSectionProps {
 }
 
 /** The frame of a section: its heading row, then the note. It reports the live title upward, which a render prop cannot do. */
-function SectionFrame({ anchor, level, parts, noteTitle, onOpenZoom, onLiveTitle }: Pick<BookSectionProps, 'anchor' | 'level' | 'onOpenZoom' | 'onLiveTitle'> & { parts: InlineNoteSlotParts; noteTitle: string; }) {
+function SectionFrame({ anchor, level, page, parts, noteTitle, onOpenZoom, onLiveTitle }: Pick<BookSectionProps, 'anchor' | 'level' | 'page' | 'onOpenZoom' | 'onLiveTitle'> & { parts: InlineNoteSlotParts; noteTitle: string; }) {
   const { title, body, frameProps } = parts;
   const live = title === noteTitle ? undefined : title;
   useEffect(() => {
@@ -36,22 +38,27 @@ function SectionFrame({ anchor, level, parts, noteTitle, onOpenZoom, onLiveTitle
     return () => onLiveTitle(anchor, undefined);
   }, [anchor, live, onLiveTitle]);
   const Heading = (['h2', 'h3', 'h4'] as const)[level - 2];
+  // A page is its own entry: the section is the anchor the contents jump to and a page turn focuses. The heading row's place is
+  // kept empty, so turning a section into a page keeps its editor mounted.
+  const pageProps = page ? { 'data-page': '', 'data-book-anchor': anchor, 'tabIndex': -1, 'aria-label': title } : {};
   return (
-    <section className='compilation-book-section' data-level={level} {...frameProps}>
-      <div className='compilation-book-heading-row'>
-        <Heading className='compilation-book-heading' data-book-anchor={anchor} tabIndex={-1}>
-          <Tooltip label={title}>
-            <button type='button' className='compilation-book-title' onClick={onOpenZoom}>{title}</button>
-          </Tooltip>
-        </Heading>
-      </div>
+    <section className='compilation-book-section' data-level={level} {...pageProps} {...frameProps}>
+      {!page && (
+        <div className='compilation-book-heading-row'>
+          <Heading className='compilation-book-heading' data-book-anchor={anchor} tabIndex={-1}>
+            <Tooltip label={title}>
+              <button type='button' className='compilation-book-title' onClick={onOpenZoom}>{title}</button>
+            </Tooltip>
+          </Heading>
+        </div>
+      )}
       {body}
     </section>
   );
 }
 
 /** A note as a section of the book: its editor in place, or on a phone its Markdown as it renders elsewhere until it edits. */
-export function BookSection({ anchor, slot, level, note, writable, onOpenZoom, onLiveTitle }: BookSectionProps) {
+export function BookSection({ anchor, slot, level, page = false, note, writable, onOpenZoom, onLiveTitle }: BookSectionProps) {
   const { t } = useTranslation();
   const { editorProps } = useNoteEditing();
   const tableLabel = t('preview.scrollableTable');
@@ -61,5 +68,5 @@ export function BookSection({ anchor, slot, level, note, writable, onOpenZoom, o
   const html = useMemo(() => typeof note.content === 'string' ? renderNoteKept(note.content, note.path, tableLabel, youtubeLabels(t), note.notebookId, { slides: slides ? 'preview' : undefined, noteLang, sourceLines: true }) : '', [note.content, note.path, note.notebookId, tableLabel, t, slides, noteLang]);
   /* eslint-enable react/preserve-manual-memoization */
   const reading = typeof note.content === 'string' ? <NoteHtml className='prose-custom screen-markdown' html={html} notebookId={note.notebookId} /> : <LoadingStatus className='screen-summary'>{t('notes.loading')}</LoadingStatus>;
-  return <InlineNoteSlot slot={slot} notebookId={note.notebookId} path={note.path} title={note.title} writable={writable && !editorProps({ ...note, content: note.content ?? '' }).readOnly} layout='grow' reading={reading} source={note.content} onOpenZoom={onOpenZoom}>{parts => <SectionFrame anchor={anchor} level={level} parts={parts} noteTitle={note.title} onOpenZoom={onOpenZoom} onLiveTitle={onLiveTitle} />}</InlineNoteSlot>;
+  return <InlineNoteSlot slot={slot} notebookId={note.notebookId} path={note.path} title={note.title} writable={writable && !editorProps({ ...note, content: note.content ?? '' }).readOnly} layout='grow' page={page} reading={reading} source={note.content} onOpenZoom={onOpenZoom}>{parts => <SectionFrame anchor={anchor} level={level} page={page} parts={parts} noteTitle={note.title} onOpenZoom={onOpenZoom} onLiveTitle={onLiveTitle} />}</InlineNoteSlot>;
 }

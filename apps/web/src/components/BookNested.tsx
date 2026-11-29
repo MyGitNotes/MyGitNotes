@@ -4,6 +4,7 @@ import { ExternalLink } from 'lucide-react';
 import { type CompilationItem, isCompilationItem, nestedItemShows } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { type BookChapter as Chapter, bookEntries, type BookEntry, nestedChapters } from '../lib/book-chapters.js';
+import { BOOK_SCOPE_ALL, BookScopeProvider, isScopePage, scopeShows, useBookScope } from '../lib/book-scope-context.js';
 import { compilationRowItems } from '../lib/compilation-content.js';
 import { useHeldNotes, useHeldOrder } from '../lib/compilation-editing.js';
 import { useLaneNotes } from '../lib/compilation-queries.js';
@@ -34,7 +35,9 @@ export interface BookNestedProps {
 
 /** The heading of a chapter of the nested compilation, one level down: plain text, nothing to open. */
 function NestedHeading({ chapter, level }: { chapter: Chapter; level: 3 | 4; }) {
+  const scope = useBookScope();
   const Heading = level === 3 ? 'h3' : 'h4';
+  if (!scopeShows(scope, chapter.anchor)) return null;
   return (
     <section className='compilation-book-section' data-level={level} data-kind='heading'>
       <div className='compilation-book-heading-row'>
@@ -56,6 +59,7 @@ function NestedHeading({ chapter, level }: { chapter: Chapter; level: 3 | 4; }) 
  */
 export function BookNested({ chapter, level, notebooks, folders, assets, onOpen, onEntries, renderItem }: BookNestedProps) {
   const { t } = useTranslation();
+  const scope = useBookScope();
   const { item, note, anchor, title } = chapter;
   const parsed = nestedCompilation(note, notebooks);
   const row = parsed?.row;
@@ -84,11 +88,14 @@ export function BookNested({ chapter, level, notebooks, folders, assets, onOpen,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapter.id, signature, onEntries]);
   const one = (level + 1) as 3 | 4;
-  const shown = (part: Chapter, at: 3 | 4) => isCompilationItem(part.item) && nestedItemShows(1) === 'reference' ? <NestedReference anchor={part.anchor} title={part.title} level={at} onOpen={() => onOpen(part.item, part.note)} /> : renderItem(part, at, onInnerEntries);
+  const shown = (part: Chapter, at: 3 | 4) => isCompilationItem(part.item) && nestedItemShows(1) === 'reference' ? scopeShows(scope, part.anchor) && <NestedReference anchor={part.anchor} title={part.title} level={at} onOpen={() => onOpen(part.item, part.note)} /> : renderItem(part, at, onInnerEntries);
   const Heading = level === 2 ? 'h2' : 'h3';
   const open = () => onOpen(item, note);
-  return (
-    <section className='compilation-book-section compilation-book-nested' data-level={level} data-kind='compilation'>
+  const parts = inner.map(part => <Fragment key={part.id}>{part.members ? <NestedHeading chapter={part} level={one} /> : shown(part, one)} {part.members?.map(member => <Fragment key={member.id}>{shown(member, 4)}</Fragment>)}</Fragment>);
+  // Outside the scope it draws only a paged book's page among its items, or nothing, and still reports its items for the contents.
+  if (!scopeShows(scope, anchor)) return <>{parts}</>;
+  const nested = (
+    <section className='compilation-book-section compilation-book-nested' data-level={level} data-kind='compilation' data-page={isScopePage(scope, anchor) || undefined}>
       <div className='compilation-book-heading-row'>
         <Heading className='compilation-book-heading' data-book-anchor={anchor} tabIndex={-1}>
           <Tooltip label={title}>
@@ -100,7 +107,7 @@ export function BookNested({ chapter, level, notebooks, folders, assets, onOpen,
         </button>
       </div>
       <div className='compilation-book-chapter-items'>
-        {!parsed ? <LoadingStatus className='screen-summary'>{t('notes.loading')}</LoadingStatus> : !row ? <p className='screen-missing'>{t('compilation.invalid')}</p> : inner.map(part => <Fragment key={part.id}>{part.members ? <NestedHeading chapter={part} level={one} /> : shown(part, one)} {part.members?.map(member => <Fragment key={member.id}>{shown(member, 4)}</Fragment>)}</Fragment>)}
+        {!parsed ? <LoadingStatus className='screen-summary'>{t('notes.loading')}</LoadingStatus> : !row ? <p className='screen-missing'>{t('compilation.invalid')}</p> : parts}
         {lane.error && <p role='alert' className='screen-missing'>{lane.error}</p>}
         {row && lane.loading && <LoadingStatus className='screen-summary'>{t('notes.loading')}</LoadingStatus>}
         <NoteListSentinel hasMore={lane.hasMore} loading={lane.loadingMore} error={lane.error} onLoadMore={lane.loadMore} />
@@ -108,4 +115,6 @@ export function BookNested({ chapter, level, notebooks, folders, assets, onOpen,
       </div>
     </section>
   );
+  // A compilation that is the page itself (its items not known yet, or none) shows all it has.
+  return isScopePage(scope, anchor) ? <BookScopeProvider value={BOOK_SCOPE_ALL}>{nested}</BookScopeProvider> : nested;
 }

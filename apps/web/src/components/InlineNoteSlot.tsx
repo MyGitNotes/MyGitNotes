@@ -45,6 +45,8 @@ export interface InlineNoteSlotProps {
   writable: boolean;
   /** `grow`: the editor takes its content's height (a Book section). `fill`: it fills the card's content area and scrolls inside. */
   layout: 'grow' | 'fill';
+  /** A paged book's page: the note's editor is the one a Focus pane shows, not a section's continuous one. */
+  page?: boolean;
   /** The note as it reads, rendered with `sourceLines` so a double tap maps to the Markdown. */
   reading: ReactNode;
   /** The Markdown `reading` renders, which a phone's double tap on it maps into for the caret; without it editing starts at the top. */
@@ -148,7 +150,7 @@ function useKeptScroll(frame: HTMLElement | null, on: boolean) {
  * keeps it); the others show the note as it reads, which stays until the editor has built the note, so nothing jumps. The
  * slot that has or last had focus (else the one in view, which the host decides) puts its toolbar in the host's toolbar.
  */
-function EditorSlot({ slot, notebookId, path, title, layout, reading, children }: InlineNoteSlotProps) {
+function EditorSlot({ slot, notebookId, path, title, layout, page = false, reading, children }: InlineNoteSlotProps) {
   const { focused, request, enter, leave, served, mount } = useCompilationEditingContext();
   const toolbar = useInlineToolbar();
   const key = noteRefKey({ notebookId, path });
@@ -203,7 +205,7 @@ function EditorSlot({ slot, notebookId, path, title, layout, reading, children }
       {!(editor && ready) && <div className='compilation-inline-reading'>{reading}</div>}
       {editor && (
         <div ref={setHolder} className='compilation-inline-editor' role='group' aria-label={shown} data-layout={layout} data-pending={ready ? undefined : ''}>
-          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' active={false} actionsSlot={actionsSlot} onSession={setSession} />
+          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' continuous={!page} active={false} actionsSlot={actionsSlot} onSession={setSession} />
         </div>
       )}
     </div>
@@ -230,7 +232,7 @@ function scroller(from: HTMLElement | null): HTMLElement | null {
  * returns it to reading. The editor is the shared hosted editor, so drafts, autosave, conflicts and ownership hand-over are
  * the editor's own.
  */
-function ReadingSlot({ slot, notebookId, path, title, writable, layout, reading, source, onOpenZoom, children }: InlineNoteSlotProps) {
+function ReadingSlot({ slot, notebookId, path, title, writable, layout, page = false, reading, source, onOpenZoom, children }: InlineNoteSlotProps) {
   const { t } = useTranslation();
   const { editing: current, start, finish } = useCompilationEditingContext();
   const toolbarTarget = useInlineToolbar()?.target;
@@ -275,8 +277,9 @@ function ReadingSlot({ slot, notebookId, path, title, writable, layout, reading,
   useEffect(() => {
     if (editing || !refocus.current) return;
     refocus.current = false;
-    frame?.querySelector<HTMLElement>('.compilation-book-title, .screen-card-title')?.focus();
-  }, [editing, frame]);
+    // A page has no title row: the page itself takes focus.
+    (frame?.querySelector<HTMLElement>('.compilation-book-title, .screen-card-title') ?? (page ? frame : null))?.focus();
+  }, [editing, frame, page]);
 
   // The editor mounts once its note has loaded and, after a hand-over, been claimed; focus it then with the caret where the tap landed.
   // Editing begun from outside the slot (a note just inserted) selects the text it names, or puts the caret at the end, and brings the slot into view.
@@ -350,7 +353,7 @@ function ReadingSlot({ slot, notebookId, path, title, writable, layout, reading,
     ? (
       <div className='compilation-inline-body' data-layout={layout}>
         <div className='compilation-inline-editor' role='group' aria-label={shown} data-layout={layout}>
-          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' active={false} claim actionsSlot={toolbarTarget === undefined ? undefined : actions} onSession={setSession} />
+          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' continuous={!page} active={false} claim actionsSlot={toolbarTarget === undefined ? undefined : actions} onSession={setSession} />
           {toolbarTarget && createPortal(toolbar, toolbarTarget)}
         </div>
       </div>
