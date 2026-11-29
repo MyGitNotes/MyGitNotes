@@ -212,6 +212,21 @@ describe('mountComponentFrame', () => {
     expect(placeholder.querySelector('iframe')).toBeNull();
   });
 
+  it('gives the iframe element the colour scheme of the frame document, so the frame stays transparent in either theme', async () => {
+    document.documentElement.setAttribute('data-theme-mode', 'dark');
+    const [first, second] = placeholders();
+    mount(first);
+    const dark = await frameOf(first);
+    expect(dark.srcdoc).toContain('<html lang="en" style="color-scheme:dark">');
+    expect(dark.style.colorScheme).toBe('dark');
+    document.documentElement.setAttribute('data-theme-mode', 'light');
+    await vi.waitFor(() => expect(dark.style.colorScheme).toBe('light'));
+    mount(second);
+    const light = await frameOf(second);
+    expect(light.srcdoc).toContain('style="color-scheme:light"');
+    expect(light.style.colorScheme).toBe('light');
+  });
+
   it('resends the theme when the page changes its palette or mode', async () => {
     const [placeholder] = placeholders();
     document.documentElement.style.setProperty('--color-text', 'var(--ink)');

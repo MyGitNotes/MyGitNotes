@@ -32,10 +32,11 @@
 
 .prose-custom .mdx-component-children > :last-child { margin-bottom: 0; }
 
-/* A component block a frame runs (lib/mdx-components/frame.ts): the chip and children show until the frame first measures itself. */
+/* A component block a frame runs (lib/mdx-components/frame.ts): the chip and children show until the frame first measures itself. The
+   frame sets the iframe's color-scheme to the frame document's own, so the frame stays transparent in both themes. */
 .prose-custom .mdx-component[data-mdx-state='ready'] > .mdx-component-tag, .prose-custom .mdx-component[data-mdx-state='ready'] > .mdx-component-children, .prose-custom .mdx-component[data-mdx-state='error'] > .mdx-component-tag, .prose-custom .mdx-component[data-mdx-state='error'] > .mdx-component-children { display: none; }
 
-.prose-custom .mdx-component-frame { display: block; width: 100%; height: 0; border: 0; background: transparent; color-scheme: normal; }
+.prose-custom .mdx-component-frame { display: block; width: 100%; height: 0; border: 0; background: transparent; }
 
 .prose-custom .mdx-component[data-mdx-state='error'] .mdx-component-frame { display: none; }
 

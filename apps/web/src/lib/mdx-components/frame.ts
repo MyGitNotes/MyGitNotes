@@ -56,10 +56,15 @@ const BOOTSTRAP = `(() => {
   post('ready');
 })();`;
 
-/** The frame's whole document: the CSP first, the base style, the bootstrap under `nonce`, and the root the component renders into. */
-export function frameSrcdoc({ nonce, frame, lang }: { nonce: string; frame: string; lang: string; }): string {
+/**
+ * The frame's whole document: the CSP first, the base style, the bootstrap under `nonce`, and the root the component renders into. It
+ * starts in the page's colour scheme `mode`, which the iframe element also carries: where the two differ the browser paints the frame
+ * an opaque backdrop instead of keeping it transparent.
+ */
+export function frameSrcdoc({ nonce, frame, lang, mode }: { nonce: string; frame: string; lang: string; mode: FrameTheme['mode']; }): string {
   const safeLang = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/.test(lang) ? lang : 'en';
-  return `<!doctype html><html lang="${safeLang}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${frameCsp(nonce)}"><style>${BASE_STYLE}</style><script nonce="${nonce}">${BOOTSTRAP.replace('FRAME', JSON.stringify(frame))}</script></head><body><div id="root"></div></body></html>`;
+  const scheme = mode === 'dark' ? 'dark' : 'light';
+  return `<!doctype html><html lang="${safeLang}" style="color-scheme:${scheme}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${frameCsp(nonce)}"><style>${BASE_STYLE}</style><script nonce="${nonce}">${BOOTSTRAP.replace('FRAME', JSON.stringify(frame))}</script></head><body><div id="root"></div></body></html>`;
 }
 
 /** A random token for a nonce or a frame id: 128 bits as hex. */
@@ -228,7 +233,14 @@ export function mountComponentFrame(placeholder: HTMLElement, options: Component
     iframe.setAttribute('loading', 'lazy');
     iframe.title = block.name;
     const lang = document.documentElement.lang || 'en';
-    iframe.srcdoc = frameSrcdoc({ nonce: token(), frame: id, lang });
+    // The element's colour scheme follows the mode the frame is sent, so the frame's document and its element always agree.
+    const sendTheme = () => {
+      const theme = frameTheme(placeholder);
+      iframe.style.colorScheme = theme.mode;
+      return theme;
+    };
+    const mode = sendTheme().mode;
+    iframe.srcdoc = frameSrcdoc({ nonce: token(), frame: id, lang, mode });
     let ready = false;
     let loads = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -242,7 +254,7 @@ export function mountComponentFrame(placeholder: HTMLElement, options: Component
         if (ready) return;
         ready = true;
         clearTimeout(timer);
-        send({ mgn: 'mdx', v: 1, frame: id, type: 'init', theme: frameTheme(placeholder), lang, ...init });
+        send({ mgn: 'mdx', v: 1, frame: id, type: 'init', theme: sendTheme(), lang, ...init });
       } else if (data.type === 'size') {
         const height = Number(data.height);
         if (!Number.isFinite(height)) return;
@@ -262,7 +274,8 @@ export function mountComponentFrame(placeholder: HTMLElement, options: Component
     };
     iframe.addEventListener('load', onLoad);
     const observer = new MutationObserver(() => {
-      if (ready) send({ mgn: 'mdx', v: 1, frame: id, type: 'theme', theme: frameTheme(placeholder) });
+      if (ready) send({ mgn: 'mdx', v: 1, frame: id, type: 'theme', theme: sendTheme() });
+      else sendTheme();
     });
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-theme-mode'] });
     teardown = () => {
