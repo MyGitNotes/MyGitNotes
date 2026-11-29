@@ -237,6 +237,16 @@ it("opens a lane's list from the title row, with its controls, and a row brings 
   expect(scrollIntoView.mock.contexts[0]).toHaveAttribute('data-screen-item', expect.stringContaining('b'));
 });
 
+it("names a metadata sort in a dynamic list's sort chip, and labels a filter that names no tag, folder or status", async () => {
+  open({ ...dynamic, source: { kind: 'filter', tags: [], match: 'any', folders: [], recursive: true, type: 'note', hidden: false, notebookId }, sort: { field: 'metadata.week', order: 'asc' } } as CompilationRow);
+  await screen.findByText('Body: Note A');
+  expect(document.querySelector('.screen-dynamic-label')).toHaveTextContent('Dynamic compilation · Cards from a filter');
+  const title = document.querySelector<HTMLElement>('.screen-lane-heading')!;
+  fireEvent.click(within(title).getByRole('button', { name: 'Show list' }));
+  const controls = within(screen.getByRole('dialog', { name: 'List' })).getByRole('group', { name: 'List controls: Reading' });
+  expect(within(controls).getByRole('button', { name: 'Sort: week (ascending)' })).toBeInTheDocument();
+});
+
 it("keeps a dynamic compilation's Edit order in its list ⋯", async () => {
   open({ ...dynamic, view: 'small' });
   await screen.findByText('Body: Note A');

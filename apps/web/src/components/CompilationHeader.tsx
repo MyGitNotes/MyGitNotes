@@ -45,10 +45,10 @@ export interface CompilationHeaderProps {
 }
 
 /** A dynamic source in a few words: its tags as `#tag`, its folders and status. */
-function sourceSummary(source: Extract<CompilationRow, { kind: 'dynamic'; }>['source']): string {
+function sourceSummary(source: Extract<CompilationRow, { kind: 'dynamic'; }>['source'], t: I18nContextValue['t']): string {
   if (source.kind === 'tag') return `#${source.tag}`;
   if (source.kind === 'folder') return source.path;
-  return [...source.tags.map(tag => `#${tag}`), ...source.folders, ...(source.status ? [source.status] : [])].join(' · ');
+  return [...source.tags.map(tag => `#${tag}`), ...source.folders, ...(source.status ? [source.status] : [])].join(' · ') || t('boards.dynamicFilter');
 }
 
 /**
@@ -58,7 +58,7 @@ function sourceSummary(source: Extract<CompilationRow, { kind: 'dynamic'; }>['so
  */
 export function CompilationHeader({ row, count, disabled, readOnly, onView, onRename, scrollButton, menu, trailing, noteActions, listButton, hideArrangement = false, lead }: CompilationHeaderProps) {
   const { t } = useTranslation();
-  const source = row.kind === 'dynamic' ? sourceSummary(row.source) : '';
+  const source = row.kind === 'dynamic' ? sourceSummary(row.source, t) : '';
   // A display with no note toolbar (a whiteboard) has no second row: the pane's controls end the title row.
   const toolbarRow = Boolean(noteActions);
   return (

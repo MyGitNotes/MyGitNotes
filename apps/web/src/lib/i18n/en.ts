@@ -837,6 +837,7 @@ export const en = {
   'board.drawerEmpty': 'No matching notes.',
   'board.drawerHint': 'Drag a note onto the whiteboard to add it to this compilation.',
   'board.drawerTag': 'This whiteboard’s cards come from the tag {name}; to add a note, tag it.',
+  'board.drawerFilter': 'This whiteboard’s cards come from a filter; notes that match it appear here on their own.',
   'board.drawerFolder': 'This whiteboard’s cards come from the folder {name}; to add a note, move it there.',
   'board.linked': '+{count} linked',
   'board.linkedLabel': '{count} linked notes are not on this whiteboard',

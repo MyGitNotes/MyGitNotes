@@ -77,9 +77,10 @@ export function otherBoardCounts<T extends MemberNote>(notes: readonly T[], boar
   return counts;
 }
 
-/** What a dynamic board's cards come from, for the drawer's foot: a tag, or a folder shown from its notebook's root; a general filter names neither. */
-export function dynamicSource(row: CompilationRow, notebooks: readonly { id: string; root: string; }[]): { kind: 'tag' | 'folder'; name: string; } | undefined {
-  if (row.kind !== 'dynamic' || row.source.kind === 'filter') return undefined;
+/** What a dynamic board's cards come from, for the drawer's foot: a tag, or a folder shown from its notebook's root; a general filter, which names neither, only says so. */
+export function dynamicSource(row: CompilationRow, notebooks: readonly { id: string; root: string; }[]): { kind: 'tag' | 'folder'; name: string; } | { kind: 'filter'; } | undefined {
+  if (row.kind !== 'dynamic') return undefined;
+  if (row.source.kind === 'filter') return { kind: 'filter' };
   if (row.source.kind === 'tag') return { kind: 'tag', name: row.source.tag };
   const { path, notebookId } = row.source;
   const root = notebooks.find(notebook => notebook.id === notebookId)?.root.replace(/\/$/, '');
