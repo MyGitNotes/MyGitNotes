@@ -775,6 +775,7 @@ export const en = {
   'board.tools': 'Whiteboard tools',
   'board.toolGroup': 'Tool',
   'board.tool.select': 'Select',
+  'board.selectHint': 'Drag empty space to pan. Shift-drag to select. Scroll the mouse wheel to zoom. On a trackpad, scroll to pan or pinch to zoom.',
   'board.tool.text': 'Text',
   'board.tool.section': 'Section',
   'board.tool.arrow': 'Arrow',
