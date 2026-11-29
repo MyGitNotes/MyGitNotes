@@ -32,7 +32,8 @@
 
 .overview-rail-popover { position: fixed; z-index: 60; width: 228px; padding: 8px; border: 1px solid var(--color-line-strong); border-radius: var(--radius-panel); background: var(--color-surface); box-shadow: var(--shadow-md); color: var(--color-text); font-family: var(--font-body); font-size: 13px; }
 .overview-rail-popover-head { display: flex; align-items: center; gap: 12px; margin: 0 4px 6px; padding: 4px 2px 8px; border-bottom: 1px solid var(--color-line); color: var(--color-muted); font-size: 11px; }
-.overview-rail-popover ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+/* One column as wide as the popover: a long label ends in an ellipsis rather than pushing its row out over the rail. */
+.overview-rail-popover ul { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0; padding: 0; list-style: none; }
 .overview-rail-popover button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 32px; padding: 0 8px; border-radius: var(--radius-control); color: var(--color-text); text-align: left; }
 .overview-rail-popover button:hover, .overview-rail-popover button[data-active] { background: var(--color-primary-soft); }
 .overview-rail-popover button[data-active] .overview-rail-label { font-weight: 600; }

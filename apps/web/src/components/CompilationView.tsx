@@ -1,21 +1,23 @@
 import { Tooltip } from './Tooltip.js';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { DndContext, type DragEndEvent, DragOverlay, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
+import { DndContext, DragOverlay, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { useQueryClient } from '@tanstack/react-query';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Copy, FolderInput, GripVertical, LayoutGrid, ListTree, MoreHorizontal, Pencil, Trash2, X } from 'lucide-react';
+import { Copy, FolderInput, LayoutGrid, ListTree, MoreHorizontal, Pencil, Trash2, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { insideAssistantDock } from '../lib/assistant-dock.js';
 import { COMPILATION_MAX_ORDER, type CompilationItem, type CompilationRow, moveCompilationItem } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { useNoteEditing } from '../lib/note-editing.js';
 import { useCompilationActions } from '../lib/compilation-actions.js';
+import { chapterItem, type CompilationInsert, CompilationInsertContext, type InsertAt, insertIntoRow, insertionIndex, insertNewNote } from '../lib/compilation-insert.js';
 import { CompilationEditingProvider, useCompilationEditing } from '../lib/compilation-editing.js';
 import { useOutlineActions } from '../lib/outline-actions.js';
 import { planCompilationCopy } from '../lib/compilation-copy.js';
 import { initialCompilationStatus } from '../lib/compilation-status.js';
 import { compilationRowItems } from '../lib/compilation-content.js';
-import { dynamicOrderAfterDrop, screenCollision, screenKeyboardCoordinates } from '../lib/compilation-drag.js';
+import { dynamicOrderAfterDrop, screenCollision } from '../lib/compilation-drag.js';
+import { CompilationMoveContext, type KeyboardMove, MousePenSensor, TOUCH_DRAG_CONSTRAINT } from '../lib/compilation-move.js';
 import { readLaneMembers } from '../lib/compilation-queries.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { usePanelContext } from '../lib/panel-context.js';
@@ -79,6 +81,9 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
   const { assets, error: assetError, loading: assetsLoading } = useCompilationAssets(notebooks, compilationNotebookIds(compilation.page.rows[0] as CompilationRow | undefined, notebookId));
   const facets = useNoteFacets(false);
   const [dialog, setDialog] = useState<'edit' | 'add' | 'delete' | 'order' | 'arrange' | null>(null);
+  // Where the add-item picker inserts, and what it opens on; without a place it adds at the end or to a chosen chapter.
+  const [adding, setAdding] = useState<{ at: InsertAt; kind: 'note' | 'asset'; } | null>(null);
+  const [draftChapter, setDraftChapter] = useState<InsertAt | null>(null);
   const [dragging, setDragging] = useState<string>();
   const [readingOrder, setReadingOrder] = useState(false);
   const pendingDrop = useRef(false);
@@ -88,7 +93,9 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
   const [notice, setNotice] = useState('');
   const row = compilation.page.rows[0] as CompilationRow | undefined;
   const itemOpen = useCompilationItemOpen({ notebooks, assets, onOpenNote, onMissing: () => setMissing(true), beforeLeave: () => editing.flushEditors() });
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor, { coordinateGetter: screenKeyboardCoordinates }));
+  // Rows and card headers are the drag activators, so a mouse drag waits for movement (a click still clicks) and a touch drag for a long press (a swipe still scrolls). Alt+arrows move from the keyboard.
+  const sensors = useSensors(useSensor(MousePenSensor, { activationConstraint: { distance: 6 } }), useSensor(TouchSensor, { activationConstraint: TOUCH_DRAG_CONSTRAINT }));
+  const [announcement, setAnnouncement] = useState('');
   // On a phone a board is for looking: nothing there changes the compilation file, the outline or the compilation's place.
   const phone = usePhone();
   // The 白板 page draws any compilation it lists as a board, whatever its arrangement.
@@ -160,40 +167,87 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
     if (await editing.flushEditors()) navigate(compilationStudyRoute(notebookId, path));
   };
   const change = (next: CompilationRow) => compilation.change({ rows: [next] });
-  const dropItem = async ({ active, over }: DragEndEvent) => {
-    setDragging(undefined);
-    if (!row || !over || active.id === over.id || disabled || dragDisabled || row.study?.status || pendingDrop.current) return;
-    const id = String(active.id), target = String(over.id);
-    if (slots.editing?.slot === id) return;
+  /** Puts item `id` in `target`'s place, for a drop on it or a keyboard move onto it; resolves whether the order changed. */
+  const reorder = async (id: string, target: string): Promise<boolean> => {
+    if (!row || id === target || disabled || dragDisabled || row.study?.status || pendingDrop.current) return false;
+    if (slots.editing?.slot === id) return false;
     if (row.kind === 'custom') {
       // A heading moves alone, shifting the chapter boundary. A card lands in the chapter its drop index falls in.
       const from = row.items.findIndex(item => item.id === id);
       const to = target === `lane:${row.id}` ? row.items.length - 1 : row.items.findIndex(item => item.id === target);
-      if (from < 0 || to < 0 || from === to) return;
+      if (from < 0 || to < 0 || from === to) return false;
       compilation.change(moveCompilationItem(compilation.page, id, row.id, to));
       void compilation.save();
-      return;
+      return true;
     }
     pendingDrop.current = true;
     setReadingOrder(true);
     try {
       const notes = await readLaneMembers(queryClient, scope, row);
       const current = latest.current;
-      if (!current || current.row !== row || current.blocked) return;
+      if (!current || current.row !== row || current.blocked) return false;
       if (!notes || current.scope !== scope || current.assets !== assets) throw new Error(t('compilation.orderChanged'));
       const items = compilationRowItems(row, notes, assets, notebooks, folders);
       const manualOrder = dynamicOrderAfterDrop(items, row.group === 'folder', id, target);
-      if (!manualOrder) return;
+      if (!manualOrder) return false;
       if (manualOrder.length > COMPILATION_MAX_ORDER) throw new Error(t('compilation.orderTooLong', { limit: COMPILATION_MAX_ORDER }));
       change({ ...row, sort: { field: 'manual', order: 'asc' }, manualOrder });
       void compilation.save();
+      return true;
     } catch (error) {
       if (latest.current?.row === row) compilation.setError((error as Error).message);
+      return false;
     } finally {
       pendingDrop.current = false;
       if (latest.current) setReadingOrder(false);
     }
   };
+  const moveByKey = (move: KeyboardMove) => {
+    void reorder(move.id, move.target).then(moved => moved && setAnnouncement(t(move.after ? 'compilation.movedAfter' : 'compilation.movedBefore', { title: move.title, target: move.targetTitle })));
+  };
+  // Adding in place. A custom compilation inserts where the reader points; a dynamic one can only gain a note made in its source.
+  const newNotesLive = (id: string) => actions.newNotesLive?.(id) ?? false;
+  const noteContext = (current: CompilationRow) => {
+    if (current.kind === 'custom') return { notebookId: current.notebookId, folder: '' };
+    const context = createLaneNoteContext(current, notebooks);
+    return context ? { ...context, notebookId: context.notebookId ?? current.notebookId } : undefined;
+  };
+  // Where new notes start as live notes they have no path to pin or place yet: a custom compilation does not offer a new note, a dynamic one opens the New note action's.
+  const canCreateInPlace = (current: CompilationRow) => {
+    const context = noteContext(current);
+    return Boolean(context && actions.createBoardNote && !newNotesLive(context.notebookId));
+  };
+  const addNote = (current: CompilationRow, at: InsertAt) => {
+    const context = noteContext(current);
+    if (!context) return;
+    if (!actions.createBoardNote || newNotesLive(context.notebookId)) {
+      if (current.kind === 'dynamic') actions.createNote?.(context);
+      return;
+    }
+    void insertNewNote({ row: current, at, context, capture: compilation.capture, finish: slots.finish, create: actions.createBoardNote, current: () => latest.current?.row, change, save: compilation.save, start: slots.start, select: t('createNote.body'), onError: compilation.setError });
+  };
+  const insert: CompilationInsert | undefined = row && writable && !disabled
+    ? {
+      gaps: row.kind === 'custom' && !row.study?.status,
+      dragging: dragging !== undefined,
+      choices: row.kind === 'custom' ? [...canCreateInPlace(row) ? ['note' as const] : [], 'existing', 'chapter', 'asset'] : canCreateInPlace(row) || actions.createNote ? ['note'] : [],
+      choose: (choice, at) => {
+        if (choice === 'note') addNote(row, at);
+        else if (choice === 'chapter') setDraftChapter(at);
+        else {
+          setAdding({ at, kind: choice === 'asset' ? 'asset' : 'note' });
+          setDialog('add');
+        }
+      },
+      draftChapter,
+      saveChapter: title => {
+        setDraftChapter(null);
+        const heading = chapterItem(title);
+        if (draftChapter && heading && row.kind === 'custom') change(insertIntoRow(row, heading, draftChapter));
+      },
+      cancelChapter: () => setDraftChapter(null),
+    }
+    : undefined;
   // A change of arrangement unmounts the slot being edited, so its note is saved first and a failed save keeps everything as it is (E8).
   const rearrange = (current: CompilationRow, next: CompilationRow) => {
     if (next.view === current.view) return void change(next);
@@ -233,7 +287,10 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
       // The 白板 page's switch leaves the page for the book or a lane.
       onView: (next: CompilationRow['view']) => host.page ? void host.leave(current, next) : rearrange(current, { ...current, view: next }),
       onStudyChange: (value: NonNullable<CompilationRow['study']>) => change({ ...current, study: value }),
-      onAdd: () => setDialog('add'),
+      onAdd: () => {
+        setAdding(null);
+        setDialog('add');
+      },
       extra: (
         <>
           {outlines?.canAdd(notebookId) && writable && compilation.note && (
@@ -354,6 +411,7 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
           {missing && <p role='alert' className='screen-error'>{t('screen.missing')}</p>}
           {notice && <p role='status' className='screen-dialog-hint'>{notice}</p>}
           {readingOrder && <p role='status' className='screen-dialog-hint'>{t('compilation.loadingOrder')}</p>}
+          <p className='sr-only' aria-live='polite'>{announcement}</p>
           {compilation.loading ? <LoadingStatus>{t('screen.loading')}</LoadingStatus> : compilation.missing ? <p role='alert' className='screen-error'>{t('compilation.notFound')}</p> : !row
             ? (
               <div className='screen-board-empty' role='alert'>
@@ -363,15 +421,25 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
               </div>
             )
             : (
-              <DndContext sensors={sensors} collisionDetection={screenCollision} onDragStart={({ active }) => setDragging(String(active.data.current?.title ?? active.id))} onDragCancel={() => setDragging(undefined)} onDragEnd={event => void dropItem(event)}>
-                {view(row)}
+              <DndContext
+                sensors={sensors}
+                collisionDetection={screenCollision}
+                onDragStart={({ active }) => setDragging(String(active.data.current?.title ?? active.id))}
+                onDragCancel={() => setDragging(undefined)}
+                onDragEnd={({ active, over }) => {
+                  setDragging(undefined);
+                  if (over) void reorder(String(active.id), String(over.id));
+                }}
+              >
+                <CompilationMoveContext.Provider value={moveByKey}>
+                  {/* eslint-disable-next-line react/refs -- The insert controls read the latest row from a ref only when a menu choice runs, never while rendering. */}
+                  <CompilationInsertContext.Provider value={insert?.choices.length ? insert : undefined}>{view(row)}</CompilationInsertContext.Provider>
+                </CompilationMoveContext.Provider>
                 <DragOverlay dropAnimation={null} style={{ pointerEvents: 'none' }}>
                   {dragging !== undefined && (
                     // Keep the measured drag rectangle as large as the source, even though the label is compact.
                     <div className='screen-drag-overlay-frame'>
-                      <div className='screen-drag-overlay'>
-                        <GripVertical size={16} aria-hidden='true' /> {dragging}
-                      </div>
+                      <div className='screen-drag-overlay'>{dragging}</div>
                     </div>
                   )}
                 </DragOverlay>
@@ -379,7 +447,23 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
             )}
         </div>
         {row && dialog === 'edit' && <CompilationEditRow row={row} disabled={disabled} notebooks={notebooks} assets={assets} folders={folders} selectedNotebookId={notebookId} onClose={() => setDialog(null)} onApply={next => rearrange(row, next)} onRemove={() => setDialog('delete')} />}
-        {row?.kind === 'custom' && dialog === 'add' && <CompilationAddItem notebooks={notebooks} assets={assets} folders={folders} rowName={row.name} notebookId={row.notebookId} items={row.items} onClose={() => setDialog(null)} onAdd={items => change({ ...row, items })} />}
+        {row?.kind === 'custom' && dialog === 'add' && (
+          <CompilationAddItem
+            notebooks={notebooks}
+            assets={assets}
+            folders={folders}
+            rowName={row.name}
+            notebookId={row.notebookId}
+            items={row.items}
+            index={adding ? insertionIndex(row.items, adding.at) : undefined}
+            initialKind={adding?.kind}
+            onClose={() => {
+              setDialog(null);
+              setAdding(null);
+            }}
+            onAdd={items => change({ ...row, items })}
+          />
+        )}
         {row?.kind === 'custom' && dialog === 'arrange' && <CompilationOrderDialog row={row} notebooks={notebooks} assets={assets} disabled={disabled} onClose={() => setDialog(null)} onSave={() => {}} onSaveItems={items => change({ ...row, items })} />}
         {row?.kind === 'dynamic' && dialog === 'order' && <CompilationOrderDialog row={row} notebooks={notebooks} assets={assets} folders={folders} disabled={disabled} onClose={() => setDialog(null)} onSave={order => change({ ...row, sort: { field: 'manual', order: 'asc' }, manualOrder: order })} />}
         {row && dialog === 'delete' && (

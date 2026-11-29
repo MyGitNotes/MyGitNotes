@@ -1,13 +1,14 @@
 import { Tooltip } from './Tooltip.js';
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { List } from 'lucide-react';
 import { type CompilationRow, contentItems } from '@mygitnotes/core/compilation';
 import type { NotebookFacets } from '@mygitnotes/core/note-query';
 import { allChapters, type BookChapter as Chapter, bookChapters, bookEntries, type BookEntry, slotAnchor } from '../lib/book-chapters.js';
 import { chapterOfAnchor, type PageStep, resolvePage } from '../lib/book-paging.js';
-import { useBookContentsPlace } from '../lib/book-contents-column.js';
+import { useBookColumnDots, useBookContentsPlace } from '../lib/book-contents-column.js';
 import { useBookReadingMode, writeBookReadingMode } from '../lib/book-reading.js';
+import { InlineToolbarTarget } from '../lib/inline-toolbar.js';
 import { useCompilationEditingContext, useHeldNotes, useHeldOrder } from '../lib/compilation-editing.js';
 import { compilationRowItems, studyRowItems } from '../lib/compilation-content.js';
 import { dragChapters } from '../lib/compilation-drag.js';
@@ -27,6 +28,8 @@ import type { CompilationContentProps } from './CompilationCard.js';
 import { CompilationHeader, type CompilationHeaderProps } from './CompilationHeader.js';
 import { LoadingStatus } from './LoadingStatus.js';
 import { NoteListSentinel } from './NoteListSentinel.js';
+import { BookOverviewRail } from './overview-rail/BookOverviewRail.js';
+import { InsertEnd, InsertGap } from './CompilationInsert.js';
 
 type BookHeader = Omit<CompilationHeaderProps, 'row' | 'count' | 'notebooks' | 'scrollButton'>;
 
@@ -57,6 +60,7 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
   const entries = bookEntries(chapters, sections, liveTitles);
   const [body, setBody] = useState<HTMLElement | null>(null);
   const [book, setBook] = useState<HTMLElement | null>(null);
+  const [toolbarTarget, setToolbarTarget] = useState<HTMLElement | null>(null);
   const [drawer, setDrawer] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const spied = useScrollSpy(body, entries.map(entry => entry.anchor).join('\n'));
@@ -111,7 +115,7 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
   const onEntries = useCallback((chapterId: string, next: BookEntry[], leaving = false) => {
     if (leaving && pagedNow.current) return;
     setSections(current => {
-      const same = (current.get(chapterId) ?? []).length === next.length && next.every((entry, index) => current.get(chapterId)![index].anchor === entry.anchor && current.get(chapterId)![index].title === entry.title);
+      const same = (current.get(chapterId) ?? []).length === next.length && next.every((entry, index) => current.get(chapterId)![index].anchor === entry.anchor && current.get(chapterId)![index].title === entry.title && current.get(chapterId)![index].status === entry.status);
       if (same || (!next.length && !current.has(chapterId))) return current;
       const copy = new Map(current);
       if (next.length) copy.set(chapterId, next);
@@ -179,6 +183,8 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
     }
     return goToPage(chapter, anchor);
   };
+  // Folded, the list column it holds keeps a dot per entry that jumps as the contents do.
+  useBookColumnDots(place, entries, active, anchor => void jumpTo(anchor));
   useEffect(() => {
     if (!body) return;
     const modeChanged = shownBefore.current !== readingMode;
@@ -247,7 +253,7 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
   return (
     <section ref={setBook} id={`screen-lane-${row.id}`} className='screen-lane compilation-book-view' data-reading={readingMode} data-contents={place.kind === 'book' ? undefined : place.kind} aria-label={row.name}>
       <CompilationHeader row={row} count={contentItems(items).length} notebooks={notebooks} facets={facets} extra={extra} {...header} />
-      <div className='compilation-book-bar'>
+      <div className='compilation-book-bar' data-editing={editingEntry ? '' : undefined}>
         {!column && (
           <Tooltip label={t('book.showContents')}>
             <Button ref={opener} type='button' className='compilation-book-contents-button' aria-label={t('book.showContents')} aria-haspopup='dialog' aria-expanded={drawer} onClick={() => setDrawer(true)}>
@@ -256,11 +262,27 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
             </Button>
           </Tooltip>
         )}
+        {/* While a section edits, the note editor's toolbar takes the bar's place. */}
+        <div ref={setToolbarTarget} className='compilation-book-edit-toolbar' />
         <BookReadingToggle mode={readingMode} onChange={writeBookReadingMode} />
       </div>
       <div className='compilation-book-layout'>
         {place.kind === 'drawer' ? null : column ? column.target && createPortal(<BookContents {...contents} onJump={anchor => void jumpTo(anchor)} />, column.target) : !drawer && <BookContents {...contents} onJump={anchor => void jumpTo(anchor)} />}
-        <div {...swipe} ref={setBody} className='compilation-book' aria-label={`${row.name} · ${t('screen.items')}`}>{shown.map(chapter => <BookChapter key={chapter.id} chapter={chapter} assets={assets} writable={writable} onOpen={onOpen} onLiveTitle={onLiveTitle} onEntries={onEntries} />)} {laneNotes.error && <p role='alert' className='screen-error'>{laneNotes.error}</p>} {laneNotes.loading && <LoadingStatus className='screen-lane-empty'>{t('notes.loading')}</LoadingStatus>} {!paged && <NoteListSentinel hasMore={laneNotes.hasMore} loading={laneNotes.loadingMore} error={laneNotes.error} onLoadMore={laneNotes.loadMore} className='screen-lane-sentinel' />} {!chapters.length && !laneNotes.loading && <div className='screen-lane-empty'>{t(row.kind === 'custom' ? 'screen.emptyCustom' : 'screen.emptyDynamic')}</div>}</div>
+        <div {...swipe} ref={setBody} className='compilation-book' aria-label={`${row.name} · ${t('screen.items')}`}>
+          <InlineToolbarTarget.Provider value={toolbarTarget}>
+            {/* An insertion line between chapters, none above the first. */}
+            {shown.map((chapter, index) => (
+              <Fragment key={chapter.id}>
+                {index > 0 && <InsertGap at={{ before: chapter.id }} />}
+                <BookChapter chapter={chapter} assets={assets} writable={writable} onOpen={onOpen} onLiveTitle={onLiveTitle} onEntries={onEntries} />
+              </Fragment>
+            ))}
+          </InlineToolbarTarget.Provider>{' '}
+          {laneNotes.error && <p role='alert' className='screen-error'>{laneNotes.error}</p>} {laneNotes.loading && <LoadingStatus className='screen-lane-empty'>{t('notes.loading')}</LoadingStatus>} {!paged && <NoteListSentinel hasMore={laneNotes.hasMore} loading={laneNotes.loadingMore} error={laneNotes.error} onLoadMore={laneNotes.loadMore} className='screen-lane-sentinel' />} {!chapters.length && !laneNotes.loading && <div className='screen-lane-empty'>{t(row.kind === 'custom' ? 'screen.emptyCustom' : 'screen.emptyDynamic')}</div>}
+          {/* 「＋ 新增一節」 ends the book; a paged book shows it on its last page. */}
+          {!laneNotes.loading && (!paged || pageIndex >= chapters.length - 1) && <InsertEnd place='book' />}
+        </div>
+        <BookOverviewRail body={body} />
       </div>
       {paged && chapters.length > 0 && <BookPager index={pageIndex} total={chapters.length} hasMore={laneNotes.hasMore} loadingMore={laneNotes.loadingMore} onStep={step} />}
       {drawer && book && !column && (

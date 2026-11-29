@@ -161,7 +161,6 @@
 .compilation-book-contents li[data-level='1'] { padding-inline-start: 14px; }
 .compilation-book-contents li[data-level='2'] { padding-inline-start: 28px; }
 .compilation-book-contents li { display: flex; align-items: center; border-radius: 6px; }
-.compilation-book-contents li[data-drop-target] { background: var(--workspace-selection); }
 .compilation-book-contents li[data-dragging] { opacity: 0.3; }
 .compilation-book-contents li[data-heading] .compilation-book-jump { color: var(--color-text); font-weight: 600; }
 .compilation-book-contents .compilation-book-jump { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; min-height: 28px; padding: 4px 8px; border-radius: 6px; color: var(--color-muted); text-align: left; }
@@ -170,14 +169,12 @@
 .compilation-book-contents .compilation-book-jump:hover { background: var(--workspace-selection); color: var(--color-text); }
 .compilation-book-contents .compilation-book-jump[aria-current='location'] { background: var(--workspace-selection); color: var(--color-primary); font-weight: 600; }
 .compilation-book-contents .compilation-book-jump:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
-.compilation-book-contents .screen-drag-handle { flex: none; width: 24px; height: 28px; }
-@media (pointer: coarse) { .compilation-book-contents .screen-drag-handle { width: 44px; height: 44px; } }
+.compilation-book-contents li.compilation-book-movable { touch-action: manipulation; user-select: none; -webkit-touch-callout: none; }
 .compilation-book-load-more { margin: 8px 8px 0; }
-.compilation-book { display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; padding: 2px 8px 32px 0; overflow-y: auto; scroll-padding-top: 8px; }
+/* The overview rail (BookOverviewRail) asks for room on the right (`--overview-rail-space`), and the book keeps a little more beside it. */
+.compilation-book { display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; padding: 2px calc(8px + var(--overview-rail-space, 0px) + min(8px, var(--overview-rail-space, 0px))) 32px 0; overflow-y: auto; scroll-padding-top: 8px; }
 .compilation-book > * { flex: none; width: 100%; max-width: 960px; margin-inline: auto; }
 .compilation-book-section { min-width: 0; border: 1px solid var(--workspace-divider); border-radius: 10px; background: var(--color-surface); }
-/* An editing section is marked by its Done button and the editor itself, with a tint rather than a heavier edge. */
-.compilation-book-section[data-editing] { background: color-mix(in srgb, var(--color-primary) 4%, var(--color-surface)); }
 .compilation-book-section[data-level='3'] { border-width: 1px 0 0; border-radius: 0; }
 .compilation-book-heading-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 12px; border-bottom: 1px solid var(--workspace-divider); }
 .compilation-book-section[data-level='3'] > .compilation-book-heading-row { border-bottom: 0; padding-bottom: 0; }
@@ -215,7 +212,7 @@
 .compilation-book-drawer-close { align-self: flex-end; flex: none; }
 .compilation-book-drawer-panel > .compilation-book-contents { flex: 1 1 auto; }
 /* Under 720px (the compilation's own width, in zoom or in a Focus pane) the contents list gives its column to the book and opens as a drawer from the Contents button. */
-@container compilation-book (max-width: 719px) { .compilation-book-layout { grid-template-columns: minmax(0, 1fr); } .compilation-book-layout > .compilation-book-contents { display: none; } .compilation-book-bar .compilation-book-contents-button { display: inline-flex; } .compilation-book { padding-right: 0; } }
+@container compilation-book (max-width: 719px) { .compilation-book-layout { grid-template-columns: minmax(0, 1fr); } .compilation-book-layout > .compilation-book-contents { display: none; } .compilation-book-bar .compilation-book-contents-button { display: inline-flex; } .compilation-book { padding-right: calc(var(--overview-rail-space, 0px) + min(8px, var(--overview-rail-space, 0px))); } }
 /* Narrow lane: under 560px of the compilation's own width, never the viewport's, cards list top to bottom at the lane's width, scrolling vertically; their height still follows the size. 560 is LANE_VERTICAL_BELOW in lib/use-lane-orientation.ts, which picks the matching behavior. */
 @container compilation (width < 560px) { .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .screen-lane-strip { flex-direction: column; overflow-x: hidden; overflow-y: auto; } .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .screen-card-slot { flex: none; width: 100%; } .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .screen-card-content { flex: none; height: var(--screen-content-height); } }
 /* A note card is a note slot: the padding sits on its reading view, so a click anywhere on the body reaches the slot; while it edits, the editor fills the content area and scrolls inside it and the card keeps its size. */
@@ -255,11 +252,10 @@
 .screen-card-header > svg { width: 14px; height: 14px; color: var(--color-muted); flex: none; }
 .screen-card-title { min-width: 0; flex: 1; font-size: 13px; font-weight: 500; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .screen-card-header .ui-icon-button { width: 22px; height: 24px; }
-.screen-card-header .screen-drag-handle { margin-left: -7px; }
+.screen-card-header[data-drag], .screen-chapter-divider[data-drag] { cursor: grab; touch-action: manipulation; user-select: none; -webkit-touch-callout: none; }
+.screen-chapter-divider[data-drag]:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .screen-drag-handle { touch-action: none; cursor: grab; }
 .screen-drag-handle:active { cursor: grabbing; }
-@media (hover: hover) and (pointer: fine) { .screen-card-slot:not(:hover, :focus-within, [data-dragging]) .screen-drag-handle { opacity: 0; } }
-@media (pointer: coarse) { .screen-card-header .screen-drag-handle { flex: none; width: 44px; height: 44px; } .screen-chapter-controls .screen-drag-handle { height: 44px; } }
 .screen-remove { position: absolute; right: 8px; bottom: 5px; }
 .screen-card-content { height: var(--screen-content-height); overflow-y: auto; overflow-x: hidden; padding: 8px 16px 16px; min-height: 0; font-size: 13px; }
 .screen-card-footer { font-size: 10px; color: var(--color-muted); padding: 5px 30px 5px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid var(--workspace-divider); }
@@ -667,9 +663,51 @@
 
 @media (max-width: 767px) { .workspace-header .header-layout { padding-inline: 16px; } .workspace-header .header-notebook { width: 100%; } .header-notebook > svg { display: none; } }
 
-/* A note slot of an open compilation, a Book section or a lane card: the note as it reads, or its editor in place. Edit and Done sit in the slot's heading; the editing state is the Done button and the editor itself, not a border. */
+/* A note slot of an open compilation, a Book section or a lane card: the note as it reads, or its editor in place. A click on the body edits it; while it edits it is tinted inside one even edge, and the note editor's toolbar sits in the Book's bar or at the card's top. */
 .compilation-edit-toggle { flex: none; gap: 4px; }
 .compilation-edit-toggle > svg { width: 13px; height: 13px; }
+.compilation-book-section[data-editing], .screen-card[data-editing] { border: 1px solid color-mix(in srgb, var(--color-primary) 35%, var(--workspace-divider)); border-radius: 10px; background: color-mix(in srgb, var(--color-primary) 5%, var(--color-surface)); }
+.compilation-book-section[data-editing] > .compilation-book-heading-row { border-bottom-color: transparent; }
+/* Adding in place (S4): an insertion line between two sections or cards takes no room (its negative margins cancel the extra flex gap) and shows a "+" line on hover or focus; 「＋ 新增一節」 ends the book, its contents and a lane. */
+.compilation-insert-gap { position: relative; z-index: 2; flex: none; height: 0; margin-block: -7px; }
+.screen-lane-strip > .compilation-insert-gap { margin-block: 0; }
+.screen-lane-strip > .compilation-insert-gap[data-axis='horizontal'] { width: 0; height: auto; margin-inline: -5px; }
+.screen-lane-strip > .compilation-insert-gap[data-axis='vertical'] { width: 100%; margin-block: -5px; }
+.compilation-insert-line { position: absolute; inset: -9px 0; display: flex; align-items: center; padding: 0; border: 0; background: transparent; color: var(--color-primary); opacity: 0; cursor: pointer; transition: opacity 120ms ease; }
+.compilation-insert-gap[data-axis='horizontal'] > .compilation-insert-line { inset: 0 -9px; flex-direction: column; justify-content: flex-start; padding-top: 8px; }
+.compilation-insert-line::before { position: absolute; inset: 50% 0 auto 12px; border-top: 2px dotted currentColor; content: ''; }
+.compilation-insert-gap[data-axis='horizontal'] > .compilation-insert-line::before { inset: 8px auto 0 50%; border-top: 0; border-left: 2px dotted currentColor; }
+.compilation-insert-line:hover, .compilation-insert-line:focus-visible, .compilation-insert-line[data-state='open'] { opacity: 1; outline: none; }
+.compilation-insert-plus { position: relative; display: grid; flex: none; place-items: center; width: 18px; height: 18px; border: 1.5px solid currentColor; border-radius: 50%; background: var(--color-surface); }
+.compilation-insert-line:focus-visible .compilation-insert-plus { box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 35%, transparent); }
+.compilation-insert-plus > svg { width: 12px; height: 12px; }
+.compilation-insert-end { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 6px 12px; border: 1px dashed var(--workspace-divider); border-radius: 8px; background: transparent; color: var(--color-muted); font-size: 13px; }
+.compilation-insert-end:hover, .compilation-insert-end:focus-visible, .compilation-insert-end[data-state='open'] { border-color: var(--color-primary); color: var(--color-primary); outline: none; }
+.compilation-insert-end > svg { flex: none; width: 14px; height: 14px; }
+.compilation-insert-end[data-place='contents'] { justify-content: flex-start; width: calc(100% - 8px); min-height: 30px; margin: 8px 0 0 4px; padding: 4px 8px; }
+.screen-lane-strip > .compilation-insert-end { flex: 0 0 140px; align-self: flex-start; min-height: 96px; }
+.screen-lane[data-orientation='vertical'] .screen-lane-strip > .compilation-insert-end { flex: none; align-self: stretch; min-height: 44px; }
+.compilation-insert-chapter { flex: none; }
+.compilation-insert-chapter > input { width: 100%; font-size: 17px; font-weight: 700; }
+.screen-lane-strip > .compilation-insert-chapter { flex: 0 0 200px; }
+.compilation-insert-menu [role='menuitem'] > svg { color: var(--color-primary); }
+.compilation-insert-choice { display: grid; gap: 1px; min-width: 0; }
+.compilation-insert-choice > span, .compilation-insert-choice > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compilation-insert-choice > small { color: var(--color-muted); font-size: 0.7rem; }
+@media (hover: none) { .compilation-insert-line { opacity: 0.45; } }
+.compilation-book-bar .compilation-book-edit-toolbar { display: flex; flex: 1 1 auto; min-width: 0; justify-content: flex-end; }
+.compilation-book-bar .compilation-book-edit-toolbar:empty { display: none; }
+.compilation-edit-toolbar { display: flex; flex: 1 1 auto; align-items: center; gap: 8px; min-width: 0; padding: 4px 6px 4px 12px; border: 1px solid var(--workspace-divider); border-radius: 8px; background: var(--color-surface); }
+.screen-card > .compilation-edit-toolbar { flex: none; margin: 6px 6px 0; }
+.compilation-edit-toolbar-editor { display: flex; flex: 1 1 auto; min-width: 0; }
+.compilation-edit-done { flex: none; gap: 4px; }
+.compilation-edit-done > svg { width: 13px; height: 13px; }
+.note-inline-toolbar { display: flex; flex: 1 1 auto; align-items: center; gap: 8px; min-width: 0; }
+.note-inline-toolbar > .note-inline-title { flex: 0 1 auto; min-width: 6em; max-width: 14em; overflow: hidden; font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.note-inline-toolbar > .note-inline-format { display: flex; flex: 1 1 auto; min-width: 0; }
+.note-inline-toolbar > .note-inline-format .markdown-format-toolbar { border: 0; padding: 0; background: transparent; }
+.note-inline-toolbar > .note-inline-status { flex: none; margin-inline-start: auto; padding: 0; white-space: nowrap; }
+.note-inline-toolbar .note-mode-group { flex: none; }
 .compilation-inline-reading { min-width: 0; }
 .compilation-inline-editor { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 /* A card's editor fills the content area and scrolls inside it. */

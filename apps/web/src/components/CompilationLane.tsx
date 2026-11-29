@@ -1,9 +1,9 @@
 import { Tooltip } from './Tooltip.js';
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, type HTMLAttributes, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { horizontalListSortingStrategy, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, Plus, X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { type CompilationHeadingItem, type CompilationItem, type CompilationRow, type CompilationSort, contentItems } from '@mygitnotes/core/compilation';
 import type { NotebookFacets } from '@mygitnotes/core/note-query';
 import type { FolderItem, NotebookConfig } from '../lib/types.js';
@@ -12,6 +12,7 @@ import { useLaneNotes } from '../lib/compilation-queries.js';
 import type { StudyController } from '../lib/use-study-workspace.js';
 import { compilationRowItems, studyRowItems } from '../lib/compilation-content.js';
 import { dragChapters } from '../lib/compilation-drag.js';
+import { type Movable, type MoveAxis, moveShortcuts, moveStep, moveTarget, useCompilationMove, useKeptFocus } from '../lib/compilation-move.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { Button } from './Button.js';
 import { CompilationHeader, shownView } from './CompilationHeader.js';
@@ -21,6 +22,7 @@ import { useAltWheelHorizontalScroll } from '../lib/use-alt-wheel-horizontal-scr
 import { useHoldScroll } from '../lib/use-hold-scroll.js';
 import { useLaneOrientation } from '../lib/use-lane-orientation.js';
 import { LoadingStatus } from './LoadingStatus.js';
+import { InsertEnd, InsertGap } from './CompilationInsert.js';
 
 export { compilationViewTabs } from './CompilationHeader.js';
 
@@ -38,14 +40,40 @@ export function createLaneNoteContext(row: CompilationRow, notebooks: NotebookCo
   return null;
 }
 
-function MovableCard({ item, row, dragDisabled, chapterId, editable, remove, ...content }: CompilationContentProps & { item: CompilationItem; row: CompilationRow; dragDisabled: boolean; chapterId?: string; /** Whether its note can edit in place. */ editable: boolean; remove?: () => void; }) {
+/** Moves a card or divider one place with Alt and the arrows along the lane's axis, through the drop's reorder. */
+interface LaneMove {
+  axis: MoveAxis;
+  order: readonly Movable[];
+  titles: ReadonlyMap<string, string>;
+  keep: (element: HTMLElement) => void;
+}
+
+function useMoveByKey(id: string, title: string, lane: LaneMove, enabled: boolean) {
+  const move = useCompilationMove();
+  if (!enabled || !move) return undefined;
+  return {
+    shortcuts: moveShortcuts(lane.axis),
+    onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+      const step = moveStep(event, lane.axis);
+      if (!step) return;
+      event.preventDefault();
+      const target = moveTarget(lane.order, id, step);
+      if (!target) return;
+      if (document.activeElement instanceof HTMLElement) lane.keep(document.activeElement);
+      move({ id, target: target.id, title, targetTitle: lane.titles.get(target.id) ?? target.id, after: step > 0 });
+    },
+  };
+}
+
+function MovableCard({ item, row, dragDisabled, chapterId, editable, remove, lane, ...content }: CompilationContentProps & { item: CompilationItem; row: CompilationRow; dragDisabled: boolean; chapterId?: string; /** Whether its note can edit in place. */ editable: boolean; remove?: () => void; lane: LaneMove; }) {
   const { t } = useTranslation();
   // A card that edits stays out of the sortable list, so a drag cannot start from inside its editor (E12).
   const editing = useCompilationEditingContext().editing?.slot === item.id;
   const canDrag = !dragDisabled && !editing;
   const title = compilationItemTitle(item, content.notes, content.assets);
   const sort = useSortable({ id: item.id, disabled: { draggable: !canDrag, droppable: !canDrag }, data: { chapterId, title } });
-  /* eslint-disable react/refs -- dnd-kit sortable bindings are callback refs and render state, forwarded to the card and drag handle. */
+  const keys = useMoveByKey(item.id, title, lane, canDrag);
+  /* eslint-disable react/refs -- dnd-kit sortable bindings are callback refs and render state, forwarded to the card and its header. */
   return (
     <div ref={sort.setNodeRef} className='screen-card-slot' data-dragging={sort.isDragging || undefined} style={{ transform: CSS.Transform.toString(sort.transform), transition: sort.transition, opacity: sort.isDragging ? .3 : undefined }}>
       <CompilationCard
@@ -53,20 +81,12 @@ function MovableCard({ item, row, dragDisabled, chapterId, editable, remove, ...
         item={item}
         view={row.view}
         writable={editable}
-        controls={
-          <>
-            {canDrag && (
-              <Button type='button' ref={sort.setActivatorNodeRef} {...sort.attributes} {...sort.listeners} size='icon' className='screen-drag-handle' aria-label={`${t('screen.moveItem')}: ${title}`}>
-                <GripVertical size={14} aria-hidden='true' />
-              </Button>
-            )}
-            {remove && (
-              <Button type='button' size='icon' className='screen-remove' aria-label={`${t('screen.unpin')}: ${title}`} onClick={remove}>
-                <X size={12} />
-              </Button>
-            )}
-          </>
-        }
+        drag={canDrag ? { ref: sort.setActivatorNodeRef, listeners: sort.listeners, ...keys } : undefined}
+        controls={remove && (
+          <Button type='button' size='icon' className='screen-remove' aria-label={`${t('screen.unpin')}: ${title}`} onClick={remove}>
+            <X size={12} />
+          </Button>
+        )}
       />
     </div>
   );
@@ -74,9 +94,9 @@ function MovableCard({ item, row, dragDisabled, chapterId, editable, remove, ...
 }
 
 /** A chapter heading in the strip: a narrow full-height column beside the cards, a header row when they list top to bottom. It names nothing to open. */
-function ChapterDivider({ item, controls }: { item: CompilationHeadingItem; controls?: ReactNode; }) {
+function ChapterDivider({ item, controls, ...props }: HTMLAttributes<HTMLDivElement> & { item: CompilationHeadingItem; controls?: ReactNode; }) {
   return (
-    <div className='screen-chapter-divider' data-screen-heading={item.id}>
+    <div {...props} className='screen-chapter-divider' data-screen-heading={item.id}>
       {controls}
       <Tooltip label={item.title}>
         <h4 className='screen-chapter-title'>{item.title}</h4>
@@ -85,29 +105,24 @@ function ChapterDivider({ item, controls }: { item: CompilationHeadingItem; cont
   );
 }
 
-/** A custom divider moves alone, shifting the chapter boundary. Removing it removes only the heading. */
-function MovableDivider({ item, dragDisabled, remove }: { item: CompilationHeadingItem; dragDisabled: boolean; remove?: () => void; }) {
+/** A custom divider moves alone, dragged by itself, shifting the chapter boundary. Removing it removes only the heading. */
+function MovableDivider({ item, dragDisabled, remove, lane }: { item: CompilationHeadingItem; dragDisabled: boolean; remove?: () => void; lane: LaneMove; }) {
   const { t } = useTranslation();
   const sort = useSortable({ id: item.id, disabled: { draggable: dragDisabled, droppable: dragDisabled }, data: { title: item.title } });
-  /* eslint-disable react/refs -- dnd-kit sortable bindings are callback refs and render state, forwarded to the divider and drag handle. */
+  const keys = useMoveByKey(item.id, item.title, lane, !dragDisabled);
+  /* eslint-disable react/refs -- dnd-kit sortable bindings are callback refs and render state, forwarded to the divider. */
   return (
     <div ref={sort.setNodeRef} className='screen-card-slot screen-chapter-slot' data-dragging={sort.isDragging || undefined} style={{ transform: CSS.Transform.toString(sort.transform), transition: sort.transition, opacity: sort.isDragging ? .3 : undefined }}>
       <ChapterDivider
         item={item}
-        controls={(!dragDisabled || remove) && (
+        {...!dragDisabled && { ...sort.listeners, 'role': 'group', 'tabIndex': 0, 'aria-label': `${t('compilation.moveChapter')}: ${item.title}`, 'aria-keyshortcuts': keys?.shortcuts, 'onKeyDown': keys?.onKeyDown, 'data-drag': '' }}
+        controls={remove && (
           <span className='screen-chapter-controls'>
-            {!dragDisabled && (
-              <Button type='button' ref={sort.setActivatorNodeRef} {...sort.attributes} {...sort.listeners} size='icon' className='screen-drag-handle' aria-label={`${t('compilation.moveChapter')}: ${item.title}`}>
-                <GripVertical size={14} aria-hidden='true' />
+            <Tooltip label={t('compilation.removeChapter')}>
+              <Button type='button' size='icon' className='screen-remove' aria-label={`${t('compilation.removeChapter')}: ${item.title}`} onClick={remove}>
+                <X size={12} />
               </Button>
-            )}
-            {remove && (
-              <Tooltip label={t('compilation.removeChapter')}>
-                <Button type='button' size='icon' className='screen-remove' aria-label={`${t('compilation.removeChapter')}: ${item.title}`} onClick={remove}>
-                  <X size={12} />
-                </Button>
-              </Tooltip>
-            )}
+            </Tooltip>
           </span>
         )}
       />
@@ -150,6 +165,10 @@ export function CompilationLane({ row, dragDisabled, disabled, study, facets, no
     const card = [...strip.current?.querySelectorAll<HTMLElement>('[data-screen-item]') ?? []].find(element => element.dataset.screenItem === editingSlot);
     card?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [vertical, editingSlot]);
+  // A keyboard move goes one place along the movable items: a dynamic lane's folder headings stay put, and an editing card is out of the order (E12).
+  const order: Movable[] = canDrag ? items.filter(item => item.id !== editingSlot && (custom || item.kind !== 'heading')).map(item => ({ id: item.id, chapterId: chapters.get(item.id) })) : [];
+  const keep = useKeptFocus(items.map(item => item.id).join('\n'));
+  const laneMove: LaneMove = { axis: vertical ? 'vertical' : 'horizontal', order, titles: new Map(items.map(item => [item.id, compilationItemTitle(item, content.notes, content.assets)])), keep };
   const scrollButton = useHoldScroll(strip);
   const handleCreateInLane = () => {
     const context = createLaneNoteContext(row, content.notebooks);
@@ -161,16 +180,21 @@ export function CompilationLane({ row, dragDisabled, disabled, study, facets, no
       <div ref={readOnly ? undefined : drop.setNodeRef} className={!readOnly && drop.isOver ? 'screen-drop-target' : ''}>
         <div ref={strip} className='screen-lane-strip' tabIndex={0} aria-label={`${row.name} · ${t('screen.items')}`}>
           <SortableContext items={items.map(item => item.id)} strategy={vertical ? verticalListSortingStrategy : horizontalListSortingStrategy}>
-            {items.map(item =>
-              item.kind === 'heading'
-                ? custom ? <MovableDivider key={item.id} item={item} dragDisabled={!canDrag} remove={remove(item.id)} /> : (
-                  <div key={item.id} className='screen-card-slot screen-chapter-slot'>
-                    <ChapterDivider item={item} />
-                  </div>
-                )
-                : <MovableCard key={item.id} {...content} item={item} row={row} editable={editable} dragDisabled={!canDrag} chapterId={chapters.get(item.id)} remove={remove(item.id)} />
-            )}
+            {/* An insertion line between neighbouring cards and dividers, along the lane's axis. */}
+            {items.map((item, index) => (
+              <Fragment key={item.id}>
+                {index > 0 && <InsertGap at={{ before: item.id }} axis={vertical ? 'vertical' : 'horizontal'} />}
+                {item.kind === 'heading'
+                  ? custom ? <MovableDivider item={item} dragDisabled={!canDrag} remove={remove(item.id)} lane={laneMove} /> : (
+                    <div className='screen-card-slot screen-chapter-slot'>
+                      <ChapterDivider item={item} />
+                    </div>
+                  )
+                  : <MovableCard {...content} item={item} row={row} editable={editable} dragDisabled={!canDrag} chapterId={chapters.get(item.id)} remove={remove(item.id)} lane={laneMove} />}
+              </Fragment>
+            ))}
           </SortableContext>
+          {items.length > 0 && !laneNotes.loading && <InsertEnd place='lane' />}
           {laneNotes.error && <p role='alert' className='screen-error'>{laneNotes.error}</p>}
           {laneNotes.loading && <LoadingStatus className='screen-lane-empty'>{t('notes.loading')}</LoadingStatus>}
           <NoteListSentinel hasMore={laneNotes.hasMore} loading={laneNotes.loadingMore} error={laneNotes.error} onLoadMore={laneNotes.loadMore} className='screen-lane-sentinel' />

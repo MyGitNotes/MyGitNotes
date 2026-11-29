@@ -12,6 +12,7 @@ import { useTranslation } from '../lib/i18n/index.js';
 import { compilationFolderOptions } from '../lib/compilation-content.js';
 import { repositoryNotebooks } from '../lib/compilation-rows.js';
 import { useCompilationAssets } from './useCompilationItemOpen.js';
+import { insertItemAt } from '../lib/compilation-insert.js';
 import { useNoteFacets, useNoteList, useNoteLookup } from '../lib/use-note-queries.js';
 import { headingSlug } from '../lib/workspace-links.js';
 import { type OutlineHeading, parseMarkdownOutline } from '../lib/note-navigation.js';
@@ -176,14 +177,17 @@ export function CompilationEditRow(props: RowDialogContent & { row: CompilationR
   return <CompilationRowDialog {...props} />;
 }
 
-/** Pins one item to a custom compilation: at the end, or as the last item of a chosen chapter. `onAdd` receives the compilation's items with the new one in place. */
-export function CompilationAddItem({ rowName, notebookId, notebooks, assets, folders, items, onAdd, onClose }: Omit<CompilationContentProps, 'onOpen' | 'notes'> & { rowName: string; notebookId: string; folders: FolderItem[]; /** The compilation's items, chapter headings included. */ items: CompilationItem[]; onAdd: (items: CompilationItem[]) => void; onClose: () => void; }) {
+/**
+ * Pins one item to a custom compilation: at `index` when the reader chose a place in the book or lane, else at the
+ * end or as the last item of a chosen chapter. `onAdd` receives the compilation's items with the new one in place.
+ */
+export function CompilationAddItem({ rowName, notebookId, notebooks, assets, folders, items, index, initialKind = 'note', onAdd, onClose }: Omit<CompilationContentProps, 'onOpen' | 'notes'> & { rowName: string; notebookId: string; folders: FolderItem[]; /** The compilation's items, chapter headings included. */ items: CompilationItem[]; /** Where in `items` the new item goes; the place decides its chapter, so none is asked. */ index?: number; /** The kind of item the picker opens on. */ initialKind?: 'note' | 'asset'; onAdd: (items: CompilationItem[]) => void; onClose: () => void; }) {
   const { t } = useTranslation();
-  const headings = items.filter(isHeadingItem);
+  const headings = index === undefined ? items.filter(isHeadingItem) : [];
   // '' is the end of the compilation, today's place for a new item.
   const [chapter, setChapter] = useState('');
-  const add = (item: CompilationItem) => onAdd(addToChapter(items, item, chapter || undefined));
-  const [kind, setKind] = useState('note');
+  const add = (item: CompilationItem) => onAdd(index === undefined ? addToChapter(items, item, chapter || undefined) : insertItemAt(items, item, index));
+  const [kind, setKind] = useState<string>(initialKind);
   const [query, setQuery] = useState(''), [youtube, setYoutube] = useState(''), [title, setTitle] = useState('');
   // An item may come from any notebook of the compilation's repository; the file stores its repository path only.
   const choices = repositoryNotebooks(notebooks, notebookId);

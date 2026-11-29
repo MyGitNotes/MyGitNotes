@@ -33,9 +33,9 @@ export function BookFolder({ item, anchor, title, level = 2, assets, writable, o
   // While a section edits, its autosaves must not move it, so the folder holds its order like the book does.
   const members = useHeldOrder([...list.uncommitted, ...list.notes].map(note => ({ id: note.path, note }))).map(member => member.note);
   const memberAssets = assets.filter(asset => asset.notebookId === item.notebookId && asset.path.startsWith(`${item.path}/`));
-  const signature = members.map(note => `${note.path}\n${note.title}`).join('\n\n');
+  const signature = members.map(note => `${note.path}\n${note.title}\n${note.status ?? ''}`).join('\n\n');
   useEffect(() => {
-    onEntries(item.id, members.map(note => ({ anchor: sectionAnchor(item, note.path), title: note.title, level: 1 })));
+    onEntries(item.id, members.map(note => ({ anchor: sectionAnchor(item, note.path), title: note.title, level: 1, note: true, ...(note.status ? { status: note.status } : {}) })));
     return () => onEntries(item.id, [], true);
     // The signature stands for the member list: the entries are rebuilt from it, not from the note objects' identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
