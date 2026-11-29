@@ -1,7 +1,6 @@
 import { forwardRef } from 'react';
 import { Cloud, Folder } from 'lucide-react';
 import { R2Panel } from '../R2Panel.js';
-import { WorkspaceSidebar, WorkspaceSidebarPortal, WorkspaceSidebarToggle } from '../WorkspaceChrome.js';
 import { FileTree } from './FileTree.js';
 import { FileToolbar } from './FileToolbar.js';
 import { FileListing } from './FileListing.js';
@@ -15,20 +14,9 @@ import '../file-manager.css';
 import { LoadingStatus } from '../LoadingStatus.js';
 export const FileManager = forwardRef<FileManagerHandle, FileManagerProps>(function FileManager(props, ref) {
   const model = useFileManager(props, ref);
-  const { notebookId, writable, mode, layout, beforeChange, onChanged, onInsert, t, sidebar, listing, showHidden, busy, reading, error, r2, r2Directory, setR2Directory, mutable, selectedEntry, refresh, refreshR2, run, navigate, navigateR2 } = model;
+  const { notebookId, writable, mode, layout, beforeChange, onChanged, onInsert, t, listing, showHidden, busy, reading, error, r2, r2Directory, setR2Directory, mutable, selectedEntry, refresh, refreshR2, run, navigate, navigateR2 } = model;
   return (
     <div className='file-manager' data-mode={mode} data-layout={layout} aria-busy={busy || reading || !listing}>
-      {layout === 'page' && listing && (
-        <>
-          <WorkspaceSidebarToggle label={t('folder.folders')} open={sidebar.open} onClick={() => sidebar.setOpen(open => !open)} />
-          <WorkspaceSidebarPortal>
-            <WorkspaceSidebar label={t('folder.folders')} className='assets-sidebar'>
-              <div className='sidebar-section-label'>{t('folder.folders')}</div>
-              <FileTree model={model} />
-            </WorkspaceSidebar>
-          </WorkspaceSidebarPortal>
-        </>
-      )}
       {layout === 'panel' && (
         <div className='file-panel-sources' role='group' aria-label={t('files.location')}>
           <button type='button' aria-pressed={r2Directory === undefined} disabled={busy || !listing} onClick={() => listing && void navigate(listing.root)}>
@@ -47,7 +35,7 @@ export const FileManager = forwardRef<FileManagerHandle, FileManagerProps>(funct
       {!listing ? error ? <p role='status'>{t('files.unavailable')}</p> : <LoadingStatus>{t('files.loading')}</LoadingStatus> : (
         <>
           <div className='file-manager-body'>
-            {layout !== 'page' && <FileTree model={model} />}
+            <FileTree model={model} />
             {r2 && r2Directory !== undefined
               ? (
                 <R2Panel

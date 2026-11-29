@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import type { NotebookConfig } from '../lib/types.js';
 import { fetchAssets } from '../lib/api.js';
-import { notebookRoute } from '../lib/routes.js';
+import { filesRoute, notebookRoute } from '../lib/routes.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { newTabRel } from '../lib/same-origin.js';
 import { Button } from './Button.js';
@@ -33,7 +33,7 @@ export function useCompilationItemOpen(options: { notebooks: NotebookConfig[]; a
       else onMissing();
     } else if (item.kind === 'folder') {
       const assetRoot = `${nb.root}/${nb.assets || 'assets'}`;
-      leave(item.path === assetRoot || item.path.startsWith(`${assetRoot}/`) ? `/assets?notebook=${encodeURIComponent(nb.id)}&directory=${encodeURIComponent(item.path.slice(assetRoot.length + 1))}` : notebookRoute(nb.id, item.path === nb.root ? null : item.path.slice(nb.root.length + 1)));
+      leave(item.path === assetRoot || item.path.startsWith(`${assetRoot}/`) ? filesRoute(nb.id, { directory: item.path.slice(assetRoot.length + 1) }) : notebookRoute(nb.id, item.path === nb.root ? null : item.path.slice(nb.root.length + 1)));
     } else {
       const asset = assets.find(asset => asset.notebookId === item.notebookId && asset.path === item.path);
       if (asset) setPreview(asset);
@@ -45,7 +45,7 @@ export function useCompilationItemOpen(options: { notebooks: NotebookConfig[]; a
       <WorkspaceDialog title={preview.name} onClose={() => setPreview(undefined)} className='asset-preview-dialog'>
         <div className='workspace-asset-preview'>{/\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i.test(preview.name) ? <img src={preview.rawUrl} alt={preview.name} /> : <a href={preview.rawUrl} target='_blank' rel={newTabRel(preview.rawUrl)}>{preview.name}</a>}</div>
         <div className='workspace-dialog-actions'>
-          <Button onClick={() => leave(`/assets?notebook=${encodeURIComponent(preview.notebookId)}&asset=${encodeURIComponent(preview.path)}`)}>{t('links.locateAsset')}</Button>
+          <Button onClick={() => leave(filesRoute(preview.notebookId, { asset: preview.path }))}>{t('links.locateAsset')}</Button>
         </div>
       </WorkspaceDialog>
     )

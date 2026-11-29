@@ -5,16 +5,14 @@ import { fetchFiles, type FileEntry, type FileListing, type FileRead, liveLeftMe
 import { buildFileTree, expandedPathsFor, type FileTreeNode, isMarkdownFile } from '../../lib/file-tree.js';
 import { useTranslation } from '../../lib/i18n/index.js';
 import { fetchR2, type R2Listing } from '../../lib/r2-api.js';
-import { useWorkspaceSidebarDrawer } from '../WorkspaceChrome.js';
 import type { ForwardedRef } from 'react';
 import type { FileManagerHandle, FileManagerProps } from './types.js';
 import { baseName, parentPath } from '../../lib/paths.js';
 import { fileCommandScope } from '../../lib/file-change-scope.js';
 type Operation = 'create' | 'mkdir' | 'rename' | 'move' | 'delete' | 'remove-directory' | 'metadata';
 
-export function useFileManager({ notebookId, writable, initialPath, initialOperation, showDocuments = false, movePath, mode = 'manage', layout = 'page', beforeChange, onChanged, onOpenIndex, onInsert, onBusyChange, onSelectionChange, metadataContainer, notebooks, onNotebookChange, onShowMetadata }: FileManagerProps, ref: ForwardedRef<FileManagerHandle>) {
+export function useFileManager({ notebookId, writable, initialPath, initialOperation, showDocuments = false, movePath, mode = 'manage', layout = 'dialog', beforeChange, onChanged, onOpenIndex, onInsert, onBusyChange, onSelectionChange, metadataContainer, notebooks, onNotebookChange, onShowMetadata }: FileManagerProps, ref: ForwardedRef<FileManagerHandle>) {
   const { t } = useTranslation();
-  const sidebar = useWorkspaceSidebarDrawer();
   const [listing, setListing] = useState<FileListing>();
   const [directory, setDirectory] = useState(''), [selected, setSelected] = useState('');
   const [showHidden, setShowHidden] = useState(false), [treeOpen, setTreeOpen] = useState(false);
@@ -39,7 +37,11 @@ export function useFileManager({ notebookId, writable, initialPath, initialOpera
   const leaveResolver = useRef<(value: boolean) => void>();
   const readSequence = useRef(0), running = useRef(false);
   const mutable = mode === 'manage' && writable && listing?.writable;
-  const dirty = typeof detail?.content === 'string' && content !== detail.content;
+  const contentDirty = typeof detail?.content === 'string' && content !== detail.content;
+  // The folder information as read, which an open metadata form differs from once edited.
+  const metadataBase = metadataReady && metadataRead ? { title: metadataRead.metadata?.title || baseName(metadataRead.path), description: metadataRead.metadata?.description || '', order: metadataRead.metadata?.order || 0 } : undefined;
+  const metadataDirty = operation === 'metadata' && Boolean(metadataBase) && (title !== metadataBase!.title || description !== metadataBase!.description || order !== metadataBase!.order);
+  const dirty = contentDirty || metadataDirty;
   const selectedEntry = listing?.entries.find(entry => entry.path === selected);
   const currentEntry = useMemo<FileEntry | undefined>(() => r2Directory !== undefined ? undefined : selectedEntry || (listing && directory ? listing.entries.find(entry => entry.path === directory) || { path: directory, name: baseName(directory), directory: true, size: 0, hidden: false, presentation: 'file' } : undefined), [selectedEntry, listing, directory, r2Directory]);
   useEffect(() => {
@@ -201,7 +203,19 @@ export function useFileManager({ notebookId, writable, initialPath, initialOpera
     const left = liveLeftMessage(result.liveLeft, t);
     if (left) setError(left);
   };
-  const save = () => detail && typeof detail.content === 'string' ? run(() => apply({ kind: 'write', notebookId, path: detail.path, content }, detail.revision)) : Promise.resolve(false);
+  const save = () => {
+    if (metadataDirty && metadataRead) return run(() => apply({ kind: 'metadata', notebookId, path: metadataRead.path, title, description, order }, metadataRead.revision));
+    return detail && typeof detail.content === 'string' ? run(() => apply({ kind: 'write', notebookId, path: detail.path, content }, detail.revision)) : Promise.resolve(false);
+  };
+  /** Drops the unsaved edits: the file's text and the folder information go back to what was read. */
+  const discard = () => {
+    setContent(detail?.content || '');
+    if (metadataBase) {
+      setTitle(metadataBase.title);
+      setDescription(metadataBase.description);
+      setOrder(metadataBase.order);
+    }
+  };
   const prepareLeave = async () => {
     if (running.current) return false;
     if (!dirty) return true;
@@ -307,7 +321,6 @@ export function useFileManager({ notebookId, writable, initialPath, initialOpera
   };
   const switchNotebook = async (id: string) => {
     if (!await prepareLeave()) return;
-    if (layout === 'page') sidebar.setOpen(false);
     onNotebookChange?.(id);
   };
   const submit = async () => {
@@ -362,5 +375,5 @@ export function useFileManager({ notebookId, writable, initialPath, initialOpera
       }
     })();
   };
-  return { metadataReady, detailOpen, toggleDetails, selectEntry, openSelected, deleteMode, setDeleteMode, deleteConfirmed, setDeleteConfirmed, toggleMarkdown, toggleHidden, notebookId, writable, initialPath, movePath, mode, layout, beforeChange, onChanged, onOpenIndex, onInsert, onBusyChange, onSelectionChange, metadataContainer, notebooks, onNotebookChange, onShowMetadata, t, sidebar, listing, setListing, directory, setDirectory, selected, setSelected, showHidden, setShowHidden, treeOpen, setTreeOpen, showMarkdown, setShowMarkdown, expanded, setExpanded, detail, setDetail, content, setContent, sourceView, setSourceView, busy, setBusy, reading, setReading, error, setError, operation, setOperation, name, setName, destination, setDestination, title, setTitle, description, setDescription, order, setOrder, confirmLeave, setConfirmLeave, r2, setR2, r2Directory, setR2Directory, rootExpanded, setRootExpanded, infoOpen, setInfoOpen, infoContainer, setInfoContainer, operationForm, leaveResolver, readSequence, running, mutable, dirty, selectedEntry, currentEntry, infoHost, showInfo, entries, dirs, tree, rootHasNonDocument, current, toggleExpand, refresh, refreshR2, loadDetail, run, apply, save, prepareLeave, finishLeave, navigate, navigateR2, loadMetadata, openOperation, openFolderInfo, switchNotebook, submit, upload, operationLabel, destinationDirs, relative, rawUrl, markerLabel, notebookTitle, treeNotebooks };
+  return { metadataReady, detailOpen, toggleDetails, selectEntry, openSelected, deleteMode, setDeleteMode, deleteConfirmed, setDeleteConfirmed, toggleMarkdown, toggleHidden, notebookId, writable, initialPath, movePath, mode, layout, beforeChange, onChanged, onOpenIndex, onInsert, onBusyChange, onSelectionChange, metadataContainer, notebooks, onNotebookChange, onShowMetadata, t, listing, setListing, directory, setDirectory, selected, setSelected, showHidden, setShowHidden, treeOpen, setTreeOpen, showMarkdown, setShowMarkdown, expanded, setExpanded, detail, setDetail, content, setContent, sourceView, setSourceView, busy, setBusy, reading, setReading, error, setError, operation, setOperation, name, setName, destination, setDestination, title, setTitle, description, setDescription, order, setOrder, confirmLeave, setConfirmLeave, r2, setR2, r2Directory, setR2Directory, rootExpanded, setRootExpanded, infoOpen, setInfoOpen, infoContainer, setInfoContainer, operationForm, leaveResolver, readSequence, running, mutable, dirty, selectedEntry, currentEntry, infoHost, showInfo, entries, dirs, tree, rootHasNonDocument, current, toggleExpand, refresh, refreshR2, loadDetail, run, apply, save, discard, metadataDirty, prepareLeave, finishLeave, navigate, navigateR2, loadMetadata, openOperation, openFolderInfo, switchNotebook, submit, upload, operationLabel, destinationDirs, relative, rawUrl, markerLabel, notebookTitle, treeNotebooks };
 }

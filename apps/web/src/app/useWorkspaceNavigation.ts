@@ -6,7 +6,7 @@ import { filterParsers, type FilterQuery, writeFilterQuery } from '../lib/filter
 import { legacyFolderPaths } from '@mygitnotes/core/note-filters';
 import type { FilterControls } from '../lib/filter-controls.js';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { bareNotebookRoute, boardsRoute, isFocusNoteState, legacyAllNotebooksRoute, notebookRoute, parseWorkspaceRoute, WorkspaceTab } from '../lib/routes.js';
+import { bareNotebookRoute, boardsRoute, filesRoute, isFocusNoteState, legacyAllNotebooksRoute, legacyFilesRoute, notebookRoute, parseWorkspaceRoute, WorkspaceTab } from '../lib/routes.js';
 import React, { useEffect, useRef, useState } from 'react';
 import type { ViewMode } from '../lib/types.js';
 import { useNoteEditorRegistry } from '../lib/note-editing.js';
@@ -94,29 +94,52 @@ export function useWorkspaceNavigation({ repositoryId, filterVocabulary, locatio
     foldersBeforeAllNotebooks.current = null;
     void setFilterQuery({ allNotebooks: false, folders: restored });
   };
+  /** Settings → 檔案 asks about an unsaved edit before it is left, as every page holding edits does; false when the person stays. */
+  const leaveFiles = async () => !route.files || await fileManagerRef.current?.prepareLeave() !== false;
+  /** Leaves the shown page, saving or asking about its edits; false when the person stays. */
+  const leavePage = async () => {
+    if (activeTab === 'agent' && !await agentSystemRef.current?.prepareLeave()) return false;
+    if (!await leaveFiles()) return false;
+    // The Notes page and the 白板 page's side panel hold note editors, whose edits are saved before leaving.
+    return !((activeTab === 'notes' || activeTab === 'boards') && !await editorRegistry.flushEditors());
+  };
   const setActiveTab = async (tab: WorkspaceTab) => {
     if (resourceNavigationBusy || notebookSwitchBusy || activeTab === tab) return;
     setNotebookSwitchBusy(true);
     try {
-      if (activeTab === 'agent' && !await agentSystemRef.current?.prepareLeave()) return;
-      if (activeTab === 'assets' && !await fileManagerRef.current?.prepareLeave()) return;
-      // The Notes page and the 白板 page's side panel hold note editors, whose edits are saved before leaving.
-      if ((activeTab === 'notes' || activeTab === 'boards') && !await editorRegistry.flushEditors()) return;
+      if (!await leavePage()) return;
       if (tab === 'notes') {
         const query = currentFilterSearch({ view: viewMode === 'graph' ? 'flat' : viewMode });
         query.delete('focus');
         query.set('notebook', selectedNotebookId);
         await navigateFiltered(notebookRoute(selectedNotebookId), query);
       } else if (tab === 'boards') navigate(boardsRoute(selectedNotebookId));
-      else {
-        const query = new URLSearchParams({ notebook: selectedNotebookId });
-        // The Files page opens at the folder selected in Notes.
-        if (tab === 'assets' && selectedFolder && folderRoot) query.set('asset', `${folderRoot}/${selectedFolder}`);
-        navigate(`/${tab === 'assets' ? 'files' : tab}?${query.toString()}`);
-      }
+      else navigate(`/${tab}?${new URLSearchParams({ notebook: selectedNotebookId })}`);
     } finally {
       setNotebookSwitchBusy(false);
     }
+  };
+  /** Settings → 檔案 (the palette's 前往檔案), opening at the folder selected in Notes. */
+  const openFiles = async () => {
+    if (resourceNavigationBusy || notebookSwitchBusy || route.files) return;
+    setNotebookSwitchBusy(true);
+    try {
+      if (!await leavePage()) return;
+      navigate(filesRoute(selectedNotebookId, { asset: activeTab === 'notes' && selectedFolder && folderRoot ? `${folderRoot}/${selectedFolder}` : undefined }));
+    } finally {
+      setNotebookSwitchBusy(false);
+    }
+  };
+  /** A Settings sidebar link: 檔案 (an address), or a section of the settings page (`#settings-…`), which leaves 檔案 first; false when the person stays. */
+  const navigateSettings = async (to: string) => {
+    if (!to.startsWith('#')) {
+      if (!route.files) navigate(to);
+      return true;
+    }
+    if (!route.files) return true;
+    if (resourceNavigationBusy || !await leaveFiles()) return false;
+    navigate(`/settings?${new URLSearchParams({ notebook: selectedNotebookId })}${to}`);
+    return true;
   };
   const agentSystemRef = useRef<AgentSystemHandle>(null);
   const [resourceNavigationBusy, setResourceNavigationBusy] = useState(false);
@@ -126,10 +149,12 @@ export function useWorkspaceNavigation({ repositoryId, filterVocabulary, locatio
     setNotebookSwitchBusy(true);
     try {
       if (activeTab === 'agent' && !await agentSystemRef.current?.prepareNotebookChange(id)) return;
-      if (activeTab === 'assets' && !await fileManagerRef.current?.prepareLeave()) return;
+      if (!await leaveFiles()) return;
       if ((activeTab === 'notes' || activeTab === 'boards') && !await editorRegistry.flushEditors()) return;
       // The 白板 page of another notebook opens on its list: a board belongs to its notebook.
       if (activeTab === 'boards') return navigate(boardsRoute(id));
+      // 檔案 opens the other notebook at its root.
+      if (route.files) return navigate(filesRoute(id));
       // Search travels with the person; the new Notes list restores its own filters and sort.
       const query = currentFilterSearch({ folders: [], kind: 'note', sortField: null, sortOrder: null, tag: [], tagMode: 'any', status: null });
       if (activeTab === 'notes') removeListFilters(query);
@@ -156,8 +181,8 @@ export function useWorkspaceNavigation({ repositoryId, filterVocabulary, locatio
   /* eslint-disable react-hooks/exhaustive-deps -- Canonicalization runs on config or URL arrival; changing the current notebook or navigation helper alone must not replay the redirect. */
   useEffect(() => {
     if (!config) return;
-    // An old URL naming a notebook by its bare local id moves to the notebook's key once, replacing history.
-    const canonical = legacyAllNotebooksRoute(location.pathname, location.search, selectedNotebookId) ?? bareNotebookRoute(location.pathname, location.search, resolveBareNotebook);
+    // An old URL naming a notebook by its bare local id moves to the notebook's key once, and the former Files page to Settings → 檔案, replacing history.
+    const canonical = legacyFilesRoute(location.pathname, location.search) ?? legacyAllNotebooksRoute(location.pathname, location.search, selectedNotebookId) ?? bareNotebookRoute(location.pathname, location.search, resolveBareNotebook);
     if (canonical) navigate(canonical + location.hash, { replace: true });
   }, [config, location.pathname, location.search]);
   /* eslint-enable react-hooks/exhaustive-deps */
@@ -172,5 +197,5 @@ export function useWorkspaceNavigation({ repositoryId, filterVocabulary, locatio
   }, [loading, config, editorRoute.note, route.tab, route.view]);
   /* eslint-enable react-hooks/exhaustive-deps */
 
-  return { changeFilters, clearFilters, changeAllNotebooks, setActiveTab, agentSystemRef, resourceNavigationBusy, setResourceNavigationBusy, notebookSwitchBusy, setSelectedNotebookId, setSelectedFolder, setViewMode, setGroupByFolder };
+  return { changeFilters, clearFilters, changeAllNotebooks, setActiveTab, openFiles, navigateSettings, agentSystemRef, resourceNavigationBusy, setResourceNavigationBusy, notebookSwitchBusy, setSelectedNotebookId, setSelectedFolder, setViewMode, setGroupByFolder };
 }

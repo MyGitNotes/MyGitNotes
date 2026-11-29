@@ -2,7 +2,7 @@ import { CoreUpdates } from './CoreUpdates.js';
 import { ProductVersion } from './ProductVersion.js';
 import { useWorkspaceSidebarDrawer, WorkspaceSidebar, WorkspaceSidebarPortal, WorkspaceSidebarToggle } from './WorkspaceChrome.js';
 import React from 'react';
-import { AlertCircle, Check, FolderGit2, Globe, History, Info, Keyboard, type LucideIcon, Palette, RefreshCw, Save, Shield } from 'lucide-react';
+import { AlertCircle, Check, FolderGit2, FolderOpen, Globe, History, Info, Keyboard, type LucideIcon, Palette, RefreshCw, Save, Shield } from 'lucide-react';
 import { Select } from './Select.js';
 import { useVersionNumbering, type VersionNumbering, writeVersionNumbering } from '../lib/version-display.js';
 import { useVimMode, writeVimMode } from '../lib/vim-mode.js';
@@ -31,6 +31,12 @@ interface SettingsModalProps {
   repositoryChoice?: React.ReactNode;
   /** Core updates concern a deployment's own repository; a repository a visitor imported has none to update. */
   coreUpdates?: boolean;
+  /**
+   * Settings → 檔案, in the Repositories group: a notebook's file manager, which Settings shows alone while `active` (the
+   * address `href`). A sidebar link goes through `onNavigate` with its address or `#settings-…` anchor, which resolves
+   * false when the person stays, so leaving 檔案 asks about an unsaved edit as leaving a page does.
+   */
+  files?: { active: boolean; href: string; content: React.ReactNode; onNavigate: (to: string) => Promise<boolean>; };
   onRefreshWorkspace: () => Promise<void>;
   currentTheme: ThemeChoice;
   onSelectTheme: (theme: ThemeChoice) => void;
@@ -43,11 +49,13 @@ interface SettingsEntry {
   title: React.ReactNode;
   icon: LucideIcon;
   element: React.ReactNode;
+  /** A section shown on its own address instead of the settings page, which its link opens. */
+  href?: string;
 }
 
 const groupTitleKeys = { account: 'settings.groupAccount', repositories: 'settings.groupRepositories', connections: 'settings.groupConnections', preferences: 'settings.groupPreferences', advanced: 'settings.groupAdvanced' } as const satisfies Record<SettingsGroup, TranslationKey>;
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({ manifest, repositories, recovery = false, local = true, accountSettings, repositoryChoice, coreUpdates = true, onRefreshWorkspace, currentTheme, onSelectTheme }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({ manifest, files, repositories, recovery = false, local = true, accountSettings, repositoryChoice, coreUpdates = true, onRefreshWorkspace, currentTheme, onSelectTheme }) => {
   const { t, language, setLanguage } = useTranslation();
   const sidebar = useWorkspaceSidebarDrawer();
   const demo = useDemo();
@@ -60,6 +68,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ manifest, reposito
   const entry = (id: string, group: SettingsGroup, title: React.ReactNode, icon: LucideIcon, element: React.ReactNode): SettingsEntry => ({ id, group, title, icon, element });
   const communityEntries: SettingsEntry[] = [
     ...(repositories ? [entry('repositories', 'repositories', t('repositories.title'), FolderGit2, <RepositoriesSettings {...repositories} repositoryChoice={repositoryChoice} />)] : []),
+    ...(files ? [{ ...entry('files', 'repositories', t('files.titleLabel'), FolderOpen, null), href: files.href }] : []),
     entry('access', 'connections', t('layout.access'), Shield, <div id='settings-access'>{accountSettings}</div>),
     entry(
       'language',
@@ -179,20 +188,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ manifest, reposito
   }).filter(({ sections }) => sections.length > 0);
   const ungrouped = added.filter(section => !SETTINGS_GROUPS.some(group => group === section.group)).map(section => entry(section.id, 'advanced', section.title, section.icon, <FeatureSection section={section} />));
   if (ungrouped.length > 0) groups.push({ id: 'other', title: t('nav.settings'), sections: ungrouped });
-  if (demo) groups.splice(0, groups.length, ...groups.filter(group => group.id === 'preferences'));
-  const link = (id: string, label: React.ReactNode, Icon: LucideIcon) => (
+  // A demo visitor has nothing to configure but how the app looks and edits, and still browses the files.
+  if (demo) groups.splice(0, groups.length, ...groups.filter(group => group.id === 'preferences' || group.id === 'repositories').map(group => group.id === 'repositories' ? { ...group, sections: group.sections.filter(section => section.id === 'files') } : group).filter(({ sections }) => sections.length > 0));
+  const scrollTo = (id: string, instant = false) => document.getElementById(`settings-${id}`)?.scrollIntoView({ block: 'start', behavior: instant || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  // A link followed from 檔案 scrolls once the settings page is back, at once, so sections still loading above keep it in place.
+  const pendingScroll = React.useRef<string | null>(null);
+  const filesActive = Boolean(files?.active);
+  React.useEffect(() => {
+    if (filesActive || !pendingScroll.current) return;
+    scrollTo(pendingScroll.current, true);
+    pendingScroll.current = null;
+  }, [filesActive]);
+  const link = ({ id, title, icon: Icon, href }: SettingsEntry) => (
     <a
       key={id}
-      href={`#settings-${id}`}
+      href={href ?? `#settings-${id}`}
       className='sidebar-link'
+      aria-current={href && filesActive ? 'page' : undefined}
       onClick={event => {
         event.preventDefault();
         sidebar.setOpen(false);
-        document.getElementById(`settings-${id}`)?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+        if (href) void files?.onNavigate(href);
+        else if (filesActive) {
+          pendingScroll.current = id;
+          void files?.onNavigate(`#settings-${id}`).then(left => {
+            if (!left) pendingScroll.current = null;
+          });
+        } else scrollTo(id);
       }}
     >
       <Icon aria-hidden='true' className='w-4 h-4' />
-      <span>{label}</span>
+      <span>{title}</span>
     </a>
   );
   return (
@@ -202,39 +228,56 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ manifest, reposito
           {groups.map(({ id, title, sections }) => (
             <React.Fragment key={id}>
               <div className='sidebar-section-label'>{title}</div>
-              {sections.map(section => link(section.id, section.title, section.icon))}
+              {sections.map(link)}
             </React.Fragment>
           ))}
         </WorkspaceSidebar>
       </WorkspaceSidebarPortal>
       <WorkspaceSidebarToggle label={t('settings.title')} open={sidebar.open} onClick={() => sidebar.setOpen(open => !open)} />
-      <div className='workspace-content'>
-        <div className='workspace-scroll'>
-          <div className='settings-panel'>
-            {recovery && (
-              <p role='alert' className='p-3 rounded-lg text-xs flex items-start gap-2 bg-warning-soft text-warning border border-warning/40'>
-                <AlertCircle className='w-4 h-4 shrink-0' />
-                <span>{t('repositories.recovery')}</span>
-              </p>
-            )}
-            {groups.map(({ id, title, sections }) => (
-              <div key={id} role='group' aria-labelledby={`group-heading-${id}`} className='settings-group'>
-                <h2 id={`group-heading-${id}`} className='settings-group-heading'>{title}</h2>
-                {sections.map(section => <React.Fragment key={section.id}>{section.element}</React.Fragment>)}
-                {id === 'advanced' && (
-                  <div className='flex flex-col gap-3'>
-                    <h3 className='text-xs font-semibold text-fg uppercase tracking-wider flex items-center gap-1.5'>
-                      <Info className='w-4 h-4 text-primary' />
-                      {t('settings.productVersion')}
-                    </h3>
-                    <ProductVersion />
-                  </div>
-                )}
+      {files?.active
+        ? (
+          <div className='workspace-content settings-files'>
+            <section id='settings-files' aria-labelledby='settings-files-heading' className='settings-files-section'>
+              <div className='settings-files-heading'>
+                <h3 id='settings-files-heading' className='text-xs font-semibold text-fg uppercase tracking-wider flex items-center gap-1.5'>
+                  <FolderOpen className='w-4 h-4 text-primary' />
+                  {t('files.titleLabel')}
+                </h3>
+                <p className='text-xs text-muted mt-0.5'>{t('settings.filesDescription')}</p>
               </div>
-            ))}
+              {files.content}
+            </section>
           </div>
-        </div>
-      </div>
+        )
+        : (
+          <div className='workspace-content'>
+            <div className='workspace-scroll'>
+              <div className='settings-panel'>
+                {recovery && (
+                  <p role='alert' className='p-3 rounded-lg text-xs flex items-start gap-2 bg-warning-soft text-warning border border-warning/40'>
+                    <AlertCircle className='w-4 h-4 shrink-0' />
+                    <span>{t('repositories.recovery')}</span>
+                  </p>
+                )}
+                {groups.map(({ id, title, sections }) => (
+                  <div key={id} role='group' aria-labelledby={`group-heading-${id}`} className='settings-group'>
+                    <h2 id={`group-heading-${id}`} className='settings-group-heading'>{title}</h2>
+                    {sections.map(section => <React.Fragment key={section.id}>{section.element}</React.Fragment>)}
+                    {id === 'advanced' && (
+                      <div className='flex flex-col gap-3'>
+                        <h3 className='text-xs font-semibold text-fg uppercase tracking-wider flex items-center gap-1.5'>
+                          <Info className='w-4 h-4 text-primary' />
+                          {t('settings.productVersion')}
+                        </h3>
+                        <ProductVersion />
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
     </>
   );
 };

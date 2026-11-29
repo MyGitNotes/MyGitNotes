@@ -21,7 +21,8 @@ export interface FileManagerProps {
   showDocuments?: boolean;
   movePath?: string;
   mode?: 'manage' | 'pick-image';
-  layout?: 'page' | 'panel' | 'dialog';
+  /** `inline` is the dialog's layout drawn in a page (Settings → 檔案). */
+  layout?: 'inline' | 'panel' | 'dialog';
   beforeChange?: (scope?: FileChangeScope) => Promise<void>;
   onChanged?: (result: FileResult) => Promise<void>;
   onOpenIndex?: (path: string, notebookId: string) => Promise<void>;

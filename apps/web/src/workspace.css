@@ -421,7 +421,7 @@
 .sidebar-link svg { flex-shrink: 0; }
 .sidebar-link span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-link:hover { color: var(--color-text); background: var(--workspace-selection); }
-.sidebar-link[aria-pressed='true'] { color: var(--color-text); background: var(--workspace-selection); font-weight: 500; }
+.sidebar-link[aria-pressed='true'], .sidebar-link[aria-current='page'] { color: var(--color-text); background: var(--workspace-selection); font-weight: 500; }
 .sidebar-link:disabled { opacity: 0.45; cursor: not-allowed; }
 .workspace-sidebar-footer { flex: none; padding: 0 16px 8px; }
 .workspace-sidebar-footer > div { margin-top: 0; padding-top: 6px; gap: 3px; border-color: var(--workspace-divider) !important; }
@@ -534,7 +534,12 @@
 .settings-group { display: flex; flex-direction: column; gap: 32px; }
 .settings-group-heading { font-family: var(--font-body); font-size: 18px; line-height: 1.4; font-weight: 600; color: var(--color-text); letter-spacing: 0; padding-bottom: 8px; margin-bottom: -8px; border-bottom: 1px solid var(--workspace-divider); }
 .settings-sidebar .sidebar-section-label:not(:first-child) { margin-top: 12px; }
-.settings-panel h3 { font-family: var(--font-body); letter-spacing: 0; font-size: 14px; color: var(--color-text); font-weight: 500; }
+.settings-panel h3, .settings-files-heading h3 { font-family: var(--font-body); letter-spacing: 0; font-size: 14px; color: var(--color-text); font-weight: 500; }
+/* Settings → 檔案: the file manager, its own tree and detail pane, fills the page beside the settings sidebar. */
+.settings-files-section { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.settings-files-heading { flex: none; padding: 16px var(--workspace-padding, 24px) 12px; border-bottom: 1px solid var(--workspace-divider); }
+.settings-files-heading h3 svg { color: var(--color-primary); }
+.settings-files-section > .file-manager { flex: 1; min-height: 0; }
 .settings-panel [aria-pressed] { box-shadow: none; background: var(--color-surface); border-color: var(--workspace-divider); border-radius: 8px; }
 .settings-panel [aria-pressed='true'] { background: color-mix(in srgb, var(--color-primary) 4%, var(--color-surface)); border-color: color-mix(in srgb, var(--color-primary) 55%, var(--color-line-strong)); }
 .settings-panel [aria-pressed] .text-primary, .settings-panel h3 svg { color: var(--color-primary); }
@@ -603,7 +608,6 @@
   .screen-lane-heading { flex: 1 1 100%; }
   .screen-dynamic-label { max-width: 220px; }
   .workspace-dialog { padding: 18px; }
-  .assets-main .workspace-page-actions { width: 100%; }
   .asset-library .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .folder-links { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 20px; }
   .folder-link { padding: 12px 10px; gap: 8px; }

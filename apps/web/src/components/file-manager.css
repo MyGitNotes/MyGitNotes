@@ -54,7 +54,6 @@
 .file-destination { font-size: 12px; }
 @media (max-width: 700px) { .file-tree-toggle { display: inline-flex !important; } .file-tree { display: none; width: 100%; max-height: 180px; border-bottom: 1px solid var(--color-line); } .file-tree.is-open { display: block; } .file-manager-body { flex-direction: column; } .file-content { padding: 12px; } .file-manager-toolbar { padding: 10px; gap: 8px; } .file-hidden-toggle { font-size: 12px; } .file-markdown-toggle { font-size: 12px; } .workspace-dialog.file-manager-dialog { height: 94dvh; width: 98vw; max-width: 98vw; max-height: 94dvh; } .file-source-editor { height: 280px; } .file-row-name small { font-size: 10px; } .file-operation { padding: 12px; } }
 
-.assets-main > .file-manager { width: 100%; flex: 1; }
 .file-affected { max-height: 160px; overflow: auto; padding-left: 20px; list-style: disc; font-size: 12px; }
 .r2-hidden-unchecked { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--color-warning); border-radius: var(--radius-control); background: var(--color-warning-soft); font-size: 12px; }
 .file-operation .r2-hidden-unchecked label { flex-direction: row; align-items: center; gap: 8px; font-weight: 600; }
@@ -138,7 +137,3 @@
 .file-manager[data-layout='panel'] .file-source-editor { height: 260px; }
 .file-manager[data-layout='panel'] .file-empty { padding: 20px 8px; font-size: 12px; }
 @media (max-width: 767px) { .file-manager[data-layout='panel'] .file-tree-toggle, .file-manager[data-layout='panel'] .file-row-name { min-height: 44px; } }
-
-/* Assets sidebar styles when rendered via WorkspaceSidebarPortal */
-.assets-sidebar .file-tree { width: 100%; flex: 1 1 auto; border-right: none; background: transparent; padding: 0 4px; overflow: visible; }
-.assets-sidebar .nav-tree-row { width: 100%; }

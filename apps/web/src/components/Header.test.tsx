@@ -9,7 +9,7 @@ vi.mock('../lib/keyboard/platform.js', async original => ({ ...await original<ty
 vi.mock('./Select.js', () => ({ Select: ({ options, groups }: { options: { value: string; }[]; groups?: { label: string; values: string[]; }[]; }) => createElement('output', { 'data-options': options.map(option => option.value).join(','), 'data-groups': groups?.map(group => `${group.label}:${group.values.join('+')}`).join(',') }) }));
 
 describe('Header notebook selector', () => {
-  it.each(['boards', 'assets', 'screen', 'agent', 'settings'] as WorkspaceTab[])('lists only notebooks on %s', activeTab => {
+  it.each(['boards', 'screen', 'agent', 'settings'] as WorkspaceTab[])('lists only notebooks on %s', activeTab => {
     const html = renderToStaticMarkup(createElement(Header, { workspaceTitle: 'Notes', activeTab, setActiveTab: () => {}, selectedNotebookId: 'work', notebooks: ['work', 'reading'].map(id => ({ id, title: id, root: `notes/${id}` })), onSelectNotebook: () => {}, onCreateNote: () => {}, onOpenCommands: () => {} }));
     expect(html).toContain('data-options="work,reading"');
   });
