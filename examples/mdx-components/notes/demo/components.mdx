@@ -1,0 +1,22 @@
+---
+title: 自訂元件示範
+---
+
+import Chart from '../components/Chart.tsx'
+import { Trend } from '../components/Trend.tsx'
+
+# 自訂元件示範
+
+這則 `.mdx` 筆記匯入同一本筆記本 `components/` 資料夾裡的兩個 React 元件。元件在沙箱框架裡執行，顏色跟著 App 的主題。
+
+<Chart data={[3, 1, 4, 1, 5, 9, 2, 6]} title="π 的前八位" />
+
+元件可以有子內容，寫成 Markdown，元件以 `children` 收到：
+
+<Chart data={[2, 7, 1, 8, 2, 8]} title="e">
+點一根長條，標題會顯示它的值。**子內容**照常是 Markdown。
+</Chart>
+
+網址匯入的套件（這裡是 esm.sh 上的 recharts）要加 `?external=react,react-dom`，才會用框架裡的 React：
+
+<Trend points={[{ month: '1 月', value: 4 }, { month: '2 月', value: 7 }, { month: '3 月', value: 5 }, { month: '4 月', value: 9 }]} />

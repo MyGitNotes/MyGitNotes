@@ -1,6 +1,6 @@
 Status: proposed
 Proposed at: 2026-11-30
-Implemented: none
+Implemented: 2026-11-30 on branch feat/mdx, slices 1–6 (not yet released)
 Design: the code map of base `3ffa4b9a` (0.54.0) and the owner's three decisions below.
 
 # The owner's own React components in `.mdx` notes

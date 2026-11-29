@@ -1,0 +1,10 @@
+schema_version: 4
+workspace:
+  title: MDX components
+  default_notebook: notes
+notebooks:
+  - id: notes
+    title: Notes
+    root: notes
+    assets: assets
+    default_view: list

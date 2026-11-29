@@ -281,3 +281,48 @@ Enter 新增同層項目，Shift+Enter 新增同項註記，Tab／Shift+Tab 縮�
 **捨棄草稿（discard a draft）**：丟掉一則未歸檔的即時筆記與它的即時文字，不提交到 Git。已有 Git 路徑的筆記不能捨棄。
 
 **空白草稿（empty draft）**：未歸檔的即時筆記，扣掉 frontmatter、建立時就有的那幾行（沒有建立時的文字時，扣掉新增筆記預設的標題與提示行）之後，只剩空白、標點、Markdown 符號或 emoji，沒有任何文字、數字、圖片或嵌入。編輯器支援捨棄時，空白草稿在簽回時會被捨棄，不會歸檔。
+
+## 自訂元件
+
+`.mdx` 筆記可以匯入工作區擁有者自己寫的 React 元件，在標籤所在的位置畫出來。元件只在站長就是工作區擁有者的部署執行：本機 App 與自架部署（部署設定 `MYGITNOTES_MDX_COMPONENTS`，本機預設開、遠端預設關）。訪客自選儲存庫的部署和 Pro 在啟動時就拒絕打開，儲存庫裡的任何設定都打不開它。規格：`docs/specs/2026-11-30-mdx-components/spec.md`。
+
+```mdx
+import Chart from '../components/Chart.tsx'
+import { Timeline as T } from './parts/Timeline.tsx'
+
+<Chart data={[3, 1, 4, 1, 5]} title="π" />
+
+<T start="2026-01">
+Markdown **children** 也可以。
+</T>
+```
+
+### 用語
+
+**自訂元件（Component）**：筆記本裡的一個 `.tsx` 或 `.jsx` 檔，預設匯出或具名匯出一個 React 元件。慣例放在筆記本根目錄的 `components/`，一個元件一個檔；放在筆記本內其他地方也讀得到，筆記本外的檔案讀不到（「元件檔不在這本筆記本」）。避免稱為：外掛、widget。
+
+**元件匯入（Component import）**：`.mdx` 筆記裡 specifier 是相對路徑（`./`、`../`）、結尾是 `.tsx` 或 `.jsx` 的 `import` 行，支援預設、具名與 `as`。其他匯入行（`@/components/X.astro`、npm 套件名稱、`.ts` 檔）照舊忽略。
+
+**元件區塊（Component block）**：一行開頭（最多縮排三格）、程式碼之外，以匯入的名稱開頭的 JSX 元素，從 `<Name` 到它的 `/>` 或對應的 `</Name>`。寫在段落中間的標籤不是區塊，只顯示 chip。匯入的名稱會蓋過同名的內建元件（例如 `Card`）。
+
+**元件框架（Component frame）**：一個元件區塊執行所在的沙箱 `<iframe srcdoc>`。來源是不透明的（opaque origin），讀不到 App 的頁面、儲存空間與 cookie，也不能帶著讀者的登入呼叫 `/api`。顏色跟著 App 的主題，高度依元件畫出的大小自動調整，元件出錯只換成框架位置上的錯誤框。避免稱為：預覽框、沙盒視窗。
+
+**Chip**：沒有框架執行時顯示的 `⚛ Name` 標記與前幾個屬性，元件的子內容以 Markdown 顯示在它下面。
+
+### 寫元件
+
+- 屬性是 JSX：`title="π"`、`data={[3, 1, 4]}`、布林的 `on`、`{...{ a: 1 }}`、箭頭函式都可以。運算式只看得到全域變數；MDX 的 `export const` 與本文裡的 `{運算式}` 不支援。
+- 子內容寫成 Markdown，元件以 `children` 收到一個畫好的區塊；子內容裡的元件區塊不執行，只顯示 chip。
+- 元件只能匯入 `react`、`react/jsx-runtime`、`react-dom`、`react-dom/client` 與 `https://` 網址，沒有 npm install，元件檔之間也不能互相匯入。網址匯入的套件若也匯入 React，必須用框架裡的同一份 React，例如 `https://esm.sh/recharts@2?external=react,react-dom`；少了 `?external` 會出現 React 的「Invalid hook call」，錯誤框會提示這件事。
+- 元件可以連到任何 `https:` 主機（載入圖片、字型、`fetch` 公開資料）。工作區裡的圖片（相對路徑、`/raw-assets`）在框架裡讀不到。
+- 不要用 `vh` 定高度：框架的高度跟著元件，元件又跟著框架長高，最後停在 20 000 px 的上限。
+- 顏色用 App 的主題變數（`var(--color-text)`、`var(--color-primary)`、`var(--color-border)` 等），字型與字級是 `--mgn-font-family`、`--mgn-font-size`；框架背景是透明的，亮色與暗色主題都一樣。
+- 改元件在「檔案」的原始碼編輯器裡改。存檔（本機）或提交（遠端儲存庫）後，下一個工作區版本會重新載入用到這個檔的每個框架。
+
+### 在哪裡執行
+
+框架只在閱讀筆記的地方執行：閱讀檢視、Split 預覽、書本的區段與章節、看板側欄與 zoom，以及即時編輯器（游標不在區塊裡時畫出元件，游標進到區塊裡時顯示原始碼，在別處打字不會重新載入框架）。合輯卡片、看板卡片、河道、總覽欄、縮圖、投影片、列印與 PDF、Pro 公開頁顯示 chip 與子內容；Agent 對話紀錄只顯示 chip。原始碼模式、搜尋、MCP 與 zip 匯出讀的都是 `.mdx` 原文。
+
+錯誤（找不到檔案、編譯錯誤、不允許的匯入、繪製時或之後拋出的錯誤、網址載入失敗、框架換成別的網頁、10 秒內沒有回應）會在區塊的位置顯示錯誤框：元件名稱、訊息、「開啟 components/Chart.tsx」（在「檔案」打開，開著的編輯器會先存檔）、「重新載入」和收合的堆疊。筆記的其他部分不受影響。即時編輯器的匯入行 chip 會顯示「✓ 找到」、「⚠ 找不到」，或在部署沒打開時顯示「只在本機與自架版執行」。
+
+範例工作區：`examples/mdx-components/`。
