@@ -65,12 +65,11 @@ interface WorkspaceGitSyncProps {
   targets: readonly SyncTarget[];
   onSynced: () => Promise<void>;
   flushEditors: () => Promise<boolean>;
-  onRevealChanges?: () => void;
   children: ReactNode;
 }
 
 /** One action and result per local repository, shared by the header and the Changes panel. */
-export function WorkspaceGitSyncProvider({ enabled, targets: repositories, onSynced, flushEditors, onRevealChanges, children }: WorkspaceGitSyncProps) {
+export function WorkspaceGitSyncProvider({ enabled, targets: repositories, onSynced, flushEditors, children }: WorkspaceGitSyncProps) {
   const panel = usePanelContext();
   const { t } = useTranslation();
   const [states, setStates] = useState<ReadonlyMap<string, SyncState>>(() => new Map());
@@ -84,7 +83,6 @@ export function WorkspaceGitSyncProvider({ enabled, targets: repositories, onSyn
   const changedCount = useUncommittedCount(targets);
   const update = (id: string, state: SyncState) => setStates(previous => new Map(previous).set(id, state));
   const revealChanges = (repository?: string) => {
-    onRevealChanges?.();
     panel.showTool('changes');
     setReveal({ repository });
   };

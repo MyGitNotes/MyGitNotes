@@ -36,7 +36,6 @@ interface Props {
   phoneNotes: Prop<typeof PhoneNotesProvider, 'value'>;
   syncTargets: Prop<typeof WorkspaceGitSyncProvider, 'targets'>;
   onSynced: Prop<typeof WorkspaceGitSyncProvider, 'onSynced'>;
-  onRevealChanges: Prop<typeof WorkspaceGitSyncProvider, 'onRevealChanges'>;
   liveEditTarget: Prop<typeof LiveEditLinkProvider, 'target'>;
   compilationActions: Prop<typeof CompilationActionsProvider, 'value'>;
   liveDrafts: Prop<typeof LiveDraftsProvider, 'value'>;
@@ -50,7 +49,7 @@ interface Props {
 }
 
 /** The contexts the workspace's views read: the agent, outlines, status colours, Typst preview, phone screens, git sync, live edit links, note editing and a phone's note menu. */
-export function WorkspaceProviders({ remote, loading, sourceId, notebooks, folders, repositories, agentEnabled, webAgentTools, outlineActions, statusEntries, phoneNotes, syncTargets, onSynced, onRevealChanges, liveEditTarget, compilationActions, liveDrafts, openLink, locateNote, noteEditing, noteSheet, children }: Props) {
+export function WorkspaceProviders({ remote, loading, sourceId, notebooks, folders, repositories, agentEnabled, webAgentTools, outlineActions, statusEntries, phoneNotes, syncTargets, onSynced, liveEditTarget, compilationActions, liveDrafts, openLink, locateNote, noteEditing, noteSheet, children }: Props) {
   // A local workspace starts its Pi agent in the background, so the agent tab opens onto a warm session.
   return (
     <PiAgentProvider webTools={remote ? webAgentTools : undefined} enabled={agentEnabled} defaultRepository={sourceId} notebooks={notebooks ?? NO_NOTEBOOKS} repositories={repositories}>
@@ -61,7 +60,7 @@ export function WorkspaceProviders({ remote, loading, sourceId, notebooks, folde
           <TypstPreviewProvider enabled={!remote && !loading}>
             <PhoneNotesProvider value={phoneNotes}>
               <EditorModeRouteProvider>
-                <WorkspaceGitSyncProvider enabled={!remote} targets={syncTargets} onSynced={onSynced} flushEditors={noteEditing.flushEditors} onRevealChanges={onRevealChanges}>
+                <WorkspaceGitSyncProvider enabled={!remote} targets={syncTargets} onSynced={onSynced} flushEditors={noteEditing.flushEditors}>
                   <LiveEditLinkProvider target={liveEditTarget}>
                     <CompilationActionsProvider value={compilationActions}>
                       <LiveDraftsProvider value={liveDrafts}>

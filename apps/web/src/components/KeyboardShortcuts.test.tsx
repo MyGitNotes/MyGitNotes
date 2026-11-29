@@ -46,6 +46,9 @@ const Surface = ({ noteEditorOpen }: { noteEditorOpen: boolean; }) => {
     setActiveTab: tab => {
       navigatedTo.push(tab);
     },
+    openFiles: () => {
+      navigatedTo.push('files');
+    },
     canCreateNote: true,
     createNote: () => {},
     focusNoteSearch: () => {
@@ -289,6 +292,15 @@ it('"Go to Whiteboards" is a command and navigates to the 白板 page', async ()
   await waitFor(() => expect(document.querySelector('[data-command-id="nav.boards"]')).not.toBeNull());
   fireEvent.keyDown(document, { key: 'Enter' });
   await waitFor(() => expect(navigatedTo).toEqual(['boards']));
+});
+
+it('"Files" is a command that opens Settings → Files', async () => {
+  render(createElement(Harness), { wrapper });
+  const input = await openCommandPalette();
+  fireEvent.change(input, { target: { value: '>files' } });
+  await waitFor(() => expect(document.querySelector('[data-command-id="nav.assets"]')).not.toBeNull());
+  fireEvent.keyDown(document, { key: 'Enter' });
+  await waitFor(() => expect(navigatedTo).toEqual(['files']));
 });
 
 it('Ctrl+Shift+F runs the note text search instead of opening quick open', async () => {

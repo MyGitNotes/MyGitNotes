@@ -40,7 +40,7 @@ import { hasStoredFocusView, isEmptyFocus } from './lib/focus-view.js';
 import { noteLookupOptions, useNotebookTemplates } from './lib/use-note-queries.js';
 import { isTemplatePath } from './lib/note-templates.js';
 import { useTemplateActions } from './app/useTemplateActions.js';
-import { FOCUS_NOTE_STATE, notebookRoute, parseWorkspaceRoute } from './lib/routes.js';
+import { filesRoute, FOCUS_NOTE_STATE, notebookRoute, parseWorkspaceRoute } from './lib/routes.js';
 import { draftScope, legacyImportOffered, pageRepository } from './lib/workspace-repositories.js';
 import { demoFocusesOf, useDemoScenario } from './app/useDemoScenario.js';
 import { forgetNoteDrafts } from './lib/storage.js';
@@ -122,7 +122,7 @@ export const AppContent: React.FC = () => {
   const [fileEditorRevision, setFileEditorRevision] = useState(0);
 
   const filePanel = useFilePanel();
-  const { fileDialog, setFileDialog, fileMetadataContainer, setFileMetadataOpen, rightPanelWidth, setSelectedFileEntry, fileManagerRef } = filePanel;
+  const { fileDialog, setFileDialog, rightPanelWidth, fileManagerRef } = filePanel;
 
   // The URL owns page, notebook, folder and filter selection.
   const navigate = useNavigate();
@@ -157,7 +157,7 @@ export const AppContent: React.FC = () => {
   const { tagOperations, handleUndoTagOperation } = tagWorkspace;
 
   const browseRepositoryId = notebookUnavailable ? undefined : repositoryFor(selectedNotebookId)?.id;
-  const { editorNotebookId, returnTo, route, activeTab, sidebarGestureRef, selectedFolders, folderRoot, selectedFolder, scopeNotebookId, selectedStatus, showHidden } = useBrowseRoute({ editorRoute, config, location, queryState, setFileMetadataOpen, loading, loadError, filtersOpen, setFiltersOpen, selectedNotebookId, focusNoteRoute: noteLink.inFocus, repositoryId: browseRepositoryId, folders, foldersLoading, phone });
+  const { editorNotebookId, returnTo, route, activeTab, sidebarGestureRef, selectedFolders, folderRoot, selectedFolder, scopeNotebookId, selectedStatus, showHidden } = useBrowseRoute({ editorRoute, config, location, queryState, loading, loadError, filtersOpen, setFiltersOpen, selectedNotebookId, focusNoteRoute: noteLink.inFocus, repositoryId: browseRepositoryId, folders, foldersLoading, phone });
 
   /** The repository the header names: the shown notebook's, else the default repository's. */
   const currentRepository = pageRepository(repositories, sourceId, { tab: activeTab, allNotebooks: route.allNotebooks, notebookId: selectedNotebookId });
@@ -168,7 +168,7 @@ export const AppContent: React.FC = () => {
   const { hasActiveTab, focusCapacity, noteFocus, focusDisplay, focusNarrowView, setFocusNarrowView, addingToFocus, setAddingToFocus, activePaneNote, activeNotePath, focusDocumentPanel, setDocumentContainer, showFocus, requestClear, confirmingClear, setConfirmingClear } = useFocusPanes({ selectedNotebookId, notebookRepository: repositoryFor(selectedNotebookId)?.id ?? '', focusPage, remote, sourceId, repoRoot, activeTab, route, canWrite: canWriteNotebook(selectedNotebookId), editorRegistry, location, navigate, editorRoute, resolveBareNotebook, focusNoteRoute: noteLink.inFocus, notebookRoot: config?.notebooks.find(nb => nb.id === selectedNotebookId)?.root });
 
   const navigation = useWorkspaceNavigation({ repositoryId: browseRepositoryId, filterVocabulary: browseFacets.filterVocabulary, location, queryState, selectedFolders, setFilterQuery, navigate, route, activeTab, selectedNotebookId, folderRoot, viewMode, selectedFolder, config, editorRegistry, fileManagerRef, loading, editorRoute, resolveBareNotebook });
-  const { changeFilters, clearFilters, changeAllNotebooks, setActiveTab, agentSystemRef, resourceNavigationBusy, setResourceNavigationBusy, notebookSwitchBusy, setSelectedNotebookId, setSelectedFolder } = navigation;
+  const { changeFilters, clearFilters, changeAllNotebooks, setActiveTab, openFiles, navigateSettings, agentSystemRef, resourceNavigationBusy, setResourceNavigationBusy, notebookSwitchBusy, setSelectedNotebookId, setSelectedFolder } = navigation;
 
   const changeDialog = useChangeDialog({ activeTab, agentSystemRef, remote, documents, setActionError, activeWorkingNotes, pendingDocuments, canWriteNotebook, repositoryFor });
   const { isCommitOpen, openCommitModal, leaveLoses } = changeDialog;
@@ -278,7 +278,7 @@ export const AppContent: React.FC = () => {
   const board = useBoardPlacement({ presentation, focusOpen: Boolean(noteFocus.layout && !isEmptyFocus(noteFocus.layout)), panes: paneCount(focusDisplay?.root) });
   const { focusCommands, shortcutMode, setShortcutMode } = useShortcutSurface({ noteFocus, focusDisplay, t, showFocus, requestClear, zoomFocusNote, focusCapacity });
   const { noteSearch, focusNoteSearch } = useNoteSearchFocus({ notesColumns, columns, activeTab, phoneNoteScreen, setActiveTab, setFocusNarrowView });
-  useAppCommands({ t, setActiveTab: tab => void setActiveTab(tab), canCreateNote: canWrite, createNote: () => void createNote(), focusNoteSearch, noteEditorOpen, pageCommands: notesColumns ? [...focusCommands, ...browseColumnCommands(columns, t, board.placement === 'folded' ? 'list' : presentation)] : focusCommands });
+  useAppCommands({ t, setActiveTab: tab => void setActiveTab(tab), openFiles: () => void openFiles(), canCreateNote: canWrite, createNote: () => void createNote(), focusNoteSearch, noteEditorOpen, pageCommands: notesColumns ? [...focusCommands, ...browseColumnCommands(columns, t, board.placement === 'folded' ? 'list' : presentation)] : focusCommands });
 
   // The toolbar search dims what the Focus shows that it does not match; on a phone it only filters the list.
   const focusMatches = useFocusSearch({ q: debouncedSearch, notebookId: selectedNotebookId, enabled: Boolean(noteFocus.layout) && !phone });
@@ -302,7 +302,7 @@ export const AppContent: React.FC = () => {
   const focusArea = <FocusArea focus={noteFocus} capacity={focusCapacity} notebookRoot={folderRoot ?? ''} notebook={selectedNotebook} folders={folders} renderCompilation={renderCompilation} searchMatches={focusMatches} onZoomNote={zoomFocusNote} documentPanel={focusDocumentPanel} />;
 
   return (
-    <WorkspaceProviders remote={remote} loading={loading} sourceId={sourceId} notebooks={config?.notebooks} folders={folders} repositories={repositories} agentEnabled={agentEnabled} webAgentTools={webAgentTools} outlineActions={outlineActions.value} statusEntries={statusEntries} phoneNotes={phoneNotesValue} syncTargets={syncTargets} onSynced={refreshAfterSync} onRevealChanges={() => setFileMetadataOpen(false)} liveEditTarget={liveEditTarget} compilationActions={compilationActions} liveDrafts={liveDrafts} openLink={(note, anchor, source) => void openLink(note, anchor, source)} locateNote={locateNote} noteEditing={{ register: editorRegistry.register, editorProps, flushEditors: editorRegistry.flushEditors, refreshNotes, closeZoom, addToFocus, moveNote: noteMove.moveNote, renameNote: noteMove.renameNote, renameNoteTo: noteMove.renameNoteTo }} noteSheet={noteSheetActions({ phone, notebooks: config?.notebooks, canWriteNotebook, updateStatus: handleUpdateNoteStatus, moveNote: noteMove.moveNote, deleteNote: handleDeleteNote })}>
+    <WorkspaceProviders remote={remote} loading={loading} sourceId={sourceId} notebooks={config?.notebooks} folders={folders} repositories={repositories} agentEnabled={agentEnabled} webAgentTools={webAgentTools} outlineActions={outlineActions.value} statusEntries={statusEntries} phoneNotes={phoneNotesValue} syncTargets={syncTargets} onSynced={refreshAfterSync} liveEditTarget={liveEditTarget} compilationActions={compilationActions} liveDrafts={liveDrafts} openLink={(note, anchor, source) => void openLink(note, anchor, source)} locateNote={locateNote} noteEditing={{ register: editorRegistry.register, editorProps, flushEditors: editorRegistry.flushEditors, refreshNotes, closeZoom, addToFocus, moveNote: noteMove.moveNote, renameNote: noteMove.renameNote, renameNoteTo: noteMove.renameNoteTo }} noteSheet={noteSheetActions({ phone, notebooks: config?.notebooks, canWriteNotebook, updateStatus: handleUpdateNoteStatus, moveNote: noteMove.moveNote, deleteNote: handleDeleteNote })}>
       <div className='app-shell h-dvh min-w-0 flex-1 overflow-hidden flex flex-col font-sans transition-colors duration-200' data-workspace-tab={activeTab} data-screen-focus={Boolean(route.study)} style={{ backgroundColor: 'var(--color-bg)', color: 'var(--color-text)' }}>
         <WorkspaceBanners coreBaseline={!remote && defaultRepositoryBranch === 'core'} legacyNotice={legacyImport.notice} defaultRepository={defaultRepository} manifestWritable={manifestWritable} onManifestCreated={() => refreshWorkspace(true)} />
         {/* Top Header */}
@@ -318,7 +318,7 @@ export const AppContent: React.FC = () => {
           <div ref={sidebarGestureRef} className='workspace-body relative flex-1 min-h-0 min-w-0 flex overflow-hidden'>
             <WorkspaceSplitLayout
               hasSidebar={activeTab !== 'boards' && !route.study && !notesColumns}
-              sidebarDomId={activeTab === 'notes' ? 'notebook-panel' : activeTab === 'agent' ? 'agent-sidebar-panel' : activeTab === 'assets' ? 'assets-sidebar-panel' : activeTab === 'settings' ? 'settings-sidebar-panel' : undefined}
+              sidebarDomId={activeTab === 'notes' ? 'notebook-panel' : activeTab === 'agent' ? 'agent-sidebar-panel' : activeTab === 'settings' ? 'settings-sidebar-panel' : undefined}
               closeLabel={t('sidebar.closeFilters')}
               rightPanelWidth={rightPanelWidth}
               assistant={
@@ -327,25 +327,20 @@ export const AppContent: React.FC = () => {
                   <AssistantDock onOpenAgents={() => setActiveTab('agent')} agentsDisabled={noteEditorOpen || isCommitOpen} swipe={(activeTab === 'notes' && !filtersOpen) || noteEditorOpen} />
                 </>
               }
-              rightPanel={<WorkspaceRightPanel phoneNotes={phoneNotes} documentPanel={activeTab === 'notes' && noteFocus.layout ? { enabled: activePaneNote, onContainer: setDocumentContainer } : undefined} fileMode={activeTab === 'assets'} filePanel={filePanel} canEditFileMetadata={canWriteFiles && !resourceNavigationBusy} notebooks={config?.notebooks || []} selectedNotebookId={selectedNotebookId} currentFolder={selectedFolder && notebookRoot ? `${notebookRoot}/${selectedFolder}` : undefined} remote={remote} gitStatus={gitStatus} repoRoot={repoRoot} updateDraft={updateDraft} changeCount={changeCount} remoteTrash={remoteTrash} repositoryHeading={repositoryHeading} deletedNotes={deletedNotes} handleRestoreNote={handleRestoreNote} changeDialog={changeDialog} canWrite={canWrite} handleOpenNote={handleOpenNote} handleSaveNote={handleSaveNote} readNoteForChange={readNoteForChange} refreshAfterSync={refreshAfterSync} />}
+              rightPanel={<WorkspaceRightPanel phoneNotes={phoneNotes} documentPanel={activeTab === 'notes' && noteFocus.layout ? { enabled: activePaneNote, onContainer: setDocumentContainer } : undefined} filePanel={filePanel} notebooks={config?.notebooks || []} selectedNotebookId={selectedNotebookId} currentFolder={selectedFolder && notebookRoot ? `${notebookRoot}/${selectedFolder}` : undefined} remote={remote} gitStatus={gitStatus} repoRoot={repoRoot} updateDraft={updateDraft} changeCount={changeCount} remoteTrash={remoteTrash} repositoryHeading={repositoryHeading} deletedNotes={deletedNotes} handleRestoreNote={handleRestoreNote} changeDialog={changeDialog} canWrite={canWrite} handleOpenNote={handleOpenNote} handleSaveNote={handleSaveNote} readNoteForChange={readNoteForChange} refreshAfterSync={refreshAfterSync} />}
             >
-              {notebookUnavailable && ['notes', 'assets', 'boards'].includes(activeTab) && <NotebookUnavailableRoute notebookTitle={selectedNotebook?.title ?? selectedNotebookId} unavailable={notebookUnavailable} />}
+              {notebookUnavailable && ['notes', 'boards'].includes(activeTab) && <NotebookUnavailableRoute notebookTitle={selectedNotebook?.title ?? selectedNotebookId} unavailable={notebookUnavailable} />}
               {!notebookUnavailable && activeTab === 'notes' && !route.study && renderNotesPage(focusArea)}
               {activeTab === 'agent' && (
                 <main className='workspace-route agent-main'>
                   <AgentSystemView ref={agentSystemRef} notebooks={config?.notebooks || []} folders={folders} repositories={repositories} defaultRepository={sourceId} onBusyChange={setResourceNavigationBusy} remote={remote} onGitStatus={setGitStatus} />
                 </main>
               )}
-              {!notebookUnavailable && activeTab === 'assets' && (
-                <main className='workspace-route assets-main has-sidebar-drawer'>
-                  <FileManager key={`${sourceId}:${selectedNotebookId}`} ref={fileManagerRef} notebookId={selectedNotebookId} notebooks={config?.notebooks || []} onNotebookChange={id => void setSelectedNotebookId(id)} writable={canWriteFiles} onSelectionChange={setSelectedFileEntry} metadataContainer={fileMetadataContainer} onShowMetadata={() => setFileMetadataOpen(true)} initialPath={filesInitialPath(location.search, folderRoot, selectedNotebook?.assets || 'assets')} onBusyChange={setResourceNavigationBusy} beforeChange={beforeFileChange} onChanged={onFilesChanged} onOpenIndex={openFileIndex} />
-                </main>
-              )}
               {!notebookUnavailable && activeTab === 'notes' && route.study && <StudyRoute notebooks={config?.notebooks || []} folders={folders} notebookId={selectedNotebookId} notebook={selectedNotebook} path={route.study} remote={remote} refreshWorkspace={refreshWorkspace} invalidateNotes={invalidateNotes} setGitStatus={setGitStatus} setActionError={setActionError} handleOpenNote={handleOpenNote} navigate={navigate} />}
               {!notebookUnavailable && activeTab === 'boards' && <BoardsRoute sourceKey={remote ? sourceId : repoRoot} notebookId={selectedNotebookId} notebooks={config?.notebooks || []} folders={folders} writable={canWrite} sidePanel={boardPanel} onOpenNote={(note, anchor) => void handleOpenNote(note, anchor)} onCreate={createUntitledBoard} />}
               {activeTab === 'settings' && (
                 <main className='workspace-route settings-main has-sidebar-drawer'>
-                  <SettingsModal manifest={{ repositories, defaultRepository: sourceId, initialRepository: repositoryFor(selectedNotebookId)?.id ?? sourceId, onManifestRevision: setManifestRevision }} repositories={{ repositories, onMembershipChanged: membershipChanged, onOpenChanges: () => openCommitModal() }} recovery={nothingToShow} local={!remote} coreUpdates={coreUpdate} accountSettings={<AgentAccessSettings local={!remote} />} repositoryChoice={repositoryChoice && defaultRepository?.repository ? <RepositorySwitch repository={defaultRepository.repository} branch={defaultRepositoryBranch} /> : undefined} onRefreshWorkspace={refreshWorkspace} currentTheme={currentTheme} onSelectTheme={handleSelectTheme} />
+                  <SettingsModal files={{ active: route.files, href: filesRoute(selectedNotebookId), onNavigate: navigateSettings, content: notebookUnavailable ? <NotebookUnavailableRoute inline notebookTitle={selectedNotebook?.title ?? selectedNotebookId} unavailable={notebookUnavailable} /> : <FileManager key={`${sourceId}:${selectedNotebookId}`} ref={fileManagerRef} layout='inline' notebookId={selectedNotebookId} notebooks={config?.notebooks || []} onNotebookChange={id => void setSelectedNotebookId(id)} writable={canWriteFiles} initialPath={filesInitialPath(location.search, folderRoot, selectedNotebook?.assets || 'assets')} onBusyChange={setResourceNavigationBusy} beforeChange={beforeFileChange} onChanged={onFilesChanged} onOpenIndex={openFileIndex} /> }} manifest={{ repositories, defaultRepository: sourceId, initialRepository: repositoryFor(selectedNotebookId)?.id ?? sourceId, onManifestRevision: setManifestRevision }} repositories={{ repositories, onMembershipChanged: membershipChanged, onOpenChanges: () => openCommitModal() }} recovery={nothingToShow} local={!remote} coreUpdates={coreUpdate} accountSettings={<AgentAccessSettings local={!remote} />} repositoryChoice={repositoryChoice && defaultRepository?.repository ? <RepositorySwitch repository={defaultRepository.repository} branch={defaultRepositoryBranch} /> : undefined} onRefreshWorkspace={refreshWorkspace} currentTheme={currentTheme} onSelectTheme={handleSelectTheme} />
                 </main>
               )}
             </WorkspaceSplitLayout>

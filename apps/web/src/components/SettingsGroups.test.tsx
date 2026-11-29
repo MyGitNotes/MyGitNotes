@@ -3,6 +3,8 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { CreditCard } from 'lucide-react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { parseWorkspaceRoute } from '../lib/routes.js';
+import { filesInitialPath } from '../app/files-initial-path.js';
 import { SettingsModal } from './SettingsModal.js';
 import { SidebarProvider } from './WorkspaceChrome.js';
 import { type FeatureSettingsSection, type SettingsGroup, type WebFeature, WebFeaturesProvider } from '../lib/web-features.js';
@@ -30,7 +32,7 @@ afterEach(() => {
   delete (Element.prototype as { scrollIntoView?: unknown; }).scrollIntoView;
 });
 
-async function render(features: WebFeature[], props: { coreUpdates?: boolean; repositoryChoice?: boolean; onSidebarOpenChange?: (open: boolean) => void; } = {}) {
+async function render(features: WebFeature[], props: { search?: string; onNavigate?: (to: string) => Promise<boolean>; coreUpdates?: boolean; repositoryChoice?: boolean; onSidebarOpenChange?: (open: boolean) => void; } = {}) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean; }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise(() => {}));
   window.matchMedia = ((query: string) => ({ matches: false, media: query, onchange: null, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
@@ -40,7 +42,9 @@ async function render(features: WebFeature[], props: { coreUpdates?: boolean; re
   document.body.append(slot, container);
   root = createRoot(container);
   const repositories = { repositories: [], onMembershipChanged: async () => {}, onOpenChanges: () => {} };
-  const settings = createElement(SettingsModal, { manifest: { repositories: [], defaultRepository: '', initialRepository: '', onManifestRevision: () => {} }, repositories, coreUpdates: props.coreUpdates, repositoryChoice: props.repositoryChoice ? createElement('section', null, 'Chosen repository') : undefined, accountSettings: createElement('section', null, 'MCP controls'), onRefreshWorkspace: async () => {}, currentTheme: { familyId: 'flexoki', mode: 'light' }, onSelectTheme: () => {} });
+  const search = props.search ?? '';
+  const files = { active: parseWorkspaceRoute('/settings', search).files, href: '?section=files', onNavigate: props.onNavigate ?? (async () => true), content: createElement('output', null, filesInitialPath(search)) };
+  const settings = createElement(SettingsModal, { files, manifest: { repositories: [], defaultRepository: '', initialRepository: '', onManifestRevision: () => {} }, repositories, coreUpdates: props.coreUpdates, repositoryChoice: props.repositoryChoice ? createElement('section', null, 'Chosen repository') : undefined, accountSettings: createElement('section', null, 'MCP controls'), onRefreshWorkspace: async () => {}, currentTheme: { familyId: 'flexoki', mode: 'light' }, onSelectTheme: () => {} });
   // An open drawer whose changes the test sees, as on a phone.
   const drawer = props.onSidebarOpenChange ? <SidebarProvider open onOpenChange={props.onSidebarOpenChange}>{settings}</SidebarProvider> : settings;
   await act(async () => root!.render(createElement(WebFeaturesProvider, { features }, drawer)));
@@ -57,9 +61,29 @@ async function render(features: WebFeature[], props: { coreUpdates?: boolean; re
 it('groups a tagged edition like the plan: account, repositories, AI & connections, preferences, advanced', async () => {
   const page = await render([tagged]);
   expect(page.headings).toEqual(['Account', 'Repositories', 'AI & connections', 'Preferences', 'Advanced']);
-  expect(page.sidebar).toEqual(['# Account', '#settings-plan', '#settings-account', '#settings-storage', '# Repositories', '#settings-repositories', '#settings-published', '#settings-hosted', '# AI & connections', '#settings-access', '#settings-ai-providers', '# Preferences', '#settings-language', '#settings-theme', '#settings-versions', '#settings-editor', '# Advanced', '#settings-manifest', '#settings-updates']);
+  expect(page.sidebar).toEqual(['# Account', '#settings-plan', '#settings-account', '#settings-storage', '# Repositories', '#settings-repositories', '?section=files', '#settings-published', '#settings-hosted', '# AI & connections', '#settings-access', '#settings-ai-providers', '# Preferences', '#settings-language', '#settings-theme', '#settings-versions', '#settings-editor', '# Advanced', '#settings-manifest', '#settings-updates']);
   // The page follows the sidebar.
-  expect(page.sections).toEqual(page.sidebar.filter(entry => entry.startsWith('#settings-')).map(entry => entry.slice(1)));
+  expect(page.sections.filter(id => id !== 'settings-files')).toEqual(page.sidebar.filter(entry => entry.startsWith('#settings-')).map(entry => entry.slice(1)));
+});
+
+it('opens Files under Repositories with the path from the section deep link', async () => {
+  const page = await render([], { search: '?section=files&asset=notes%2Fone%2F圖.png' });
+  expect(page.sidebar.slice(0, 3)).toEqual(['# Repositories', '#settings-repositories', '?section=files']);
+  expect(container!.querySelector('#settings-files')).toHaveProperty('textContent', expect.stringContaining('notes/one/圖.png'));
+  expect(page.sections).not.toContain('settings-language');
+});
+
+it('leaves Files through the file manager: a section link goes to the settings page only when the person leaves', async () => {
+  Object.defineProperty(Element.prototype, 'scrollIntoView', { value: () => {}, configurable: true, writable: true });
+  const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+  const onNavigate = vi.fn(async () => false);
+  await render([], { search: '?section=files', onNavigate });
+  const files = slot!.querySelector<HTMLAnchorElement>('a[href="?section=files"]')!;
+  expect(files.getAttribute('aria-current')).toBe('page');
+  await act(async () => slot!.querySelector('a[href="#settings-language"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
+  expect(onNavigate).toHaveBeenCalledWith('#settings-language');
+  expect(scrolled).not.toHaveBeenCalled();
+  expect(container!.querySelector('#settings-files')).not.toBeNull();
 });
 
 it('hides a group without sections, so a community-only deployment shows no Account group', async () => {

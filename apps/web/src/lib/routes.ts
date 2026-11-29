@@ -8,10 +8,11 @@ import { isCompilationPath } from '@mygitnotes/core/compilation';
 export const APP_ROUTE_PATHS = ['/', '/notes', '/index.html', '/notebooks', '/notebooks/:notebook', '/notebooks/:notebook/folders/*', '/notebooks/:notebook/notes/*', '/assets', '/files', '/agent', '/boards', '/graph', '/settings', '/screen', '/screen/lanes/:lane', '/notes/study'];
 /** The first segment of each app path: a one-segment address starting with one is a page of the app, not something else's name. */
 export const APP_ROOT_SEGMENTS = [...new Set(APP_ROUTE_PATHS.map(path => path.split('/')[1]!).filter(Boolean))];
-export type WorkspaceTab = 'notes' | 'assets' | 'agent' | 'boards' | 'settings';
+export type WorkspaceTab = 'notes' | 'agent' | 'boards' | 'settings';
 export function parseWorkspaceRoute(pathname: string, search: string) {
   pathname = pathname.replace(/\/+$/, '') || '/';
-  if (pathname === '/files') pathname = '/assets';
+  const legacyFiles = pathname === '/files' || pathname === '/assets';
+  if (legacyFiles) pathname = '/settings';
   if (pathname === '/index.html' || pathname === '/index' || pathname === '/notebooks') pathname = '/notes';
   const query = new URLSearchParams(search);
   /** The id of a Screen lane named by a former `/screen/lanes/:id` URL, which now resolves to a compilation. */
@@ -36,7 +37,7 @@ export function parseWorkspaceRoute(pathname: string, search: string) {
     else if (pathname === '/graph') {
       tab = 'boards';
       legacyGraph = true;
-    } else if (['/assets', '/agent', '/boards', '/settings'].includes(pathname)) tab = pathname.slice(1) as WorkspaceTab;
+    } else if (['/agent', '/boards', '/settings'].includes(pathname)) tab = pathname.slice(1) as WorkspaceTab;
     else if (pathname !== '/' && pathname !== '/notes') {
       const entry = matchPath('/notebooks/:notebook/notes/*', pathname);
       const directory = matchPath('/notebooks/:notebook/folders/*', pathname);
@@ -68,7 +69,22 @@ export function parseWorkspaceRoute(pathname: string, search: string) {
   // A study session names its compilation by path, in the query.
   const studyPath = study ? query.get('path') : null;
   if (study && (!studyPath || !safeRelative(studyPath))) valid = false;
-  return { valid, tab, legacyScreen, legacyLane, legacyGraph, study: study && studyPath ? studyPath : null, notebook, folder, note, ...filters, allNotebooks, legacyAllNotebooks, tag: filters.tag[0] || null, tags: filters.tag, focus };
+  const files = tab === 'settings' && (legacyFiles || query.get('section') === 'files');
+  return { valid, tab, files, legacyFiles, legacyScreen, legacyLane, legacyGraph, study: study && studyPath ? studyPath : null, notebook, folder, note, ...filters, allNotebooks, legacyAllNotebooks, tag: filters.tag[0] || null, tags: filters.tag, focus };
+}
+/** Settings → 檔案: a notebook's file manager, opened at a file or folder (`asset`, a repository path) or at a folder of the notebook's assets (`directory`). */
+export function filesRoute(notebook: string, open: { asset?: string; directory?: string; } = {}) {
+  const query = new URLSearchParams({ section: 'files', notebook });
+  if (open.asset) query.set('asset', open.asset);
+  if (open.directory !== undefined) query.set('directory', open.directory);
+  return `/settings?${query}`;
+}
+/** Where a former Files page address (`/files`, `/assets`) goes, replacing it: Settings → 檔案 with its query kept; null for any other address. */
+export function legacyFilesRoute(pathname: string, search: string): string | null {
+  if (!parseWorkspaceRoute(pathname, search).legacyFiles) return null;
+  const query = new URLSearchParams(search);
+  query.delete('section');
+  return `/settings?${new URLSearchParams([['section', 'files'], ...query])}`;
 }
 /** The canonical URL for a former all-notebooks URL, or null for any other URL. */
 export function legacyAllNotebooksRoute(pathname: string, search: string, defaultNotebook: string): string | null {

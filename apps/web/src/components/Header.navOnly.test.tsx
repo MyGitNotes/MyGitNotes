@@ -17,7 +17,8 @@ const header = (navOnly: boolean, readOnly = false, notebooksToggle?: { open: bo
 it('keeps only the bottom navigation when a phone draws its own bars', () => {
   header(true);
   const nav = screen.getByRole('navigation', { name: 'Main navigation' });
-  expect(nav.querySelectorAll('button')).toHaveLength(5);
+  expect(screen.queryByRole('button', { name: 'Files' })).toBeNull();
+  expect(nav.querySelectorAll('button')).toHaveLength(4);
   expect(screen.getByRole('button', { name: 'New Note' })).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Work' })).toBeNull();
   expect(screen.queryByRole('combobox', { name: 'Notebooks' })).toBeNull();
@@ -28,11 +29,12 @@ it('leaves the New Note button out of the bottom navigation when the notebook is
   header(true, true);
   const nav = screen.getByRole('navigation', { name: 'Main navigation' });
   expect(screen.queryByRole('button', { name: 'New Note' })).toBeNull();
-  expect(nav.querySelectorAll('button')).toHaveLength(4);
+  expect(nav.querySelectorAll('button')).toHaveLength(3);
 });
 
 it('shows the brand and the utilities wider than a phone, the notebooks column holding the switcher on the Notes page', () => {
   header(false);
+  expect(screen.queryByRole('button', { name: 'Files' })).toBeNull();
   expect(screen.getByRole('heading', { name: 'Work' })).toBeInTheDocument();
   expect(screen.queryByRole('combobox', { name: 'Notebooks' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Quick open' })).toBeInTheDocument();

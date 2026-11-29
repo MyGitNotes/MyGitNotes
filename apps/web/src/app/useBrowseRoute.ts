@@ -1,7 +1,7 @@
 import { type FilterQuery } from '../lib/filter-query.js';
 import { useLocation } from 'react-router-dom';
 import { noteReturnRoute, parseWorkspaceRoute } from '../lib/routes.js';
-import React, { useEffect, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { useSidebarSwipe } from '../lib/use-sidebar-swipe.js';
 import { useRememberedFolder } from './useRememberedFolder.js';
 import type { WorkspaceState } from './workspace-state.js';
@@ -11,7 +11,6 @@ interface Params {
   config: WorkspaceState['config'];
   location: ReturnType<typeof useLocation>;
   queryState: FilterQuery;
-  setFileMetadataOpen: React.Dispatch<React.SetStateAction<boolean>>;
   loading: WorkspaceState['loading'];
   loadError: WorkspaceState['loadError'];
   filtersOpen: boolean;
@@ -25,7 +24,7 @@ interface Params {
   phone: boolean;
 }
 
-export function useBrowseRoute({ editorRoute, config, location, queryState, setFileMetadataOpen, loading, loadError, filtersOpen, setFiltersOpen, selectedNotebookId, focusNoteRoute, repositoryId, folders, foldersLoading, phone }: Params) {
+export function useBrowseRoute({ editorRoute, config, location, queryState, loading, loadError, filtersOpen, setFiltersOpen, selectedNotebookId, focusNoteRoute, repositoryId, folders, foldersLoading, phone }: Params) {
   const editorNotebookId = editorRoute.notebook || selectedNotebookId;
   const returnTo = noteReturnRoute(location.search, editorNotebookId, editorRoute.folder);
   const route = useMemo(() => {
@@ -34,11 +33,6 @@ export function useBrowseRoute({ editorRoute, config, location, queryState, setF
     return parseWorkspaceRoute(origin.pathname, origin.search);
   }, [editorRoute, returnTo, queryState]);
   const activeTab = route.tab;
-  useEffect(() => {
-    /* eslint-disable react/set-state-in-effect -- The route hook coordinates metadata visibility owned by the workspace; preserve its post-commit ordering with route changes. */
-    setFileMetadataOpen(false);
-    /* eslint-enable react/set-state-in-effect */
-  }, [activeTab, setFileMetadataOpen]);
   const sidebarGestureRef = useSidebarSwipe(activeTab === 'notes' && phone && !loading && !loadError, filtersOpen, setFiltersOpen);
   const folderRoot = config?.notebooks.find(nb => nb.id === selectedNotebookId)?.root.replace(/\/$/, '');
   const { selectedFolder, selectedFolders } = useRememberedFolder({ location, editorRoute, browseRoute: route, focusNoteRoute, repositoryId, notebookId: selectedNotebookId, folderRoot, folders, foldersLoading });

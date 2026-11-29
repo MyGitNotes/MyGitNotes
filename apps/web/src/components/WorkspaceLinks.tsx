@@ -8,7 +8,7 @@ import { ApiError, fetchAssets } from '../lib/api.js';
 import { rawFileUrl, readFile } from '../lib/files-api.js';
 import { isNotebookPath } from '@mygitnotes/core/notebook-path';
 import { noteLookupOptions, notePathsOptions, useNoteQueryScope } from '../lib/use-note-queries.js';
-import { notebookRoute, noteRoute, parseWorkspaceRoute } from '../lib/routes.js';
+import { filesRoute, notebookRoute, noteRoute, parseWorkspaceRoute } from '../lib/routes.js';
 import { headingSlug, notebookOfPath, resolveWorkspaceHref } from '../lib/workspace-links.js';
 import { WorkspaceDialog } from './WorkspaceDialog.js';
 import { useTranslation } from '../lib/i18n/index.js';
@@ -125,7 +125,7 @@ export function WorkspaceLinks({ notebooks, folders, children, onOpenNote }: {
     if (link.kind === 'path' && notebook) {
       const root = `${notebook.root}/${notebook.assets || 'assets'}`;
       if (link.path === root || link.path.startsWith(`${root}/`) && !/\.[^/]+$/.test(link.path)) {
-        const route = `/assets?notebook=${encodeURIComponent(notebook.id)}&directory=${encodeURIComponent(link.path.slice(root.length + 1))}`;
+        const route = filesRoute(notebook.id, { directory: link.path.slice(root.length + 1) });
         if (newTab) window.open(inDemo(route), '_blank', 'noopener,noreferrer');
         else if (await ready()) navigate(route);
         return;
@@ -226,7 +226,7 @@ export function WorkspaceLinks({ notebooks, folders, children, onOpenNote }: {
                 variant='primary'
                 onClick={async () => {
                   if (!await ready()) return;
-                  navigate(`/assets?notebook=${encodeURIComponent(preview.notebookId)}&asset=${encodeURIComponent(preview.asset.path)}`);
+                  navigate(filesRoute(preview.notebookId, { asset: preview.asset.path }));
                   setPreview(null);
                 }}
               >

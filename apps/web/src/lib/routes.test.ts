@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardsQuery, boardsRoute, compilationStudyRoute, legacyAllNotebooksRoute, legacyGraphRoute, notebookRoute, noteReturnRoute, noteRoute, pageOf, parseWorkspaceRoute, trailCompilation } from './routes.js';
+import { boardsQuery, boardsRoute, compilationStudyRoute, filesRoute, legacyAllNotebooksRoute, legacyFilesRoute, legacyGraphRoute, notebookRoute, noteReturnRoute, noteRoute, pageOf, parseWorkspaceRoute, trailCompilation } from './routes.js';
 describe('workspace URLs', () => {
   it('returns editors to their original workspace and preserves filters', () => {
     for (const origin of ['/boards?notebook=example', '/screen?notebook=work', '/notebooks/example/folders/projects?view=graph&tag=demo&q=hello']) {
@@ -49,12 +49,24 @@ describe('workspace URLs', () => {
     expect(parseWorkspaceRoute('/notes', '?showHidden=true').showHidden).toBe(true);
     expect(parseWorkspaceRoute('/notes', '').showHidden).toBe(false);
     expect(parseWorkspaceRoute('/notes', '?folder=').valid).toBe(true);
-    for (const tab of ['settings', 'assets', 'agent', 'boards']) for (const suffix of ['', '/']) expect(parseWorkspaceRoute('/' + tab + suffix, '?notebook=work').tab).toBe(tab);
+    for (const tab of ['settings', 'agent', 'boards']) for (const suffix of ['', '/']) expect(parseWorkspaceRoute('/' + tab + suffix, '?notebook=work').tab).toBe(tab);
     expect(parseWorkspaceRoute(noteRoute('work', 'note.md'), '?folder=projects&q=hello&tag=demo')).toMatchObject({ notebook: 'work', folder: 'projects', q: 'hello', tag: 'demo' });
   });
   it('rejects unknown pages, traversal and malformed URLs', () => {
     for (const route of ['/missing', '/notebooks/work/notes/../secret.md', '/notebooks/work/notes/%00.md', '/notebooks/work/notes/%zz']) expect(parseWorkspaceRoute(route, '').valid).toBe(false);
   });
+});
+
+it('reads the former Files page as Settings → 檔案, replacing it with the query kept', () => {
+  for (const page of ['/files', '/assets', '/assets/']) {
+    expect(parseWorkspaceRoute(page, '?notebook=work')).toMatchObject({ valid: true, tab: 'settings', files: true, legacyFiles: true });
+    expect(legacyFilesRoute(page, '?notebook=work&asset=notes%2Fwork%2Fa.png')).toBe('/settings?section=files&notebook=work&asset=notes%2Fwork%2Fa.png');
+  }
+  expect(parseWorkspaceRoute('/settings', '?section=files')).toMatchObject({ tab: 'settings', files: true, legacyFiles: false });
+  expect(parseWorkspaceRoute('/settings', '').files).toBe(false);
+  expect(legacyFilesRoute('/settings', '?section=files')).toBeNull();
+  expect(filesRoute('work', { directory: 'img' })).toBe('/settings?section=files&notebook=work&directory=img');
+  expect(filesRoute('work', { asset: 'notes/work/a.png' })).toBe('/settings?section=files&notebook=work&asset=notes%2Fwork%2Fa.png');
 });
 
 it('reads the former Screen URLs as redirects and the study session by its compilation path', () => {

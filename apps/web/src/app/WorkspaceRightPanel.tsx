@@ -1,5 +1,4 @@
 import type React from 'react';
-import { FileMetadata } from '../components/files/index.js';
 import { RightPanel } from '../components/RightPanel.js';
 import type { NotebookConfig } from '../lib/types.js';
 import type { useChangeDialog } from './useChangeDialog.js';
@@ -18,11 +17,7 @@ interface Props {
   phoneNotes: boolean;
   /** The active Focus pane's document panel, while the Notes page shows a Focus. */
   documentPanel: React.ComponentProps<typeof RightPanel>['documentPanel'];
-  /** Whether the Files page shows the panel, which then keeps only Changes and the file's metadata. */
-  fileMode: boolean;
   filePanel: ReturnType<typeof useFilePanel>;
-  /** Whether the selected file's metadata may be edited now. */
-  canEditFileMetadata: boolean;
   notebooks: NotebookConfig[];
   selectedNotebookId: string;
   currentFolder: string | undefined;
@@ -43,9 +38,9 @@ interface Props {
   refreshAfterSync: () => Promise<void>;
 }
 
-/** The workspace's right panel: Calendar, Todo and Changes, a Focus pane's document panel, or a file's metadata; a remote workspace's trash is its drafts. */
-export function WorkspaceRightPanel({ phoneNotes, documentPanel, fileMode, filePanel, canEditFileMetadata, notebooks, selectedNotebookId, currentFolder, remote, gitStatus, repoRoot, updateDraft, changeCount, remoteTrash, repositoryHeading, deletedNotes, handleRestoreNote, changeDialog, canWrite, handleOpenNote, handleSaveNote, readNoteForChange, refreshAfterSync }: Props) {
-  const { fileMetadataOpen, setFileMetadataOpen, selectedFileEntry, setFileMetadataContainer, setRightPanelWidth, fileManagerRef } = filePanel;
+/** The workspace's right panel: Calendar, Todo and Changes, or a Focus pane's document panel; a remote workspace's trash is its drafts. */
+export function WorkspaceRightPanel({ phoneNotes, documentPanel, filePanel, notebooks, selectedNotebookId, currentFolder, remote, gitStatus, repoRoot, updateDraft, changeCount, remoteTrash, repositoryHeading, deletedNotes, handleRestoreNote, changeDialog, canWrite, handleOpenNote, handleSaveNote, readNoteForChange, refreshAfterSync }: Props) {
+  const { setRightPanelWidth } = filePanel;
   const { openCommitModal, panelRemoteChanges, panelGetPreview } = changeDialog;
-  return <RightPanel phoneSheet={phoneNotes} documentPanel={documentPanel} fileMode={fileMode} metadataOpen={fileMetadataOpen} onMetadataOpenChange={setFileMetadataOpen} fileMetadata={selectedFileEntry ? <FileMetadata entry={selectedFileEntry} onEdit={canEditFileMetadata ? () => void fileManagerRef.current?.editMetadata() : undefined} /> : undefined} onFileMetadataContainer={setFileMetadataContainer} notebooks={notebooks} selectedNotebookId={selectedNotebookId} currentFolder={currentFolder} onOpenNote={handleOpenNote} onSaveNote={handleSaveNote} onReadNote={readNoteForChange} gitStatus={gitStatus} changeCount={remote ? changeCount - remoteTrash.length : changeCount} deletedNotes={remote ? remoteTrash : deletedNotes} onRestoreNote={remote ? note => updateDraft(note.notebookId, note.path, null) : handleRestoreNote} onOpenCommitModal={openCommitModal} writable={canWrite} remoteChanges={panelRemoteChanges} getPreview={panelGetPreview} onSynced={remote ? undefined : refreshAfterSync} repositoryHeading={repositoryHeading} repoRoot={repoRoot} onWidthChange={setRightPanelWidth} />;
+  return <RightPanel phoneSheet={phoneNotes} documentPanel={documentPanel} notebooks={notebooks} selectedNotebookId={selectedNotebookId} currentFolder={currentFolder} onOpenNote={handleOpenNote} onSaveNote={handleSaveNote} onReadNote={readNoteForChange} gitStatus={gitStatus} changeCount={remote ? changeCount - remoteTrash.length : changeCount} deletedNotes={remote ? remoteTrash : deletedNotes} onRestoreNote={remote ? note => updateDraft(note.notebookId, note.path, null) : handleRestoreNote} onOpenCommitModal={openCommitModal} writable={canWrite} remoteChanges={panelRemoteChanges} getPreview={panelGetPreview} onSynced={remote ? undefined : refreshAfterSync} repositoryHeading={repositoryHeading} repoRoot={repoRoot} onWidthChange={setRightPanelWidth} />;
 }
