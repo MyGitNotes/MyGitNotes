@@ -124,7 +124,7 @@ async function drag(name: string, direction: 'ArrowDown' | 'ArrowRight' | 'Arrow
 const written = () => parseCompilation(save.mock.calls.at(-1)![1], [root]);
 
 // Owner report (0.51.0): 「description 跑出來了，怎麼和本來的 note editor 不一樣？」 A Focus pane shows no paragraph under its header; the description is the title's tooltip.
-it('keeps the description out of the header, in the title\'s tooltip, and preserves it and external YAML when applying compilation settings', async () => {
+it("keeps the description out of the header, in the title's tooltip, and preserves it and external YAML when applying compilation settings", async () => {
   const description = 'Notes for the next session';
   const external = 'translationKey: "reading"\n';
   const raw = `description: ${description}\n${external}${compilationText(custom)}`;

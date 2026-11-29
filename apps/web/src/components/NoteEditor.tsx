@@ -417,7 +417,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
     if (!inline) return <NoteEditorToolbar {...actionProps} liveToolbar={liveToolbar} beforeLeave={beforeLeave} onRename={shared ? liveRename : directPanel.onRename} frontmatterInvalid={shared ? !liveFrontmatter.valid : unreadable} template={template} statuses={statuses} availableTags={availableTags} actionsSlot={actionsSlot} phoneChrome={phone ? { quickActions, hasHistory: Boolean(history), overlay: barOverlay, hidden: barHidden, liveBadge: liveEdit.badgeShown, liveEditing: Boolean(liveEdit.checkout) } : undefined} />;
     if (!actionsSlot) return null;
     // A phone's double-tap editor keeps its mode buttons beside Done, not desktop pane actions.
-    const controls = phone ? isMarkdown && <EditorModeGroup mode={editorMode} modes={editorModes} onChange={setEditorMode} /> : <NoteActions {...actionProps} liveToolbar={liveToolbar} />;
+    const controls = phone ? isMarkdown ? <EditorModeGroup mode={editorMode} modes={editorModes} onChange={setEditorMode} /> : null : <NoteActions {...actionProps} liveToolbar={liveToolbar} />;
     return createPortal(controls, actionsSlot);
   };
   const formatTarget = inline ? actionsSlot && (phone ? actionsSlot : hostToolbar?.formatTarget) : toolbarSlot;
