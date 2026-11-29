@@ -23,17 +23,18 @@ export interface BookSectionProps {
   writable: boolean;
   /** The title of the note in zoom, from the section heading or the body where editing is not offered. */
   onOpenZoom: () => void;
-  /** Reports the editor's current title while the section edits, and `undefined` once it stops, for the contents list. */
+  /** Reports the editor's current title where it differs from the note's, and `undefined` once it does not, for the contents list. */
   onLiveTitle: (anchor: string, title: string | undefined) => void;
 }
 
 /** The frame of a section: its heading row, then the note. It reports the live title upward, which a render prop cannot do. */
-function SectionFrame({ anchor, level, parts, onOpenZoom, onLiveTitle }: Pick<BookSectionProps, 'anchor' | 'level' | 'onOpenZoom' | 'onLiveTitle'> & { parts: InlineNoteSlotParts; }) {
-  const { editing, title, body, frameProps } = parts;
+function SectionFrame({ anchor, level, parts, noteTitle, onOpenZoom, onLiveTitle }: Pick<BookSectionProps, 'anchor' | 'level' | 'onOpenZoom' | 'onLiveTitle'> & { parts: InlineNoteSlotParts; noteTitle: string; }) {
+  const { title, body, frameProps } = parts;
+  const live = title === noteTitle ? undefined : title;
   useEffect(() => {
-    onLiveTitle(anchor, editing ? title : undefined);
+    onLiveTitle(anchor, live);
     return () => onLiveTitle(anchor, undefined);
-  }, [anchor, editing, title, onLiveTitle]);
+  }, [anchor, live, onLiveTitle]);
   const Heading = (['h2', 'h3', 'h4'] as const)[level - 2];
   return (
     <section className='compilation-book-section' data-level={level} {...frameProps}>
@@ -49,7 +50,7 @@ function SectionFrame({ anchor, level, parts, onOpenZoom, onLiveTitle }: Pick<Bo
   );
 }
 
-/** A note as a section of the book: its Markdown as it renders elsewhere, or its editor in place. */
+/** A note as a section of the book: its editor in place, or on a phone its Markdown as it renders elsewhere until it edits. */
 export function BookSection({ anchor, slot, level, note, writable, onOpenZoom, onLiveTitle }: BookSectionProps) {
   const { t } = useTranslation();
   const { editorProps } = useNoteEditing();
@@ -60,5 +61,5 @@ export function BookSection({ anchor, slot, level, note, writable, onOpenZoom, o
   const html = useMemo(() => typeof note.content === 'string' ? renderNote(note.content, note.path, tableLabel, youtubeLabels(t), note.notebookId, { slides: slides ? 'preview' : undefined, noteLang, sourceLines: true }) : '', [note.content, note.path, note.notebookId, tableLabel, t, slides, noteLang]);
   /* eslint-enable react/preserve-manual-memoization */
   const reading = typeof note.content === 'string' ? <NoteHtml className='prose-custom screen-markdown' html={html} notebookId={note.notebookId} /> : <LoadingStatus className='screen-summary'>{t('notes.loading')}</LoadingStatus>;
-  return <InlineNoteSlot slot={slot} notebookId={note.notebookId} path={note.path} title={note.title} writable={writable && !editorProps({ ...note, content: note.content ?? '' }).readOnly} layout='grow' reading={reading} source={note.content} onOpenZoom={onOpenZoom}>{parts => <SectionFrame anchor={anchor} level={level} parts={parts} onOpenZoom={onOpenZoom} onLiveTitle={onLiveTitle} />}</InlineNoteSlot>;
+  return <InlineNoteSlot slot={slot} notebookId={note.notebookId} path={note.path} title={note.title} writable={writable && !editorProps({ ...note, content: note.content ?? '' }).readOnly} layout='grow' reading={reading} source={note.content} onOpenZoom={onOpenZoom}>{parts => <SectionFrame anchor={anchor} level={level} parts={parts} noteTitle={note.title} onOpenZoom={onOpenZoom} onLiveTitle={onLiveTitle} />}</InlineNoteSlot>;
 }

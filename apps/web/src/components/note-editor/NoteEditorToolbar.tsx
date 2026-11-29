@@ -31,6 +31,7 @@ interface NoteEditorToolbarProps {
   setEditorMode: (mode: MarkdownEditorMode) => void;
   /** The modes the head toolbar offers, in order; live and source when left out. */
   editorModes?: readonly MarkdownEditorMode[];
+  extraModes?: ReactNode;
   showLineNumbers: boolean;
   toggleLineNumbers: () => void;
   showFormatToolbar: boolean;
@@ -93,7 +94,7 @@ function togglePanel(docPanel: NoteDocumentPanelState, isMarkdown: boolean) {
 }
 
 /** The editor's actions: refresh and save, the view (mode, line numbers, formatting toolbar), the "⋯" menu, and in zoom the panels. */
-function NoteActions({ frame, note, session, docPanel, isMarkdown, autoSave, readOnly, editorMode, setEditorMode, editorModes = ['live', 'raw'], showLineNumbers, toggleLineNumbers, showFormatToolbar, toggleFormatToolbar, onRefresh, onAddToOutline, onPlaySlides, onMove, onSaveAsTemplate, liveDraft, phoneEditing, onClose, toggleZoom, hasZoomNavigation, liveToolbar, checkInButton, paneControls }: Omit<NoteEditorToolbarProps, 'statuses' | 'availableTags' | 'onRename' | 'actionsSlot' | 'template'>) {
+export function NoteActions({ frame, note, session, docPanel, isMarkdown, autoSave, readOnly, editorMode, setEditorMode, editorModes = ['live', 'raw'], extraModes, showLineNumbers, toggleLineNumbers, showFormatToolbar, toggleFormatToolbar, onRefresh, onAddToOutline, onPlaySlides, onMove, onSaveAsTemplate, liveDraft, phoneEditing, onClose, toggleZoom, hasZoomNavigation, liveToolbar, checkInButton, paneControls }: Omit<NoteEditorToolbarProps, 'statuses' | 'availableTags' | 'onRename' | 'actionsSlot' | 'template'>) {
   const { t } = useTranslation();
   const zoom = frame === 'zoom';
   const zoomLabel = t(zoom ? 'editor.returnToFocus' : 'editor.zoomNote');
@@ -127,7 +128,7 @@ function NoteActions({ frame, note, session, docPanel, isMarkdown, autoSave, rea
         </div>
       )}
       {/* The mode leads the view, in a group of its own so it reads at a glance. */}
-      {isMarkdown && <EditorModeGroup mode={editorMode} modes={editorModes} onChange={setEditorMode} />}
+      {isMarkdown ? <EditorModeGroup mode={editorMode} modes={editorModes} onChange={setEditorMode}>{extraModes}</EditorModeGroup> : extraModes}
       {/* Two groups in zoom, set apart by a thin separator: the view with the "⋯" menu, and the panels. */}
       <div role='group' className='note-controls-group' aria-label={t('editor.controlsView')}>
         <Tooltip label={t('editor.lineNumbers')}>

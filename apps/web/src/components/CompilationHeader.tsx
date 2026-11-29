@@ -43,6 +43,8 @@ export interface CompilationHeaderProps {
   scrollButton?: (direction: ScrollDirection) => ButtonHTMLAttributes<HTMLButtonElement>;
   /** View-level actions that follow the others, such as edit, copy and delete. */
   extra?: ReactNode;
+  /** Where the bound note places its Focus actions, before the compilation's controls. */
+  noteActions?: ReactNode;
   /** Hides the status filter, which a whiteboard does not apply: its cards stay where they are placed. */
   hideQuery?: boolean;
   /** Hides the arrangement switch, as a phone does on a whiteboard, which it only shows. */
@@ -52,7 +54,7 @@ export interface CompilationHeaderProps {
 }
 
 /** The compilation's name, source and the controls shared by its arrangements. */
-export function CompilationHeader({ row, count, disabled, readOnly, notebooks, facets, onStudy, onView, onAdd, onSort, onEditOrder, onArrange, onRename, onStudyChange, onCreateInSource, scrollButton, extra, hideQuery = false, hideArrangement = false, lead }: CompilationHeaderProps) {
+export function CompilationHeader({ row, count, disabled, readOnly, notebooks, facets, onStudy, onView, onAdd, onSort, onEditOrder, onArrange, onRename, onStudyChange, onCreateInSource, scrollButton, extra, noteActions, hideQuery = false, hideArrangement = false, lead }: CompilationHeaderProps) {
   const { t } = useTranslation();
   const [queryOpen, setQueryOpen] = useState(false);
   const query = row.study || { filter: 'all' as const, dueFirst: false };
@@ -86,6 +88,7 @@ export function CompilationHeader({ row, count, disabled, readOnly, notebooks, f
         )}
       </div>
       <div className='screen-lane-actions'>
+        {noteActions}
         {!readOnly && !hideQuery && (
           <Tooltip label={t('screen.filtersAndSort')}>
             <Button

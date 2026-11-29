@@ -13,6 +13,10 @@ import { PanelProvider } from '../lib/panel-context.js';
 import { setNoteQueryScope } from '../lib/use-note-queries.js';
 import { CompilationView } from './CompilationView.js';
 
+/** Which note slots are near the part in view: none, so their editors stay out of these tests of the compilation's own controls. */
+const nearSlots = vi.hoisted(() => ({ all: false, slots: new Set<string>() }));
+vi.mock('../lib/near-viewport.js', async importOriginal => ({ ...await importOriginal<typeof import('../lib/near-viewport.js')>(), useNearViewport: (element: HTMLElement | null) => Boolean(element) && (nearSlots.all || nearSlots.slots.has(element!.dataset.inlineSlot ?? '')) }));
+vi.mock('./NoteEditorHost.js', () => ({ HostedNoteEditor: ({ path }: { path: string; }) => createElement('textarea', { 'aria-label': `Editor ${path}`, 'defaultValue': 'body' }) }));
 vi.mock('../lib/note-editing.js', async importOriginal => ({ ...await importOriginal<typeof import('../lib/note-editing.js')>(), useEditorRegistry: () => () => () => {}, useNoteEditing: () => editing }));
 
 const notebookId = 'nb1';

@@ -134,7 +134,24 @@ describe('a writer’s note of a repository with the built-in editor', () => {
     expect(calls('/api/live/checkout')).toHaveLength(1);
   });
 
-  it('keeps 編輯 in a compilation section, where it opens zoom', async () => {
+  it('joins a live section on first editor focus, not on scroll-in or toolbar focus', async () => {
+    const openZoom = vi.fn();
+    const actionsSlot = document.createElement('div');
+    await mount({ frame: 'inline', actionsSlot, active: false, live: live({ openZoom }) });
+    expect(calls('/api/live/checkout')).toHaveLength(0);
+    fireEvent.focus(actionsSlot.querySelector('button')!);
+    expect(calls('/api/live/checkout')).toHaveLength(0);
+    await act(async () => {
+      fireEvent.focus(screen.getByLabelText('Note content'));
+    });
+    expect(calls('/api/live/checkout')).toHaveLength(1);
+    expect(calls('/api/live/socket-ticket')).toHaveLength(1);
+    expect(within(actionsSlot).getByRole('button', { name: /check in/i })).toBeTruthy();
+    expect(openZoom).not.toHaveBeenCalled();
+  });
+
+  it('keeps 編輯 in a phone compilation section, where it opens zoom', async () => {
+    phone = true;
     const openZoom = vi.fn();
     await mount({ frame: 'inline', onClose: undefined, live: live({ openZoom }) });
     expect(calls('/api/live/checkout')).toHaveLength(0);

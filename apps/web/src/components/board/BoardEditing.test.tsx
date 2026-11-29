@@ -5,6 +5,8 @@ import '@testing-library/jest-dom/vitest';
 import { compilationChapters, type CompilationFile, parseCompilation } from '@mygitnotes/core/compilation';
 import { editing, openExample, resetBoardTest, save } from './board-test-helpers.js';
 
+// A book's note sections read here, far from view: their editors are the compilation tests' concern.
+vi.mock('../../lib/near-viewport.js', async importOriginal => ({ ...await importOriginal<typeof import('../../lib/near-viewport.js')>(), useNearViewport: () => false }));
 vi.mock('../../lib/note-editing.js', async importOriginal => ({ ...await importOriginal<typeof import('../../lib/note-editing.js')>(), useEditorRegistry: () => () => () => {}, useNoteEditing: () => editing }));
 
 beforeEach(() => {

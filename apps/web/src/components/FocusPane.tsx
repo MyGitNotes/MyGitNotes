@@ -1,3 +1,4 @@
+import { CompilationPaneActions } from '../lib/inline-toolbar.js';
 import { Tooltip } from './Tooltip.js';
 import React, { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
@@ -376,7 +377,7 @@ export const FocusPane: React.FC<FocusPaneContext & { displayed: DisplayedPane; 
             ? (
               <React.Fragment key={shown.tab.path}>
                 <CompilationAgentTarget notebookId={focus.notebookId} path={shown.tab.path} active={active} />
-                {renderCompilation(shown.tab.path, displayed.pane, loneControls, active)}
+                <CompilationPaneActions.Provider value={barActions ? actionsSlot : null}>{renderCompilation(shown.tab.path, displayed.pane, loneControls, active)}</CompilationPaneActions.Provider>
               </React.Fragment>
             )
             : <PaneNoteEditor key={editorKey} notebookId={focus.notebookId} path={shown.tab.path} active={active} documentPanel={active ? documentPanel : undefined} actionsSlot={barActions ? actionsSlot : undefined} paneControls={loneControls} />

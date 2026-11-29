@@ -1,6 +1,13 @@
 import { type CSSProperties, useSyncExternalStore } from 'react';
 import { notebookPreferences } from './notebook-preferences.js';
 
+const toolbarListeners = new Set<() => void>();
+const subscribeToolbar = (listener: () => void) => {
+  toolbarListeners.add(listener);
+  return () => toolbarListeners.delete(listener);
+};
+let memoryLineNumbers: boolean | undefined, memoryFormatToolbar = false;
+
 export const LINE_NUMBERS_STORAGE_KEY = 'github-notes:show-line-numbers';
 
 /** This device's choice once it has made one; until then the preference of the repository serving `notebookId`. */
@@ -10,14 +17,17 @@ export function readShowLineNumbers(notebookId?: string, storage?: Pick<Storage,
     const value = (storage ?? globalThis.localStorage).getItem(LINE_NUMBERS_STORAGE_KEY);
     return value === null ? fallback : value === 'true';
   } catch {
-    return fallback;
+    return memoryLineNumbers ?? fallback;
   }
 }
 
 export function writeShowLineNumbers(value: boolean, storage?: Pick<Storage, 'setItem'>) {
   try {
     (storage ?? globalThis.localStorage).setItem(LINE_NUMBERS_STORAGE_KEY, String(value));
-  } catch { /* Keep the in-page preference. */ }
+  } catch {
+    memoryLineNumbers = value;
+  }
+  for (const listener of toolbarListeners) listener();
 }
 
 export const FORMAT_TOOLBAR_STORAGE_KEY = 'github-notes:show-format-toolbar';
@@ -27,14 +37,24 @@ export function readShowFormatToolbar(storage?: Pick<Storage, 'getItem'>): boole
   try {
     return (storage ?? globalThis.localStorage).getItem(FORMAT_TOOLBAR_STORAGE_KEY) === 'true';
   } catch {
-    return false;
+    return memoryFormatToolbar;
   }
 }
 
 export function writeShowFormatToolbar(value: boolean, storage?: Pick<Storage, 'setItem'>) {
   try {
     (storage ?? globalThis.localStorage).setItem(FORMAT_TOOLBAR_STORAGE_KEY, String(value));
-  } catch { /* Keep the in-page preference. */ }
+  } catch {
+    memoryFormatToolbar = value;
+  }
+  for (const listener of toolbarListeners) listener();
+}
+
+/** All mounted editors see the same device toggles, including the next section to take focus. */
+export function useToolbarPreferences(notebookId: string) {
+  const showLineNumbers = useSyncExternalStore(subscribeToolbar, () => readShowLineNumbers(notebookId));
+  const showFormatToolbar = useSyncExternalStore(subscribeToolbar, readShowFormatToolbar);
+  return { showLineNumbers, showFormatToolbar, toggleLineNumbers: () => writeShowLineNumbers(!showLineNumbers), toggleFormatToolbar: () => writeShowFormatToolbar(!showFormatToolbar) };
 }
 
 export const NOTE_VIEW_STORAGE_KEY = 'github-notes:note-view';

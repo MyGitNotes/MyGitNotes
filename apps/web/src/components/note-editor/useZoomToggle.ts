@@ -7,16 +7,7 @@ import type { ZoomNavigation } from './types.js';
 
 type SelectionEditor = Pick<MarkdownEditorHandle, 'ready' | 'getSelection' | 'revealRange'>;
 
-export function useZoomToggle({ navigation, note, frame, active, mode, editor, collabEditor, collabShown }: {
-  navigation: ZoomNavigation | undefined;
-  note: NoteItem;
-  frame: string;
-  active: boolean;
-  mode: EditorMode;
-  editor: RefObject<SelectionEditor | null>;
-  collabEditor: RefObject<SelectionEditor | null>;
-  collabShown: boolean;
-}) {
+export function useZoomToggle({ navigation, note, frame, active, mode, editor, collabEditor, collabShown }: { navigation: ZoomNavigation | undefined; note: NoteItem; frame: string; active: boolean; mode: EditorMode; editor: RefObject<SelectionEditor | null>; collabEditor: RefObject<SelectionEditor | null>; collabShown: boolean; }) {
   const key = noteRefKey(note);
   const transfer = navigation?.selection;
   const editorInUse = collabShown ? collabEditor : editor;
@@ -37,11 +28,11 @@ export function useZoomToggle({ navigation, note, frame, active, mode, editor, c
     return () => cancelAnimationFrame(request);
   }, [active, editorInUse, frame, key, transfer]);
 
-  const move = frame === 'pane' ? navigation?.open : frame === 'zoom' ? navigation?.returnToFocus : undefined;
+  const move = frame === 'zoom' ? navigation?.returnToFocus : navigation?.open;
   if (!move) return undefined;
   return async () => {
     const range = editorInUse.current?.getSelection();
-    const saved = range ? { ...range, key, frame: frame === 'pane' ? 'zoom' as const : 'pane' as const } : null;
+    const saved = range ? { ...range, key, frame: frame === 'zoom' ? 'pane' as const : 'zoom' as const } : null;
     transfer?.set(saved);
     let moved = false;
     try {

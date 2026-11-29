@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createElement, type ReactNode, useEffect } from 'react';
+import { createElement, Fragment, type ReactNode, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -11,6 +11,7 @@ import { BookColumnProvider, type BookColumnShowing, useBookColumn } from '../li
 import { BOOK_READING_STORAGE_KEY, resetBookReadingMode, writeBookReadingMode } from '../lib/book-reading.js';
 import { CompilationEditingProvider, useCompilationEditing } from '../lib/compilation-editing.js';
 import { writeNoteViewPreferences } from '../lib/editor-preferences.js';
+import { useClaimModes, useInlineToolbar } from '../lib/inline-toolbar.js';
 import type { NotebookConfig } from '../lib/types.js';
 import { setNoteQueryScope } from '../lib/use-note-queries.js';
 import type { StudyController } from '../lib/use-study-workspace.js';
@@ -19,17 +20,26 @@ import { FoldedBookDots } from './FoldedNoteDots.js';
 
 const flushEditors = vi.fn<(keys?: readonly string[]) => Promise<boolean>>();
 const editorProps = vi.fn<(note: { notebookId: string; }) => { readOnly: boolean; }>();
+/** Which note slots are near the part in view: none unless a test says otherwise, so a section reads as it does far from view. */
+const nearSlots = vi.hoisted(() => ({ all: false, slots: new Set<string>() }));
+vi.mock('../lib/near-viewport.js', async importOriginal => ({ ...await importOriginal<typeof import('../lib/near-viewport.js')>(), useNearViewport: (element: HTMLElement | null) => Boolean(element) && (nearSlots.all || nearSlots.slots.has(element!.dataset.inlineSlot ?? '')) }));
 vi.mock('../lib/note-editing.js', () => ({ useNoteEditing: () => ({ flushEditors, refreshNotes: async () => {}, editorProps }) }));
+/** What the editors were given to save, by note path. */
+const typed = vi.hoisted(() => vi.fn<(path: string, text: string) => void>());
 /** Paths whose editor renders into the page's body instead of the section, as a note's zoom borrowing it does. */
 const portalled = new Set<string>();
 vi.mock('./NoteEditorHost.js', () => ({
-  HostedNoteEditor: ({ path, onSession }: { path: string; onSession?: (session: { content: string; title: string; dirty: boolean; locked: boolean; } | null) => void; }) => {
+  HostedNoteEditor: ({ path, onSession, actionsSlot }: { path: string; actionsSlot?: HTMLElement | null; onSession?: (session: { content: string; title: string; dirty: boolean; locked: boolean; } | null) => void; }) => {
     useEffect(() => {
       onSession?.({ content: 'body', title: `Editing ${path}`, dirty: false, locked: false });
       return () => onSession?.(null);
     }, [onSession, path]);
-    const editor = createElement('textarea', { 'aria-label': portalled.has(path) ? 'Zoom editor' : 'Note content', 'defaultValue': 'body' });
-    return portalled.has(path) ? createPortal(editor, document.body) : editor;
+    // Expose the bound note's path so the host test can observe which editor owns the controls.
+    const host = useInlineToolbar();
+    useClaimModes(host, Boolean(actionsSlot));
+    const toolbar = actionsSlot && createPortal(createElement('div', { 'role': 'toolbar', 'aria-label': `Toolbar of ${path}` }, createElement('div', { 'role': 'group', 'aria-label': 'Editor modes' }, host?.modes)), actionsSlot);
+    const editor = createElement('textarea', { 'aria-label': portalled.has(path) ? 'Zoom editor' : 'Note content', 'defaultValue': 'body', 'onChange': (event: { target: { value: string; }; }) => typed(path, event.target.value) });
+    return createElement(Fragment, null, portalled.has(path) ? createPortal(editor, document.body) : editor, toolbar);
   },
 }));
 const laneOverride: { current: ReturnType<typeof import('../lib/compilation-queries.js').useLaneNotes> | null; } = { current: null };
@@ -52,6 +62,9 @@ beforeEach(() => {
   flushEditors.mockReset().mockResolvedValue(true);
   editorProps.mockReset().mockReturnValue({ readOnly: false });
   portalled.clear();
+  typed.mockClear();
+  nearSlots.all = false;
+  nearSlots.slots.clear();
   laneOverride.current = null;
   vi.stubGlobal(
     'IntersectionObserver',
@@ -77,12 +90,111 @@ const chapters = () => [...document.querySelectorAll<HTMLElement>('.compilation-
 
 /** The reading body of the note `name`'s section or card. */
 const readingOf = async (name: string) => waitFor(() => (screen.getAllByRole('button', { name }).find(button => button.matches('.compilation-book-title, .screen-card-title'))!.closest('.compilation-book-section, .screen-card')!.querySelector<HTMLElement>('.compilation-inline-reading'))!);
-/** Edits note `name` in place, as a mouse click on its body does. */
+/** A phone's viewport, where a section reads until a double tap edits it. */
+const phone = () => vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width'), addEventListener() {}, removeEventListener() {} }));
+/** Edits note `name` in place on a phone, as a double tap on its body does. */
 const editNote = async (name: string) => {
   const reading = await readingOf(name);
-  fireEvent.pointerDown(reading, { pointerType: 'mouse' });
-  fireEvent.click(reading, { pointerType: 'mouse' });
+  const point = { clientX: 10, clientY: 10 };
+  const tap = () => {
+    fireEvent.touchStart(reading, { touches: [point], changedTouches: [point] });
+    fireEvent.touchEnd(reading, { touches: [], changedTouches: [point] });
+  };
+  tap();
+  fireEvent.pointerDown(reading, { pointerType: 'touch' });
+  fireEvent.click(reading);
+  tap();
 };
+/** The book's bar, where the one toolbar goes. */
+const bookBar = () => document.querySelector<HTMLElement>('.screen-lane-header .screen-lane-actions')!;
+
+it("makes each note section its note's editor at once, as a Focus pane is: typing in a section goes to that section's note, and the contents follow the editor's title", async () => {
+  nearSlots.all = true;
+  laneOverride.current = { notes: [noteA, noteB] as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };
+  render(book({ row: pairRow, readOnly: false }), { wrapper });
+  await waitFor(() => expect(chapters()).toHaveLength(2));
+  const [first, second] = chapters().map(chapter => within(chapter).getByLabelText('Note content'));
+  expect(screen.queryByRole('button', { name: /^(Edit|Finish editing) / })).toBeNull();
+  expect(chapters()[0]).not.toHaveAttribute('data-editing');
+  fireEvent.change(second, { target: { value: 'typed in the second' } });
+  expect(typed).toHaveBeenCalledWith('notes/nb1/b.md', 'typed in the second');
+  expect(typed).not.toHaveBeenCalledWith('notes/nb1/a.md', expect.anything());
+  expect(first).toHaveValue('body');
+  expect(within(chapters()[1]).getByRole('heading', { level: 2 })).toHaveTextContent('Editing notes/nb1/b.md');
+  expect(await within(screen.getByRole('navigation', { name: 'Contents' })).findByRole('button', { name: /Editing notes\/nb1\/b\.md/ })).toBeInTheDocument();
+});
+
+it('mounts editors only for the sections near the part of the book in view; the others read as they render', async () => {
+  nearSlots.slots.add('item-1');
+  laneOverride.current = { notes: [noteA, noteB] as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };
+  render(book({ row: pairRow }), { wrapper });
+  await waitFor(() => expect(chapters()).toHaveLength(2));
+  expect(within(chapters()[0]).getByLabelText('Note content')).toBeInTheDocument();
+  expect(within(chapters()[1]).queryByLabelText('Note content')).toBeNull();
+  expect(within(chapters()[1]).getByText('The body of note B.')).toBeInTheDocument();
+});
+
+it("puts one toolbar in the book's bar for the section in view, with the reading modes in its mode group, and moves it to the section focus moves to", async () => {
+  nearSlots.all = true;
+  laneOverride.current = { notes: [noteA, noteB] as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };
+  render(book({ row: pairRow, readOnly: false }), { wrapper });
+  const first = await within(bookBar()).findByRole('toolbar', { name: 'Toolbar of notes/nb1/a.md' });
+  expect(within(bookBar()).getAllByRole('toolbar')).toHaveLength(1);
+  // The reading modes sit beside the editor's own modes, once: no row of their own.
+  expect(within(first).getByRole('group', { name: 'Editor modes' })).toContainElement(screen.getByRole('group', { name: 'Reading mode' }));
+  expect(screen.getAllByRole('group', { name: 'Reading mode' })).toHaveLength(1);
+  act(() => within(chapters()[1]).getByLabelText('Note content').focus());
+  const second = await within(bookBar()).findByRole('toolbar', { name: 'Toolbar of notes/nb1/b.md' });
+  expect(within(bookBar()).getAllByRole('toolbar')).toHaveLength(1);
+  expect(second).toContainElement(screen.getByRole('group', { name: 'Reading mode' }));
+  // Switching the reading mode from there saves the editors, then pages.
+  fireEvent.click(within(second).getByRole('button', { name: 'Paged' }));
+  await waitFor(() => expect(chapters()).toHaveLength(1));
+  expect(flushEditors).toHaveBeenCalledWith(['nb1:notes/nb1/a.md', 'nb1:notes/nb1/b.md']);
+});
+
+it('shows the reading modes as icon buttons with no text, named by their tooltip and label and pressed for the one in use, alone in the bar while no section serves the toolbar', async () => {
+  render(book(), { wrapper });
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Chapter One' })).toBeInTheDocument());
+  const modes = within(bookBar()).getByRole('group', { name: 'Reading mode' });
+  expect(modes).toHaveClass('note-mode-group');
+  expect(within(bookBar()).queryByRole('toolbar')).toBeNull();
+  const buttons = within(modes).getAllByRole('button');
+  expect(buttons.map(button => [button.getAttribute('aria-label'), button.getAttribute('aria-pressed'), button.textContent])).toEqual([['Continuous', 'true', ''], ['Paged', 'false', '']]);
+  fireEvent.click(buttons[1]);
+  await screen.findByRole('navigation', { name: 'Pages' });
+  expect(within(bookBar()).getByRole('button', { name: 'Paged' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+it("focuses a note section's editor from the contents, mounting it though it is far from view", async () => {
+  laneOverride.current = { notes: [noteA, noteB] as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };
+  render(book({ row: pairRow }), { wrapper });
+  await waitFor(() => expect(chapters()).toHaveLength(2));
+  expect(within(chapters()[1]).queryByLabelText('Note content')).toBeNull();
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Contents' })).getByRole('button', { name: 'Note B' }));
+  expect(document.querySelector<HTMLElement>('.compilation-book')!.scrollTo).toHaveBeenCalled();
+  await waitFor(() => expect(within(chapters()[1]).getByLabelText('Note content')).toHaveFocus());
+  expect(await within(bookBar()).findByRole('toolbar', { name: 'Toolbar of notes/nb1/b.md' })).toBeInTheDocument();
+});
+
+it("saves the page's editors before a page turn or a change of mode, and stays when a save fails (P5)", async () => {
+  writeBookReadingMode('paged');
+  nearSlots.all = true;
+  laneOverride.current = { notes: [noteA, noteB] as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };
+  render(book({ row: pairRow, readOnly: false }), { wrapper });
+  await waitFor(() => expect(within(chapters()[0]).getByLabelText('Note content')).toBeInTheDocument());
+  flushEditors.mockResolvedValue(false);
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Pages' })).getByRole('button', { name: 'Next' }));
+  await waitFor(() => expect(flushEditors).toHaveBeenCalledWith(['nb1:notes/nb1/a.md']));
+  fireEvent.click(within(bookBar()).getByRole('button', { name: 'Continuous' }));
+  await waitFor(() => expect(flushEditors).toHaveBeenCalledTimes(2));
+  await act(async () => {});
+  expect(chapters()).toHaveLength(1);
+  expect(within(screen.getByRole('navigation', { name: 'Pages' })).getByRole('status')).toHaveTextContent('1 / 2');
+  flushEditors.mockResolvedValue(true);
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Pages' })).getByRole('button', { name: 'Next' }));
+  await waitFor(() => expect(within(screen.getByRole('navigation', { name: 'Pages' })).getByRole('status')).toHaveTextContent('2 / 2'));
+});
 
 it('lays the items out in order as chapters: the full note, a missing notice in place, the video player', async () => {
   render(book(), { wrapper });
@@ -143,7 +255,8 @@ it('opens an item from its heading', async () => {
   expect(onOpen).toHaveBeenCalledWith(row.kind === 'custom' ? row.items[0] : undefined, expect.objectContaining({ path: 'notes/nb1/a.md' }));
 });
 
-it('is read-only: no Edit control, no drag handle or unpin control, and a body click opens the note', async () => {
+it('is read-only: no Edit control, no drag handle or unpin control, and a body click opens the note (phone)', async () => {
+  phone();
   const onOpen = vi.fn();
   render(book({ onOpen }), { wrapper });
   await waitFor(() => expect(screen.getByText('The body of note A.')).toBeInTheDocument());
@@ -155,7 +268,8 @@ it('is read-only: no Edit control, no drag handle or unpin control, and a body c
   expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 'item-1' }), expect.objectContaining({ path: 'notes/nb1/a.md' }));
 });
 
-it("edits a note section in place, saves it for the next one, and follows the editor's title in the contents", async () => {
+it("edits a note section in place, saves it for the next one, and follows the editor's title in the contents (phone)", async () => {
+  phone();
   render(book({ readOnly: false }), { wrapper });
   await editNote('Note A');
   const section = chapters()[0];
@@ -169,7 +283,8 @@ it("edits a note section in place, saves it for the next one, and follows the ed
   expect(within(screen.getByRole('navigation', { name: 'Contents' })).getByRole('button', { name: 'Note A' })).toBeInTheDocument();
 });
 
-it('highlights the chapter that edits in the contents wherever the book is scrolled, and scrolling decides again once editing ends (B12)', async () => {
+it('highlights the chapter that edits in the contents wherever the book is scrolled, and scrolling decides again once editing ends (B12) (phone)', async () => {
+  phone();
   const noteB = { ...noteA, id: 'notes/nb1/b.md', path: 'notes/nb1/b.md', title: 'Note B', content: '# Chapter Two\n\nThe body of note B.' };
   const pair: CompilationRow = { ...row, items: [{ id: 'item-1', kind: 'note', notebookId: 'nb1', path: 'notes/nb1/a.md' }, { id: 'item-2', kind: 'note', notebookId: 'nb1', path: 'notes/nb1/b.md' }] };
   laneOverride.current = { notes: [noteA, noteB] as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };
@@ -201,7 +316,8 @@ it('highlights the chapter that edits in the contents wherever the book is scrol
   await waitFor(() => expect(current()).toEqual(['Note B']));
 });
 
-it('ends a section only on keys typed inside it, not on keys of its editor portalled into zoom (E4, K2)', async () => {
+it('ends a section only on keys typed inside it, not on keys of its editor portalled into zoom (E4, K2) (phone)', async () => {
+  phone();
   portalled.add('notes/nb1/a.md');
   render(book({ readOnly: false }), { wrapper });
   await editNote('Note A');
@@ -213,7 +329,8 @@ it('ends a section only on keys typed inside it, not on keys of its editor porta
   expect(flushEditors).not.toHaveBeenCalled();
 });
 
-it('holds same-named notes of different folders apart while one edits, as a note id is not unique (E11)', async () => {
+it('holds same-named notes of different folders apart while one edits, as a note id is not unique (E11) (phone)', async () => {
+  phone();
   const notesAt = ['x', 'y'].map(folder => ({ id: 'index', path: `notes/nb1/${folder}/index.md`, notebookId: 'nb1', title: `Index ${folder}`, tags: [], metadata: {}, content: `Body of ${folder}` }));
   laneOverride.current = { notes: notesAt as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };
   const same: CompilationRow = { ...row, items: ['x', 'y'].map(folder => ({ id: `pin-${folder}`, kind: 'note' as const, notebookId: 'nb1', path: `notes/nb1/${folder}/index.md` })) };
@@ -226,12 +343,14 @@ it('holds same-named notes of different folders apart while one edits, as a note
   expect(chapters()).toHaveLength(2);
 });
 
-it('offers no Edit on a note whose repository cannot be written, though the compilation can (E13)', async () => {
+it('offers no Edit on a note whose repository cannot be written, though the compilation can (E13) (phone)', async () => {
+  phone();
   editorProps.mockImplementation(note => ({ readOnly: note.notebookId === 'nb1' }));
   const onOpen = vi.fn();
   render(book({ readOnly: false, onOpen }), { wrapper });
   await waitFor(() => expect(screen.getByText('The body of note A.')).toBeInTheDocument());
   expect(screen.queryByRole('button', { name: /^Edit / })).not.toBeInTheDocument();
+  await editNote('Note A');
   fireEvent.pointerDown(screen.getByText('The body of note A.'), { pointerType: 'mouse' });
   fireEvent.click(screen.getByText('The body of note A.'), { pointerType: 'mouse' });
   expect(chapters()[0]).not.toHaveAttribute('data-editing');
@@ -353,7 +472,8 @@ it('keeps its contents beside it where the page has no list column to give, and 
   }
 });
 
-it('keeps a section editing, and every chapter as a note, when its note drops out of the loaded notes while it edits (E11)', async () => {
+it('keeps a section editing, and every chapter as a note, when its note drops out of the loaded notes while it edits (E11) (phone)', async () => {
+  phone();
   const noteB = { ...noteA, id: 'notes/nb1/b.md', path: 'notes/nb1/b.md', title: 'Note B', content: '# Chapter Two\n\nThe body of note B.' };
   const pair: CompilationRow = { ...row, items: [{ id: 'item-1', kind: 'note', notebookId: 'nb1', path: 'notes/nb1/a.md' }, { id: 'item-2', kind: 'note', notebookId: 'nb1', path: 'notes/nb1/b.md' }] };
   const lane = (notes: unknown[]) => ({ notes: notes as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} });
@@ -379,6 +499,9 @@ const next = () => within(pager()).getByRole('button', { name: 'Next' });
 const previous = () => within(pager()).getByRole('button', { name: 'Previous' });
 const count = () => within(pager()).getByRole('status').textContent;
 const pageTitle = () => chapters().map(chapter => within(chapter).getByRole('heading', { level: 2 }).textContent);
+/** A note section's title as the note has it: a page turn focuses the section's heading, so its editor mounts and the heading follows the editor's title. */
+const plain = (title: string | null) => title?.replace(/^Editing notes\/nb1\/(\w)\.md$/, (_, letter: string) => `Note ${letter.toUpperCase()}`) ?? null;
+const plainTitle = () => pageTitle().map(plain);
 const contentsButtons = () => within(screen.getByRole('navigation', { name: 'Contents' })).getAllByRole('button').filter(button => button.classList.contains('compilation-book-jump'));
 const touch = (element: Element, type: 'touchStart' | 'touchEnd', x: number, y = 100) => fireEvent[type](element, type === 'touchStart' ? { touches: [{ clientX: x, clientY: y }] } : { changedTouches: [{ clientX: x, clientY: y }], touches: [] });
 const noteB = { ...noteA, id: 'notes/nb1/b.md', path: 'notes/nb1/b.md', title: 'Note B', content: '# Chapter Two\n\nThe body of note B.' };
@@ -401,7 +524,7 @@ it('reads continuously until this device picks paging, and keeps the choice in t
   act(() => void document.querySelector('.compilation-book')!.dispatchEvent(new Event('scroll')));
   await waitFor(() => expect(contentsButtons()[0]).toHaveAttribute('aria-current', 'location'));
   fireEvent.click(within(modes).getByRole('button', { name: 'Paged' }));
-  expect(within(modes).getByRole('button', { name: 'Paged' })).toHaveAttribute('aria-pressed', 'true');
+  await waitFor(() => expect(within(screen.getByRole('group', { name: 'Reading mode' })).getByRole('button', { name: 'Paged' })).toHaveAttribute('aria-pressed', 'true'));
   expect(localStorage.getItem(BOOK_READING_STORAGE_KEY)).toBe('paged');
   expect(chapters()).toHaveLength(1);
   expect(count()).toBe('1 / 3');
@@ -452,7 +575,8 @@ it("highlights the page's chapter in the contents and goes to a page from the co
   expect(current()).toEqual(['gone.md']);
 });
 
-it('turns the page with ← and →, but not from an editor, an input, a dialog, or with a modifier', async () => {
+it('turns the page with ← and →, but not from an editor, an input, a dialog, or with a modifier (phone)', async () => {
+  phone();
   writeBookReadingMode('paged');
   laneOverride.current = lane([noteA, noteB]);
   render(book({ row: pairRow, readOnly: false }), { wrapper });
@@ -480,7 +604,8 @@ it('turns the page with ← and →, but not from an editor, an input, a dialog,
   outside.remove();
 });
 
-it('turns the page with a horizontal swipe on the body, but not a vertical scroll, a text selection or a section being edited', async () => {
+it('turns the page with a horizontal swipe on the body, but not a vertical scroll, a text selection or a section being edited (phone)', async () => {
+  phone();
   writeBookReadingMode('paged');
   laneOverride.current = lane([noteA, noteB]);
   render(book({ row: pairRow, readOnly: false }), { wrapper });
@@ -511,7 +636,8 @@ it('turns the page with a horizontal swipe on the body, but not a vertical scrol
   await waitFor(() => expect(pageTitle()).toEqual(['Note A']));
 });
 
-it('saves a section that edits before leaving its page, and stays with its notice when the save fails (P5)', async () => {
+it('saves a section that edits before leaving its page, and stays with its notice when the save fails (P5) (phone)', async () => {
+  phone();
   writeBookReadingMode('paged');
   laneOverride.current = lane([noteA, noteB]);
   render(book({ row: pairRow, readOnly: false }), { wrapper });
@@ -589,7 +715,8 @@ it('keeps the reader at the same chapter when the mode changes (P7)', async () =
   expect(localStorage.getItem(BOOK_READING_STORAGE_KEY)).toBe('continuous');
 });
 
-it('opens paged on the chapter that edits without remounting its editor, so nothing typed is lost (P7)', async () => {
+it('opens paged on the chapter that edits without remounting its editor, so nothing typed is lost (P7) (phone)', async () => {
+  phone();
   laneOverride.current = lane([noteA, noteB]);
   render(book({ row: pairRow, readOnly: false }), { wrapper });
   await readingOf('Note B');
@@ -641,10 +768,12 @@ it("keeps a folder's notes in the contents while the book is on another page, an
   expect(contentsButtons().map(entry => entry.textContent)).toEqual(['sub', 'Note A', 'A talk']);
   fireEvent.click(contentsButtons()[1]);
   await waitFor(() => expect(pageTitle()).toEqual(['sub']));
-  await waitFor(() => expect(within(chapters()[0]).getByRole('heading', { level: 3, name: 'Note A' })).toHaveFocus());
+  // The contents' jump focuses the note section's editor, as a click in it would.
+  await waitFor(() => expect(within(chapters()[0]).getByLabelText('Note content')).toHaveFocus());
 });
 
-it('turns one page for two quick presses of Next while the section that edits is still saving (P5)', async () => {
+it('turns one page for two quick presses of Next while the section that edits is still saving (P5) (phone)', async () => {
+  phone();
   writeBookReadingMode('paged');
   render(book({ readOnly: false }), { wrapper });
   await editNote('Note A');
@@ -678,7 +807,7 @@ it('turns only the Book the reader last used when ← or → is pressed with not
   laneOverride.current = lane([noteA, noteB]);
   render(createElement('div', null, book({ row: pairRow }), book({ row: { ...pairRow, id: 'row-2' } })), { wrapper });
   const books = () => [...document.querySelectorAll<HTMLElement>('.compilation-book-view')];
-  const titles = () => books().map(view => within(view).getByRole('heading', { level: 2 }).textContent);
+  const titles = () => books().map(view => plain(within(view).getByRole('heading', { level: 2 }).textContent));
   await waitFor(() => expect(titles()).toEqual(['Note A', 'Note A']));
   fireEvent.keyDown(document.body, { key: 'ArrowRight' });
   await waitFor(() => expect(titles()).toEqual(['Note B', 'Note A']));
@@ -689,7 +818,8 @@ it('turns only the Book the reader last used when ← or → is pressed with not
   await waitFor(() => expect(titles()).toEqual(['Note B', 'Note A']));
 });
 
-it('lets the contents drawer leave the reader where it opened from when the page cannot turn', async () => {
+it('lets the contents drawer leave the reader where it opened from when the page cannot turn (phone)', async () => {
+  phone();
   writeBookReadingMode('paged');
   render(book({ readOnly: false }), { wrapper });
   await editNote('Note A');
@@ -737,21 +867,21 @@ it('hands the arrow keys to a remaining Book when the one the reader used goes a
 it('returns to the chapter the page showed, not to one a stale scroll position names, when the mode goes back and forth (P7)', async () => {
   writeBookReadingMode('paged');
   render(book(), { wrapper });
-  await waitFor(() => expect(pageTitle()).toEqual(['Note A']));
+  await waitFor(() => expect(plainTitle()).toEqual(['Note A']));
   fireEvent.click(next());
-  await waitFor(() => expect(pageTitle()).toEqual(['gone.md']));
+  await waitFor(() => expect(plainTitle()).toEqual(['gone.md']));
   fireEvent.click(next());
-  await waitFor(() => expect(pageTitle()).toEqual(['A talk']));
+  await waitFor(() => expect(plainTitle()).toEqual(['A talk']));
   fireEvent.click(previous());
-  await waitFor(() => expect(pageTitle()).toEqual(['gone.md']));
+  await waitFor(() => expect(plainTitle()).toEqual(['gone.md']));
   fireEvent.click(previous());
-  await waitFor(() => expect(pageTitle()).toEqual(['Note A']));
+  await waitFor(() => expect(plainTitle()).toEqual(['Note A']));
   fireEvent.click(screen.getByRole('button', { name: 'Continuous' }));
   await waitFor(() => expect(chapters()).toHaveLength(3));
   // Nothing scrolled, so the page's chapter is the one in view, whatever the scroll spy last measured.
   fireEvent.click(screen.getByRole('button', { name: 'Paged' }));
   await waitFor(() => expect(chapters()).toHaveLength(1));
-  expect(pageTitle()).toEqual(['Note A']);
+  expect(plainTitle()).toEqual(['Note A']);
   expect(count()).toBe('1 / 3');
 });
 
@@ -804,9 +934,9 @@ it('does not take its own jump back to the chapter for the reader scrolling, eve
 it('does not count scrolling within a page as scrolling the continuous book (P7)', async () => {
   writeBookReadingMode('paged');
   render(book(), { wrapper });
-  await waitFor(() => expect(pageTitle()).toEqual(['Note A']));
+  await waitFor(() => expect(plainTitle()).toEqual(['Note A']));
   fireEvent.click(next());
-  await waitFor(() => expect(pageTitle()).toEqual(['gone.md']));
+  await waitFor(() => expect(plainTitle()).toEqual(['gone.md']));
   const body = document.querySelector<HTMLElement>('.compilation-book')!;
   act(() => void body.dispatchEvent(new Event('scroll')));
   // The scroll spy measures the page the reader scrolled in.
@@ -814,15 +944,16 @@ it('does not count scrolling within a page as scrolling the continuous book (P7)
     await new Promise(resolve => setTimeout(resolve, 60));
   });
   fireEvent.click(previous());
-  await waitFor(() => expect(pageTitle()).toEqual(['Note A']));
+  await waitFor(() => expect(plainTitle()).toEqual(['Note A']));
   fireEvent.click(screen.getByRole('button', { name: 'Continuous' }));
   await waitFor(() => expect(chapters()).toHaveLength(3));
   fireEvent.click(screen.getByRole('button', { name: 'Paged' }));
   await waitFor(() => expect(chapters()).toHaveLength(1));
-  expect(pageTitle()).toEqual(['Note A']);
+  expect(plainTitle()).toEqual(['Note A']);
 });
 
-it("reads a chapter from another notebook of the repository as that notebook's note, editing it under its own key, and shows a path in no notebook as missing", async () => {
+it("reads a chapter from another notebook of the repository as that notebook's note, editing it under its own key, and shows a path in no notebook as missing (phone)", async () => {
+  phone();
   const noteB = { id: 'notes/nb2/b.md', path: 'notes/nb2/b.md', notebookId: 'nb2', title: 'Note B', tags: [], metadata: {}, content: 'The body of note B.' };
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ revision: REVISION, notes: [noteB] }), { headers: { 'Content-Type': 'application/json' } })));
   const cross: CompilationRow = { ...row, items: [{ id: 'b', kind: 'note', notebookId: 'nb2', path: 'notes/nb2/b.md' }, { id: 'lost', kind: 'note', notebookId: 'nb1', path: 'elsewhere/lost.md' }] };
