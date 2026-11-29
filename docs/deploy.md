@@ -299,7 +299,7 @@ GitHub App installations configure **Contents**, **Workflows**, **Actions**, and
 
 | Value | Meaning |
 | --- | --- |
-| unset or empty | On in the local app; off on a remote deployment. |
+| unset or empty | On in the local app; off on a remote deployment and where readers bring their own repositories. |
 | `on` | Run components. |
 | `off` | Show each component as a placeholder chip with its children, as before. |
 

@@ -29,6 +29,11 @@ describe('mdxComponentsSetting', () => {
     expect(mdxComponentsSetting({}, { local: false, visitorChoice: true, edition: true })).toBe(false);
     expect(mdxComponentsSetting({ MYGITNOTES_MDX_COMPONENTS: 'off' }, { local: false, visitorChoice: true, edition: true })).toBe(false);
   });
+  it('defaults to off in a local workspace an edition composes or whose visitors choose, and refuses only an explicit on there', () => {
+    expect(mdxComponentsSetting({}, { local: true, visitorChoice: false, edition: true })).toBe(false);
+    expect(mdxComponentsSetting({}, { local: true, visitorChoice: true, edition: false })).toBe(false);
+    expect(() => mdxComponentsSetting({ MYGITNOTES_MDX_COMPONENTS: 'on' }, { local: true, visitorChoice: false, edition: true })).toThrow(/cannot turn them on/);
+  });
 });
 
 let root: string, server: Server | undefined, base: string;

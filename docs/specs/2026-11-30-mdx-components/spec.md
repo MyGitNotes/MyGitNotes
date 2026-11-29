@@ -59,7 +59,7 @@ Markdown **children** are allowed.
 
 ## The deployment switch
 
-- `MYGITNOTES_MDX_COMPONENTS` = `on` | `off`. Local workspace: default `on`. Remote deployment: default `off`. Any other value stops the server at start.
+- `MYGITNOTES_MDX_COMPONENTS` = `on` | `off`. Local workspace: default `on`, unless `visitorChoice` or `edition` below holds. Remote deployment: default `off`. Any other value stops the server at start.
 - New `apps/local-server/src/mdx-components-setting.ts` `mdxComponentsSetting(env, { local, visitorChoice, edition })`, called once in `createApp`. With `on`, `createApp` **throws at start** when `visitorChoice` (`choosesRepository()`) or `edition` (`services.editionSources` given, or `workspaceChoices === null`) holds: "MDX components run the workspace owner's code in every reader's browser; a deployment whose readers bring their own repositories cannot turn them on." Pro's composition always passes `editionSources`, so Pro cannot start with the switch on.
 - `WorkspaceStatus.mdxComponents?: true`, set by `/api/workspace` (remote, `app.ts`) and the local answer (`local-workspace.ts`) only from that setting.
 - The web app reads it in `lib/use-workspace-sync.ts` and publishes it to `lib/mdx-components/availability.ts` (`mdxComponentsOn()`), which the hydrator and the editor widget read; CodeMirror widgets have no React context.
