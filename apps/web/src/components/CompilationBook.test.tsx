@@ -156,6 +156,36 @@ it('names the section being read to the agent: the one in view, then the one foc
   await waitFor(() => expect(editors().map(editor => editor.dataset.agent)).toEqual([undefined, undefined]));
 });
 
+// Coordinator follow-up: a focused section scrolled out of view must not stay named, or "line 28" edits the article left behind.
+it('names the focused section with its caret only while it is in view: scrolled away, the section in view without a caret; scrolled back, the focused one again', async () => {
+  nearSlots.all = true;
+  laneOverride.current = { notes: [noteA, noteB] as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };
+  render(book({ row: pairRow, readOnly: false, focusPane: { active: true } }), { wrapper });
+  await waitFor(() => expect(chapters()).toHaveLength(2));
+  const body = document.querySelector<HTMLElement>('.compilation-book')!;
+  /** How far the reader has scrolled: each section is 1000px tall, the view 800px. */
+  let scrolled = 0;
+  const rect = (top: number, height: number) => ({ top, bottom: top + height, left: 0, right: 800, width: 800, height }) as DOMRect;
+  body.getBoundingClientRect = () => rect(0, 800);
+  chapters().forEach((chapter, index) => {
+    chapter.getBoundingClientRect = () => rect(index * 1000 - scrolled, 1000);
+  });
+  const editors = () => chapters().map(chapter => within(chapter).getByLabelText('Note content'));
+  const scrollTo = async (to: number) => {
+    scrolled = to;
+    await act(async () => {
+      body.dispatchEvent(new Event('scroll'));
+      await new Promise(resolve => setTimeout(resolve, 50));
+    });
+  };
+  act(() => editors()[0].focus());
+  await waitFor(() => expect(editors().map(editor => editor.dataset.agent)).toEqual([`${pairRow.path} caret`, undefined]));
+  await scrollTo(1100);
+  await waitFor(() => expect(editors().map(editor => editor.dataset.agent)).toEqual([undefined, pairRow.path]));
+  await scrollTo(0);
+  await waitFor(() => expect(editors().map(editor => editor.dataset.agent)).toEqual([`${pairRow.path} caret`, undefined]));
+});
+
 it("names a phone's section that reads, which has no editor, by its note without a caret (phone)", async () => {
   phone();
   laneOverride.current = { notes: [noteA, noteB] as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };

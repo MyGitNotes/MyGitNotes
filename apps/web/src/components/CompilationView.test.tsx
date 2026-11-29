@@ -126,6 +126,27 @@ async function drag(name: string, direction: 'ArrowDown' | 'ArrowRight' | 'Arrow
 const written = () => parseCompilation(save.mock.calls.at(-1)![1], [root]);
 
 // Owner report (0.51.0): 「description 跑出來了，怎麼和本來的 note editor 不一樣？」 A Focus pane shows no paragraph under its header; the description is the title's tooltip.
+// Owner report (0.53.0): the agent is told the section being read with its caret, so typing to the agent must not let that section go.
+it('keeps the section focus was in named with its caret while focus goes to the agent panel, and lets it go when focus goes elsewhere', async () => {
+  nearSlots.all = true;
+  open(custom, [noteA, noteB], [noteA, noteB], { active: true });
+  const editorB = await screen.findByLabelText('Editor notes/nb1/alpha/b.md', undefined, { timeout: 5000 });
+  act(() => editorB.focus());
+  await waitFor(() => expect(editorB).toHaveAttribute('data-agent', 'caret'));
+  const panel = document.body.appendChild(document.createElement('section'));
+  panel.className = 'pi-agent-panel';
+  const message = panel.appendChild(document.createElement('textarea'));
+  act(() => message.focus());
+  expect(editorB).toHaveAttribute('data-agent', 'caret');
+  const elsewhere = document.body.appendChild(document.createElement('button'));
+  act(() => elsewhere.focus());
+  await waitFor(() => expect(editorB).not.toHaveAttribute('data-agent', 'caret'));
+  // jsdom keeps focus on a removed element, and the next test's menu then never opens: hand focus back to the body first.
+  act(() => elsewhere.blur());
+  panel.remove();
+  elsewhere.remove();
+});
+
 it("keeps the description out of the header, in the title's tooltip, and preserves it and external YAML when applying compilation settings", async () => {
   const description = 'Notes for the next session';
   const external = 'translationKey: "reading"\n';
@@ -427,23 +448,4 @@ it('reads a compilation arranged as Focus in a Focus pane as a book, Focus being
   await waitFor(() => expect(document.querySelector('.compilation-book-view')).toBeInTheDocument());
   expect(await screen.findByRole('heading', { level: 3, name: 'Note A' })).toBeInTheDocument();
   expect(document.querySelector('.screen-card, .focus-pane')).toBeNull();
-});
-
-// Owner report (0.53.0): the agent is told the section being read with its caret, so typing to the agent must not let that section go.
-it('keeps the section focus was in named with its caret while focus goes to the agent panel, and lets it go when focus goes elsewhere', async () => {
-  nearSlots.all = true;
-  open(custom, [noteA, noteB], [noteA, noteB], { active: true });
-  const editorB = await screen.findByLabelText('Editor notes/nb1/alpha/b.md', undefined, { timeout: 5000 });
-  act(() => editorB.focus());
-  await waitFor(() => expect(editorB).toHaveAttribute('data-agent', 'caret'));
-  const panel = document.body.appendChild(document.createElement('section'));
-  panel.className = 'pi-agent-panel';
-  const message = panel.appendChild(document.createElement('textarea'));
-  act(() => message.focus());
-  expect(editorB).toHaveAttribute('data-agent', 'caret');
-  const elsewhere = document.body.appendChild(document.createElement('button'));
-  act(() => elsewhere.focus());
-  await waitFor(() => expect(editorB).not.toHaveAttribute('data-agent', 'caret'));
-  panel.remove();
-  elsewhere.remove();
 });

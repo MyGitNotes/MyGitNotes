@@ -1,4 +1,5 @@
-import { createContext, useContext, useMemo } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { IN_VIEW_INSET_PX } from '../near-viewport.js';
 import { type AgentTarget, usePublishAgentTarget } from './session.js';
 
 /**
@@ -33,4 +34,43 @@ export function useBookSectionAgent(slot: string, notebookId: string, path: stri
   const target = useMemo<AgentTarget | null>(() => named === undefined ? null : { notebookId, path, compilation: named, rank: 'section' }, [named, notebookId, path]);
   usePublishAgentTarget(target, !editorShown);
   return section;
+}
+
+/**
+ * Whether the section `slot` has any part inside `scroller`'s view, by the test `useSlotInView` uses; false while it is not
+ * mounted (a paged book's other page). A scroller with no size (not laid out) counts every mounted section as shown.
+ */
+export function useSlotShown(scroller: HTMLElement | null, slot: string | null): boolean {
+  // Kept with the slot it measured, so a slot not measured yet reads as not shown.
+  const [state, setState] = useState<{ slot: string; shown: boolean; } | null>(null);
+  useEffect(() => {
+    if (!scroller || slot === null) return;
+    const setShown = (shown: boolean) => setState(current => current?.slot === slot && current.shown === shown ? current : { slot, shown });
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const element = [...scroller.querySelectorAll<HTMLElement>('[data-inline-slot]')].find(candidate => candidate.dataset.inlineSlot === slot);
+      const box = scroller.getBoundingClientRect();
+      if (!element) return setShown(false);
+      if (!box.width && !box.height) return setShown(true);
+      const inset = Math.min(IN_VIEW_INSET_PX, box.height / 4, box.width / 4);
+      const at = element.getBoundingClientRect();
+      setShown(at.bottom > box.top + inset && at.top < box.bottom - inset && at.right > box.left + inset && at.left < box.right - inset);
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+    measure();
+    scroller.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    const observer = new MutationObserver(schedule);
+    observer.observe(scroller, { childList: true, subtree: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      scroller.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+    };
+  }, [scroller, slot]);
+  return Boolean(scroller && slot !== null && state?.slot === slot && state.shown);
 }

@@ -64,7 +64,7 @@ export function useNearViewport(element: Element | null): boolean {
 }
 
 /** How far inside the scroller's edges a slot must reach to count as the one in view. */
-const IN_VIEW_INSET_PX = 40;
+export const IN_VIEW_INSET_PX = 40;
 
 /**
  * The first note slot (`data-inline-slot`) that `scroller` shows, in document order: the one the compilation's shared toolbar
