@@ -372,6 +372,14 @@ describe('renderNote MDX component blocks', () => {
     expect(html).not.toContain('data-mdx-file');
   });
 
+  it('shows a component chip\'s attributes as JSX, not as directive attributes', () => {
+    const html = renderNote(COMPONENT_NOTE, 'notes/a/n.mdx');
+    expect(html).toContain('<span class="mdx-component-name">Chart</span><span class="mdx-component-attrs">data={[3, 1, 4, 1, 5]} title=&quot;π&quot;</span>');
+    expect(html).toContain('<span class="mdx-component-name">T</span><span class="mdx-component-attrs">start=&quot;2026-01&quot;</span>');
+    const inline = renderNote('import Chart from \'./Chart.tsx\'\n\nText <Chart data={[3, 1]} on /> here.\n', 'notes/n.mdx');
+    expect(inline).toContain('<span class="mdx-component-attrs">data={[3, 1]} on</span>');
+  });
+
   it('keeps a component tag inside a paragraph line a chip', () => {
     const html = renderNote('import Chart from \'./Chart.tsx\'\n\nText <Chart a="1" /> here.\n', 'notes/n.mdx');
     expect(html).toContain('<p>Text <span class="mdx-component-tag" data-component-name="Chart">');

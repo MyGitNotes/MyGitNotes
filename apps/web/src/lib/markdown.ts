@@ -6,7 +6,7 @@ import { isOutlinePath } from '@mygitnotes/core/outline';
 import { parseR2Reference, r2AssetUrl, r2PreviewType } from '@mygitnotes/core/r2-references';
 import { newTabRel } from './same-origin.js';
 import { headingSlug, resolveWorkspaceHref } from './workspace-links.js';
-import { directiveBlockSpans, escapeHtml, mdxComponentChip, type NoteLanguage, stringsFor, stripMdxImports, transformDirectives, transformMdxComponents } from './directives.js';
+import { directiveBlockSpans, escapeHtml, importedComponentChip, type NoteLanguage, stringsFor, stripMdxImports, transformDirectives, transformMdxComponents } from './directives.js';
 import { componentBlocks } from './mdx-components/blocks.js';
 import { encodeOpenTag } from './mdx-components/placeholder.js';
 import { type ComponentImportEntry, componentImports } from './mdx-components/imports.js';
@@ -301,7 +301,7 @@ function placeComponentBlocks(source: string, components: ReadonlyMap<string, Co
   let text = '', at = 0;
   blocks.forEach((block, index) => {
     const entry = components.get(block.name)!;
-    const chip = mdxComponentChip(block.name, block.openTag.slice(block.name.length + 1).replace(/\/?>$/, ''));
+    const chip = importedComponentChip(block.name, block.openTag.slice(block.name.length + 1).replace(/\/?>$/, ''));
     const children = block.children === null ? '' : `<div class="mdx-component-children">${renderChildren(childrenMarkdown(block.children))}</div>`;
     if (inert) html.push(`<div class="mdx-component-inert">${chip}${children}</div>`);
     else {

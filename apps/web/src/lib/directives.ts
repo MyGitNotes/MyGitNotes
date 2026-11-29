@@ -15,6 +15,7 @@ import { isAnnotateName } from './annotations/parse.js';
 import { AnnotateError, renderAnnotate, renderAnnotateError } from './annotations/render.js';
 import { drawsNothingOutsideDeck, isSlideContainer, isSlideDirective, parseDirectiveLine, renderSlideDirective, type SlideRendering } from './slides/directives.js';
 import { renderInlineIcons } from './icons/inline-icon.js';
+import { jsxAttributeSummary } from './mdx-components/attributes.js';
 
 /** The language a server renders a note in; the browser takes it from the page. */
 export type NoteLanguage = 'en' | 'zh-TW';
@@ -303,7 +304,16 @@ export function stripMdxImports(content: string): string {
 /** The placeholder chip of a JSX tag no surface draws: `⚛ Name` and up to three of its attributes. */
 export function mdxComponentChip(name: string, attrString: string): string {
   const attrs = parseDirectiveAttributes(attrString);
-  const attrSummary = Object.entries(attrs).map(([k, v]) => `${k}="${v}"`).slice(0, 3).join(' ');
+  return chipHtml(name, Object.entries(attrs).map(([k, v]) => `${k}="${v}"`));
+}
+
+/** The chip of the note's own component (an imported name): its attributes read as JSX, so `data={[3, 1, 4]}` shows as written. */
+export function importedComponentChip(name: string, attrString: string): string {
+  return chipHtml(name, jsxAttributeSummary(attrString));
+}
+
+function chipHtml(name: string, attributes: string[]): string {
+  const attrSummary = attributes.slice(0, 3).join(' ');
   return `<span class="mdx-component-tag" data-component-name="${escapeHtml(name)}"><span class="mdx-component-icon" aria-hidden="true">⚛</span><span class="mdx-component-name">${escapeHtml(name)}</span>${attrSummary ? `<span class="mdx-component-attrs">${escapeHtml(attrSummary)}</span>` : ''}</span>`;
 }
 
@@ -355,7 +365,7 @@ export function transformMdxComponents(content: string, language?: NoteLanguage,
   });
 
   // 5. Generic self-closing custom components <MyComponent prop="val" />
-  result = result.replace(/<([A-Z][a-zA-Z0-9_-]*)\s*([^>]*?)\/>/g, (_, name: string, attrString: string) => mdxComponentChip(name, attrString));
+  result = result.replace(/<([A-Z][a-zA-Z0-9_-]*)\s*([^>]*?)\/>/g, (_, name: string, attrString: string) => (imported.has(name) ? importedComponentChip(name, attrString) : mdxComponentChip(name, attrString)));
 
   return result;
 }
