@@ -61,7 +61,15 @@
 .file-detail-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .file-detail-title strong { min-width: 0; overflow-wrap: anywhere; }
 .file-detail-title button { flex-shrink: 0; }
-@media (min-width: 1100px) { .file-content.has-selection { display: grid; grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.7fr); grid-template-rows: auto auto minmax(0, 1fr); column-gap: 20px; align-content: start; } .file-content.has-selection > .file-actions, .file-content.has-selection > .file-storage-hint { grid-column: 1/-1; } .file-content.has-selection > .file-list { grid-column: 1; grid-row: 3; overflow: auto; align-self: start; max-height: 100%; } .file-content.has-selection > .file-detail { grid-column: 2; grid-row: 3; margin-top: 0; overflow: auto; } .file-content.has-selection > .file-operation { grid-column: 1/-1; } }
+/*
+ * The manager lays itself out by its own width: Settings → 檔案 shares the row with the settings nav, the dialog nearly fills the window.
+ * Beside an open file the list keeps the room (360px at least) and the detail pane stays narrow; below 1100px the folder tree
+ * folds behind its toolbar toggle and opens over the list, as the Files page's tree did in the sidebar drawer.
+ */
+.file-manager:not([data-layout='panel']) { container: file-manager / inline-size; }
+.file-manager-body { position: relative; }
+@media (min-width: 701px) { .file-entry-name > span { white-space: nowrap; } .file-list-columns > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } @container file-manager (max-width: 1099px) { .file-tree-toggle { display: inline-flex !important; } .file-tree { display: none; } .file-tree.is-open { display: block; position: absolute; inset: 0 auto 0 0; z-index: 6; width: min(var(--workspace-sidebar-width, 256px), 85%); border-right: 1px solid var(--workspace-divider, var(--color-line)); box-shadow: 8px 0 24px color-mix(in srgb, var(--color-scrim) 13%, transparent); } } @container file-manager (max-width: 1399px) { .file-info-panel { position: absolute; inset: 0 0 0 auto; z-index: 6; width: min(300px, 85%); box-shadow: -8px 0 24px color-mix(in srgb, var(--color-scrim) 13%, transparent); } } }
+@container file-manager (min-width: 728px) { .file-content.has-selection { display: grid; grid-template-columns: minmax(360px, 1fr) clamp(300px, 36%, 420px); grid-template-rows: auto auto minmax(0, 1fr); column-gap: 20px; align-content: start; } .file-content.has-selection > .file-actions, .file-content.has-selection > .file-storage-hint { grid-column: 1/-1; } .file-content.has-selection > .file-list { grid-column: 1; grid-row: 3; overflow: auto; align-self: start; max-height: 100%; } .file-content.has-selection > .file-detail { grid-column: 2; grid-row: 3; margin-top: 0; overflow: auto; } .file-content.has-selection > .file-operation { grid-column: 1/-1; } }
 
 @media (max-width: 700px) { .file-manager-toolbar { flex-shrink: 0; } .file-manager-toolbar > .file-breadcrumbs { order: 1; flex: 1 1 100%; line-height: 1.6; } .file-toolbar-actions .ui-icon-button, .file-toolbar-view .ui-icon-button, .file-manager-toolbar > .file-tree-toggle { width: 44px; min-width: 44px; height: 44px; padding: 8px; } .file-toolbar-actions { padding-right: 4px; } }
 
