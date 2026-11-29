@@ -28,6 +28,9 @@ import { drawsNothingOutsideDeck } from '../../lib/slides/directives.js';
 import { blockLabelText, headingLabelText, type SlideLabelWording } from '../../lib/slides/structure.js';
 import { addInlineIcons } from './inline-icons.js';
 import { addInlineQrCodes, leafQrCode, QrCodeWidget } from './qrcode-widgets.js';
+import { LiveMarkdownComponent, noteComponentImports } from '../LiveMarkdownComponent.js';
+import { componentBlocks } from '../../lib/mdx-components/blocks.js';
+import { componentImports } from '../../lib/mdx-components/imports.js';
 
 /** Inline/reference destinations interpret character references once; bare/autolinks do not. */
 function decodeDestinationEntities(href: string): string {
@@ -57,12 +60,19 @@ export function liveDecorations(state: EditorState, focused: boolean, notePath: 
   // A slide note's `---` are blocks, its `##` and `###` slides and pages, and its slide directives draw as a deck reads them.
   const slides = state.facet(slideNote);
   const directiveBlocks = findDirectiveBlocks(docText, slides);
-  const collapsedDirectives = directiveBlocks.filter(b => !active(b.from, b.to));
+  // A component block of a `.mdx` note draws as its component while the caret is outside its lines; one inside a directive is the directive's.
+  const isMdx = /\.mdx$/i.test(notePath);
+  const noteComponents = isMdx ? noteComponentImports(docText, notePath) : undefined;
+  const componentSpans = noteComponents?.components.size ? componentBlocks(docText, noteComponents.components.keys()).map(block => ({ block, from: state.doc.lineAt(block.from).from, to: state.doc.lineAt(block.to).to })).filter(span => !directiveBlocks.some(b => span.from >= b.from && span.to <= b.to)) : [];
+  const collapsedComponents = componentSpans.filter(span => !active(span.from, span.to));
+  const collapsedDirectives = directiveBlocks.filter(b => !active(b.from, b.to) && !collapsedComponents.some(span => b.from >= span.from && b.to <= span.to));
+  // Every block drawn as one widget: nothing inside it is decorated on its own.
+  const collapsedBlocks = [...collapsedDirectives, ...collapsedComponents];
   const slideStructure = editorSlideStructure(state, directiveBlocks);
   const wording: SlideLabelWording = (key, params) => t(key, params);
   const blockLabel = (block: number | undefined) => block === undefined ? '' : blockLabelText(block, wording);
   // The slide directive lines a widget stands for while the caret is elsewhere: every one in a slide note, and in any other note the `::block`, `::slide` and `::background` that draw nothing there.
-  const drawnSlideLines = slideStructure.lines.filter(line => (slides || drawsNothingOutsideDeck(line.name, line.form)) && !active(line.from, line.to));
+  const drawnSlideLines = slideStructure.lines.filter(line => (slides || drawsNothingOutsideDeck(line.name, line.form)) && !active(line.from, line.to) && !collapsedComponents.some(span => line.from >= span.from && line.to <= span.to));
   // A nested quote line carries one QuoteMark per level; each reveal is taken out of flow to the
   // same spot (see .live-md-quote-mark-reveal), so adjacent marks are merged into one span here —
   // otherwise a depth-2+ line's revealed markers would render on top of each other.
@@ -77,7 +87,7 @@ export function liveDecorations(state: EditorState, focused: boolean, notePath: 
   syntaxTree(state).iterate({
     enter(node) {
       const { from, to, name } = node;
-      if (collapsedDirectives.some(b => from >= b.from && to <= b.to)) {
+      if (collapsedBlocks.some(b => from >= b.from && to <= b.to)) {
         return false;
       }
       if (drawnSlideLines.some(line => from >= line.from && to <= line.to)) return false;
@@ -236,7 +246,7 @@ export function liveDecorations(state: EditorState, focused: boolean, notePath: 
   });
   flushQuoteReveal();
   const mathRanges: { from: number; to: number; }[] = [];
-  for (const span of findMath(maskRanges(docText, [...nonMath, ...mermaidRanges, ...collapsedDirectives]))) {
+  for (const span of findMath(maskRanges(docText, [...nonMath, ...mermaidRanges, ...collapsedBlocks]))) {
     if (active(span.from, span.to)) continue;
     const first = state.doc.lineAt(span.from), last = state.doc.lineAt(span.to);
     // A display formula alone on its lines is drawn as a block in their place; any other formula stays in the text flow.
@@ -259,7 +269,7 @@ export function liveDecorations(state: EditorState, focused: boolean, notePath: 
   // In a thesis-toolkit project a citation reads as the PDF prints it; its source returns with the caret, and the text never changes.
   const library = state.facet(citationLibrary);
   if (library) {
-    const taken = [...nonMath, ...mermaidRanges, ...mathRanges, ...collapsedDirectives];
+    const taken = [...nonMath, ...mermaidRanges, ...mathRanges, ...collapsedBlocks];
     const citationRanges: { from: number; to: number; }[] = [];
     for (const citation of findCitations(docText)) {
       const { from, to } = citation;
@@ -285,14 +295,19 @@ export function liveDecorations(state: EditorState, focused: boolean, notePath: 
   }
 
   // `:icon{name="User"}` reads as the icon while the caret is outside it.
-  addInlineIcons(marks, state, [...nonMath, ...mermaidRanges, ...mathRanges, ...collapsedDirectives], focused && !state.readOnly);
+  addInlineIcons(marks, state, [...nonMath, ...mermaidRanges, ...mathRanges, ...collapsedBlocks], focused && !state.readOnly);
   // `:qrcode{url="…"}` reads as its code too, and a `::qrcode{…}` line below.
-  addInlineQrCodes(marks, state, [...nonMath, ...mermaidRanges, ...mathRanges, ...collapsedDirectives], focused && !state.readOnly);
+  addInlineQrCodes(marks, state, [...nonMath, ...mermaidRanges, ...mathRanges, ...collapsedBlocks], focused && !state.readOnly);
 
   for (const block of collapsedDirectives) {
     // The infographic kinds, the argument map and the image annotation are classes of their own, with their own widgets.
     const widget = isAnnotateName(block.type) ? new LiveMarkdownAnnotate(block.rawText, notePath, block.from, state.readOnly, t, notebookId) : isArgumentMapName(block.type) ? new LiveMarkdownArgumentMap(block.rawText, notePath, block.from, state.readOnly, t, notebookId) : isInfographicKind(block.type) ? new LiveMarkdownInfographic(block.rawText, notePath, block.from, state.readOnly, block.type, t, notebookId, noteLang) : new LiveMarkdownDirective(block.rawText, notePath, block.from, state.readOnly, block.type, block.attrs.variant, t, notebookId, slides, noteLang);
     marks.push(Decoration.replace({ widget, block: true }).range(block.from, block.to));
+  }
+  for (const { block, from, to } of collapsedComponents) {
+    const entry = noteComponents!.components.get(block.name)!;
+    const widget = new LiveMarkdownComponent(docText.slice(block.from, block.to), noteComponents!.lines, block.name, 'file' in entry ? entry.file : undefined, entry.exported, notePath, notebookId, t);
+    marks.push(Decoration.replace({ widget, block: true }).range(from, to));
   }
 
   const editingChips = state.field(chipEditState);
@@ -300,7 +315,7 @@ export function liveDecorations(state: EditorState, focused: boolean, notePath: 
   const TOKENS: [string, boolean][] = [[DUE_EMOJI, false], [DONE_EMOJI, false], [TIMESTAMP_EMOJI, true], [START_EMOJI, false]];
   for (let lineNumber = 1; lineNumber <= state.doc.lines; lineNumber++) {
     const line = state.doc.line(lineNumber);
-    if (collapsedDirectives.some(b => line.from >= b.from && line.to <= b.to)) {
+    if (collapsedBlocks.some(b => line.from >= b.from && line.to <= b.to)) {
       continue;
     }
     const slideLine = drawnSlideLines.find(drawn => drawn.from === line.from);
@@ -319,7 +334,10 @@ export function liveDecorations(state: EditorState, focused: boolean, notePath: 
     // MDX import statement: low-key display when not active/editing
     if (/^[ \t]*import\s+.*?(?:from\s+['"][^'"]+['"]|['"][^'"]+['"]);?[ \t]*$/.test(line.text)) {
       if (!active(line.from, line.to)) {
-        marks.push(Decoration.replace({ widget: new MdxImportWidget(line.text.trim(), line.from) }).range(line.from, line.to));
+        // A component import says whether its file is found; any other import line is the chip it always was.
+        const component = isMdx ? componentImports(line.text, notePath)[0] : undefined;
+        const target = component && { file: 'file' in component ? component.file : null, notebookId };
+        marks.push(Decoration.replace({ widget: new MdxImportWidget(line.text.trim(), line.from, target, t) }).range(line.from, line.to));
       }
       continue;
     }

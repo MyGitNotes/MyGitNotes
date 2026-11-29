@@ -10,7 +10,9 @@ import { codeMirrorTokenTheme, tokenHighlightStyle } from '../lib/codemirror-the
 import { tags } from '@lezer/highlight';
 import { headingSlug } from '../lib/workspace-links.js';
 import { parseMarkdownOutline } from '../lib/note-navigation.js';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { filesRoute } from '../lib/routes.js';
+import { componentFileOpener } from './LiveMarkdownComponent.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { useQueryClient } from '@tanstack/react-query';
 import { fetchNoteCandidates, noteCompletionAt } from '../lib/note-completion.js';
@@ -131,6 +133,12 @@ export const LiveMarkdownEditor = forwardRef<LiveMarkdownHandle, Props>(({ conte
   const linkLabel = t('links.open');
   const tableLabel = t('preview.scrollableTable'), pageLabel = t('editor.page');
   const location = useLocation();
+  // A component block's error box opens its file in Files.
+  const navigate = useNavigate();
+  const openComponentFile = useRef((notebook: string, file: string) => navigate(filesRoute(notebook, { asset: file })));
+  /* eslint-disable react/refs -- The persistent CodeMirror view reads current callbacks and options through refs. */
+  openComponentFile.current = (notebook, file) => navigate(filesRoute(notebook, { asset: file }));
+  /* eslint-enable react/refs */
   const host = useRef<HTMLDivElement>(null);
   // Alt+wheel scrolls a drawn block's sideways scroller (a table, a diagram) and never the note up or down.
   useAltWheelHorizontalScroll(host, host, '.cm-content *', true, '.cm-editor');
@@ -352,6 +360,7 @@ export const LiveMarkdownEditor = forwardRef<LiveMarkdownHandle, Props>(({ conte
           citations.current.of(citationLibrary.of(currentLibrary.current)),
           slideMode.current.of(slideNote.of(Boolean(currentSlides.current))),
           figureLanguage.current.of(languageTag.of(noteLang)),
+          componentFileOpener.of((notebook, file) => openComponentFile.current(notebook, file)),
           EditorView.contentAttributes.of({ 'aria-label': ariaLabel, 'role': 'textbox', 'aria-multiline': 'true', 'data-key-scope': 'markdown-editor' }),
           EditorView.domEventHandlers({
             focus: (_event, view) => {

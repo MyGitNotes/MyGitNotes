@@ -13,6 +13,9 @@ import { chipEditChanged } from './chip-editing.js';
 import { wrapImage } from '../../lib/annotations/edit.js';
 import { openAnnotateMode } from '../annotate-editor/open-request.js';
 import { countMermaidTwins, findMermaidFences, relocateMermaidFence } from './mermaid-fence.js';
+import type { TranslationKey } from '../../lib/i18n/en.js';
+import { mdxComponentsOn, mdxComponentsRevision, subscribeMdxComponents } from '../../lib/mdx-components/availability.js';
+import { componentSource } from '../../lib/mdx-components/source.js';
 
 function externalLinkIcon(href: string, label: string, sourcePath: string): HTMLAnchorElement {
   const anchor = document.createElement('a');
@@ -315,12 +318,63 @@ export class DateAdder extends WidgetType {
     return button;
   }
 }
+/** The component file an import line of a `.mdx` note names: `file` is null when the specifier leaves the repository. */
+export interface MdxImportTarget {
+  file: string | null;
+  notebookId?: string;
+}
+
+type Translate = (key: TranslationKey, params?: Record<string, string | number>) => string;
+
+/** What a drawn import chip holds until CodeMirror destroys it; kept by DOM, since CodeMirror hands a kept DOM to an equal widget. */
+const importChipTeardowns = new WeakMap<HTMLElement, () => void>();
+
+/**
+ * An import line drawn as a chip while the caret is elsewhere. A component import also says whether its file is found (✓) or not (⚠),
+ * or, where this deployment runs no components, that they run only in the local app and self-hosted deployments.
+ */
 export class MdxImportWidget extends WidgetType {
-  constructor(readonly rawText: string, readonly from: number) {
+  constructor(readonly rawText: string, readonly from: number, readonly component?: MdxImportTarget, readonly t?: Translate) {
     super();
   }
   eq(other: MdxImportWidget) {
-    return this.rawText === other.rawText && this.from === other.from;
+    return this.rawText === other.rawText && this.from === other.from && this.component?.file === other.component?.file && this.component?.notebookId === other.component?.notebookId;
+  }
+  destroy(dom: HTMLElement) {
+    importChipTeardowns.get(dom)?.();
+    importChipTeardowns.delete(dom);
+  }
+  /** Shows the component file's state on `chip`, again after each change of the deployment switch or the workspace revision. */
+  private showState(chip: HTMLElement, { file, notebookId }: MdxImportTarget) {
+    const t: Translate = this.t ?? ((key, params) => params ? `${key} ${JSON.stringify(params)}` : key);
+    const mark = document.createElement('span');
+    mark.className = 'mdx-chip-state';
+    let asked = 0;
+    const set = (state: 'found' | 'missing' | 'off', text: string, title: string) => {
+      chip.dataset.mdxImportState = state;
+      mark.textContent = text;
+      mark.title = title;
+      mark.setAttribute('aria-label', title);
+      if (!mark.isConnected) chip.append(mark);
+    };
+    const show = () => {
+      const current = ++asked;
+      if (!mdxComponentsOn()) set('off', t('mdxComponent.import.off'), t('mdxComponent.import.off'));
+      else if (file === null) set('missing', '⚠', t('mdxComponent.error.outsideRepository'));
+      else if (notebookId) {
+        void componentSource(notebookId, file, mdxComponentsRevision()).then(source => {
+          if (current !== asked) return;
+          if (!('error' in source)) set('found', '✓', t('mdxComponent.import.found', { file }));
+          else set('missing', '⚠', source.error === 'outside-notebook' ? t('mdxComponent.error.outsideNotebook') : t('mdxComponent.error.missing', { file }));
+        });
+      }
+    };
+    show();
+    const unsubscribe = subscribeMdxComponents(show);
+    importChipTeardowns.set(chip, () => {
+      asked++;
+      unsubscribe();
+    });
   }
   toDOM(view: EditorView) {
     const span = document.createElement('span');
@@ -334,6 +388,7 @@ export class MdxImportWidget extends WidgetType {
       view.dispatch({ selection: { anchor: this.from } });
       view.focus();
     });
+    if (this.component) this.showState(span, this.component);
     return span;
   }
 }
