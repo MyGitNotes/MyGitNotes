@@ -7,6 +7,7 @@ import '@testing-library/jest-dom/vitest';
 import { parseCompilation } from '@mygitnotes/core/compilation';
 import { BOARD_NOTE_LINKS_STORAGE_KEY } from '../../lib/board/storage.js';
 import { create, editing, fetches, note, notebooks, onOpenNote, openBoard as open, openExample, resetBoardTest, save } from './board-test-helpers.js';
+import { chooseDisplay } from '../compilation-test-helpers.js';
 
 // A book's note sections read here, far from view: their editors are the compilation tests' concern.
 vi.mock('../../lib/near-viewport.js', async importOriginal => ({ ...await importOriginal<typeof import('../../lib/near-viewport.js')>(), useNearViewport: () => false }));
@@ -134,17 +135,28 @@ describe('the board, drawn', () => {
     expect(localStorage.getItem(BOARD_NOTE_LINKS_STORAGE_KEY)).toBe('off');
   });
 
-  it('marks 白板 in the arrangement switch, and switching to the book keeps the board in the file', async () => {
+  it("marks 白板 in the display Select, keeps the list controls in the board's list, and switching to the book keeps the board in the file", async () => {
     openExample();
-    const tabs = within(await screen.findByRole('group', { name: 'View size: 第三章：德性與依據' }));
-    expect(tabs.getByRole('button', { name: 'Whiteboard' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByRole('button', { name: /Filters and sort/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Arrange contents: 第三章：德性與依據' })).toBeInTheDocument();
-    // On a wider screen the compilation keeps its own actions: rename, add, arrange and the menu.
+    expect(await screen.findByRole('combobox', { name: 'Display: 第三章：德性與依據' })).toHaveTextContent('Whiteboard');
+    // On a wider screen the compilation keeps its own actions: rename and its ⋯ in the title row; adding and arranging go with its list.
     expect(screen.getByRole('button', { name: '第三章：德性與依據' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add item: 第三章：德性與依據' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'More compilation actions: 第三章：德性與依據' })).toBeInTheDocument();
-    fireEvent.click(tabs.getByRole('button', { name: 'Book' }));
+    expect(screen.queryByRole('button', { name: /^(Arrange contents|Add item|Status|Sort)/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show list' }));
+    const list = screen.getByRole('dialog', { name: 'List' });
+    const controls = within(list).getByRole('group', { name: 'List controls: 第三章：德性與依據' });
+    // A board shows every member where it is placed: no status filter or sort.
+    expect(within(controls).getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Add item: 第三章：德性與依據', 'List options: 第三章：德性與依據']);
+    expect(within(list).getByRole('button', { name: '一、問題' })).toBeInTheDocument();
+    // A whiteboard's list has no 「＋ 新增一節」: a board has no body to put a section in.
+    expect(within(list).queryByRole('button', { name: 'Add a section' })).not.toBeInTheDocument();
+    // A card chosen in the list closes it, and the board centres and selects that card.
+    fireEvent.click(within(list).getByRole('button', { name: '依據關係的因果條件' }));
+    expect(screen.queryByRole('dialog', { name: 'List' })).not.toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('.board-card[data-selected]')).toHaveTextContent('依據關係的因果條件'));
+    fireEvent.click(screen.getByRole('button', { name: 'Show list' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'List' })).getByRole('button', { name: 'Close list' }));
+    await chooseDisplay('第三章：德性與依據', 'Book');
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     const written = parseCompilation(save.mock.calls[0][1], ['notes/thesis', 'notes/reading']);
     expect(written.arrangement).toBe('book');
@@ -198,7 +210,7 @@ describe('the board, drawn', () => {
       }
       // The legacy layout's notes are placed; the member it does not name is auto-placed.
       expect(cardButtons().filter(button => button.hasAttribute('data-placed'))).toHaveLength(5);
-      expect(within(screen.getByRole('group', { name: 'View size: Graph Playground' })).getByRole('button', { name: 'Whiteboard' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('combobox', { name: 'Display: Graph Playground' })).toHaveTextContent('Whiteboard');
       await new Promise(resolve => setTimeout(resolve, 500));
       expect(save).not.toHaveBeenCalled();
     } finally {
@@ -220,15 +232,15 @@ describe('the board, drawn', () => {
     const paths = Array.from({ length: 2001 }, (_, index) => `notes/thesis/${index}.md`);
     const raw = `version: 1\nid: wide\ntitle: Wide\narrangement: graph\nsource: { kind: tag, tag: t }\ngraph:\n  nodes:\n${paths.map((path, index) => `    - { path: ${path}, x: ${index * 300}, y: 0 }`).join('\n')}\n`;
     open({ path: 'notes/thesis/wide.compilation.yml', notebookId: 'thesis', raw, notes: [], members: [] });
-    const tabs = within(await screen.findByRole('group', { name: 'View size: Wide' }));
-    fireEvent.click(tabs.getByRole('button', { name: 'Book' }));
+    await screen.findByRole('combobox', { name: 'Display: Wide' });
+    await chooseDisplay('Wide', 'Book');
     expect(await screen.findByText(/Wide: not saved, its legacy graph layout places 2001 notes/)).toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole('button', { name: 'More compilation actions: Wide' }), { key: 'ArrowDown' });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Duplicate compilation' }));
     await new Promise(resolve => setTimeout(resolve, 500));
     expect(save).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();
-    expect(tabs.getByRole('button', { name: 'Whiteboard' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('combobox', { name: 'Display: Wide' })).toHaveTextContent('Whiteboard');
   });
 
   it('on a phone: no arrangement switch, no minimap, and a tap opens the note', async () => {
@@ -236,8 +248,7 @@ describe('the board, drawn', () => {
     openExample();
     const card = await screen.findByRole('button', { name: /^第三章導論/ });
     await waitFor(() => expect(card.querySelector('.board-card-excerpt')).toBeInTheDocument());
-    expect(screen.queryByRole('group', { name: /View size/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: /View size/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: /^Display/ })).not.toBeInTheDocument();
     expect(document.querySelector('.board-minimap')).toBeNull();
     for (const tool of ['Select', 'Card', 'Text', 'Section', 'Arrow']) expect(screen.queryByRole('button', { name: tool })).not.toBeInTheDocument();
     // Nothing that changes the file, the outline or the compilation's place: no add, arrange, rename, settings, copy, move or delete.

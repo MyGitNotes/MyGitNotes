@@ -2,11 +2,10 @@ import { Tooltip } from './Tooltip.js';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DndContext, DragOverlay, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { useQueryClient } from '@tanstack/react-query';
-import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Copy, FolderInput, LayoutGrid, ListTree, MoreHorizontal, Pencil, Trash2, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { insideAssistantDock } from '../lib/assistant-dock.js';
-import { COMPILATION_MAX_ORDER, type CompilationItem, type CompilationRow, moveCompilationItem, nestedDisplay } from '@mygitnotes/core/compilation';
+import { COMPILATION_MAX_ORDER, type CompilationItem, type CompilationRow, moveCompilationItem } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { useCompilationPaneActions } from '../lib/inline-toolbar.js';
 import { useNoteEditing } from '../lib/note-editing.js';
@@ -30,6 +29,7 @@ import { useStudyWorkspace } from '../lib/use-study-workspace.js';
 import { usePhone } from '../lib/use-phone.js';
 import { Button } from './Button.js';
 import type { CompilationContentProps } from './CompilationCard.js';
+import { CompilationActionsMenu } from './CompilationActionsMenu.js';
 import { CompilationAddItem, CompilationEditRow } from './CompilationDialogs.js';
 import { CompilationLane, createLaneNoteContext } from './CompilationLane.js';
 import { shownView } from './CompilationHeader.js';
@@ -302,7 +302,6 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
       readOnly: !writable,
       study,
       facets: facets.facets,
-      onStudy: () => void startStudy(),
       // The 白板 page's switch leaves the page for the book or a lane.
       onView: (next: CompilationRow['view']) => host.page ? void host.leave(current, next) : rearrange(current, { ...current, view: next }),
       onStudyChange: (value: NonNullable<CompilationRow['study']>) => change({ ...current, study: value }),
@@ -310,80 +309,18 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
         setAdding(null);
         setDialog('add');
       },
-      extra: (
-        <>
-          {outlines?.canAdd(notebookId) && writable && compilation.note && (
-            <Tooltip label={t('outline.add')}>
-              <button
-                type='button'
-                className='ui-icon-button'
-                disabled={disabled}
-                aria-label={t('outline.add')}
-                onClick={() => outlines.add({ ...compilation.note!, content: compilation.note!.content ?? '' })}
-              >
-                <ListTree aria-hidden='true' />
-              </button>
-            </Tooltip>
-          )}
-          {(writable || addToFocus) && (
-            // Secondary actions share one menu so the header stays on one line in a narrow Focus pane.
-            <DropdownMenu.Root>
-              <Tooltip label={t('compilation.more')}>
-                <DropdownMenu.Trigger className='ui-icon-button' aria-label={`${t('compilation.more')}: ${current.name}`}>
-                  <MoreHorizontal size={16} aria-hidden='true' />
-                </DropdownMenu.Trigger>
-              </Tooltip>
-              <DropdownMenu.Portal>
-                <DropdownMenu.Content className='focus-menu' align='end' sideOffset={4} collisionPadding={8} onEscapeKeyDown={event => event.stopPropagation()}>
-                  {addToFocus && (
-                    <DropdownMenu.Item onSelect={addToFocus}>
-                      <LayoutGrid size={14} aria-hidden='true' />
-                      <span>{t('focus.addTo')}</span>
-                    </DropdownMenu.Item>
-                  )}
-                  {writable && (
-                    <>
-                      <DropdownMenu.Item
-                        disabled={disabled}
-                        onSelect={() => setDialog('edit')}
-                      >
-                        <Pencil size={14} aria-hidden='true' />
-                        <span>{t('screen.editRow')}</span>
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Item disabled={disabled} onSelect={() => void copy()}>
-                        <Copy size={14} aria-hidden='true' />
-                        <span>{t('compilation.copy')}</span>
-                      </DropdownMenu.Item>
-                      {move && (
-                        <DropdownMenu.Item disabled={disabled} onSelect={move}>
-                          <FolderInput size={14} aria-hidden='true' />
-                          <span>{t('compilation.move')}</span>
-                        </DropdownMenu.Item>
-                      )}
-                      <DropdownMenu.Item
-                        disabled={disabled}
-                        onSelect={() => setDialog('delete')}
-                      >
-                        <Trash2 size={14} aria-hidden='true' />
-                        <span>{t('compilation.delete')}</span>
-                      </DropdownMenu.Item>
-                    </>
-                  )}
-                </DropdownMenu.Content>
-              </DropdownMenu.Portal>
-            </DropdownMenu.Root>
-          )}
-          {trailing}
-        </>
-      ),
+      // The compilation's own properties: its ⋯ in the title row. The lone pane's menu and ✕ end the toolbar row.
+      menu: <CompilationActionsMenu name={current.name} disabled={disabled} writable={writable} onStudy={writable ? () => void startStudy() : undefined} onAddToOutline={outlines?.canAdd(notebookId) && writable && compilation.note ? () => outlines.add({ ...compilation.note!, content: compilation.note!.content ?? '' }) : undefined} onAddToFocus={addToFocus} onRename={rename(current)} onEdit={() => setDialog('edit')} onCopy={() => void copy()} onMove={move} onDelete={() => setDialog('delete')} />,
+      trailing,
       onSort: (sort: NonNullable<Extract<CompilationRow, { kind: 'dynamic'; }>['sort']>) => current.kind === 'dynamic' && change({ ...current, sort }),
       onEditOrder: current.kind === 'dynamic' && writable ? () => setDialog('order') : undefined,
       onArrange: current.kind === 'custom' && writable ? () => setDialog('arrange') : undefined,
       onRename: rename(current),
       onCreateNote: actions.createNote,
     };
-    // The 白板 page draws every compilation it lists as a board, a book holding board data too. In a Focus pane, Focus being top-level only, a Focus compilation reads as a book.
-    if ((frame === 'pane' ? nestedDisplay(current.view) : current.view) === 'book' && !page) return <CompilationBook {...common} focusPane={frame === 'pane' ? { active } : undefined} />;
+    // The 白板 page draws every compilation it lists as a board, a book holding board data too. A `focus` arrangement reads as a book until
+    // the Notes page shows a compilation's own Focus.
+    if (shownView(current.view) === 'book' && !page) return <CompilationBook {...common} focusPane={frame === 'pane' ? { active } : undefined} />;
     if (page || shownView(current.view) === 'board') {
       // A board draws its items where the file places them; its status filter does not apply, and on a phone it is for looking.
       const createInSource = () => {
@@ -396,7 +333,7 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
       const context = current.kind === 'custom' ? { notebookId: current.notebookId, folder: '' } : createLaneNoteContext(current, notebooks);
       const cardNote: BoardCardNote | undefined = actions.createBoardNote && context ? { create: () => actions.createBoardNote!({ ...context, notebookId: context.notebookId ?? current.notebookId }), live: actions.newNotesLive?.(context.notebookId ?? current.notebookId) ?? false, open: host.openCreated((note: NoteListItem) => onOpenNote(note)), hold: compilation.hold } : undefined;
       const edit = drawn === current ? change : (next: CompilationRow) => change({ ...next, view: current.view });
-      const board = <CompilationBoard row={drawn} notebooks={notebooks} assets={assets} assetsLoading={assetsLoading} folders={folders} onOpen={host.openCard(open)} disabled={disabled} readOnly={common.readOnly} facets={common.facets} extra={common.extra} onStudy={common.onStudy} onView={common.onView} onAdd={common.onAdd} onEditOrder={common.onEditOrder} onArrange={common.onArrange} onRename={common.onRename} onCreateInSource={createInSource} onChange={writable ? edit : undefined} hideQuery lead={lead} reveal={host.reveal} drawer={page ? host.panelNote ? { panel: host.panelNote } : {} : undefined} cardNote={cardNote} />;
+      const board = <CompilationBoard row={drawn} notebooks={notebooks} assets={assets} assetsLoading={assetsLoading} folders={folders} onOpen={host.openCard(open)} disabled={disabled} readOnly={common.readOnly} facets={common.facets} menu={common.menu} trailing={common.trailing} onView={common.onView} onAdd={common.onAdd} onEditOrder={common.onEditOrder} onArrange={common.onArrange} onRename={common.onRename} onCreateInSource={createInSource} onChange={writable ? edit : undefined} lead={lead} reveal={host.reveal} drawer={page ? host.panelNote ? { panel: host.panelNote } : {} : undefined} cardNote={cardNote} />;
       return host.withPanel(board, current);
     }
     return (

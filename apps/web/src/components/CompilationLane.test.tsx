@@ -14,6 +14,7 @@ import type { NotebookConfig } from '../lib/types.js';
 import { setNoteQueryScope } from '../lib/use-note-queries.js';
 import type { StudyController } from '../lib/use-study-workspace.js';
 import { CompilationLane } from './CompilationLane.js';
+import { chooseDisplay, chooseListOption } from './compilation-test-helpers.js';
 
 /** Which note slots are near the part in view; every one unless a test says otherwise. */
 const nearSlots = vi.hoisted(() => ({ all: true, slots: new Set<string>() }));
@@ -89,9 +90,11 @@ it('read-only: renders cards and scroll buttons but no editing controls', async 
   await waitFor(() => expect(screen.getByText('Note A')).toBeInTheDocument());
   expect(screen.getByLabelText('Scroll left: Pinned')).toBeInTheDocument();
   expect(screen.getByLabelText('Scroll right: Pinned')).toBeInTheDocument();
-  expect(screen.queryByLabelText('Filters and sorting: Pinned')).not.toBeInTheDocument();
-  expect(screen.queryByLabelText('View size: Pinned')).not.toBeInTheDocument();
-  expect(screen.queryByLabelText('Start studying: Pinned')).not.toBeInTheDocument();
+  expect(screen.queryByRole('combobox', { name: 'Display: Pinned' })).not.toBeInTheDocument();
+  // Its list opens for looking, without the controls that change it.
+  fireEvent.click(screen.getByRole('button', { name: 'Show list' }));
+  expect(within(screen.getByRole('dialog', { name: 'List' })).getByRole('button', { name: 'Note A' })).toBeInTheDocument();
+  expect(screen.queryByRole('group', { name: /^List controls/ })).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Add item: Pinned')).not.toBeInTheDocument();
   expect(document.querySelector('.screen-card-header[data-drag]')).toBeNull();
   expect(screen.queryByLabelText('Unpin: Note A')).not.toBeInTheDocument();
@@ -110,12 +113,18 @@ it('offers the order editor on a writable dynamic compilation only', async () =>
   const onEditOrder = vi.fn();
   const dynamic: CompilationRow = { id: 'row-2', path: 'notes/nb1/live.compilation.yml', name: 'Live', view: 'small', notebookId: 'nb1', kind: 'dynamic', source: { kind: 'folder', path: 'notes/nb1', recursive: true, notebookId: 'nb1' } };
   const { rerender } = render(lane({ row: dynamic, onEditOrder }), { wrapper });
-  fireEvent.click(await screen.findByLabelText('Edit order: Live'));
-  expect(onEditOrder).toHaveBeenCalledTimes(1);
-  rerender(lane({ row: dynamic, onEditOrder, readOnly: true }));
-  expect(screen.queryByLabelText('Edit order: Live')).not.toBeInTheDocument();
-  rerender(lane({ onEditOrder }));
+  await screen.findByText('Note A');
   expect(screen.queryByLabelText(/Edit order/)).not.toBeInTheDocument();
+  await chooseListOption('Live', 'Edit order');
+  expect(onEditOrder).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('dialog', { name: 'List' })).not.toBeInTheDocument();
+  rerender(lane({ row: dynamic, onEditOrder, readOnly: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Show list' }));
+  expect(screen.queryByRole('button', { name: 'List options: Live' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Close list' }));
+  rerender(lane({ onEditOrder }));
+  fireEvent.click(screen.getByRole('button', { name: 'Show list' }));
+  expect(screen.queryByRole('button', { name: 'List options: Pinned' })).not.toBeInTheDocument();
 });
 
 const compilationView = (width: string, props: Partial<Parameters<typeof CompilationLane>[0]> = {}) => createElement('div', { className: 'compilation-view', style: { width } }, lane(props));
@@ -168,12 +177,11 @@ it('switches layout when the compilation is resized across 560px without writing
   expect(vi.mocked(fetch).mock.calls.slice(requests).filter(([, init]) => init?.method && init.method !== 'GET')).toEqual([]);
 });
 
-it('offers the whiteboard in the arrangement switch where it offered the graph', () => {
+it('offers the whiteboard in the display Select where it offered the graph', async () => {
   const onView = vi.fn();
   render(lane({ row, onView }), { wrapper });
-  const tabs = within(screen.getByRole('group', { name: 'View size: Pinned' }));
-  expect(tabs.getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Thumbnail', 'Small', 'Medium', 'Book', 'Whiteboard']);
-  fireEvent.click(tabs.getByRole('button', { name: 'Whiteboard' }));
+  expect(screen.getByRole('combobox', { name: 'Display: Pinned' })).toHaveTextContent('Lane · Thumbnail');
+  await chooseDisplay('Pinned', 'Whiteboard');
   expect(onView).toHaveBeenCalledWith('board');
 });
 
@@ -322,10 +330,13 @@ it('moves a card across a divider into the next chapter, and a divider alone, wi
 it('offers Arrange contents on a writable custom compilation', async () => {
   const onArrange = vi.fn();
   const { rerender } = render(lane({ row: chaptered, onArrange }), { wrapper });
-  fireEvent.click(await screen.findByRole('button', { name: 'Arrange contents: Pinned' }));
+  await screen.findByText('Note A');
+  expect(screen.queryByRole('button', { name: /Arrange contents/ })).not.toBeInTheDocument();
+  await chooseListOption('Pinned', 'Arrange contents');
   expect(onArrange).toHaveBeenCalledTimes(1);
   rerender(lane({ row: chaptered, onArrange, readOnly: true }));
-  expect(screen.queryByRole('button', { name: /Arrange contents/ })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Show list' }));
+  expect(screen.queryByRole('button', { name: 'List options: Pinned' })).not.toBeInTheDocument();
 });
 
 it("shows an anchored note card as its heading's section, titled with the heading, and opens zoom at the heading from it", async () => {
@@ -352,8 +363,9 @@ it('shows a compilation item as one card naming it, its display and its count, w
   expect(card('nest').querySelector('.compilation-inline-body')).toBeNull();
   expect(within(card('nest')).queryByRole('textbox')).toBeNull();
   expect(card('nest')).not.toHaveTextContent('arrangement');
-  // The note beside it still edits in place.
-  await editorOf('notes/nb1/a.md');
+  // The note beside it still reads as a card, with no editor either.
+  expect(card(itemA.id)).toHaveTextContent('Note A');
+  expect(within(card(itemA.id)).queryByRole('textbox')).toBeNull();
   fireEvent.click(within(card('nest')).getByRole('button', { name: 'Inner' }));
   expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ path: inner.path }), expect.objectContaining({ title: 'Inner' }));
 });

@@ -19,6 +19,8 @@ export interface BookContentsProps {
   loadingMore: boolean;
   onLoadMore: () => void;
   onJump: (anchor: string) => void;
+  /** Whether the list ends with 「＋ 新增一節」; a whiteboard's list has no body to put a new section in. */
+  addRow?: boolean;
 }
 
 interface ContentsDragItem {
@@ -47,7 +49,7 @@ function contentsGroups(entries: readonly BookEntry[], dragItems: ReadonlyMap<st
  * The contents keep the entry in view visible. Each entry jumps to its section; an orderable entry is dragged by its
  * whole row once the pointer moves (a long press on touch), or moved one place with Alt+Up/Down.
  */
-export function BookContents({ entries, dragItems, active, hasMore, loadingMore, onLoadMore, onJump }: BookContentsProps) {
+export function BookContents({ entries, dragItems, active, hasMore, loadingMore, onLoadMore, onJump, addRow = true }: BookContentsProps) {
   const { t } = useTranslation();
   const nav = useRef<HTMLElement>(null);
   const move = useCompilationMove();
@@ -89,7 +91,7 @@ export function BookContents({ entries, dragItems, active, hasMore, loadingMore,
         <ol>{contentsGroups(entries, dragItems).map(({ entry, dragItem, sections }) => dragItem ? <SortableContentsRow key={entry.anchor} entry={entry} dragItem={dragItem} sections={sections} render={jump} /> : <li key={entry.anchor} data-level={entry.level} data-heading={entry.heading || undefined}>{jump(entry)}</li>)}</ol>
       </SortableContext>
       {hasMore && <Button type='button' className='compilation-book-load-more' disabled={loadingMore} onClick={onLoadMore}>{t('book.loadMore')}</Button>}
-      <InsertEnd place='contents' />
+      {addRow && <InsertEnd place='contents' />}
     </nav>
   );
 }

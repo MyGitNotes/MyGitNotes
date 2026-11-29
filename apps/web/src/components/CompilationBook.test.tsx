@@ -16,6 +16,7 @@ import type { NotebookConfig } from '../lib/types.js';
 import { setNoteQueryScope } from '../lib/use-note-queries.js';
 import type { StudyController } from '../lib/use-study-workspace.js';
 import { CompilationBook } from './CompilationBook.js';
+import { openMenu } from './compilation-test-helpers.js';
 import { FoldedBookDots } from './FoldedNoteDots.js';
 
 const flushEditors = vi.fn<(keys?: readonly string[]) => Promise<boolean>>();
@@ -418,11 +419,11 @@ it('moves the contents into a drawer behind a Contents button: choosing an entry
 });
 
 /** The Notes page's side of the list column, and a book in a Focus pane beside it. */
-function ColumnPage({ available = true, active = true, inPane = true, folded = false, bookRow = row }: { available?: boolean; active?: boolean; inPane?: boolean; /** The column is folded to its dots, as the Notes page does at the Focus's top left. */ folded?: boolean; bookRow?: CompilationRow; }) {
+function ColumnPage({ available = true, active = true, inPane = true, folded = false, bookRow = row, writable = false }: { available?: boolean; active?: boolean; inPane?: boolean; /** The column is folded to its dots, as the Notes page does at the Focus's top left. */ folded?: boolean; bookRow?: CompilationRow; writable?: boolean; }) {
   const column = useBookColumn(available);
   const dots = folded && column.book ? column.book.dots : null;
   const body = folded ? dots && createElement(FoldedBookDots, dots) : column.book && createElement(Fragment, null, createElement('button', { type: 'button', onClick: column.book.onClose }, 'Close contents'), createElement('div', { ref: column.contentsRef }));
-  return createElement(BookColumnProvider, { value: column.value }, createElement('aside', { 'aria-label': 'List column', 'data-title': column.book?.title ?? '', 'data-showing': column.book ? 'contents' : '' }, body), book({ row: bookRow, focusPane: inPane ? { active } : undefined }));
+  return createElement(BookColumnProvider, { value: column.value }, createElement('aside', { 'aria-label': 'List column', 'data-title': column.book?.title ?? '', 'data-showing': column.book ? 'contents' : '' }, body), book({ row: bookRow, focusPane: inPane ? { active } : undefined, readOnly: !writable, onAdd: () => {} }));
 }
 const listColumn = () => screen.getByRole('complementary', { name: 'List column' });
 
@@ -461,6 +462,57 @@ it('closes the contents for the note list from the column, brings them back from
   view.rerender(createElement(ColumnPage));
   await waitFor(() => expect(listColumn()).toHaveAttribute('data-showing', 'contents'));
   expect(within(listColumn()).getByRole('navigation', { name: 'Contents' })).toBeInTheDocument();
+});
+
+// Owner decision A1 (2026-11-29): the list's controls go with the list. On the Notes page the list column holds the contents, so the
+// status, 「＋ 加入」 and the list's ⋯ sit there under its header, before the contents; nothing of them stays in the book's header.
+it('puts the list controls in the list column with the contents, before them, and none in the book', async () => {
+  render(createElement(ColumnPage, { writable: true }), { wrapper });
+  const contents = await within(listColumn()).findByRole('navigation', { name: 'Contents' });
+  const controls = within(listColumn()).getByRole('group', { name: 'List controls: Reading' });
+  expect(controls.nextElementSibling).toBe(contents);
+  expect(within(controls).getAllByRole('button').map(button => button.getAttribute('aria-label') ?? button.textContent)).toEqual(['Status: All', 'Add item: Reading']);
+  expect(screen.getAllByRole('group', { name: /^List controls/ })).toHaveLength(1);
+  expect(document.querySelector('.screen-lane-header .compilation-list-button')).toBeNull();
+});
+
+// Owner decision C1: folded, the list column keeps its expand button and dots; the list's controls fold away with the list, and the book
+// gains no button for them.
+it('folds the list controls away with the list column, leaving nothing of them in the book', async () => {
+  render(createElement(ColumnPage, { writable: true, folded: true }), { wrapper });
+  await waitFor(() => expect(within(listColumn()).getByRole('list', { name: 'Sections of the book' })).toBeInTheDocument());
+  expect(screen.queryByRole('group', { name: /^List controls/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Show contents' })).not.toBeInTheDocument();
+});
+
+// Owner decision B1: a book in a Focus tab opens its contents from the first button of its title row; the drawer is headed as the list
+// column is, with the list's controls under its name.
+it('opens the contents of a book in a tab from the first button of its title row, the drawer headed by the name, count and list controls', async () => {
+  render(createElement(ColumnPage, { active: false, writable: true }), { wrapper });
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Chapter One' })).toBeInTheDocument());
+  const title = document.querySelector<HTMLElement>('.screen-lane-heading')!;
+  expect(title.querySelector('button')).toBe(within(title).getByRole('button', { name: 'Show contents' }));
+  fireEvent.click(within(title).getByRole('button', { name: 'Show contents' }));
+  const drawer = screen.getByRole('dialog', { name: 'Contents' });
+  expect(within(drawer).getByRole('heading', { name: /^Reading/ })).toHaveTextContent('Reading3 items');
+  const controls = within(drawer).getByRole('group', { name: 'List controls: Reading' });
+  expect(controls.nextElementSibling).toBe(within(drawer).getByRole('navigation', { name: 'Contents' }));
+});
+
+// Owner decision P1/P2: on a phone the title row has no room for the 目錄 button, so it stays in the book's bar with Continuous/Paged; its
+// drawer is headed as on a desktop, the list's controls under the name.
+it('keeps the contents button in the book bar on a phone, and its drawer headed with the list controls (phone)', async () => {
+  phone();
+  render(book({ readOnly: false }), { wrapper });
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Chapter One' })).toBeInTheDocument());
+  expect(document.querySelector('.screen-lane-heading .compilation-list-button')).toBeNull();
+  const bar = document.querySelector<HTMLElement>('.compilation-book-bar')!;
+  expect(within(bar).getByRole('group', { name: 'Reading mode' })).toBeInTheDocument();
+  fireEvent.click(within(bar).getByRole('button', { name: 'Show contents' }));
+  const drawer = screen.getByRole('dialog', { name: 'Contents' });
+  expect(within(drawer).getByRole('heading', { name: /^Reading/ })).toBeInTheDocument();
+  expect(within(drawer).getByRole('group', { name: 'List controls: Reading' })).toBeInTheDocument();
+  expect(within(document.querySelector<HTMLElement>('.screen-lane-heading')!).getByRole('combobox', { name: 'Display: Reading' })).toBeInTheDocument();
 });
 
 it('opens the contents of a book in another pane as a drawer, so its width stays when its pane becomes active', async () => {
@@ -1031,10 +1083,13 @@ it('pages a chapter heading with all its items as one page, and turns to the pag
   expect(contentsButtons().filter(entry => entry.getAttribute('aria-current') === 'location').map(entry => entry.textContent)).toEqual(['Internal meetings']);
 });
 
-it('offers Arrange contents in the book of a writable custom compilation', async () => {
+it('offers Arrange contents in the list ⋯ over the contents of a writable custom compilation', async () => {
   const onArrange = vi.fn();
   render(book({ row: chapteredRow, readOnly: false, onArrange }), { wrapper });
-  fireEvent.click(await screen.findByRole('button', { name: 'Arrange contents: Reading' }));
+  const controls = await screen.findByRole('group', { name: 'List controls: Reading' });
+  expect(controls.nextElementSibling).toBe(screen.getByRole('navigation', { name: 'Contents' }));
+  openMenu(within(controls).getByRole('button', { name: 'List options: Reading' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Arrange contents' }));
   expect(onArrange).toHaveBeenCalledTimes(1);
 });
 
