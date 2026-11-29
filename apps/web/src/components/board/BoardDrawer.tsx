@@ -129,7 +129,7 @@ export function BoardDrawer({ row, placed, selection, notebooks, adding, folded,
       </ul>
       {hasMore && !loadingMore && !found.loading && <button type='button' className='ui-button ui-button-small board-drawer-more' onClick={loadMore}>{t('board.drawerMore')}</button>}
       {found.loading || loadingMore ? <LoadingStatus className='board-drawer-hint'>{t('notes.loading')}</LoadingStatus> : !rows.length && <p className='board-drawer-hint'>{t('board.drawerEmpty')}</p>}
-      <p className='board-drawer-foot'>{source ? t(source.kind === 'tag' ? 'board.drawerTag' : 'board.drawerFolder', { name: source.name }) : t('board.drawerHint')}</p>
+      <p className='board-drawer-foot'>{!source ? t('board.drawerHint') : source.kind === 'filter' ? t('board.drawerFilter') : t(source.kind === 'tag' ? 'board.drawerTag' : 'board.drawerFolder', { name: source.name })}</p>
     </aside>
   );
 }

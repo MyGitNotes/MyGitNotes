@@ -50,9 +50,11 @@ export function CompilationListControls({ row, disabled, readOnly, notebooks, fa
   if (readOnly) return null;
   const query = row.study || { filter: 'all' as const, dueFirst: false };
   const statuses = noteQueryStatuses(notebooks, row.notebookId, Object.keys(facets?.[row.notebookId]?.statuses || {}));
-  const sorts = [...SORTS, ...(row.kind === 'dynamic' && (row.manualOrder?.length || row.sort?.field === 'manual') ? [['manual:asc', 'sort.manual'] as const] : [])];
   const sorted = row.kind === 'dynamic' ? `${row.sort?.field || 'title'}:${row.sort?.order || 'asc'}` : '';
-  const sortLabel = sorts.find(([value]) => value === sorted)?.[1] ?? 'sort.titleAsc';
+  // A `metadata.<key>` sort, set in the file, has no fixed option: it gets one named by its key, so the chip shows it.
+  const metadataKey = row.kind === 'dynamic' && row.sort?.field.startsWith('metadata.') ? row.sort.field.slice('metadata.'.length) : '';
+  const sorts: (readonly [string, string])[] = [...SORTS.map(([value, label]) => [value, t(label)] as const), ...(row.kind === 'dynamic' && (row.manualOrder?.length || row.sort?.field === 'manual') ? [['manual:asc', t('sort.manual')] as const] : []), ...(metadataKey ? [[sorted, t(row.kind === 'dynamic' && row.sort?.order === 'desc' ? 'sort.metadataDesc' : 'sort.metadataAsc', { key: metadataKey })] as const] : [])];
+  const sortLabel = sorts.find(([value]) => value === sorted)?.[1] ?? t('sort.titleAsc');
   const act = (run: (() => void) | undefined) =>
     run && (() => {
       onAction?.();
@@ -104,7 +106,7 @@ export function CompilationListControls({ row, disabled, readOnly, notebooks, fa
         </FilterPopover>
       )}
       {row.kind === 'dynamic' && !board && (
-        <FilterPopover label={t('browse.sortButton', { value: t(sortLabel) })} title={t('sort.select')}>
+        <FilterPopover label={t('browse.sortButton', { value: sortLabel })} title={t('sort.select')}>
           {close => (
             <>
               {sorts.map(([value, label]) => (
@@ -120,7 +122,7 @@ export function CompilationListControls({ row, disabled, readOnly, notebooks, fa
                     close();
                   }}
                 >
-                  <span>{t(label)}</span>
+                  <span>{label}</span>
                 </button>
               ))}
             </>

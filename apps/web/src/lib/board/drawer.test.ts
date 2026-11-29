@@ -63,8 +63,8 @@ describe('dynamicSource', () => {
     expect(dynamicSource({ ...base, source: { kind: 'tag', tag: '論文', notebookId: nb } }, [])).toEqual({ kind: 'tag', name: '論文' });
     expect(dynamicSource({ ...base, source: { kind: 'folder', path: 'notes/thesis/ch3', recursive: true, notebookId: nb } }, [{ id: nb, root: 'notes' }])).toEqual({ kind: 'folder', name: 'thesis/ch3' });
     expect(dynamicSource(custom('p', []), [])).toBeUndefined();
-    // A general filter names neither, so the drawer gives its plain hint.
-    expect(dynamicSource({ ...base, source: { kind: 'filter', tags: ['論文'], match: 'any', folders: [], recursive: true, status: 'doing', type: 'note', hidden: false, notebookId: nb } }, [])).toBeUndefined();
+    // A general filter names neither tag nor folder, but its cards still cannot be dragged in, so the drawer says they come from the filter.
+    expect(dynamicSource({ ...base, source: { kind: 'filter', tags: ['論文'], match: 'any', folders: [], recursive: true, status: 'doing', type: 'note', hidden: false, notebookId: nb } }, [])).toEqual({ kind: 'filter' });
   });
 });
 
