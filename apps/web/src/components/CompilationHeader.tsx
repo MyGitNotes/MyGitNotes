@@ -66,11 +66,18 @@ export function CompilationHeader({ row, count, disabled, readOnly, notebooks, f
     <header className='screen-lane-header'>
       <div className='screen-lane-heading'>
         {lead}
+        {/* As a Focus pane's header, one row: the description is the title's tooltip, not a paragraph under it. */}
         <h3>
           {onRename && !readOnly
             ? (
-              <Tooltip label={t('files.rename')}>
+              <Tooltip label={row.description || t('files.rename')} detail={row.description ? t('files.rename') : undefined}>
                 <button type='button' className='title-rename' disabled={disabled} onClick={onRename}>{row.name}</button>
+              </Tooltip>
+            )
+            : row.description
+            ? (
+              <Tooltip label={row.description}>
+                <span className='screen-lane-name' tabIndex={0}>{row.name}</span>
               </Tooltip>
             )
             : row.name}
@@ -198,7 +205,6 @@ export function CompilationHeader({ row, count, disabled, readOnly, notebooks, f
         )}
         {extra}
       </div>
-      {row.description && <p className='screen-lane-description'>{row.description}</p>}
     </header>
   );
 }
