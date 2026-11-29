@@ -6,8 +6,8 @@ import { useTranslation } from '../lib/i18n/index.js';
 
 const CHOICE_ICONS: Record<InsertChoice, ReactNode> = { note: <Plus aria-hidden='true' />, existing: <ArrowDownRight aria-hidden='true' />, chapter: <Heading aria-hidden='true' />, asset: <Play aria-hidden='true' /> };
 
-/** The one menu every insertion line and 「＋ 新增一節」 row opens, its trigger being the line or the row. */
-function InsertMenu({ at, side = 'bottom', children }: { at: InsertAt; /** A line between cards side by side spans the lane's height, so its menu opens beside it. */ side?: 'bottom' | 'right'; children: ReactNode; }) {
+/** The one menu every insertion line, 「＋ 新增一節」 row and the list's 「＋ 加入」 opens, its trigger being the line, the row or the button. */
+export function InsertMenu({ at, side = 'bottom', children }: { at: InsertAt; /** A line between cards side by side spans the lane's height, so its menu opens beside it. */ side?: 'bottom' | 'right'; children: ReactNode; }) {
   const { t } = useTranslation();
   const insert = useCompilationInsert();
   // A choice moves focus on (the chapter title field, a picker, the new note's editor); only a menu dismissed returns it to the line.

@@ -58,6 +58,9 @@ it('binds Focus actions in the compilation header and one optional format row im
   // The Focus pane's mode group, unchanged; the book's reading modes are a group of their own.
   expect(within(controls.getByRole('group', { name: 'Editor mode' })).getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Live Preview', 'Source', 'Split view']);
   expect(within(controls.getByRole('group', { name: 'Reading mode' })).getByRole('button', { name: 'Paged' })).toBeInTheDocument();
+  // Spec slice 4: the shared note toolbar is the Focus pane's without the commit status.
+  expect(controls.queryByRole('status')).toBeNull();
+  expect(controls.queryByText(/uncommitted|saved|commit/i)).toBeNull();
   const toggle = () => controls.getByRole('button', { name: 'Formatting toolbar' });
   const row = () => screen.queryAllByRole('toolbar', { name: 'Formatting toolbar' });
   expect(row()).toHaveLength(0);

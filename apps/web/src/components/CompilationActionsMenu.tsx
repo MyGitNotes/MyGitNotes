@@ -1,6 +1,6 @@
 import { Tooltip } from './Tooltip.js';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Copy, FolderInput, LayoutGrid, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
+import { Copy, FolderInput, GraduationCap, LayoutGrid, ListTree, MoreHorizontal, Pencil, TextCursorInput, Trash2 } from 'lucide-react';
 import { useTranslation } from '../lib/i18n/index.js';
 
 export interface CompilationActionsMenuProps {
@@ -9,17 +9,26 @@ export interface CompilationActionsMenuProps {
   disabled: boolean;
   /** Whether the file can be changed: edit, copy, move and delete need it. */
   writable: boolean;
+  /** Starts studying the compilation; absent where it cannot be studied. */
+  onStudy?: () => void;
+  /** Hangs the compilation in an outline; absent where no outline takes it. */
+  onAddToOutline?: () => void;
   onAddToFocus?: () => void;
+  /** Renames the compilation, as a click on its name does; absent when it cannot be renamed. */
+  onRename?: () => void;
   onEdit: () => void;
   onCopy: () => void;
   onMove?: () => void;
   onDelete: () => void;
 }
 
-/** The compilation's ⋯: what acts on the compilation itself rather than on its list or the note in view. */
-export function CompilationActionsMenu({ name, disabled, writable, onAddToFocus, onEdit, onCopy, onMove, onDelete }: CompilationActionsMenuProps) {
+/**
+ * The compilation's ⋯ in its title row: what acts on the compilation itself rather than on its list or the note in view, the rarely used
+ * among them too (study, the outline, Focus), then the file's own actions (rename, edit, copy, move, delete).
+ */
+export function CompilationActionsMenu({ name, disabled, writable, onStudy, onAddToOutline, onAddToFocus, onRename, onEdit, onCopy, onMove, onDelete }: CompilationActionsMenuProps) {
   const { t } = useTranslation();
-  if (!writable && !onAddToFocus) return null;
+  if (!writable && !onAddToFocus && !onStudy) return null;
   return (
     // Secondary actions share one menu so the header stays on one line in a narrow Focus pane.
     <DropdownMenu.Root>
@@ -30,6 +39,18 @@ export function CompilationActionsMenu({ name, disabled, writable, onAddToFocus,
       </Tooltip>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className='focus-menu' align='end' sideOffset={4} collisionPadding={8} onEscapeKeyDown={event => event.stopPropagation()}>
+          {onStudy && (
+            <DropdownMenu.Item onSelect={onStudy}>
+              <GraduationCap size={14} aria-hidden='true' />
+              <span>{t('study.start')}</span>
+            </DropdownMenu.Item>
+          )}
+          {onAddToOutline && (
+            <DropdownMenu.Item disabled={disabled} onSelect={onAddToOutline}>
+              <ListTree size={14} aria-hidden='true' />
+              <span>{t('outline.add')}</span>
+            </DropdownMenu.Item>
+          )}
           {onAddToFocus && (
             <DropdownMenu.Item onSelect={onAddToFocus}>
               <LayoutGrid size={14} aria-hidden='true' />
@@ -38,6 +59,13 @@ export function CompilationActionsMenu({ name, disabled, writable, onAddToFocus,
           )}
           {writable && (
             <>
+              {(onStudy || onAddToOutline || onAddToFocus) && <DropdownMenu.Separator />}
+              {onRename && (
+                <DropdownMenu.Item disabled={disabled} onSelect={onRename}>
+                  <TextCursorInput size={14} aria-hidden='true' />
+                  <span>{t('files.rename')}</span>
+                </DropdownMenu.Item>
+              )}
               <DropdownMenu.Item disabled={disabled} onSelect={onEdit}>
                 <Pencil size={14} aria-hidden='true' />
                 <span>{t('screen.editRow')}</span>

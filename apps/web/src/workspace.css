@@ -144,7 +144,8 @@
 .compilation-book-view { container: compilation-book / inline-size; position: relative; display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; margin-bottom: 0; }
 .compilation-book-view > .screen-lane-header { flex: none; }
 .compilation-book-bar { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; padding: 0 8px 6px; }
-.compilation-book-bar .compilation-book-contents-button { display: none; margin-inline-end: auto; }
+.compilation-book-view .compilation-book-contents-button { display: none; }
+.compilation-book-bar .compilation-book-contents-button { margin-inline-end: auto; }
 /* Continuous and paged reading: the book's own group of icon buttons, styled as a mode group (`.note-mode-group`) and set after the note's actions, never inside the editor's mode group. */
 .compilation-book-modes { flex: none; }
 .compilation-note-actions { display: contents; }
@@ -153,11 +154,14 @@
 .compilation-book-pager .ui-button { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; }
 .compilation-book-view[data-reading='paged'] .compilation-book { overscroll-behavior-x: contain; }
 .compilation-book-page-count { min-width: 5ch; font-variant-numeric: tabular-nums; text-align: center; color: var(--color-muted); }
-@media (max-width: 767px), (pointer: coarse) { .compilation-book-pager .ui-button, .compilation-book-bar .compilation-book-contents-button { min-height: 44px; } .compilation-book-modes > .toolbar-icon-button { width: 44px; height: 44px; } }
+@media (max-width: 767px), (pointer: coarse) { .compilation-book-pager .ui-button, .compilation-book-bar .compilation-book-contents-button { min-height: 44px; } .screen-lane-heading .compilation-list-button { width: 44px; height: 44px; } .compilation-book-modes > .toolbar-icon-button { width: 44px; height: 44px; } }
 .compilation-book-layout { display: grid; flex: 1 1 auto; grid-template-columns: minmax(160px, 240px) minmax(0, 1fr); gap: 16px; min-height: 0; }
 .compilation-book-contents { min-height: 0; overflow-y: auto; padding: 2px 4px 16px 8px; font-size: 13px; }
+/* Beside a wide book, the list's controls head its contents. */
+.compilation-book-aside { display: flex; flex-direction: column; gap: 6px; min-height: 0; min-width: 0; }
+.compilation-book-aside > .compilation-book-contents { flex: 1 1 auto; }
 .compilation-book-view[data-contents] .compilation-book-layout { grid-template-columns: minmax(0, 1fr); }
-.compilation-book-view:is([data-contents='drawer'], [data-contents='released']) .compilation-book-bar .compilation-book-contents-button { display: inline-flex; }
+.compilation-book-view:is([data-contents='drawer'], [data-contents='released']) .compilation-book-contents-button { display: inline-flex; }
 .compilation-book-contents ol { display: flex; flex-direction: column; gap: 1px; margin: 0; padding: 0; list-style: none; }
 .compilation-book-contents li[data-level='1'] { padding-inline-start: 14px; }
 .compilation-book-contents li[data-level='2'] { padding-inline-start: 28px; }
@@ -210,10 +214,18 @@
 .compilation-book-drawer { position: absolute; inset: 0; z-index: 20; display: flex; }
 .compilation-book-drawer-backdrop { position: absolute; inset: 0; background: color-mix(in srgb, var(--color-scrim) 40%, transparent); }
 .compilation-book-drawer-panel { position: relative; display: flex; flex-direction: column; gap: 4px; width: min(320px, 85%); height: 100%; padding: 8px; border: 1px solid var(--color-line); border-radius: 0 12px 12px 0; background: var(--color-surface); box-shadow: 0 8px 24px color-mix(in srgb, var(--color-scrim) 20%, transparent); }
-.compilation-book-drawer-close { align-self: flex-end; flex: none; }
+.compilation-book-drawer-header { display: flex; flex: none; align-items: center; gap: 8px; min-height: 36px; padding: 2px 2px 2px 8px; }
+.compilation-book-drawer-title { display: flex; flex: 1 1 auto; align-items: baseline; gap: 6px; min-width: 0; font-size: 14px; font-weight: 600; }
+.compilation-book-drawer-title > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compilation-book-drawer-title > small { flex: none; font-size: 11px; font-weight: 400; color: var(--color-muted); }
+.compilation-book-drawer-close { margin-left: auto; flex: none; }
+/* A compilation's list controls: the note list's chips, under the list's header wherever the list is (list column, drawer, beside the book). */
+.compilation-list-controls { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; padding: 4px 4px 8px; border-bottom: 1px solid var(--workspace-divider); }
+.compilation-list-controls .compilation-list-more { margin-left: auto; width: 28px; height: 28px; }
+.browse-book-contents > .compilation-list-controls { margin: 0 -6px 4px; padding: 2px 12px 10px 10px; }
 .compilation-book-drawer-panel > .compilation-book-contents { flex: 1 1 auto; }
 /* Under 720px (the compilation's own width, in zoom or in a Focus pane) the contents list gives its column to the book and opens as a drawer from the Contents button. */
-@container compilation-book (max-width: 719px) { .compilation-book-layout { grid-template-columns: minmax(0, 1fr); } .compilation-book-layout > .compilation-book-contents { display: none; } .compilation-book-bar .compilation-book-contents-button { display: inline-flex; } .compilation-book { padding-right: calc(var(--overview-rail-space, 0px) + min(8px, var(--overview-rail-space, 0px))); } }
+@container compilation-book (max-width: 719px) { .compilation-book-layout { grid-template-columns: minmax(0, 1fr); } .compilation-book-layout > .compilation-book-aside { display: none; } .compilation-book-view .compilation-book-contents-button { display: inline-flex; } .compilation-book { padding-right: calc(var(--overview-rail-space, 0px) + min(8px, var(--overview-rail-space, 0px))); } }
 /* Narrow lane: under 560px of the compilation's own width, never the viewport's, cards list top to bottom at the lane's width, scrolling vertically; their height still follows the size. 560 is LANE_VERTICAL_BELOW in lib/use-lane-orientation.ts, which picks the matching behavior. */
 @container compilation (width < 560px) { .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .screen-lane-strip { flex-direction: column; overflow-x: hidden; overflow-y: auto; } .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .screen-card-slot { flex: none; width: 100%; } .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .screen-card-content { flex: none; height: var(--screen-content-height); } }
 .compilation-inline-body[data-layout='fill'] { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
@@ -222,30 +234,20 @@
 .screen-lane-dynamic { background: color-mix(in srgb, var(--color-primary) 3%, transparent); outline: 1px dashed color-mix(in srgb, var(--color-primary) 23%, transparent); outline-offset: 4px; }
 .screen-lane-header, .screen-lane-heading, .screen-lane-actions { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .screen-lane-header { justify-content: space-between; padding: 4px 8px; margin-bottom: 6px; gap: 6px 10px; flex-wrap: wrap; }
-.screen-lane-heading { flex: 1 1 180px; flex-wrap: wrap; gap: 6px; }
-.screen-lane-heading h3 { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.screen-lane-heading { flex: 1 1 100%; gap: 6px; }
+.screen-lane-heading h3 { min-width: 0; overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+/* The compilation's own properties end the title row, as a note's status and tags do in a Focus pane's header: the display switch and its ⋯. */
+.screen-lane-properties { display: flex; flex: none; align-items: center; gap: 3px; margin-left: auto; }
+.screen-lane-properties .ui-icon-button, .screen-lane-heading .compilation-list-button { width: 28px; height: 28px; }
+.select-trigger.screen-view-select { width: auto; min-width: 0; min-height: 28px; padding: 3px 8px; font-size: 12px; line-height: 18px; }
+.screen-lane-heading .compilation-list-button { flex: none; }
 .screen-count { font-size: 10px; color: var(--color-muted); }
 .screen-dynamic-label { display: inline-flex; align-items: center; gap: 5px; color: var(--color-primary); font-size: 10px; max-width: min(220px, 100%); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* The actions take the rest of their row and end at its right edge, as the note toolbar's do: the last of them, a lone pane's ✕, sits flush right however they wrap. */
 .screen-lane-actions { flex: 1 1 auto; justify-content: flex-end; gap: 3px; flex-wrap: wrap; max-width: 100%; }
-.screen-lane-query { display: contents; }
-.screen-lane-query-toggle.ui-icon-button, .screen-lane-sort > span { display: none; }
-.screen-lane-sort { display: inline-flex; flex: none; align-items: center; }
-/* The order editor sits beside the sort it sets, in the header and in the floating filters alike. */
-.screen-lane-sort-group { display: inline-flex; flex: none; align-items: center; gap: 2px; }
-.screen-lane-query[data-open='true'] .screen-lane-sort-group { display: flex; }
-.screen-lane-query[data-open='true'] .screen-lane-sort-group .screen-lane-sort { flex: 1 1 auto; min-width: 0; }
-.screen-lane-filter { display: inline-flex; flex: none; align-items: center; gap: 5px; margin-right: 7px; white-space: nowrap; font-size: 12px; }
-.screen-lane-filter .ui-control { flex: none; width: auto; min-width: 84px; max-width: 132px; min-height: 28px; padding: 4px 8px; font-size: 12px; line-height: 18px; }
+/* The second row is the Focus pane's note toolbar: it starts at the left edge, as in a Focus pane, and only the pane's ✕ goes right. */
+.screen-lane-header .screen-lane-actions > .focus-pane-note-actions:not(:empty) { margin-right: auto; }
 .screen-lane-actions .ui-icon-button { width: 28px; height: 28px; }
-.screen-sort-select { width: 140px; max-width: 100%; min-height: 28px; padding: 4px 8px; font-size: 12px; line-height: 18px; margin-right: 4px; }
-.screen-view-tabs { display: flex; align-items: center; gap: 2px; padding: 2px; margin-right: 4px; border-radius: 8px; background: var(--workspace-selection); }
-/* The header follows its own width, so a narrow Focus pane gets the compact controls a phone gets; opened filters float under it instead of reflowing its one line. */
-.screen-lane-header { container: compilation-header / inline-size; position: relative; }
-@container compilation-header (max-width: 760px) { .screen-lane-header .screen-view-tabs, .screen-lane-header .screen-lane-query { display: none; } .screen-lane-header .select-trigger.screen-view-select, .screen-lane-header .screen-lane-query-toggle.ui-icon-button { display: inline-flex; } .screen-lane-header .select-trigger.screen-view-select { width: auto; min-width: 0; } .screen-lane-header .screen-lane-query[data-open='true'] { position: absolute; top: calc(100% - 2px); right: 8px; z-index: 5; display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 220px; padding: 8px; border: 1px solid var(--color-line); border-radius: 8px; background: var(--color-surface); box-shadow: 0 4px 16px color-mix(in srgb, var(--color-scrim) 13%, transparent); } .screen-lane-header .screen-lane-query[data-open='true'] .screen-lane-filter { display: grid; grid-template-columns: auto minmax(0, 1fr); margin: 0; } .screen-lane-header .screen-lane-query[data-open='true'] .screen-lane-filter .ui-control, .screen-lane-header .screen-lane-query[data-open='true'] .screen-sort-select { width: 100%; min-width: 0; max-width: none; } }
-/* Reserve the bound editor's controls first; collapse the five arrangement buttons before the header needs a second line. */
-@container compilation-header (max-width: 1050px) { .screen-lane-actions:has(.focus-pane-note-actions) .screen-view-tabs { display: none; } .screen-lane-actions:has(.focus-pane-note-actions) .select-trigger.screen-view-select { display: inline-flex; width: auto; min-width: 0; } }
-.screen-view-tabs [aria-pressed='true'] { background: var(--color-surface); color: var(--color-primary); box-shadow: 0 1px 3px color-mix(in srgb, var(--color-scrim) 7%, transparent); }
 .screen-lane-strip { display: flex; gap: 10px; overflow-x: auto; overflow-y: hidden; padding: 2px 2px 0; min-height: 120px; }
 .screen-card-slot { flex: 0 0 var(--screen-card-width); width: var(--screen-card-width); max-width: 100%; min-width: 0; }
 .screen-card { position: relative; display: flex; flex-direction: column; border: 1px solid var(--workspace-divider); border-radius: 10px; background: var(--color-surface); overflow: hidden; box-shadow: 0 2px 4px color-mix(in srgb, var(--color-scrim) 1%, transparent); }
@@ -587,19 +589,11 @@
   .screen-board-meta { font-size: 9px; padding-bottom: 20px; }
   .screen-lane-header { gap: 4px; padding: 4px; }
   .screen-lane-actions { width: 100%; gap: 4px; }
-  .screen-lane-query-toggle.ui-icon-button { display: inline-flex; }
-  .screen-lane-query-toggle.is-active { color: var(--color-primary); background: var(--workspace-selection); }
   .screen-lane-actions .ui-icon-button { width: 44px; height: 44px; }
   .screen-lane-scroll.ui-icon-button { display: none; }
-  .screen-lane-query { display: none; }
-  .screen-lane-query[data-open='true'] { display: flex; flex: 1 1 100%; flex-direction: column; align-items: stretch; gap: 6px; order: 2; padding: 8px 0; }
-  .screen-lane-filter, .screen-lane-sort { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 8px; margin: 0; white-space: nowrap; }
-  .screen-lane-filter .ui-control, .screen-lane-sort .screen-sort-select { width: 100%; min-width: 0; max-width: none; margin: 0; font-size: 16px; }
-  .screen-lane-sort > span { display: inline; font-size: 12px; }
-  .screen-view-tabs { margin-right: 0; }
 
-  .screen-sort-select, .screen-lane-filter .ui-control { min-height: 44px; }
-  .screen-lane-heading { flex: 1 1 100%; }
+  .screen-lane-properties .ui-icon-button { width: 44px; height: 44px; }
+  .select-trigger.screen-view-select { min-height: 44px; }
   .screen-dynamic-label { max-width: 220px; }
   .workspace-dialog { padding: 18px; }
   .assets-main .workspace-page-actions { width: 100%; }

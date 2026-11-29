@@ -15,3 +15,15 @@ describe("the compilation header's actions", () => {
     expect(actions).toMatch(/justify-content:\s*flex-end/);
   });
 });
+
+// Spec slice 4 and the owner's frames A1/B1: the title row holds the compilation's own properties, the second row only the note toolbar.
+describe('the compilation header rows', () => {
+  it('gives the title row the whole first line, its properties at its right end', () => {
+    expect(rule('.screen-lane-heading')).toMatch(/flex:\s*1 1 100%/);
+    expect(rule('.screen-lane-properties')).toMatch(/margin-left:\s*auto/);
+  });
+
+  it('starts the note toolbar at the left edge of the second row, as in a Focus pane, leaving only the ✕ at the right', () => {
+    expect(rule('.screen-lane-header .screen-lane-actions > .focus-pane-note-actions:not(:empty)')).toMatch(/margin-right:\s*auto/);
+  });
+});

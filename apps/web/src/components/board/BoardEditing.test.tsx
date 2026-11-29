@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { compilationChapters, type CompilationFile, parseCompilation } from '@mygitnotes/core/compilation';
 import { editing, openExample, resetBoardTest, save } from './board-test-helpers.js';
+import { chooseDisplay, chooseListOption } from '../compilation-test-helpers.js';
 
 // A book's note sections read here, far from view: their editors are the compilation tests' concern.
 vi.mock('../../lib/near-viewport.js', async importOriginal => ({ ...await importOriginal<typeof import('../../lib/near-viewport.js')>(), useNearViewport: () => false }));
@@ -89,7 +90,7 @@ describe('editing the board', () => {
     expect(chapters(file)).toEqual(['一、問題: n2', '二、德性知識論: n3 n4 n5 n1']);
     expect(file.board?.cards).toContainEqual({ item: 'n1', x: 424, y: 56 });
     expect(within(screen.getByRole('group', { name: '二、德性知識論' })).getByRole('button', { name: /^第三章導論/ })).toBeInTheDocument();
-    fireEvent.click(within(screen.getByRole('group', { name: 'View size: 第三章：德性與依據' })).getByRole('button', { name: 'Book' }));
+    await chooseDisplay('第三章：德性與依據', 'Book');
     const contents = await screen.findByRole('navigation', { name: 'Contents' });
     await waitFor(() => expect([...contents.querySelectorAll('.compilation-book-jump')].map(button => button.textContent)).toEqual(['一、問題', '依據關係的因果條件', '二、德性知識論', '德性與能力的區分', 'Sosa 2007 第三講', 'gone.md', '第三章導論']));
   });
@@ -175,7 +176,7 @@ describe('editing the board', () => {
     await ready();
     drag(at('n3'), [370, 60], [450, 160]);
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByRole('button', { name: 'Arrange contents: 第三章：德性與依據' }));
+    await chooseListOption('第三章：德性與依據', 'Arrange contents');
     const dialog = await screen.findByRole('dialog', { name: 'Arrange contents: 第三章：德性與依據' });
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Remove chapter heading (items stay): 一、問題' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));

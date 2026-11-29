@@ -8,6 +8,7 @@ import { cameraAt } from '../../lib/board/zoom.js';
 import { installPopGuard } from '../../lib/pop-guard.js';
 import { boardsQuery, boardsRoute } from '../../lib/routes.js';
 import { editing, example, note, openBoard, resetBoardTest, router, save, thesisNotes } from './board-test-helpers.js';
+import { chooseDisplay } from '../compilation-test-helpers.js';
 
 vi.mock('../../lib/note-editing.js', async importOriginal => ({ ...await importOriginal<typeof import('../../lib/note-editing.js')>(), useEditorRegistry: () => () => () => {}, useNoteEditing: () => editing }));
 /** The hosted editor a Focus pane uses, standing in for the whole editor: what it was asked to edit, and a field to type in. */
@@ -194,7 +195,8 @@ describe('the 白板 page draws every compilation it lists as a board', () => {
   it('writes the book chosen there with a board section, so the compilation stays listed, and opens it in zoom', async () => {
     const fresh = 'version: 1\nid: fresh\ntitle: 未命名白板\narrangement: board\nitems: []\n';
     openBoard({ path: 'notes/thesis/untitled.compilation.yml', notebookId: 'thesis', raw: fresh, notes: [], view: { frame: 'page', sidePanel, url: boardsRoute('thesis', 'notes/thesis/untitled.compilation.yml') } });
-    fireEvent.click(await screen.findByRole('button', { name: 'Book' }));
+    await screen.findByRole('combobox', { name: 'Display: 未命名白板' });
+    await chooseDisplay('未命名白板', 'Book');
     await waitFor(() => expect(router.location!.pathname).toBe('/notebooks/thesis/notes/untitled.compilation.yml'));
     expect(new URLSearchParams(router.location!.search).get('returnTo')).toBe(boardsRoute('thesis'));
     const written = save.mock.lastCall![1];
@@ -228,12 +230,12 @@ describe('around the side panel', () => {
     fireEvent.click(await card('n1'));
     await findPanel();
     flush.mockResolvedValueOnce(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Book' }));
+    await chooseDisplay('第三章：德性與依據', 'Book');
     await waitFor(() => expect(flush).toHaveBeenLastCalledWith([`thesis:${INTRO}`]));
     await new Promise(resolve => setTimeout(resolve, 400));
     expect(document.querySelector('.compilation-view')).toHaveAttribute('data-arrangement', 'board');
     expect(save).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Book' }));
+    await chooseDisplay('第三章：德性與依據', 'Book');
     await waitFor(() => expect(document.querySelector('.compilation-view')).toHaveAttribute('data-arrangement', 'book'));
   });
 
@@ -241,7 +243,7 @@ describe('around the side panel', () => {
     save.mockRejectedValueOnce(new Error('disk full'));
     open();
     await card('n1');
-    fireEvent.click(screen.getByRole('button', { name: 'Book' }));
+    await chooseDisplay('第三章：德性與依據', 'Book');
     await screen.findByText('disk full');
     expect(router.location!.pathname).toBe('/boards');
   });
