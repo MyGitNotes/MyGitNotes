@@ -1,7 +1,7 @@
 import { type FocusEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Point, Rect } from '../../lib/board/geometry.js';
 import { readBoardCamera, saveBoardCamera } from '../../lib/board/storage.js';
-import { BOARD_ZOOM_MIN, type Camera, cameraAt, cameraCentre, fitCamera, type Size, steppedZoom, zoomAround } from '../../lib/board/zoom.js';
+import { BOARD_FIT_RANGE, BOARD_ZOOM_MIN, type Camera, cameraAt, cameraCentre, fitCamera, PHONE_FIT_RANGE, type Size, steppedZoom, zoomAround } from '../../lib/board/zoom.js';
 
 /** A press that moves farther than this, in CSS px, pans instead of clicking. */
 const PAN_THRESHOLD = 4;
@@ -24,12 +24,12 @@ export interface BoardCamera {
 }
 
 /**
- * The camera of one board: it opens fitted to the content (60%–100%) unless this device saved one for the board, and
+ * The camera of one board: it opens fitted to the content (60%–100%; on a phone, all of it) unless this device saved one for the board, and
  * it pans by a drag (any button but the right one, one finger on a phone), by scrolling or two trackpad fingers, and
  * zooms by Mod+wheel, a trackpad or two-finger pinch around the pointer, or the zoom control. The camera is saved
  * per device, as the board point at the viewport's centre, so another window size shows the same place.
  */
-export function useBoardCamera({ board, bounds, loaded }: { /** The board's key on this device: notebook and path. */ board: string; bounds?: Rect; /** Whether every card is known, so the first fit sees the whole board. */ loaded: boolean; }): BoardCamera {
+export function useBoardCamera({ board, bounds, loaded, phone = false }: { /** The board's key on this device: notebook and path. */ board: string; bounds?: Rect; /** Whether every card is known, so the first fit sees the whole board. */ loaded: boolean; /** A phone opens the whole board in view; elsewhere, a narrow Focus pane too, it opens readable. */ phone?: boolean; }): BoardCamera {
   const viewport = useRef<HTMLDivElement>(null!);
   const [size, setSize] = useState<Size>({ width: 0, height: 0 });
   const [state, setState] = useState<{ camera: Camera; animated: boolean; } | null>(null);
@@ -54,12 +54,14 @@ export function useBoardCamera({ board, bounds, loaded }: { /** The board's key 
   const [placedFor, setPlacedFor] = useState<string>();
   useLayoutEffect(() => {
     if (placedFor === board || !loaded || size.width <= 0 || size.height <= 0) return;
-    const saved = readBoardCamera(board);
+    // A camera below the smallest zoom a person can choose was saved from the narrow-pane fit of 0.51.0, never chosen: the board fits again.
+    const stored = readBoardCamera(board);
+    const saved = stored && (phone || stored.zoom >= BOARD_ZOOM_MIN) ? stored : undefined;
     /* eslint-disable react/set-state-in-effect -- The first camera needs the measured viewport, known only after layout. */
-    setState({ camera: saved ? cameraAt(saved, saved.zoom, size) : fitCamera(bounds, size, undefined, FIT_MARGIN, FIT_TOP), animated: false });
+    setState({ camera: saved ? cameraAt(saved, saved.zoom, size) : fitCamera(bounds, size, phone ? PHONE_FIT_RANGE : BOARD_FIT_RANGE, FIT_MARGIN, FIT_TOP), animated: false });
     setPlacedFor(board);
     /* eslint-enable react/set-state-in-effect */
-  }, [board, bounds, loaded, size, placedFor]);
+  }, [board, bounds, loaded, size, placedFor, phone]);
 
   // Saved shortly after the camera stops moving.
   useEffect(() => {
