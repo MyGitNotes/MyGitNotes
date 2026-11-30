@@ -70,7 +70,7 @@ const query = () => compilationsQuery(at.location!.search);
  * Opens the 合輯 page at `url`, its compilation files and notes answered by a stubbed fetch: `files` are the notebook's compilations (the
  * listing and their reads), `notes` every note a lookup or a member query finds.
  */
-function openPage(url: string, { files = [book, other], notes = [noteA, noteB, noteC], readOnly = false }: { files?: CompilationRow[]; notes?: NoteListItem[]; readOnly?: boolean; } = {}) {
+function openPage(url: string, { files = [book, other], notes = [noteA, noteB, noteC], readOnly = false, live = false }: { files?: CompilationRow[]; notes?: NoteListItem[]; readOnly?: boolean; live?: boolean; } = {}) {
   const stored = files.map(row => ({ id: row.path, path: row.path, notebookId, title: row.name, kind: 'compilation', content: compilationText(row), metadata: {}, tags: [] }));
   vi.stubGlobal(
     'fetch',
@@ -90,7 +90,7 @@ function openPage(url: string, { files = [book, other], notes = [noteA, noteB, n
     }),
   );
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
-  const actions = { save, canWrite: () => !readOnly, remove: vi.fn(), create: vi.fn(), repository: () => undefined, createCard };
+  const actions = { save, canWrite: () => !readOnly, remove: vi.fn(), create: vi.fn(), repository: () => undefined, createCard, newNotesLive: () => live };
   const wrapper = ({ children }: { children: ReactNode; }) => (
     <MemoryRouter initialEntries={[url]}>
       <Probe />
@@ -351,6 +351,25 @@ describe('新增卡片 in the contents column', () => {
     await waitFor(() => expect(query().note).toBe(`${root}/zettel/20261130153010.md`));
     expect(at.type).toBe('PUSH');
     expect(await screen.findByRole('complementary', { name: 'Note panel' })).toBeInTheDocument();
+  });
+
+  it('refuses a card in a custom compilation where new notes start live, whose item would need a path, and writes one into a tag compilation there', async () => {
+    openPage(compilationsRoute(notebookId, READING), { files: [box], live: true });
+    await row('Note B');
+    openMenu(within(await column()).getByRole('button', { name: ADD }));
+    const card = await screen.findByRole('menuitem', { name: /New card/ });
+    expect(card).toHaveAttribute('aria-disabled', 'true');
+    expect(card).toHaveTextContent('In this repository a new card has no path until it is checked in, so it cannot join a custom compilation yet.');
+    fireEvent.click(card);
+    expect(within(await column()).queryByRole('textbox', { name: 'Card title' })).toBeNull();
+    expect(createCard).not.toHaveBeenCalled();
+    cleanup();
+    openPage(compilationsRoute(notebookId, READING), { files: [tagged], live: true });
+    await row('Note B');
+    const title = await startCard();
+    fireEvent.change(title, { target: { value: 'Live tagged' } });
+    fireEvent.keyDown(title, { key: 'Enter', metaKey: true });
+    await waitFor(() => expect(createCard).toHaveBeenCalledWith({ notebookId, folder: `${root}/inbox`, tags: ['t'], title: 'Live tagged', body: '' }));
   });
 
   it('is not offered for a read-only compilation', async () => {

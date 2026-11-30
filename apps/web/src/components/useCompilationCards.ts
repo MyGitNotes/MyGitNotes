@@ -5,7 +5,7 @@ import type { BoardNoteReceipt } from '../lib/compilation-actions.js';
 import { useCompilationActions } from '../lib/compilation-actions.js';
 import { INSERT_END, insertNewCard, type NewCardInsert } from '../lib/compilation-insert.js';
 import { useTranslation } from '../lib/i18n/index.js';
-import { cardTarget } from '../lib/new-card.js';
+import { type CardTarget, cardTarget } from '../lib/new-card.js';
 import type { NotebookConfig } from '../lib/types.js';
 
 interface Params extends Pick<NewCardInsert, 'capture' | 'finish' | 'current' | 'change' | 'save' | 'onError'> {
@@ -31,9 +31,15 @@ export function useCompilationCards({ row, notebooks, offered, capture, finish, 
   // The item of the card saved last in this composer, which the next card follows.
   const last = useRef<string | undefined>(undefined);
   const create = actions.createCard;
+  /**
+   * Why the compilation takes no card: a general filter decides its notes itself; a custom compilation needs its card's path for the
+   * item, which a card has no sooner than its check-in where new notes start live (open question E2), while a tag or folder compilation
+   * takes it all the same.
+   */
+  const refusal = (current: CompilationRow, where: CardTarget) => 'refusal' in where ? t('card.filterRefused') : current.kind === 'custom' && actions.newNotesLive?.(where.notebookId) ? t('card.customLive') : undefined;
   const available = Boolean(offered && row && create);
   const target = available && row ? cardTarget(row, notebooks) : undefined;
-  const refused = target && 'refusal' in target ? t('card.filterRefused') : undefined;
+  const refused = target && refusal(row!, target);
   const start = () => {
     last.current = undefined;
     setComposing(true);
@@ -42,8 +48,9 @@ export function useCompilationCards({ row, notebooks, offered, capture, finish, 
     const now = current();
     if (!now || !create) return false;
     const where = cardTarget(now, notebooks);
-    if ('refusal' in where) {
-      onError(t('card.filterRefused'));
+    const refusing = refusal(now, where);
+    if (refusing || 'refusal' in where) {
+      onError(refusing ?? t('card.filterRefused'));
       return false;
     }
     const placed = await insertNewCard({ row: now, at: last.current ? { after: last.current } : INSERT_END, card: { ...where, title, body }, capture, finish, create, current, change, save, onError });

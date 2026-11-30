@@ -1515,6 +1515,7 @@ export const en = {
   'card.discardPrompt': 'Discard this unsaved card?',
   'card.keepWriting': 'Keep writing',
   'card.discard': 'Discard',
+  'card.customLive': 'In this repository a new card has no path until it is checked in, so it cannot join a custom compilation yet. Write it to the inbox or a tag compilation, then add it once it is checked in.',
   'card.filterRefused': "This compilation's notes are chosen by its filter; a new card would not appear here.",
   'card.saved': 'Card saved in {folder}.',
   'createNote.template': 'Template',

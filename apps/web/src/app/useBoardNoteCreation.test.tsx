@@ -161,9 +161,16 @@ describe('createCard', () => {
     expect(api.saveNote.mock.calls[24][0].path).toBe('notes/a/inbox/20261130153024.md');
   });
 
-  it('refuses in a repository where new notes start live, and in a read-only notebook', async () => {
+  it('writes a card in a repository where new notes start live, as anywhere (only a custom compilation, whose item needs its path, refuses it)', async () => {
     const live = renderHook(useBoardNoteCreation, { initialProps: params({ repositoryFor: (() => ({ id: 'repo', write: true, live: true })) as unknown as Params['repositoryFor'] }) });
-    await expect(live.result.current.createCard({ notebookId: 'a', title: 'x', body: '' })).rejects.toThrow('live');
+    const { note } = await live.result.current.createCard({ notebookId: 'a', title: 'x', body: '', tags: ['habit'] });
+    expect(note.path).toBe('notes/a/inbox/20261130153012.md');
+    expect(api.saveNote.mock.calls[0][0]).toMatchObject({ path: 'notes/a/inbox/20261130153012.md', createOnly: true });
+    // The 卡片 tool's blank note still waits for its check-in there.
+    await expect(live.result.current.createBoardNote({ notebookId: 'a' })).rejects.toThrow('live');
+  });
+
+  it('refuses in a read-only notebook', async () => {
     const readOnly = renderHook(useBoardNoteCreation, { initialProps: params({ canWriteNotebook: () => false }) });
     await expect(readOnly.result.current.createCard({ notebookId: 'a', title: 'x', body: '' })).rejects.toThrow('read-only');
     expect(api.saveNote).not.toHaveBeenCalled();

@@ -1516,6 +1516,7 @@ export const zhTW: Record<TranslationKey, string> = {
   'card.discardPrompt': '捨棄這張還沒存的卡片？',
   'card.keepWriting': '繼續寫',
   'card.discard': '捨棄',
+  'card.customLive': '這個儲存庫的新卡片要簽回後才有路徑，還不能放進自訂合輯。先寫進收件匣或標籤合輯，簽回後再加進來。',
   'card.filterRefused': '這個合輯的筆記由篩選決定，新卡片不會出現在這裡。',
   'card.saved': '卡片已存到 {folder}。',
   'createNote.template': '範本',
