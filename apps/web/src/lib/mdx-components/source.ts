@@ -25,6 +25,11 @@ const cache = new Map<string, { revision: string; source: Promise<ComponentSourc
  */
 export function componentSource(notebookId: string, file: string, revision: string, read: ReadComponentFile = readFile): Promise<ComponentSource> {
   if (!notebookId || !componentFilePath(file)) return Promise.resolve({ error: 'outside-notebook' });
+  return keptText(notebookId, file, revision, read);
+}
+
+/** The text of `file` through the notebook-scoped route, kept by `notebookId:file` until `revision` changes; a failure is not kept. */
+function keptText(notebookId: string, file: string, revision: string, read: ReadComponentFile): Promise<ComponentSource> {
   const key = `${notebookId}:${file}`;
   const kept = cache.get(key);
   if (kept && kept.revision === revision) return kept.source;
