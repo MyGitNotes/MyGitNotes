@@ -19,9 +19,9 @@ describe('compileComponent', () => {
     expect((result as { code: string; }).code).toContain('react/jsx-runtime');
   });
 
-  it('lists each import a frame may not load', async () => {
+  it('lists each import a frame may not load, and leaves an npm package for the link step', async () => {
     const source = "import a from './a.tsx';\nimport b from 'lodash';\nimport c from 'http://example.com/c.js';\nimport d from 'https://esm.sh/d@1';\nimport { createRoot } from 'react-dom/client';\nexport { e } from '../e.js';\nconst f = () => import('node:fs');\nexport default () => <i>{String(a ?? b ?? c ?? d ?? createRoot ?? f)}</i>;\n";
-    expect(await compileComponent('nb', 'notes/x/Bad.tsx', { content: source, hash: 'h' })).toEqual({ error: 'imports', specifiers: ['./a.tsx', 'lodash', 'http://example.com/c.js', '../e.js', 'node:fs'] });
+    expect(await compileComponent('nb', 'notes/x/Bad.tsx', { content: source, hash: 'h' })).toEqual({ error: 'imports', specifiers: ['./a.tsx', 'http://example.com/c.js', '../e.js', 'node:fs'] });
   });
 
   it('reports a syntax error with its message', async () => {

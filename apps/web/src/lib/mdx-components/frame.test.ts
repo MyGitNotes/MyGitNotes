@@ -18,7 +18,8 @@ function placeholders(note = NOTE, path = 'notes/a/n.mdx'): HTMLElement[] {
 
 const translate = (key: string, params?: Record<string, string | number>) => `${key}${params ? ` ${JSON.stringify(params)}` : ''}`;
 const source = async (): Promise<ComponentSource> => ({ content: 'export default () => null;', hash: 'h' });
-const compile: ComponentFrameOptions['compile'] = async () => ({ compileComponent: async () => ({ code: 'COMPONENT' }), compileInstance: async (openTag: string) => ({ code: `INSTANCE ${openTag}` }) });
+const linkComponent = async (code: string) => ({ code, stylesheets: [] as string[] });
+const compile: ComponentFrameOptions['compile'] = async () => ({ compileComponent: async () => ({ code: 'COMPONENT' }), compileInstance: async (openTag: string) => ({ code: `INSTANCE ${openTag}` }), linkComponent });
 
 function mount(placeholder: HTMLElement, options: Partial<ComponentFrameOptions> = {}) {
   return mountComponentFrame(placeholder, { notebookId: 'nb', translate, readSource: source, compile, runtime: async () => 'RUNTIME', ...options });
@@ -258,7 +259,33 @@ describe('mountComponentFrame', () => {
   });
 
   it('shows the reason a file gave no text, or the compile error, before any frame is made', async () => {
-    const cases: [Partial<ComponentFrameOptions>, string][] = [[{ readSource: async () => ({ error: 'outside-notebook' }) }, 'mdxComponent.error.outsideNotebook'], [{ readSource: async () => ({ error: 'missing' }) }, 'mdxComponent.error.missing {"file":"notes/components/Chart.tsx"}'], [{ compile: async () => ({ compileComponent: async () => ({ error: 'imports', specifiers: ['lodash', './x.tsx'] }), compileInstance: async () => ({ code: '' }) }) }, 'mdxComponent.error.imports {"specifiers":"lodash, ./x.tsx"}'], [{ runtime: async () => Promise.reject(new Error('offline')) }, 'mdxComponent.error.runtime']];
+    const cases: [Partial<ComponentFrameOptions>, string][] = [[{ readSource: async () => ({ error: 'outside-notebook' }) }, 'mdxComponent.error.outsideNotebook'], [{ readSource: async () => ({ error: 'missing' }) }, 'mdxComponent.error.missing {"file":"notes/components/Chart.tsx"}'], [{ compile: async () => ({ compileComponent: async () => ({ error: 'imports', specifiers: ['node:fs', './x.tsx'] }), compileInstance: async () => ({ code: '' }), linkComponent }) }, 'mdxComponent.error.imports {"specifiers":"node:fs, ./x.tsx"}'], [{ runtime: async () => Promise.reject(new Error('offline')) }, 'mdxComponent.error.runtime']];
+    for (const [options, message] of cases) {
+      const [placeholder] = placeholders();
+      mount(placeholder, options);
+      await vi.waitFor(() => expect(placeholder.querySelector('.mdx-component-error-message')?.textContent).toBe(message));
+      expect(placeholder.querySelector('iframe')).toBeNull();
+    }
+  });
+
+  it('links the compiled component against package.json through the notebook-scoped reader, and sends its stylesheets', async () => {
+    const [placeholder] = placeholders();
+    const readPackageJson = vi.fn(async (): Promise<ComponentSource> => ({ content: '{}', hash: 'p' }));
+    const link = vi.fn(async (code: string, file: string, read: (path: string) => Promise<ComponentSource>) => {
+      await read('notes/package.json');
+      return { code: `LINKED ${code} ${file}`, stylesheets: ['https://esm.sh/logic-atlas@0.27.0/ground/style.css'] };
+    });
+    mount(placeholder, { readPackageJson, compile: async () => ({ ...(await compile!()), linkComponent: link }) });
+    const iframe = await frameOf(placeholder);
+    expect(readPackageJson).toHaveBeenCalledWith('nb', 'notes/package.json', 'r1');
+    const post = vi.spyOn(iframe.contentWindow!, 'postMessage');
+    fromFrame(iframe, { type: 'ready' });
+    expect(post.mock.calls[0][0]).toMatchObject({ type: 'init', component: 'LINKED COMPONENT notes/components/Chart.tsx', stylesheets: ['https://esm.sh/logic-atlas@0.27.0/ground/style.css'] });
+  });
+
+  it('names the package and the package.json an npm import could not be found in, before any frame is made', async () => {
+    const failing = (failure: Awaited<ReturnType<typeof linkComponent>> | Record<string, unknown>): Partial<ComponentFrameOptions> => ({ compile: async () => ({ ...(await compile!()), linkComponent: async () => failure as never }) });
+    const cases: [Partial<ComponentFrameOptions>, string][] = [[failing({ error: 'npm-missing', package: 'recharts', packageJson: 'notes/package.json' }), 'mdxComponent.error.npmMissing {"package":"recharts","packageJson":"notes/package.json"}'], [failing({ error: 'npm-none', package: 'recharts', searched: ['notes/components/package.json', 'notes/package.json'], outside: true }), 'mdxComponent.error.npmNone {"package":"recharts","searched":"notes/components/package.json, notes/package.json"}\nmdxComponent.error.npmOutside'], [failing({ error: 'npm-none', package: 'recharts', searched: ['package.json'], outside: false }), 'mdxComponent.error.npmNone {"package":"recharts","searched":"package.json"}'], [failing({ error: 'npm-spec', package: 'w', spec: 'workspace:*', packageJson: 'notes/package.json' }), 'mdxComponent.error.npmSpec {"package":"w","spec":"workspace:*","packageJson":"notes/package.json"}'], [failing({ error: 'package-json', packageJson: 'notes/package.json', message: 'Unexpected end' }), 'mdxComponent.error.packageJson {"packageJson":"notes/package.json","message":"Unexpected end"}'], [failing({ error: 'imports', specifiers: ['./a.tsx'] }), 'mdxComponent.error.imports {"specifiers":"./a.tsx"}']];
     for (const [options, message] of cases) {
       const [placeholder] = placeholders();
       mount(placeholder, options);

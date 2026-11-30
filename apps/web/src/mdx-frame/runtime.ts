@@ -1,8 +1,8 @@
 /**
  * The runtime of a component frame, built into one classic script (`assets/mdx-frame-<hash>.js`, pwa/mdx-frame-plugin.ts). The frame's
  * bootstrap runs it from a blob URL after `init` and leaves `window.__mgnFrame` for it. It carries React and ReactDOM, maps the bare
- * React imports and `@mgn/component` to blob modules through an import map, imports the block's instance module, and renders it under an
- * error boundary; it reports the frame's height and every error to the parent and applies each theme it is sent.
+ * React imports and `@mgn/component` to blob modules through an import map, links the component's stylesheets, imports the block's
+ * instance module once they have loaded, and renders it under an error boundary; it reports the frame's height and every error to the parent and applies each theme it is sent.
  */
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
@@ -104,7 +104,20 @@ export function startFrame(boot: FrameBoot, importModule: ImportModule = url => 
     return drawn;
   };
 
-  importModule(blob(init.instance)).then(module => {
+  // Each stylesheet a CSS import named is linked first (the CSP's `style-src https:` allows it), so the component draws styled and is
+  // measured at its styled height; one that does not load is an import error naming its URL.
+  const stylesheets = (init.stylesheets ?? []).map(href =>
+    new Promise<void>((resolve, reject) => {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = href;
+      link.addEventListener('load', () => resolve(), { once: true });
+      link.addEventListener('error', () => reject(new Error(`The stylesheet ${href} did not load.`)), { once: true });
+      document.head.append(link);
+    })
+  );
+
+  Promise.all(stylesheets).then(() => importModule(blob(init.instance))).then(module => {
     const Instance = () => module.default(children);
     ReactDOMClient.createRoot(container).render(React.createElement(Drawn, null, React.createElement(Boundary, null, React.createElement(Instance))));
   }, error => fail('import', error));

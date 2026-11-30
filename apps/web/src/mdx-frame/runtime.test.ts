@@ -18,12 +18,13 @@ class RecordingObserver {
   disconnect() {}
 }
 
-function boot(post: FrameBoot['post']): FrameBoot {
-  return { nonce: 'n', frame: 'f', post, init: { mgn: 'mdx', v: 1, frame: 'f', type: 'init', runtime: '', component: 'export default () => null;', instance: '', exported: 'default', children: null, theme: { mode: 'light', vars: {} }, lang: 'en' } };
+function boot(post: FrameBoot['post'], stylesheets: string[] = []): FrameBoot {
+  return { nonce: 'n', frame: 'f', post, init: { mgn: 'mdx', v: 1, frame: 'f', type: 'init', runtime: '', component: 'export default () => null;', instance: '', exported: 'default', children: null, stylesheets, theme: { mode: 'light', vars: {} }, lang: 'en' } };
 }
 
 afterEach(() => {
   document.body.replaceChildren();
+  document.head.replaceChildren();
   observed.length = 0;
   vi.unstubAllGlobals();
 });
@@ -44,5 +45,35 @@ describe('startFrame', () => {
     await vi.waitFor(() => expect(post).toHaveBeenCalledWith('size', { height: 120 }));
     expect(observed).toEqual(['drawn']);
     expect(post.mock.calls.filter(([type]) => type === 'size')).toEqual([['size', { height: 120 }]]);
+  });
+
+  it("links the component's stylesheets and imports the instance once they have loaded", async () => {
+    vi.stubGlobal('ResizeObserver', RecordingObserver);
+    URL.createObjectURL ??= () => 'blob:stub';
+    document.body.innerHTML = '<div id="root"></div>';
+    const post = vi.fn<FrameBoot['post']>();
+    const importModule = vi.fn(async (): Promise<Module> => ({ default: () => React.createElement('p', null, 'drawn') }));
+    startFrame(boot(post, ['https://esm.sh/logic-atlas@0.27.0/causal/style.css', 'https://esm.sh/logic-atlas@0.27.0/ground/style.css']), importModule);
+    const links = [...document.head.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')];
+    expect(links.map(link => link.getAttribute('href'))).toEqual(['https://esm.sh/logic-atlas@0.27.0/causal/style.css', 'https://esm.sh/logic-atlas@0.27.0/ground/style.css']);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(importModule).not.toHaveBeenCalled();
+    links[0].dispatchEvent(new Event('load'));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(importModule).not.toHaveBeenCalled();
+    links[1].dispatchEvent(new Event('load'));
+    await vi.waitFor(() => expect(importModule).toHaveBeenCalledTimes(1));
+  });
+
+  it('reports a stylesheet that did not load as an import error naming its URL', async () => {
+    vi.stubGlobal('ResizeObserver', RecordingObserver);
+    URL.createObjectURL ??= () => 'blob:stub';
+    document.body.innerHTML = '<div id="root"></div>';
+    const post = vi.fn<FrameBoot['post']>();
+    const importModule = vi.fn(async (): Promise<Module> => ({ default: () => null }));
+    startFrame(boot(post, ['https://esm.sh/gone@1/a.css']), importModule);
+    document.head.querySelector('link')!.dispatchEvent(new Event('error'));
+    await vi.waitFor(() => expect(post).toHaveBeenCalledWith('error', expect.objectContaining({ phase: 'import', message: expect.stringContaining('https://esm.sh/gone@1/a.css') })));
+    expect(importModule).not.toHaveBeenCalled();
   });
 });

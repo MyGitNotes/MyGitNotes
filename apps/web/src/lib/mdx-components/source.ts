@@ -28,8 +28,27 @@ export function componentSource(notebookId: string, file: string, revision: stri
   return keptText(notebookId, file, revision, read);
 }
 
-/** The text of `file` through the notebook-scoped route, kept by `notebookId:file` until `revision` changes; a failure is not kept. */
-function keptText(notebookId: string, file: string, revision: string, read: ReadComponentFile): Promise<ComponentSource> {
+/**
+ * The text of the package.json at `file` (repository-relative), read like a component file through the notebook-scoped route of
+ * `notebookId`: a package.json outside that notebook is `outside-notebook`. Any other path is not read.
+ */
+export function packageJsonSource(notebookId: string, file: string, revision: string, read: ReadComponentFile = readFile): Promise<ComponentSource> {
+  const safe = !/[\\\0]/.test(file) && file.split('/').every(part => part !== '' && part !== '.' && part !== '..');
+  if (!notebookId || !safe || !/(?:^|\/)package\.json$/.test(file)) return Promise.resolve({ error: 'outside-notebook' });
+  // A package.json that is not there, or outside the notebook, stays so until the revision changes: several frames walk the same folders.
+  return keptText(notebookId, file, revision, read, true);
+}
+
+/** Forgets the kept package.json files of `notebookId`, so 「重新載入」 reads them again. */
+export function forgetPackageJsonSources(notebookId: string): void {
+  for (const key of cache.keys()) if (key.startsWith(`${notebookId}:`) && /(?:^|\/|:)package\.json$/.test(key)) cache.delete(key);
+}
+
+/**
+ * The text of `file` through the notebook-scoped route, kept by `notebookId:file` until `revision` changes. A failure is not kept, but
+ * with `keepAbsent` a missing file or one outside the notebook is.
+ */
+function keptText(notebookId: string, file: string, revision: string, read: ReadComponentFile, keepAbsent = false): Promise<ComponentSource> {
   const key = `${notebookId}:${file}`;
   const kept = cache.get(key);
   if (kept && kept.revision === revision) return kept.source;
@@ -45,7 +64,7 @@ function keptText(notebookId: string, file: string, revision: string, read: Read
   cache.set(key, { revision, source });
   // A failure is not kept: the next mount, or 「重新載入」, reads the file again.
   void source.then(result => {
-    if ('error' in result && cache.get(key)?.source === source) cache.delete(key);
+    if ('error' in result && !(keepAbsent && result.error !== 'unreadable') && cache.get(key)?.source === source) cache.delete(key);
   });
   return source;
 }

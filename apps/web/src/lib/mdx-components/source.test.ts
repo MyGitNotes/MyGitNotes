@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api.js';
 import type { FileRead } from '../files-api.js';
-import { componentSource, forgetComponentSources, type ReadComponentFile } from './source.js';
+import { componentSource, forgetComponentSources, packageJsonSource, type ReadComponentFile } from './source.js';
 
 const answer = (path: string, content: string | null, hash = 'h1'): FileRead => ({ path, content, hash, revision: 'r' });
 
@@ -35,5 +35,18 @@ describe('componentSource', () => {
     await componentSource('nb', 'notes/B.tsx', 'r1', missing);
     await componentSource('nb', 'notes/B.tsx', 'r1', missing);
     expect(missing).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('packageJsonSource', () => {
+  it('reads only a package.json path without . or .. segments, through the notebook-scoped route, and keeps it until the revision changes', async () => {
+    const read = vi.fn<ReadComponentFile>(async (_notebook, path) => answer(path, '{}'));
+    for (const file of ['../package.json', 'notes/../package.json', '/package.json', 'notes/a.json', 'notes/package.json5', 'notes\\package.json']) expect(await packageJsonSource('nb', file, 'r', read)).toEqual({ error: 'outside-notebook' });
+    expect(read).not.toHaveBeenCalled();
+    expect(await packageJsonSource('nb', 'notes/package.json', 'r', read)).toEqual({ content: '{}', hash: 'h1' });
+    expect(await packageJsonSource('nb', 'package.json', 'r', read)).toEqual({ content: '{}', hash: 'h1' });
+    await packageJsonSource('nb', 'notes/package.json', 'r', read);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(await packageJsonSource('nb', 'notes/x/package.json', 'r', async () => Promise.reject(new ApiError('no', 403)))).toEqual({ error: 'outside-notebook' });
   });
 });
