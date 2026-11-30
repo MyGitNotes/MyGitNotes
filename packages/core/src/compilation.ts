@@ -6,7 +6,7 @@ import { type CompilationBoard, fitBoard, remapBoardItems } from './compilation-
 import { type CompilationFocus, fitFocus, remapFocusItems } from './compilation-focus.js';
 import { type CompilationSource, sourceFile, sourceRow } from './compilation-source.js';
 import { contentItems } from './compilation-chapters.js';
-import { compilationNotes } from './compilation-membership.js';
+import { compilationsContaining } from './compilation-filing.js';
 import type { BuiltinSortField, MetadataSortField } from './note-sort.js';
 import { COMPILATION_MAX_HEADINGS, COMPILATION_MAX_ORDER } from './compilation-primitives.js';
 import { COMPILATION_MAX_ITEMS, COMPILATION_SUFFIX, type CompilationExtraFields, type CompilationFile, compilationFileStem, type CompilationItem, type GraphLayout, serializeCompilation } from './compilation-format.js';
@@ -155,8 +155,7 @@ export const isBoardRow = (row: CompilationRow) => row.view === 'board' || row.v
  * where the note's tags, status and metadata are read for a dynamic board; a note missing from it is on custom boards only.
  */
 export function boardsContaining<T extends MemberNote>(note: { notebookId: string; path: string; }, rows: readonly CompilationRow[], notes: readonly T[]): CompilationRow[] {
-  const member = notes.find(candidate => candidate.notebookId === note.notebookId && candidate.path === note.path);
-  return rows.filter(row => isBoardRow(row) && (row.kind === 'custom' ? row.items.some(item => item.kind === 'note' && item.notebookId === note.notebookId && item.path === note.path) : member !== undefined && compilationNotes({ ...row, study: undefined }, [member]).length > 0));
+  return compilationsContaining(note, rows, notes).filter(isBoardRow);
 }
 
 /** The repository a notebook key names; a bare local id stands for itself. */

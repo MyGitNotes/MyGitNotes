@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { replaceFileTags } from './note-file.js';
 import YAML from 'yaml';
-import { applyCompilationMetadata, compilationChapters, compilationCopyPath, compilationFields, type CompilationFile, compilationFile, compilationNotes, compilationRow, compilationSlug, contentItems, copyCompilation, isCompilationPath, moveCompilationItem, parseCompilation, parseYouTubeUrl, relocateCompilation, serializeCompilation, uniqueCompilationPath } from './compilation.js';
+import { compilationsContaining } from './compilation-filing.js';
+import { applyCompilationMetadata, boardsContaining, compilationChapters, compilationCopyPath, compilationFields, type CompilationFile, compilationFile, compilationNotes, compilationRow, compilationSlug, contentItems, copyCompilation, isCompilationPath, moveCompilationItem, parseCompilation, parseYouTubeUrl, relocateCompilation, serializeCompilation, uniqueCompilationPath } from './compilation.js';
 
 const custom = `version: 1
 id: reading-queue
@@ -261,6 +262,18 @@ describe('membership and item moves', () => {
     expect(compilationNotes(compilationRow(parseCompilation(dynamic), owner), notes).map(item => item.path)).toEqual(['notes/one/sub/b.md']);
     const folder = compilationRow(parseCompilation('version: 1\nid: f\ntitle: F\narrangement: lane\nsource: { kind: folder, path: notes/one/sub, recursive: false }\n'), owner);
     expect(compilationNotes(folder, notes).map(item => item.path)).toEqual(['notes/one/sub/b.md']);
+  });
+  it('finds the boards holding a note as before: the compilations holding it, narrowed to boards', () => {
+    const a = { notebookId: 'one', path: 'notes/one/a.md', tags: ['clue'], metadata: {} };
+    const make = (raw: string) => compilationRow(parseCompilation(raw), { notebookId: 'one', path: `notes/one/${parseCompilation(raw).id}.compilation.yml` });
+    const lane = make('version: 1\nid: lane\ntitle: Lane\narrangement: lane\nitems:\n  - { id: a, kind: note, path: notes/one/a.md }\n');
+    const board = make('version: 1\nid: board\ntitle: Board\narrangement: board\nitems:\n  - { id: a, kind: note, path: notes/one/a.md }\n');
+    const tagBoard = make('version: 1\nid: tagged\ntitle: Tagged\narrangement: board\nsource: { kind: tag, tag: clue }\n');
+    const bookWithBoard = make('version: 1\nid: kept\ntitle: Kept\narrangement: book\nitems:\n  - { id: a, kind: note, path: notes/one/a.md }\nboard: {}\n');
+    const rows = [lane, board, tagBoard, bookWithBoard];
+    expect(compilationsContaining(a, rows, [a]).map(row => row.id)).toEqual(['lane', 'board', 'tagged', 'kept']);
+    expect(boardsContaining(a, rows, [a]).map(row => row.id)).toEqual(['board', 'tagged', 'kept']);
+    expect(boardsContaining(a, rows, []).map(row => row.id)).toEqual(['board', 'kept']);
   });
 });
 
