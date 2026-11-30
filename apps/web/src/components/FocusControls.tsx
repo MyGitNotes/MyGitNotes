@@ -92,6 +92,7 @@ export const FocusControls: React.FC<{
                   <DropdownMenu.Item className='focus-menu-danger' onSelect={() => onDialog({ kind: 'delete', ...rename })}>{t('focus.delete')}</DropdownMenu.Item>
                 </>
               )}
+              {menu.actions.convert && <DropdownMenu.Item onSelect={() => onDialog({ kind: 'convert' })}>{t('convert.toCompilation')}</DropdownMenu.Item>}
               {menu.actions.close && <DropdownMenu.Item onSelect={() => onShow(CURRENT_FOCUS)}>{t('focus.close')}</DropdownMenu.Item>}
               {menu.actions.clear && <DropdownMenu.Item onSelect={() => requestFocusClear(focus, () => onDialog({ kind: 'clear' }))}>{t('focus.clear')}</DropdownMenu.Item>}
             </DropdownMenu.Content>

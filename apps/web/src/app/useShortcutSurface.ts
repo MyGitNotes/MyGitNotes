@@ -16,7 +16,7 @@ interface Params {
   noteFocus: ReturnType<typeof useFocusPanes>['noteFocus'];
   focusDisplay: ReturnType<typeof useFocusPanes>['focusDisplay'];
   t: I18nContextValue['t'];
-  /** Opens a dialog of the Focus menu: naming, renaming, deleting, or confirming clearing a named Focus. */
+  /** Opens a dialog of the Focus menu: naming, renaming, deleting, confirming clearing a named Focus, or 轉成合輯. */
   openFocusDialog: (dialog: FocusMenuDialog) => void;
   focusCapacity: ReturnType<typeof useFocusPanes>['focusCapacity'];
   zoomFocusNote: ReturnType<typeof useFocusNoteNavigation>['zoomFocusNote'];
@@ -85,7 +85,7 @@ export function useShortcutSurface({ noteFocus, focusDisplay, t, showFocus, open
     run: () => {
       if (rename) openFocusDialog({ kind: 'delete', ...rename });
     },
-  }];
+  }, { id: 'focus-to-compilation', group: 'focus', title: t('convert.toCompilationCommand'), description: t('shortcuts.describe.focusToCompilation'), availability: () => available(menu.actions.convert, t('shortcuts.requiresConvertibleFocus')), run: () => openFocusDialog({ kind: 'convert' }) }];
   const focusCommands: CommandSpec[] = [
     ...menuCommands,
     { id: 'focus-close', group: 'focus', title: t('focus.close'), description: t('shortcuts.describe.focusClose'), availability: () => available(Boolean(noteFocus.shown && noteFocus.shown !== CURRENT_FOCUS), t('shortcuts.requiresNamedFocus')), run: () => void showFocus(CURRENT_FOCUS) },

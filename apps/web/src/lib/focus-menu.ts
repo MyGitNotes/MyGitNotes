@@ -24,6 +24,8 @@ export interface FocusMenuActions {
   close: boolean;
   /** 清除: a Focus that may be written; immediate on the default Focus, asked first on a named one. */
   clear: boolean;
+  /** 轉成合輯…: the default Focus where 命名 is offered, a named Focus file that may be written. */
+  convert: boolean;
 }
 
 /** The Focus menu: the notebook's named Focuses, then the old file's (read-only, under their own heading), both narrowed by the search, and its actions. */
@@ -52,7 +54,13 @@ export function focusMenu(focus: FocusMenuSource, query = ''): FocusMenuModel {
   const needle = searchable ? query.trim().toLocaleLowerCase() : '';
   const kept = focus.focuses.filter(item => !needle || item.id === focus.shown || item.name.toLocaleLowerCase().includes(needle));
   const named = focus.shown && focus.shown !== CURRENT_FOCUS ? focus.focuses.find(item => item.id === focus.shown) : undefined;
-  return { named: kept.filter(item => !item.legacy).map(entry), legacy: kept.filter(item => item.legacy).map(entry), searchable, actions: { name: focus.shown === CURRENT_FOCUS && focus.canName, ...(named && focus.editableFocus(named.id) ? { rename: { id: named.id, name: named.name } } : {}), close: Boolean(named), clear: Boolean(focus.shown) && focus.editable } };
+  return { named: kept.filter(item => !item.legacy).map(entry), legacy: kept.filter(item => item.legacy).map(entry), searchable, actions: focusMenuActions(focus, named) };
+}
+
+function focusMenuActions(focus: FocusMenuSource, named: NamedFocusEntry | undefined): FocusMenuActions {
+  const name = focus.shown === CURRENT_FOCUS && focus.canName;
+  const rename = named && focus.editableFocus(named.id) ? { id: named.id, name: named.name } : undefined;
+  return { name, ...(rename ? { rename } : {}), close: Boolean(named), clear: Boolean(focus.shown) && focus.editable, convert: name || Boolean(rename) };
 }
 
 /** 清除: the default Focus is cleared at once; a named one opens the confirmation first, since clearing writes its file. */

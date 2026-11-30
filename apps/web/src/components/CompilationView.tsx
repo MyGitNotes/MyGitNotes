@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 're
 import { DndContext, DragOverlay, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { COMPILATION_MAX_ORDER, type CompilationItem, type CompilationRow, moveCompilationItem } from '@mygitnotes/core/compilation';
+import { COMPILATION_MAX_ORDER, type CompilationItem, type CompilationRow, isNamedFocus, moveCompilationItem } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { useCompilationPaneActions } from '../lib/inline-toolbar.js';
 import { useNoteEditing } from '../lib/note-editing.js';
@@ -20,7 +20,10 @@ import { dynamicOrderAfterDrop, screenCollision } from '../lib/compilation-drag.
 import { CompilationMoveContext, type KeyboardMove, MousePenSensor, TOUCH_DRAG_CONSTRAINT } from '../lib/compilation-move.js';
 import { readLaneMembers } from '../lib/compilation-queries.js';
 import { useTranslation } from '../lib/i18n/index.js';
-import { compilationsRoute, compilationStudyRoute } from '../lib/routes.js';
+import { compilationsRoute, compilationStudyRoute, focusRoute } from '../lib/routes.js';
+import { useCompilationConversionActions } from '../lib/compilation-conversion.js';
+import { toFocusUnavailable } from '../lib/focus-convert.js';
+import { toFocusReason } from './ConvertDialogs.js';
 import type { FolderItem, NotebookConfig } from '../lib/types.js';
 import { registerNotePanelLinks } from '../lib/note-panel-links.js';
 import { useNoteFacets, useNoteQueryScope } from '../lib/use-note-queries.js';
@@ -175,8 +178,19 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
       compilation.setError((error as Error).message);
     }
   };
-  // In a Focus pane, ⋯ 在合輯頁打開 shows the compilation as the 合輯 page's open compilation, in a new history entry.
-  const openOnPage = frame === 'pane' ? () => void editing.flushEditors().then(saved => saved && navigate(compilationsRoute(notebookId, path))) : undefined;
+  // In a Focus pane, ⋯ 在合輯頁打開 shows the compilation as the 合輯 page's open compilation, in a new history entry; a named
+  // Focus shows on the Notes page instead, as its Focus (打開這個 Focus).
+  const leaveFor = (to: string) => () => void editing.flushEditors().then(saved => saved && navigate(to));
+  const namedFocus = row !== undefined && isNamedFocus(row);
+  const openOnPage = frame === 'pane' && !namedFocus ? leaveFor(compilationsRoute(notebookId, path)) : undefined;
+  const openFocus = frame === 'pane' && namedFocus ? leaveFor(focusRoute(notebookId, row.id)) : undefined;
+  // On the 合輯 page, ⋯ 轉成 Focus asks the workspace's 轉換, which confirms first; shown disabled with the reason where it cannot be.
+  const conversion = useCompilationConversionActions();
+  const toFocus = (current: CompilationRow) => {
+    if (frame !== 'page' || !conversion) return undefined;
+    const unavailable = toFocusUnavailable(current, compilation.writable);
+    return { ...(unavailable ? { reason: toFocusReason(t, unavailable) } : {}), onSelect: () => void conversion.requestToFocus({ notebookId, path }).catch((error: unknown) => compilation.setError((error as Error).message)) };
+  };
   const startStudy = async () => {
     if (await editing.flushEditors()) navigate(compilationStudyRoute(notebookId, path));
   };
@@ -339,7 +353,7 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
         setDialog('add');
       },
       // The compilation's own properties: its ⋯ in the title row. The lone pane's menu and ✕ end the toolbar row.
-      menu: <CompilationActionsMenu name={current.name} disabled={disabled} writable={writable} onStudy={writable ? () => void startStudy() : undefined} onAddToOutline={outlines?.canAdd(notebookId) && writable && compilation.note ? () => outlines.add({ ...compilation.note!, content: compilation.note!.content ?? '' }) : undefined} onAddToFocus={addToFocus} onOpenOnPage={openOnPage} onRename={rename(current)} onEdit={() => setDialog('edit')} onCopy={() => void copy()} onMove={move} onDelete={() => setDialog('delete')} />,
+      menu: <CompilationActionsMenu name={current.name} disabled={disabled} writable={writable} onStudy={writable ? () => void startStudy() : undefined} onAddToOutline={outlines?.canAdd(notebookId) && writable && compilation.note ? () => outlines.add({ ...compilation.note!, content: compilation.note!.content ?? '' }) : undefined} onAddToFocus={addToFocus} onOpenOnPage={openOnPage} onOpenFocus={openFocus} toFocus={toFocus(current)} onRename={rename(current)} onEdit={() => setDialog('edit')} onCopy={() => void copy()} onMove={move} onDelete={() => setDialog('delete')} />,
       trailing,
       onSort: (sort: NonNullable<Extract<CompilationRow, { kind: 'dynamic'; }>['sort']>) => current.kind === 'dynamic' && change({ ...current, sort }),
       onEditOrder: current.kind === 'dynamic' && writable ? () => setDialog('order') : undefined,

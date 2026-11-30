@@ -127,6 +127,15 @@ export const NOTE_QUERY_KEY = ['notes'] as const;
 export const NOTE_PAGE_SIZE = 50;
 /** Local writes keep the same (empty) revision, so their queries are refetched explicitly. */
 export const invalidateNoteQueries = (client: QueryClient) => client.invalidateQueries({ queryKey: NOTE_QUERY_KEY });
+/**
+ * Resolves once the note queries answer what was just written: those on screen are read again, the others forgotten, so
+ * a page opened next reads the files afresh instead of first showing what they held before (轉換 lands on the page the
+ * file now belongs to, which decides by what the listing says).
+ */
+export async function settleNoteQueries(client: QueryClient) {
+  client.removeQueries({ queryKey: NOTE_QUERY_KEY, type: 'inactive' });
+  await invalidateNoteQueries(client);
+}
 /** Restarts the note queries that read one of `repositories` from their first page, or every note query when the stale repositories are unknown. */
 export const resetStaleNoteQueries = (client: QueryClient, repositories?: RepositoryId[]) => client.resetQueries({ queryKey: NOTE_QUERY_KEY, predicate: query => !repositories || (query.queryKey[2] as [RepositoryId, string][]).some(([id]) => repositories.includes(id)) });
 

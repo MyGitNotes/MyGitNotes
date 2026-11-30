@@ -52,6 +52,7 @@ const book = { id: 'notes/life/shelf.compilation.yml', path: 'notes/life/shelf.c
 const save = vi.fn(async (..._args: unknown[]) => ({}));
 const create = vi.fn(async (..._args: unknown[]) => ({}));
 const remove = vi.fn(async (..._args: unknown[]) => {});
+const converted = vi.fn(async (..._args: unknown[]) => {});
 const actions = { canWrite: () => true, save, create, remove, repository: () => REPOSITORY } as never;
 const legacy = (page: FocusPage = emptyFocusPage()): FocusPageController => ({ client: focusDocumentClient as WorkspaceDocumentClient<unknown>, repository: 'local:/workspace', file: '.github-notes-focus.yaml', device: false, page, latest: () => page, change: () => true, save: async () => {}, reload: async () => {}, refresh: async () => {}, loading: false, saving: false, dirty: false, error: '', writable: true, setError: () => {}, diff: '' });
 
@@ -68,7 +69,7 @@ function Menu({ initial, writable, page, phone }: { initial: string; writable: b
   return (
     <>
       {phone ? <PhoneFocusMenu focus={focus} onShow={show} onDialog={setDialog} /> : <FocusControls focus={focus} onShow={show} onDialog={setDialog} onReload={() => {}} splittable />}
-      <FocusMenuDialogs focus={focus} dialog={dialog} onDialogChange={setDialog} onShow={show} />
+      <FocusMenuDialogs focus={focus} dialog={dialog} onDialogChange={setDialog} onShow={show} convert={{ filter: true, onSubmit: converted }} />
       <output data-testid='tabs'>{JSON.stringify(focus.layout)}</output>
     </>
   );
@@ -114,6 +115,7 @@ afterEach(() => {
   save.mockClear();
   create.mockClear();
   remove.mockClear();
+  converted.mockClear();
   window.localStorage.clear();
   Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
   Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
@@ -124,7 +126,7 @@ describe('the Focus menu', () => {
     renderMenu();
     const menu = await openMenu();
     const items = within(menu).getAllByRole('menuitemradio');
-    expect(items.map(item => item.textContent)).toEqual(['Default', 'Desk2 tabs']);
+    expect(items.map(item => item.textContent)).toEqual(['Default Focus', 'Desk2 tabs']);
     expect(within(menu).queryByText('Shelf')).toBeNull();
     expect(items[0]).toHaveAttribute('aria-checked', 'true');
   });
@@ -148,7 +150,7 @@ describe('the Focus menu', () => {
     const menu = await openMenu();
     const search = within(menu).getByRole('searchbox', { name: 'Search Focuses' });
     fireEvent.change(search, { target: { value: 'focus 1' } });
-    expect(within(menu).getAllByRole('menuitemradio').map(item => item.textContent)).toEqual(['Default', 'Focus 11 tabs', 'Focus 101 tabs', 'Focus 111 tabs']);
+    expect(within(menu).getAllByRole('menuitemradio').map(item => item.textContent)).toEqual(['Default Focus', 'Focus 11 tabs', 'Focus 101 tabs', 'Focus 111 tabs']);
   });
 
   it('has no search field with 10 named Focuses or fewer', async () => {
@@ -184,6 +186,30 @@ describe('the Focus menu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await quiet(350);
     expect(create.mock.calls[0]?.[1]).toBe('notes/life/shelf-2.compilation.yml');
+  });
+
+  it('offers 轉成合輯… on the default Focus and on a named Focus file, asking the display of a named one only', async () => {
+    renderMenu();
+    fireEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'Turn into a compilation…' }));
+    expect(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Name' })).toBeInTheDocument();
+    cleanup();
+    renderMenu({ initial: 'desk' });
+    fireEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'Turn into a compilation…' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).queryByRole('textbox')).toBeNull();
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Convert' }));
+    });
+    expect(converted).toHaveBeenCalledWith({ display: 'book' });
+  });
+
+  it('offers no 轉成合輯 in a read-only notebook, nor on an old named Focus', async () => {
+    renderMenu({ writable: false });
+    expect(within(await openMenu()).queryByRole('menuitem', { name: 'Turn into a compilation…' })).toBeNull();
+    cleanup();
+    const page = legacy({ version: 2, focuses: [{ id: 'old', notebookId: NOTEBOOK, name: 'Old', root: { kind: 'pane', id: 'p1', tabs: [{ kind: 'note', path: 'notes/life/a.md' }] } }] });
+    renderMenu({ page, initial: 'old' });
+    expect(within(await openMenu()).queryByRole('menuitem', { name: 'Turn into a compilation…' })).toBeNull();
   });
 
   it('has no 命名 in a read-only notebook', async () => {
@@ -230,7 +256,7 @@ describe('the Focus menu on a phone', () => {
     renderMenu({ phone: true });
     fireEvent.click(screen.getByRole('button', { name: 'Switch Focus' }));
     const sheet = await screen.findByRole('dialog', { name: 'Switch Focus' });
-    expect(within(sheet).getAllByRole('radio').map(item => item.textContent)).toEqual(['Default', 'Desk2 tabs']);
+    expect(within(sheet).getAllByRole('radio').map(item => item.textContent)).toEqual(['Default Focus', 'Desk2 tabs']);
     expect(within(sheet).getByRole('button', { name: 'Name this Focus…' })).toBeInTheDocument();
     fireEvent.click(within(sheet).getByRole('radio', { name: /Desk/ }));
     expect(shown).toEqual(['desk']);
@@ -243,6 +269,6 @@ describe('focusMenu', () => {
     const focuses = Array.from({ length: 12 }, (_, index) => ({ id: `f${index}`, notebookId: NOTEBOOK, name: `Focus ${index}`, legacy: false, readOnly: false, root: { kind: 'pane' as const, id: 'p1', tabs: [] } }));
     const model = focusMenu({ shown: 'f3', focuses, canName: true, editable: true, editableFocus: () => true }, 'zzz');
     expect(model.named.map(item => item.id)).toEqual(['f3']);
-    expect(model.actions).toEqual({ name: false, rename: { id: 'f3', name: 'Focus 3' }, close: true, clear: true });
+    expect(model.actions).toEqual({ name: false, rename: { id: 'f3', name: 'Focus 3' }, close: true, clear: true, convert: true });
   });
 });

@@ -9,6 +9,7 @@ import { type CompilationRow, parseCompilation } from '@mygitnotes/core/compilat
 import type { NoteRef } from '@mygitnotes/core/note-query';
 import { type CompilationActions, CompilationActionsProvider } from '../lib/compilation-actions.js';
 import { compilationText } from '../lib/compilation-rows.js';
+import { type CompilationConversionActions, CompilationConversionProvider } from '../lib/compilation-conversion.js';
 import { PanelProvider } from '../lib/panel-context.js';
 import { setNoteQueryScope } from '../lib/use-note-queries.js';
 import { CompilationView, type CompilationViewProps } from './CompilationView.js';
@@ -78,7 +79,7 @@ function Probe() {
   return null;
 }
 
-function open(row: CompilationRow, visible = [noteA, noteB], all = visible, options: { readOnly?: boolean; failPaths?: boolean; missingFromLookup?: string; assets?: { path: string; name: string; }[]; raw?: string; active?: boolean; /** Where it opens: a Focus pane (its book's contents in a drawer), or the 合輯 page (its contents beside the book). */ frame?: 'pane' | 'page'; onOpenNote?: CompilationViewProps['onOpenNote']; createBoardNote?: CompilationActions['createBoardNote']; } = {}) {
+function open(row: CompilationRow, visible = [noteA, noteB], all = visible, options: { readOnly?: boolean; failPaths?: boolean; missingFromLookup?: string; assets?: { path: string; name: string; }[]; raw?: string; active?: boolean; /** Where it opens: a Focus pane (its book's contents in a drawer), or the 合輯 page (its contents beside the book). */ frame?: 'pane' | 'page'; onOpenNote?: CompilationViewProps['onOpenNote']; createBoardNote?: CompilationActions['createBoardNote']; /** The workspace's 轉換, which the 合輯 page offers. */ conversion?: CompilationConversionActions; } = {}) {
   const stored = { id: row.id, path, notebookId, title: row.name, content: options.raw ?? compilationText(row), metadata: {}, tags: [] };
   const requests = vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, 'http://localhost');
@@ -101,7 +102,7 @@ function open(row: CompilationRow, visible = [noteA, noteB], all = visible, opti
       <Probe />
       <QueryClientProvider client={client}>
         <PanelProvider>
-          <CompilationActionsProvider value={actions}>{children}</CompilationActionsProvider>
+          <CompilationActionsProvider value={actions}>{options.conversion ? <CompilationConversionProvider value={options.conversion}>{children}</CompilationConversionProvider> : children}</CompilationActionsProvider>
         </PanelProvider>
       </QueryClientProvider>
     </MemoryRouter>
@@ -539,4 +540,44 @@ it('opens a compilation in a Focus pane on the 合輯 page from its ⋯, a new h
   openMenu(await screen.findByRole('button', { name: 'More compilation actions: Reading' }));
   await screen.findAllByRole('menuitem');
   expect(screen.queryByRole('menuitem', { name: 'Open on the Compilations page' })).toBeNull();
+});
+
+// Spec slice 25: the 合輯 page's ⋯ offers 轉成 Focus, disabled with the reason where it cannot be; a Focus pane offers it nowhere.
+describe('轉成 Focus from the ⋯', () => {
+  const conversion = () => ({ requestToFocus: vi.fn(async () => {}) });
+  it('asks the workspace to convert the 合輯 page’s open compilation', async () => {
+    const actions = conversion();
+    open(custom, undefined, undefined, { frame: 'page', conversion: actions });
+    openMenu(await screen.findByRole('button', { name: 'More compilation actions: Reading' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Turn into a Focus' }));
+    expect(actions.requestToFocus).toHaveBeenCalledWith({ notebookId, path });
+  });
+
+  it('shows it disabled with the reason for a dynamic or a read-only compilation', async () => {
+    open(dynamic, undefined, undefined, { frame: 'page', conversion: conversion() });
+    openMenu(await screen.findByRole('button', { name: 'More compilation actions: Reading' }));
+    const item = await screen.findByRole('menuitem', { name: 'Turn into a Focus' });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveAttribute('aria-description', 'A dynamic compilation’s notes come from its filter; it cannot become a Focus');
+    cleanup();
+    open(custom, undefined, undefined, { frame: 'page', readOnly: true, conversion: conversion() });
+    openMenu(await screen.findByRole('button', { name: 'More compilation actions: Reading' }));
+    expect(await screen.findByRole('menuitem', { name: 'Turn into a Focus' })).toHaveAttribute('aria-description', 'This compilation cannot be written, so it cannot become a Focus');
+  });
+
+  it('is not offered in a Focus pane', async () => {
+    open(custom, undefined, undefined, { conversion: conversion() });
+    openMenu(await screen.findByRole('button', { name: 'More compilation actions: Reading' }));
+    await screen.findAllByRole('menuitem');
+    expect(screen.queryByRole('menuitem', { name: 'Turn into a Focus' })).toBeNull();
+  });
+});
+
+// Spec l.221: a named Focus nested in a Focus pane shows as a book; its ⋯ 「打開這個 Focus」 shows it on the Notes page, a history entry.
+it('opens a named Focus in a Focus pane as its Focus on the Notes page from its ⋯, not on the 合輯 page', async () => {
+  open({ ...custom, view: 'focus' });
+  openMenu(await screen.findByRole('button', { name: 'More compilation actions: Reading' }));
+  expect(screen.queryByRole('menuitem', { name: 'Open on the Compilations page' })).toBeNull();
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Open this Focus' }));
+  await waitFor(() => expect(at.location!.pathname + at.location!.search).toBe(`/notebooks/${notebookId}?focus=reading`));
 });

@@ -89,6 +89,16 @@ describe('the Focus menu in the palette (slice 24)', () => {
     expect(commands('current', { canName: false }).find('focus-name')!.availability!()).toMatchObject({ enabled: false });
   });
 
+  it('turns the Focus shown into a compilation through the menu’s dialog, where the menu offers it (slice 25)', () => {
+    const shownDesk = commands('desk');
+    expect(shownDesk.find('focus-to-compilation')!.availability!()).toEqual({ enabled: true });
+    void shownDesk.find('focus-to-compilation')!.run({} as never);
+    expect(shownDesk.openFocusDialog).toHaveBeenCalledWith({ kind: 'convert' });
+    expect(commands('current').find('focus-to-compilation')!.availability!()).toEqual({ enabled: true });
+    expect(commands('old').find('focus-to-compilation')!.availability!()).toMatchObject({ enabled: false });
+    expect(commands('current', { canName: false }).find('focus-to-compilation')!.availability!()).toMatchObject({ enabled: false });
+  });
+
   it('asks before clearing a named Focus and clears the default one at once', () => {
     const clear = vi.fn(async () => true);
     const named = commands('desk', { clear });

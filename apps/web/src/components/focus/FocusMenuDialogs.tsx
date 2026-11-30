@@ -5,9 +5,11 @@ import type { NoteFocus } from '../../lib/use-note-focus.js';
 import { useTranslation } from '../../lib/i18n/index.js';
 import { Button } from '../Button.js';
 import { WorkspaceDialog } from '../WorkspaceDialog.js';
+import { ToCompilationDialog } from '../ConvertDialogs.js';
+import type { ToCompilationAnswer } from '../../lib/focus-convert.js';
 
-/** A dialog of the Focus menu: naming the default Focus, renaming or deleting a named one, or confirming clearing a named one. */
-export type FocusMenuDialog = { kind: 'name'; } | { kind: 'rename'; id: string; name: string; } | { kind: 'delete'; id: string; name: string; } | { kind: 'clear'; };
+/** A dialog of the Focus menu: naming the default Focus, renaming or deleting a named one, confirming clearing a named one, or 轉成合輯 of the one shown. */
+export type FocusMenuDialog = { kind: 'name'; } | { kind: 'rename'; id: string; name: string; } | { kind: 'delete'; id: string; name: string; } | { kind: 'clear'; } | { kind: 'convert'; };
 
 /**
  * The Focus menu's dialogs, mounted once on the Notes page so the header's menu, a phone's Focus sheet and the palette
@@ -19,7 +21,9 @@ export const FocusMenuDialogs: React.FC<{
   onDialogChange: (dialog: FocusMenuDialog | null) => void;
   /** Shows a Focus (`current` or an id). */
   onShow: (key: string) => void;
-}> = ({ focus, dialog, onDialogChange, onShow }) => {
+  /** 轉成合輯 of the Focus shown, and whether the Notes filters in force can be its contents. */
+  convert?: { filter: boolean; onSubmit: (answer: ToCompilationAnswer) => Promise<void>; };
+}> = ({ focus, dialog, onDialogChange, onShow, convert }) => {
   const { t } = useTranslation();
   const close = () => onDialogChange(null);
   const named = focus.shown && focus.shown !== CURRENT_FOCUS ? focus.focuses.find(item => item.id === focus.shown) : undefined;
@@ -39,6 +43,7 @@ export const FocusMenuDialogs: React.FC<{
       />
     );
   }
+  if (dialog.kind === 'convert') return convert ? <ToCompilationDialog named={named?.name} filter={convert.filter} onSubmit={convert.onSubmit} onClose={close} /> : null;
   if (dialog.kind === 'rename') return <FocusNameDialog title={t('focus.renameTitle')} initial={dialog.name} taken={taken.filter(name => name !== dialog.name)} onClose={close} onSubmit={name => focus.rename(dialog.id, name)} />;
   if (dialog.kind === 'clear') {
     return (

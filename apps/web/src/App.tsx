@@ -70,6 +70,9 @@ import { useLegacyImport } from './app/useLegacyImport.js';
 import { useTemplateManager } from './app/useTemplateManager.js';
 import { WorkspaceBanners } from './app/WorkspaceBanners.js';
 import { WorkspaceToasts } from './app/WorkspaceToasts.js';
+import { useWorkspaceConversion } from './app/useWorkspaceConversion.js';
+import { toFocusCommand } from './app/useCompilationConversion.js';
+import { CompilationConversionProvider } from './lib/compilation-conversion.js';
 import { WorkspaceCommitModal } from './app/WorkspaceCommitModal.js';
 import { useWorkspaceHandover } from './app/useWorkspaceHandover.js';
 import { WorkspaceProviders } from './app/WorkspaceProviders.js';
@@ -305,7 +308,11 @@ export const AppContent: React.FC = () => {
   const quickCard = useQuickCard({ available: canWrite, capture: navigation.capture, endCapture: navigation.endCapture });
   /** Opens a quick card as a new note opens: in the Focus on the Notes page, else in zoom. */
   const openQuickCard = (note: NoteListItem) => void (activeTab === 'notes' ? openFromBrowse(note) : handleOpenNote(note));
-  useAppCommands({ quickCard: { available: canWrite, open: quickCard.open }, t, setActiveTab: tab => void setActiveTab(tab), openFiles: () => void openFiles(), canCreateNote: canWrite, createNote: () => void createNote(), focusNoteSearch, noteEditorOpen, pageCommands: notesColumns ? [...focusCommands, ...browseColumnCommands(columns, t, board.placement === 'folded' ? 'list' : presentation)] : focusCommands });
+  // 轉換: 轉成合輯 from the Focus menu, 轉成 Focus from the 合輯 page's open compilation, each with 復原.
+  const conversion = useWorkspaceConversion({ notebooks: config?.notebooks ?? NO_NOTEBOOKS, remote, actions: focusFileActions, readNoteForChange, updateDraft, invalidateNotes, setGitStatus, queryClient, flushEditors: () => editorRegistry.flushEditors(), navigate, noteFocus, query: browseNotes.baseQuery, facets: facetsQuery.facets, t });
+  const openCompilation = activeTab === 'compilations' ? compilationsQuery(location.search).compilation : null;
+  const pageCommands = activeTab === 'compilations' ? [...focusCommands, toFocusCommand(conversion, openCompilation ? { notebookId: selectedNotebookId, path: openCompilation } : null, t)] : notesColumns ? [...focusCommands, ...browseColumnCommands(columns, t, board.placement === 'folded' ? 'list' : presentation)] : focusCommands;
+  useAppCommands({ quickCard: { available: canWrite, open: quickCard.open }, t, setActiveTab: tab => void setActiveTab(tab), openFiles: () => void openFiles(), canCreateNote: canWrite, createNote: () => void createNote(), focusNoteSearch, noteEditorOpen, pageCommands });
 
   // The toolbar search dims what the Focus shows that it does not match; on a phone it only filters the list.
   const focusMatches = useFocusSearch({ q: debouncedSearch, notebookId: selectedNotebookId, enabled: Boolean(noteFocus.layout) && !phone });
@@ -364,7 +371,11 @@ export const AppContent: React.FC = () => {
                 </main>
               )}
               {!notebookUnavailable && activeTab === 'notes' && route.study && <StudyRoute notebooks={config?.notebooks || []} folders={folders} notebookId={selectedNotebookId} notebook={selectedNotebook} path={route.study} remote={remote} refreshWorkspace={refreshWorkspace} invalidateNotes={invalidateNotes} setGitStatus={setGitStatus} setActionError={setActionError} handleOpenNote={handleOpenNote} navigate={navigate} />}
-              {!notebookUnavailable && activeTab === 'compilations' && <CompilationsRoute sourceKey={remote ? sourceId : repoRoot} notebookId={selectedNotebookId} notebooks={config?.notebooks || []} folders={folders} writable={canWrite} sidePanel={boardPanel} onOpenNote={(note, anchor) => void handleOpenNote(note, anchor)} onCreate={createUntitled} />}
+              {!notebookUnavailable && activeTab === 'compilations' && (
+                <CompilationConversionProvider value={conversion}>
+                  <CompilationsRoute sourceKey={remote ? sourceId : repoRoot} notebookId={selectedNotebookId} notebooks={config?.notebooks || []} folders={folders} writable={canWrite} sidePanel={boardPanel} onOpenNote={(note, anchor) => void handleOpenNote(note, anchor)} onCreate={createUntitled} />
+                </CompilationConversionProvider>
+              )}
               {activeTab === 'settings' && (
                 <main className='workspace-route settings-main has-sidebar-drawer'>
                   <SettingsModal files={{ active: route.files, href: filesRoute(selectedNotebookId), onNavigate: navigateSettings, content: notebookUnavailable ? <NotebookUnavailableRoute inline notebookTitle={selectedNotebook?.title ?? selectedNotebookId} unavailable={notebookUnavailable} /> : <FileManager key={`${sourceId}:${selectedNotebookId}`} ref={fileManagerRef} layout='inline' notebookId={selectedNotebookId} notebooks={config?.notebooks || []} onNotebookChange={id => void setSelectedNotebookId(id)} writable={canWriteFiles} initialPath={filesInitialPath(location.search, folderRoot, selectedNotebook?.assets || 'assets')} onBusyChange={setResourceNavigationBusy} beforeChange={beforeFileChange} onChanged={onFilesChanged} onOpenIndex={openFileIndex} /> }} manifest={{ repositories, defaultRepository: sourceId, initialRepository: repositoryFor(selectedNotebookId)?.id ?? sourceId, onManifestRevision: setManifestRevision }} repositories={{ repositories, onMembershipChanged: membershipChanged, onOpenChanges: () => openCommitModal() }} recovery={nothingToShow} local={!remote} coreUpdates={coreUpdate} accountSettings={<AgentAccessSettings local={!remote} />} repositoryChoice={repositoryChoice && defaultRepository?.repository ? <RepositorySwitch repository={defaultRepository.repository} branch={defaultRepositoryBranch} /> : undefined} onRefreshWorkspace={refreshWorkspace} currentTheme={currentTheme} onSelectTheme={handleSelectTheme} />
@@ -384,7 +395,8 @@ export const AppContent: React.FC = () => {
         {/* Note Editor Modal */}
         <EditorModal key={fileEditorRevision} note={routedNote} committed={routedCommitted && typeof routedCommitted.content === 'string' ? routedCommitted as NoteItem : undefined} loading={routedLoading} isOpen={noteEditorOpen} error={actionError} />
         {phoneFilterSheet}
-        {activeTab === 'notes' && <FocusMenuDialogs focus={noteFocus} dialog={focusDialog} onDialogChange={setFocusDialog} onShow={key => void showFocus(key)} />}
+        {activeTab === 'notes' && <FocusMenuDialogs focus={noteFocus} dialog={focusDialog} onDialogChange={setFocusDialog} onShow={key => void showFocus(key)} convert={{ filter: conversion.filterAvailable, onSubmit: conversion.toCompilation }} />}
+        {conversion.element}
         {addingToFocus && (
           <AddToFocusDialog
             focus={noteFocus}

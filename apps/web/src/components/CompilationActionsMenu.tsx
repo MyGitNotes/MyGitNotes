@@ -1,6 +1,6 @@
 import { Tooltip } from './Tooltip.js';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Copy, FolderInput, GalleryHorizontalEnd, GraduationCap, LayoutGrid, ListTree, MoreHorizontal, Pencil, TextCursorInput, Trash2 } from 'lucide-react';
+import { Copy, FolderInput, GalleryHorizontalEnd, GraduationCap, LayoutGrid, ListTree, MoreHorizontal, PanelsTopLeft, Pencil, TextCursorInput, Trash2 } from 'lucide-react';
 import { useTranslation } from '../lib/i18n/index.js';
 
 export interface CompilationActionsMenuProps {
@@ -16,6 +16,10 @@ export interface CompilationActionsMenuProps {
   onAddToFocus?: () => void;
   /** In a Focus pane: shows the compilation as the 合輯 page's open compilation (在合輯頁打開). */
   onOpenOnPage?: () => void;
+  /** In a Focus pane, a named Focus: shows it on the Notes page as its Focus (打開這個 Focus). */
+  onOpenFocus?: () => void;
+  /** On the 合輯 page: 轉成 Focus, disabled with `reason` where it cannot be. */
+  toFocus?: { reason?: string; onSelect: () => void; };
   /** Renames the compilation, as a click on its name does; absent when it cannot be renamed. */
   onRename?: () => void;
   onEdit: () => void;
@@ -26,11 +30,11 @@ export interface CompilationActionsMenuProps {
 
 /**
  * The compilation's ⋯ in its title row: what acts on the compilation itself rather than on its list or the note in view, the rarely used
- * among them too (the 合輯 page from a Focus pane, study, the outline, Focus), then the file's own actions (rename, edit, copy, move, delete).
+ * among them too (the 合輯 page or a named Focus's own Focus from a Focus pane, study, the outline, Focus, 轉成 Focus), then the file's own actions (rename, edit, copy, move, delete).
  */
-export function CompilationActionsMenu({ name, disabled, writable, onStudy, onAddToOutline, onAddToFocus, onOpenOnPage, onRename, onEdit, onCopy, onMove, onDelete }: CompilationActionsMenuProps) {
+export function CompilationActionsMenu({ name, disabled, writable, onStudy, onAddToOutline, onAddToFocus, onOpenOnPage, onOpenFocus, toFocus, onRename, onEdit, onCopy, onMove, onDelete }: CompilationActionsMenuProps) {
   const { t } = useTranslation();
-  if (!writable && !onAddToFocus && !onStudy && !onOpenOnPage) return null;
+  if (!writable && !onAddToFocus && !onStudy && !onOpenOnPage && !onOpenFocus && !toFocus) return null;
   return (
     // Secondary actions share one menu so the header stays on one line in a narrow Focus pane.
     <DropdownMenu.Root>
@@ -45,6 +49,12 @@ export function CompilationActionsMenu({ name, disabled, writable, onStudy, onAd
             <DropdownMenu.Item onSelect={onOpenOnPage}>
               <GalleryHorizontalEnd size={14} aria-hidden='true' />
               <span>{t('compilation.openOnPage')}</span>
+            </DropdownMenu.Item>
+          )}
+          {onOpenFocus && (
+            <DropdownMenu.Item onSelect={onOpenFocus}>
+              <PanelsTopLeft size={14} aria-hidden='true' />
+              <span>{t('focus.openThis')}</span>
             </DropdownMenu.Item>
           )}
           {onStudy && (
@@ -65,9 +75,17 @@ export function CompilationActionsMenu({ name, disabled, writable, onStudy, onAd
               <span>{t('focus.addTo')}</span>
             </DropdownMenu.Item>
           )}
+          {toFocus && (
+            <Tooltip label={toFocus.reason}>
+              <DropdownMenu.Item disabled={Boolean(toFocus.reason)} aria-description={toFocus.reason} onSelect={toFocus.onSelect}>
+                <PanelsTopLeft size={14} aria-hidden='true' />
+                <span>{t('convert.toFocus')}</span>
+              </DropdownMenu.Item>
+            </Tooltip>
+          )}
           {writable && (
             <>
-              {(onOpenOnPage || onStudy || onAddToOutline || onAddToFocus) && <DropdownMenu.Separator />}
+              {(onOpenOnPage || onOpenFocus || onStudy || onAddToOutline || onAddToFocus || toFocus) && <DropdownMenu.Separator />}
               {onRename && (
                 <DropdownMenu.Item disabled={disabled} onSelect={onRename}>
                   <TextCursorInput size={14} aria-hidden='true' />
