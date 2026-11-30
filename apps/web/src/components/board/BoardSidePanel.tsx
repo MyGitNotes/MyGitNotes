@@ -150,7 +150,7 @@ export function BoardSidePanel({ note, row, notebooks, actions, leaving = false,
         </p>
       )}
       <div className='board-panel-editor'>
-        <HostedNoteEditor notebookId={note.notebookId} path={note.path} frame='pane' active />
+        <HostedNoteEditor notebookId={note.notebookId} path={note.path} frame='pane' active documentPanel={actions.documentPanel} />
       </div>
     </aside>
   );
