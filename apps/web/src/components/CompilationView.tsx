@@ -111,7 +111,10 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
   const host = useBoardHost({ frame, row, notebooks, sidePanel });
   // The 合輯 page draws a compilation in the display its address asks for this visit (the former 白板 page's addresses ask for the board),
   // whatever its default one.
-  const drawnView = row && (host.display ?? shownView(row.view));
+  // A named Focus in a Focus pane shows the display its Select chose for this visit (the 合輯 page keeps it in the address instead).
+  const [paneDisplay, setPaneDisplay] = useState<CompilationRow['view'] | null>(null);
+  const visitDisplay = host.display ?? (row && isNamedFocus(row) ? paneDisplay : null);
+  const drawnView = row && (visitDisplay ?? shownView(row.view));
   const writable = compilation.writable && !(phone && drawnView === 'board');
   const disabled = !writable || compilation.loading;
   // A folder source includes assets, so an incomplete asset read must not become a saved manual order.
@@ -266,7 +269,7 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
       return;
     }
     // A book edits the new note in its section; a 卡片盒 or a board, which edit nothing in place, open it where a card's note opens.
-    const body = (host.display ?? shownView(current.view)) === 'book';
+    const body = (visitDisplay ?? shownView(current.view)) === 'book';
     const create = actions.createBoardNote;
     let created: NoteListItem | undefined;
     const made = (receipt: Awaited<ReturnType<typeof create>>) => {
@@ -337,7 +340,7 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
 
   const view = (current: CompilationRow) => {
     // A display asked for this visit draws the compilation in it; edits keep the default display the file stores.
-    const shown = host.display ?? shownView(current.view);
+    const shown = visitDisplay ?? shownView(current.view);
     const drawn = shown === shownView(current.view) ? current : { ...current, view: shown };
     const common = {
       row: drawn,
@@ -353,8 +356,12 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
       study,
       facets: facets.facets,
       // Choosing a display writes it as the default; on the 合輯 page the display the address asked for this visit then gives way to it.
-      // A compilation that cannot be written shows the one chosen for this visit.
-      onView: (next: CompilationRow['view']) => writable ? void rearrange(current, { ...current, view: next }).then(changed => changed && host.keepDisplay()) : host.visit(next),
+      // A compilation that cannot be written, and a named Focus (which changes page only through 轉換), show the one chosen for this visit.
+      onView: (next: CompilationRow['view']) => {
+        if (isNamedFocus(current) && !host.page) setPaneDisplay(next);
+        else if (writable && !isNamedFocus(current)) void rearrange(current, { ...current, view: next }).then(changed => changed && host.keepDisplay());
+        else host.visit(next);
+      },
       onStudyChange: (value: NonNullable<CompilationRow['study']>) => change({ ...current, study: value }),
       onAdd: () => {
         setAdding(null);

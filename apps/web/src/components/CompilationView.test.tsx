@@ -242,6 +242,23 @@ it('switches the display from a Select of the five displays in the title row, wi
   expect(written().size).toBeUndefined();
 });
 
+// Review R-C007: a named Focus changes page only through 轉換, so the pane's Select shows it in a display for this visit and writes nothing.
+it('shows a named Focus in the display chosen for this visit, never writing its arrangement', async () => {
+  Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+  onTestFinished(() => void delete (Element.prototype as Partial<Element>).scrollIntoView);
+  open({ ...custom, view: 'focus', focus: { root: { kind: 'pane', id: 'p1', tabs: [{ item: 'a' }, { item: 'b' }] } } });
+  await screen.findByText('Body: Note A');
+  const display = within(document.querySelector<HTMLElement>('.screen-lane-heading')!).getByRole('combobox', { name: 'Display: Reading' });
+  act(() => display.focus());
+  fireEvent.keyDown(display, { key: 'Enter' });
+  const options = await screen.findAllByRole('option');
+  act(() => options[3].focus());
+  fireEvent.keyDown(options[3], { key: 'Enter' });
+  await waitFor(() => expect(document.querySelector('.screen-card')).not.toBeNull());
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  expect(save).not.toHaveBeenCalled();
+});
+
 it("opens a Focus tab's contents from the first button of the title row, in a drawer headed by the name and count with the list controls; adding closes it first", async () => {
   open(custom);
   await screen.findByText('Body: Note A');
