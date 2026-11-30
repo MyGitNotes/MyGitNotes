@@ -110,7 +110,7 @@ describe('each dialog opens on its first field', () => {
       const [dialog, setDialog] = useState<FocusMenuDialog | null>(null);
       return (
         <>
-          <FocusControls focus={focus as unknown as NoteFocus} onShow={() => undefined} onRequestClear={() => undefined} onDialog={setDialog} onReload={() => undefined} splittable={false} />
+          <FocusControls focus={focus as unknown as NoteFocus} onShow={() => undefined} onDialog={setDialog} onReload={() => undefined} splittable={false} />
           <FocusMenuDialogs focus={focus as unknown as NoteFocus} dialog={dialog} onDialogChange={setDialog} onShow={() => undefined} />
         </>
       );

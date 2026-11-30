@@ -27,6 +27,9 @@
 .focus-menu [role='separator'] { height: 1px; margin: 0.25rem 0; background: var(--color-border); }
 .focus-menu > p { padding: 0.35rem 0.5rem; color: var(--color-muted); font-size: 0.75rem; overflow-wrap: anywhere; }
 .focus-menu > p[role='alert'] { color: var(--color-danger); }
+.focus-menu-search { margin: 0 0 0.25rem; font-size: 0.8rem; }
+.focus-menu-heading { padding: 0.4rem 0.5rem 0.2rem; color: var(--color-muted); font-size: 0.7rem; font-weight: 600; }
+.focus-menu [role^='menuitem'] > .focus-menu-count { flex: none; margin-inline-start: auto; color: var(--color-muted); font-size: 0.7rem; font-weight: 400; }
 .focus-menu .focus-menu-danger { color: var(--color-danger); }
 .focus-name-error { color: var(--color-danger); font-size: 12px; }
 

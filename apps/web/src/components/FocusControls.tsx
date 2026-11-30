@@ -1,5 +1,5 @@
 import { Tooltip } from './Tooltip.js';
-import React from 'react';
+import React, { useState } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { ChevronDown, Columns2, ListTree, PanelsTopLeft, Rows2, X } from 'lucide-react';
 import { CURRENT_FOCUS } from '../lib/focus-view.js';
@@ -11,14 +11,14 @@ import { LayoutIcon } from './FocusLayoutIcon.js';
 import { dropRefusal } from '../lib/focus-drop.js';
 import { SelectButtonGroup, SelectButtonPrimary, SelectButtonTrigger } from './SelectButton.js';
 import type { FocusMenuDialog } from './focus/FocusMenuDialogs.js';
+import { focusMenu, type FocusMenuEntry, requestFocusClear } from '../lib/focus-menu.js';
+import type { FocusLayout } from '@mygitnotes/core/focus-page';
 
 /** The Notes page's Focus switcher and Layout menu (in the header, or in the toolbar left while the header is folded away), with naming, renaming, closing a named Focus, clearing and deleting (the dialogs are `FocusMenuDialogs`). */
 export const FocusControls: React.FC<{
   focus: NoteFocus;
   /** Shows a Focus (`current` or an id). */
   onShow: (key: string) => void;
-  /** Clears the shown Focus, asking first when it is a named one. */
-  onRequestClear: () => void;
   /** Opens a dialog of the Focus menu. */
   onDialog: (dialog: FocusMenuDialog) => void;
   onReload: () => void;
@@ -26,8 +26,12 @@ export const FocusControls: React.FC<{
   browseToggle?: { showing: boolean; onToggle: () => void; };
   /** Whether the whole split tree is on screen (desktop), the only case a pane can be split. */
   splittable: boolean;
-}> = ({ focus, onShow, onRequestClear, onDialog, onReload, browseToggle, splittable }) => {
+}> = ({ focus, onShow, onDialog, onReload, browseToggle, splittable }) => {
   const { t } = useTranslation();
+  const [query, setQuery] = useState('');
+  const menu = focusMenu(focus, query);
+  const rename = menu.actions.rename;
+  const layoutOf = (id: string) => focus.focuses.find(item => item.id === id)!;
   const named = focus.shown && focus.shown !== CURRENT_FOCUS ? focus.focuses.find(item => item.id === focus.shown) : undefined;
   const label = named ? named.name : t('focus.current');
 
@@ -44,7 +48,7 @@ export const FocusControls: React.FC<{
             <span className='focus-switcher-label'>{label}</span>
           </SelectButtonPrimary>
         </Tooltip>
-        <DropdownMenu.Root>
+        <DropdownMenu.Root onOpenChange={open => !open && setQuery('')}>
           <Tooltip label={t('focus.switch')}>
             <SelectButtonTrigger aria-label={t('focus.switch')}>
               <ChevronDown aria-hidden='true' />
@@ -52,15 +56,27 @@ export const FocusControls: React.FC<{
           </Tooltip>
           <DropdownMenu.Portal>
             <DropdownMenu.Content className='focus-menu' align='end' sideOffset={4} collisionPadding={8} aria-label={t('focus.switch')} onEscapeKeyDown={event => event.stopPropagation()}>
+              {menu.searchable && (
+                <input
+                  type='search'
+                  className='ui-control focus-menu-search'
+                  aria-label={t('focus.search')}
+                  placeholder={t('focus.search')}
+                  value={query}
+                  onChange={event => setQuery(event.target.value)}
+                  // The menu's typeahead and arrow keys would take the letters typed; Escape and Tab still leave the field.
+                  onKeyDown={event => {
+                    if (event.key !== 'Escape' && event.key !== 'Tab') event.stopPropagation();
+                  }}
+                />
+              )}
               <DropdownMenu.RadioGroup value={focus.shown ?? ''} onValueChange={onShow}>
                 <DropdownMenu.RadioItem value={CURRENT_FOCUS}>{t('focus.current')}</DropdownMenu.RadioItem>
-                {focus.focuses.map(item => (
-                  <DropdownMenu.RadioItem key={item.id} value={item.id}>
-                    <LayoutIcon layout={item} />
-                    <span>{item.name}</span>
-                  </DropdownMenu.RadioItem>
-                ))}
+                {menu.named.map(item => <FocusRadio key={item.id} item={item} layout={layoutOf(item.id)} />)}
+                {menu.legacy.length > 0 && <DropdownMenu.Label className='focus-menu-heading'>{t('focus.legacyHeading')}</DropdownMenu.Label>}
+                {menu.legacy.map(item => <FocusRadio key={item.id} item={item} layout={layoutOf(item.id)} />)}
               </DropdownMenu.RadioGroup>
+              {menu.searchable && !menu.named.length && !menu.legacy.length && <p>{t('focus.noMatch')}</p>}
               {focus.loading && <LoadingStatus>{t('focus.loading')}</LoadingStatus>}
               {focus.error && (
                 <>
@@ -69,15 +85,15 @@ export const FocusControls: React.FC<{
                 </>
               )}
               {focus.shown && <DropdownMenu.Separator />}
-              {focus.shown === CURRENT_FOCUS && focus.canName && <DropdownMenu.Item onSelect={() => onDialog({ kind: 'name' })}>{t('focus.name')}</DropdownMenu.Item>}
-              {named && focus.editableFocus(named.id) && (
+              {menu.actions.name && <DropdownMenu.Item onSelect={() => onDialog({ kind: 'name' })}>{t('focus.name')}</DropdownMenu.Item>}
+              {rename && (
                 <>
-                  <DropdownMenu.Item onSelect={() => onDialog({ kind: 'rename', id: named.id, name: named.name })}>{t('focus.rename')}</DropdownMenu.Item>
-                  <DropdownMenu.Item className='focus-menu-danger' onSelect={() => onDialog({ kind: 'delete', id: named.id, name: named.name })}>{t('focus.delete')}</DropdownMenu.Item>
+                  <DropdownMenu.Item onSelect={() => onDialog({ kind: 'rename', ...rename })}>{t('focus.rename')}</DropdownMenu.Item>
+                  <DropdownMenu.Item className='focus-menu-danger' onSelect={() => onDialog({ kind: 'delete', ...rename })}>{t('focus.delete')}</DropdownMenu.Item>
                 </>
               )}
-              {named && <DropdownMenu.Item onSelect={() => onShow(CURRENT_FOCUS)}>{t('focus.close')}</DropdownMenu.Item>}
-              {focus.shown && focus.editable && <DropdownMenu.Item onSelect={onRequestClear}>{t('focus.clear')}</DropdownMenu.Item>}
+              {menu.actions.close && <DropdownMenu.Item onSelect={() => onShow(CURRENT_FOCUS)}>{t('focus.close')}</DropdownMenu.Item>}
+              {menu.actions.clear && <DropdownMenu.Item onSelect={() => requestFocusClear(focus, () => onDialog({ kind: 'clear' }))}>{t('focus.clear')}</DropdownMenu.Item>}
             </DropdownMenu.Content>
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
@@ -101,6 +117,18 @@ export const FocusControls: React.FC<{
         </Tooltip>
       )}
     </>
+  );
+};
+
+/** A named Focus in the menu: its layout, its name and how many tabs it holds. */
+const FocusRadio: React.FC<{ item: FocusMenuEntry; layout: FocusLayout; }> = ({ item, layout }) => {
+  const { t } = useTranslation();
+  return (
+    <DropdownMenu.RadioItem value={item.id}>
+      <LayoutIcon layout={layout} />
+      <span>{item.name}</span>
+      <small className='focus-menu-count'>{t('focus.tabCount', { count: item.tabs })}</small>
+    </DropdownMenu.RadioItem>
   );
 };
 

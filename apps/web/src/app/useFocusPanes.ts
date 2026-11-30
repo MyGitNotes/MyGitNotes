@@ -7,7 +7,7 @@ import { useNamedFocusFiles } from '../lib/use-named-focus-files.js';
 import type { NotebookConfig } from '../lib/types.js';
 import { type FocusTab } from '@mygitnotes/core/focus-page';
 import { useNoteFocus } from '../lib/use-note-focus.js';
-import { CURRENT_FOCUS, displayedPanes } from '../lib/focus-view.js';
+import { displayedPanes } from '../lib/focus-view.js';
 import { parseNotebookKey } from '@mygitnotes/core/notebook-key';
 import { usePaneCapacity } from '../components/FocusArea.js';
 import { isDocumentTool, usePanelContext } from '../lib/panel-context.js';
@@ -94,10 +94,5 @@ export function useFocusPanes({ selectedNotebookId, notebookRepository, focusPag
   };
   /** The open dialog of the Focus menu, whichever surface (the header's menu, a phone's sheet, the palette) opened it. */
   const [focusDialog, setFocusDialog] = useState<FocusMenuDialog | null>(null);
-  /** Clears the default Focus at once and asks before clearing a named one. */
-  const requestClear = () => {
-    if (noteFocus.shown === CURRENT_FOCUS) void noteFocus.clear().catch(() => {});
-    else if (noteFocus.shown) setFocusDialog({ kind: 'clear' });
-  };
-  return { requestClear, focusDialog, setFocusDialog, hasActiveTab, focusCapacity, noteFocus, focusDisplay, focusNarrowView, setFocusNarrowView, addingToFocus, setAddingToFocus, activePaneNote, activeNotePath, focusDocumentPanel, setDocumentContainer, showFocus };
+  return { focusDialog, setFocusDialog, hasActiveTab, focusCapacity, noteFocus, focusDisplay, focusNarrowView, setFocusNarrowView, addingToFocus, setAddingToFocus, activePaneNote, activeNotePath, focusDocumentPanel, setDocumentContainer, showFocus };
 }

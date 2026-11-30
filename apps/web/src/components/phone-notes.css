@@ -87,6 +87,10 @@
   .phone-sheet-item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0 8px; border-radius: 8px; font-size: 14px; text-align: left; }
   .phone-sheet-item svg { width: 18px; height: 18px; flex: none; }
   .phone-sheet-item[aria-pressed='true'] { color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 12%, transparent); }
+  .phone-focus-sheet .phone-sheet-item[aria-checked='true'] { color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 12%, transparent); font-weight: 600; }
+  .phone-focus-sheet .phone-sheet-item > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .phone-focus-count { flex: none; margin-inline-start: auto; color: var(--color-muted); font-size: 12px; font-weight: 400; }
+  .phone-focus-heading { padding: 8px 8px 2px; color: var(--color-muted); font-size: 12px; font-weight: 600; }
   .phone-sheet-quick:empty { display: none; }
   /* Refresh, Commit and Restore are items of the list like the rest, not the footer's boxed buttons; an armed one keeps its tint. */
   .phone-sheet-quick .note-quick-actions { flex-direction: column; align-items: stretch; gap: 2px; }

@@ -124,10 +124,12 @@ interface Params {
   /** The phone drawer's page links: whether they are locked, and the command palette they open. */
   navigationDisabled: boolean;
   setShortcutMode: ReturnType<typeof useShortcutSurface>['setShortcutMode'];
+  /** A phone's Focus button on the list screen, which opens the Focus menu as a sheet. */
+  phoneFocusMenu?: React.ReactNode;
 }
 
 /** The Notes page's views: its browse region (the list or board with its notices), the folders and filters beside it, a phone's screens and the three columns. */
-export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, remote, loading, folders, foldersLoading, actionError, refreshWorkspace, refreshDocuments, staleNotice, readNoteForChange, notebookGroups, unavailableNotebooks, route, activeTab, selectedNotebookId, selectedNotebook, selectedFolder, folderRoot, showHidden, canWrite, canWriteFiles, filtersOpen, setFiltersOpen, navigation, facets, browse, sort, selection, tags, bulkToolbar, noteFocus, activeNotePath, columns, notesColumns, presentation, board, noteSearch, focusNoteSearch, notebookAppearance, handleOpenNote, openFromBrowse, handleDeleteNote, handleUpdateNoteStatus, noteMove, createNote, openFileManager, beforeFileChange, navigationDisabled, setShortcutMode, pullLatest }: Params) {
+export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, remote, loading, folders, foldersLoading, actionError, refreshWorkspace, refreshDocuments, staleNotice, readNoteForChange, notebookGroups, unavailableNotebooks, route, activeTab, selectedNotebookId, selectedNotebook, selectedFolder, folderRoot, showHidden, canWrite, canWriteFiles, filtersOpen, setFiltersOpen, navigation, facets, browse, sort, selection, tags, bulkToolbar, noteFocus, activeNotePath, columns, notesColumns, presentation, board, noteSearch, focusNoteSearch, notebookAppearance, handleOpenNote, openFromBrowse, handleDeleteNote, handleUpdateNoteStatus, noteMove, createNote, openFileManager, beforeFileChange, navigationDisabled, setShortcutMode, pullLatest, phoneFocusMenu }: Params) {
   const { changeFilters, setActiveTab, resourceNavigationBusy, notebookSwitchBusy, setSelectedNotebookId, setSelectedFolder, setViewMode, setGroupByFolder } = navigation;
   const { facetsQuery, notebookFacets, notebookStatuses, workspaceTagNames, searchQuery, viewMode, folderless } = facets;
   const { folderIndex, baseQuery, listResult, displayedNotes, filterProps, immediateSubfolders, breadcrumbs, indexLookup, highlightQuery, groupable, groupedByFolder } = browse;
@@ -363,7 +365,7 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
     /** A phone's list screen: its bar, the chips of the filters in force, and the list; without `searchRef` it is the one under a note pulled back. */
     const phoneListScreen = (searchRef?: typeof noteSearch) => (
       <>
-        <PhoneListBar boardTools={viewMode === 'kanban' ? boardTools : undefined} searchRef={searchRef} notebooks={config?.notebooks || []} selectedNotebookId={selectedNotebookId} onSelectNotebook={id => void setSelectedNotebookId(id)} notebookDisabled={loading || resourceNavigationBusy || notebookSwitchBusy} unavailableNotebooks={unavailableNotebooks} notebookGroups={notebookGroups} query={searchQuery} onQueryChange={value => changeFilters({ q: value })} filtersOpen={filtersOpen} onToggleFilters={() => setFiltersOpen(open => !open)} />
+        <PhoneListBar focusMenu={phoneFocusMenu} boardTools={viewMode === 'kanban' ? boardTools : undefined} searchRef={searchRef} notebooks={config?.notebooks || []} selectedNotebookId={selectedNotebookId} onSelectNotebook={id => void setSelectedNotebookId(id)} notebookDisabled={loading || resourceNavigationBusy || notebookSwitchBusy} unavailableNotebooks={unavailableNotebooks} notebookGroups={notebookGroups} query={searchQuery} onQueryChange={value => changeFilters({ q: value })} filtersOpen={filtersOpen} onToggleFilters={() => setFiltersOpen(open => !open)} />
         {viewMode !== 'kanban' && layout.chips === 'bar' && <FilterChips filters={filterProps} onAdd={openFilters} />}
         {noteFocus.layout && !focusEmpty ? <div className='phone-notes-screen'>{phoneList(layout.path)}</div> : phoneList(false)}
       </>
