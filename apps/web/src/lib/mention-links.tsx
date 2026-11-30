@@ -2,7 +2,6 @@ import { createContext, type ReactNode, type RefObject, useCallback, useContext,
 import { type NoteRef, noteRefKey } from '@mygitnotes/core/note-query';
 import { noteMarkdownLink } from '@mygitnotes/core/workspace-links';
 import type { MarkdownEditorHandle } from '../components/MarkdownEditor.js';
-import type { NoteEditorSessionState } from '../components/note-editor/useNoteEditorSession.js';
 import { linkMention } from './backlinks.js';
 import { useTranslation } from './i18n/index.js';
 
@@ -60,37 +59,61 @@ export function MentionLinksScope({ open, onError, children }: { open: (note: No
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
+/** What the editor of a note can do for a pending 加連結 now. */
+export type MentionEditorState =
+  /** Not yet: the note is being checked out to the live editor, its live text is syncing, or a recovered draft waits for a choice. */
+  | { kind: 'wait'; }
+  /** It cannot write the note: a reader, a note checked in to a live editor or framed there, or a live text that does not parse. */
+  | { kind: 'readOnly'; }
+  /** `content` is the body the editor shows, which it edits at offsets of that body. */
+  | { kind: 'write'; content: string; };
+
+/** How long an editor must stay unable to write before a request is refused: an arrival's checkout starts only after the first render. */
+export const MENTION_REFUSAL_SETTLE_MS = 300;
+
 /**
  * The mounted editor of `note` links its first unlinked mention of a pending request's title, as 加入大綱 inserts into the
- * outline it opens (`useOutlineInsertion`): an edit in the editor, so the change is the note's own draft and undoes there.
+ * outline it opens (`useOutlineInsertion`): an edit in the editor, the direct one or the live one, so the change is the
+ * note's own draft or live text and undoes there. `state` and `editor` are read as they are at each frame.
  */
-export function useMentionLinking(note: NoteRef, session: Pick<NoteEditorSessionState, 'ready' | 'recoveredDraft' | 'locked' | 'content'>, editor: RefObject<Pick<MarkdownEditorHandle, 'ready' | 'insert'> | null>, readOnly: boolean) {
+export function useMentionLinking(note: NoteRef, state: MentionEditorState, editor: RefObject<Pick<MarkdownEditorHandle, 'ready' | 'insert'> | null>) {
   const links = useMentionLinks();
   const { t } = useTranslation();
   const pending = links?.pending;
   const matches = Boolean(pending && noteRefKey(pending.mention) === noteRefKey(note));
+  const latest = useRef({ links, state, editor, t, path: note.path });
   useEffect(() => {
-    if (!links || !pending || !matches || !session.ready || session.recoveredDraft) return;
-    if (readOnly || session.locked) {
-      if (links.consume(pending.id)) links.error(t('mentions.readOnly'));
-      return;
-    }
+    latest.current = { links, state, editor, t, path: note.path };
+  });
+  useEffect(() => {
+    if (!pending || !matches) return;
     let frame = 0;
+    let refusedSince: number | null = null;
     const link = () => {
+      const { links, state, t, path } = latest.current;
+      const editor = latest.current.editor.current;
+      if (!links) return;
+      if (state.kind === 'readOnly') {
+        refusedSince ??= performance.now();
+        if (performance.now() - refusedSince >= MENTION_REFUSAL_SETTLE_MS) {
+          if (links.consume(pending.id)) links.error(t('mentions.readOnly'));
+          return;
+        }
+      } else refusedSince = null;
       // Live Markdown is lazy-loaded; wait for its actual imperative editor, not a placeholder.
-      if (!editor.current?.ready()) {
+      if (state.kind !== 'write' || !editor?.ready()) {
         frame = requestAnimationFrame(link);
         return;
       }
-      const change = linkMention(session.content, pending.target.title, text => noteMarkdownLink(note.path, pending.target.path, text));
+      const change = linkMention(state.content, pending.target.title, text => noteMarkdownLink(path, pending.target.path, text));
       if (!links.consume(pending.id)) return;
       if (!change) {
         links.error(t('mentions.gone', { title: pending.target.title }));
         return;
       }
-      editor.current.insert(change.text, change.from, change.to);
+      editor.insert(change.text, change.from, change.to);
     };
     frame = requestAnimationFrame(link);
     return () => cancelAnimationFrame(frame);
-  }, [links, pending, matches, session.ready, session.recoveredDraft, session.locked, session.content, readOnly, note.path, editor, t]);
+  }, [pending, matches]);
 }

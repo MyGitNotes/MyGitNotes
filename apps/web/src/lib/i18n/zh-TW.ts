@@ -1599,7 +1599,7 @@ export const zhTW: Record<TranslationKey, string> = {
   'editor.mentionsShort': '標題少於 2 個字，不找提到它的筆記。',
   'editor.mentionLink': '加連結',
   'editor.mentionLinkIn': '在「{title}」加連結',
-  'mentions.notShown': '筆記沒有打開，連結沒有加上。',
+  'mentions.notShown': '筆記沒有打開，或還不能寫入，連結沒有加上。',
   'mentions.readOnly': '這篇筆記現在不能寫入，連結沒有加上。',
   'mentions.gone': '這篇筆記裡已經沒有沒連結的「{title}」。',
   'editor.noteCommands': '筆記指令',

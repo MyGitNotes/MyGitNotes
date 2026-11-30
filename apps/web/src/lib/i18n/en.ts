@@ -1598,7 +1598,7 @@ export const en = {
   'editor.mentionsShort': 'The title is shorter than 2 characters, so mentions are not looked for.',
   'editor.mentionLink': 'Add link',
   'editor.mentionLinkIn': 'Add a link in “{title}”',
-  'mentions.notShown': 'The note did not open, so no link was added.',
+  'mentions.notShown': 'The note did not open, or could not be written yet, so no link was added.',
   'mentions.readOnly': 'This note cannot be written now, so no link was added.',
   'mentions.gone': 'This note no longer mentions “{title}” without a link.',
   'editor.noteCommands': 'Note commands',

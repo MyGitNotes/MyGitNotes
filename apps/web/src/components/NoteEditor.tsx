@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom';
 import { Tooltip } from './Tooltip.js';
 import { EditorFooter } from './EditorFooter.js';
 import { useOutlineActions, useOutlineInsertion } from '../lib/outline-actions.js';
-import { useMentionLinking, useMentionLinks } from '../lib/mention-links.js';
+import { type MentionEditorState, useMentionLinking, useMentionLinks } from '../lib/mention-links.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { NoteQuickActions } from './note-editor/NoteQuickActions.js';
 import { forwardRef, type ReactNode, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -335,8 +335,27 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
     insertRef.current = insert;
   });
   const directWriter = useRef({ ready: () => Boolean(editorRef.current?.ready()), insert: (text: string, at?: number, to?: number) => insertRef.current(text, at, to) });
+  // The collab editor holds the whole file: an edit at offsets of the body lands after the frontmatter.
+  const collabWriter = useRef({
+    ready: () => Boolean(collabEditorRef.current?.ready()),
+    insert: (text: string, at?: number, to?: number) => {
+      const start = liveOffsets.current.bodyStart;
+      collabEditorRef.current?.insert(text, at === undefined ? at : at + start, to === undefined ? to : to + start);
+    },
+  });
   const awaitingRecovery = useOutlineInsertion(note, session, directWriter);
-  useMentionLinking(note, session, directWriter, readOnly);
+  // 加連結 edits the live text in the collab editor once the note is checked out and its text synced; a note framed in
+  // another live editor, or checked in to one, is not written here.
+  const mentionState = (): MentionEditorState => {
+    if (givenReadOnly || (live && live.editor.kind !== 'builtin' && liveEdit.active)) return { kind: 'readOnly' };
+    if (collabShown) {
+      if (!shared?.online) return { kind: 'wait' };
+      return liveFrontmatter.valid ? { kind: 'write', content: liveBody } : { kind: 'readOnly' };
+    }
+    if (liveEdit.editorShown || !session.ready || session.recoveredDraft) return { kind: 'wait' };
+    return readOnly || session.locked ? { kind: 'readOnly' } : { kind: 'write', content: session.content };
+  };
+  useMentionLinking(note, mentionState(), collabShown ? collabWriter : directWriter);
   // The toolbar's Edit on a phone, or for a live note that is not checked out, its 編輯.
   const phoneEditing = phone && directShown && !session.locked ? { editing, onEdit: () => setEditing(true), onDone: finishEditing } : liveEdit.edit ? { editing: false, onEdit: liveEdit.edit, onDone: liveEdit.edit } : undefined;
   // On a phone a double tap on the text does what Edit does. The direct editor turns writable with the caret where the

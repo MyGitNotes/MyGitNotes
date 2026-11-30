@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { type RefObject, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
@@ -131,8 +131,8 @@ it('offers no 加連結 to a reader, and a row still opens its note', async () =
 /** The mentioning note's editor, as `NoteEditor` mounts it once the note is shown: its text and the hook that adds the link. */
 function Editor({ note, initial }: { note: NoteRef; initial: string; }) {
   const [content, setContent] = useState(initial);
-  const editor = useRef<MarkdownEditorHandle>({ ready: () => true, insert: (text: string, at?: number, to?: number) => setContent(current => current.slice(0, at) + text + current.slice(to ?? at)) } as unknown as MarkdownEditorHandle);
-  useMentionLinking(note, { ready: true, recoveredDraft: null, locked: false, content }, editor as RefObject<MarkdownEditorHandle>, false);
+  const editor = useRef<Pick<MarkdownEditorHandle, 'ready' | 'insert'>>({ ready: () => true, insert: (text, at, to) => setContent(current => current.slice(0, at) + text + current.slice(to ?? at)) });
+  useMentionLinking(note, { kind: 'write', content }, editor);
   return <output aria-label='editor'>{content}</output>;
 }
 function Workspace() {
