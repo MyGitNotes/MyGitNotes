@@ -19,7 +19,7 @@ vi.mock('./LiveMarkdownEditor.js', () => ({ LiveMarkdownEditor: forwardRef<unkno
 function Book() {
   return (
     <CompilationEditingProvider value={useCompilationEditing()}>
-      <CompilationBook row={{ id: 'book', kind: 'custom', view: 'book', name: 'Book', path: 'book.compilation.yml', notebookId: 'nb', items: notes.map(n => ({ id: n.id, kind: 'note', notebookId: 'nb', path: n.path })) }} notebooks={[{ id: 'nb', root: '', title: 'Notebook' }]} assets={[]} onOpen={() => {}} disabled={false} study={{ study: emptyStudyWorkspace(), save: async () => false, action: async () => false, reload: async () => {}, loading: false, saving: false, error: '', writable: false }} />
+      <CompilationBook nesting={0} row={{ id: 'book', kind: 'custom', view: 'book', name: 'Book', path: 'book.compilation.yml', notebookId: 'nb', items: notes.map(n => ({ id: n.id, kind: 'note', notebookId: 'nb', path: n.path })) }} notebooks={[{ id: 'nb', root: '', title: 'Notebook' }]} assets={[]} onOpen={() => {}} disabled={false} study={{ study: emptyStudyWorkspace(), save: async () => false, action: async () => false, reload: async () => {}, loading: false, saving: false, error: '', writable: false }} />
     </CompilationEditingProvider>
   );
 }

@@ -109,7 +109,7 @@ afterEach(() => {
 
 const wrapper = ({ children }: { children: ReactNode; }) => createElement(QueryClientProvider, { client }, children);
 
-const lane = (props: Partial<Parameters<typeof CompilationLane>[0]> = {}) => createElement(CompilationLane, { row, disabled: false, study, notebooks, assets: [], onOpen: () => {}, ...props });
+const lane = (props: Partial<Parameters<typeof CompilationLane>[0]> = {}) => createElement(CompilationLane, { row, nesting: 0, disabled: false, study, notebooks, assets: [], onOpen: () => {}, ...props });
 
 /** A phone's viewport. */
 const phone = () => vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width'), addEventListener() {}, removeEventListener() {} }));

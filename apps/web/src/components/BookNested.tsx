@@ -21,6 +21,8 @@ type EntriesReport = (chapterId: string, entries: BookEntry[], leaving?: boolean
 export interface BookNestedProps {
   /** The outer book's chapter for the compilation item, its note loaded with the file's YAML. */
   chapter: Chapter & { note: NoteListItem; };
+  /** The nested compilation's own level, one below the book's: its compilation items expand only where `nestedItemShows` says so. */
+  nesting: number;
   /** 2 when the compilation stands before the first heading, a chapter; 3 inside a chapter, a book section. */
   level: 2 | 3;
   notebooks: readonly NotebookConfig[];
@@ -57,7 +59,7 @@ function NestedHeading({ chapter, level }: { chapter: Chapter; level: 3 | 4; }) 
  * level down, and nothing goes deeper than a subsection. Its compilation items are references that never expand,
  * whatever its default display: Focus is top-level only, so a Focus compilation reads here as a book too.
  */
-export function BookNested({ chapter, level, notebooks, folders, assets, onOpen, onEntries, renderItem }: BookNestedProps) {
+export function BookNested({ chapter, nesting, level, notebooks, folders, assets, onOpen, onEntries, renderItem }: BookNestedProps) {
   const { t } = useTranslation();
   const scope = useBookScope();
   const { item, note, anchor, title } = chapter;
@@ -88,7 +90,7 @@ export function BookNested({ chapter, level, notebooks, folders, assets, onOpen,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chapter.id, signature, onEntries]);
   const one = (level + 1) as 3 | 4;
-  const shown = (part: Chapter, at: 3 | 4) => isCompilationItem(part.item) && nestedItemShows(1) === 'reference' ? scopeShows(scope, part.anchor) && <NestedReference anchor={part.anchor} title={part.title} level={at} onOpen={() => onOpen(part.item, part.note)} /> : renderItem(part, at, onInnerEntries);
+  const shown = (part: Chapter, at: 3 | 4) => isCompilationItem(part.item) && nestedItemShows(nesting) === 'reference' ? scopeShows(scope, part.anchor) && <NestedReference anchor={part.anchor} title={part.title} level={at} onOpen={() => onOpen(part.item, part.note)} /> : renderItem(part, at, onInnerEntries);
   const Heading = level === 2 ? 'h2' : 'h3';
   const open = () => onOpen(item, note);
   const parts = inner.map(part => <Fragment key={part.id}>{part.members ? <NestedHeading chapter={part} level={one} /> : shown(part, one)} {part.members?.map(member => <Fragment key={member.id}>{shown(member, 4)}</Fragment>)}</Fragment>);

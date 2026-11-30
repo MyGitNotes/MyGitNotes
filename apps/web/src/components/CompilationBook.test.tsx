@@ -113,7 +113,7 @@ afterEach(() => {
 
 const Editing = ({ children }: { children: ReactNode; }) => createElement(CompilationEditingProvider, { value: useCompilationEditing() }, children);
 const wrapper = ({ children }: { children: ReactNode; }) => createElement(QueryClientProvider, { client }, createElement(Editing, null, children));
-const book = (props: Partial<Parameters<typeof CompilationBook>[0]> = {}) => createElement(CompilationBook, { row, study, notebooks, assets: [], onOpen: () => {}, disabled: false, readOnly: true, ...props });
+const book = (props: Partial<Parameters<typeof CompilationBook>[0]> = {}) => createElement(CompilationBook, { row, nesting: 0, study, notebooks, assets: [], onOpen: () => {}, disabled: false, readOnly: true, ...props });
 const chapters = () => [...document.querySelectorAll<HTMLElement>('.compilation-book > .compilation-book-section')];
 
 /** The reading body of the note `name`'s section or card. */

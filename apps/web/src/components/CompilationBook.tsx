@@ -47,7 +47,7 @@ const headings = (root: HTMLElement | null, anchor: string) => [...(root?.queryS
  * full Markdown and edit in place; assets show a preview, YouTube the player and folders their notes as
  * sub-sections. The body scrolls inside the compilation and the contents follow it.
  */
-export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, study, facets, dragDisabled, focusPane, onStudyChange, onSort, onEditOrder, onArrange, onAdd, onCreateInSource, ...header }: Omit<CompilationContentProps, 'notes'> & BookHeader & { row: CompilationRow; study: StudyController; dragDisabled?: boolean; facets?: Record<string, NotebookFacets>; /** Names and orders the chapters of a dynamic compilation grouped by folder. */ folders?: FolderItem[]; /** The book fills a Focus pane, the active one when `active`: its contents open as a drawer from 目錄, never in the Notes page's list column. */ focusPane?: { active: boolean; }; }) {
+export function CompilationBook({ row, nesting, notebooks, assets, folders = [], onOpen, study, facets, dragDisabled, focusPane, onStudyChange, onSort, onEditOrder, onArrange, onAdd, onCreateInSource, ...header }: Omit<CompilationContentProps, 'notes'> & BookHeader & { row: CompilationRow; study: StudyController; dragDisabled?: boolean; facets?: Record<string, NotebookFacets>; /** Names and orders the chapters of a dynamic compilation grouped by folder. */ folders?: FolderItem[]; /** The book fills a Focus pane, the active one when `active`: its contents open as a drawer from 目錄, never in the Notes page's list column. */ focusPane?: { active: boolean; }; }) {
   const { t } = useTranslation();
   // In a Focus pane the book takes the pane's whole width and opens its contents as a drawer, so its width stays when its pane becomes the
   // active one; elsewhere (zoom, the 白板 page) its contents stand beside it until it is too narrow for them.
@@ -344,7 +344,7 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
                 return (
                   <BookScopeProvider key={chapter.id} value={scope}>
                     {scope === BOOK_SCOPE_ALL && chapter !== part?.chapters[0] && <InsertGap at={{ before: chapter.id }} />}
-                    <BookChapter chapter={chapter} assets={assets} notebooks={notebooks} folders={folders} writable={writable} onOpen={onOpen} onLiveTitle={onLiveTitle} onEntries={onEntries} />
+                    <BookChapter chapter={chapter} nesting={nesting} assets={assets} notebooks={notebooks} folders={folders} writable={writable} onOpen={onOpen} onLiveTitle={onLiveTitle} onEntries={onEntries} />
                   </BookScopeProvider>
                 );
               })}

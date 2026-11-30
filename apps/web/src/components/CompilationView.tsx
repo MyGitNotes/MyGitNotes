@@ -35,6 +35,7 @@ import { CompilationLane, createLaneNoteContext } from './CompilationLane.js';
 import { shownView } from './CompilationHeader.js';
 import { CompilationOrderDialog } from './CompilationOrderDialog.js';
 import { CompilationBook } from './CompilationBook.js';
+import type { NestingLevel } from '../lib/nested-compilation.js';
 import { CompilationBoard } from './board/CompilationBoard.js';
 import type { BoardPanelActions } from './board/useBoardPanel.js';
 import type { BoardCardNote } from './board/useBoardAdding.js';
@@ -65,12 +66,14 @@ export interface CompilationViewProps {
   lead?: ReactNode;
   /** What ends the header's actions: a lone Focus pane's menu and close button. */
   trailing?: ReactNode;
-  /** In a pane: whether it is the Focus's active pane, whose book shows its contents in the Notes page's list column. */
+  /** In a pane: whether it is the Focus's active pane, the one the agent panel reads. */
   active?: boolean;
+  /** The compilation's nesting level: 0 where a page opens it, 1 as a tab in a Focus pane, which leaves its compilation items unexpanded. */
+  level: NestingLevel;
 }
 
 /** One open compilation: its header, then the lane, book or whiteboard arrangement. Edits write the file through the note actions. */
-export function CompilationView({ notebookId, path, notebooks, folders, frame, onOpenNote, onOpenFolder, onClose, sidePanel, lead, trailing, active = false }: CompilationViewProps) {
+export function CompilationView({ notebookId, path, notebooks, folders, frame, onOpenNote, onOpenFolder, onClose, sidePanel, lead, trailing, active = false, level }: CompilationViewProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const editing = useNoteEditing();
@@ -294,6 +297,7 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
   const view = (current: CompilationRow) => {
     const common = {
       row: current,
+      nesting: level,
       notebooks,
       assets,
       folders,
@@ -334,7 +338,7 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
       const context = current.kind === 'custom' ? { notebookId: current.notebookId, folder: '' } : createLaneNoteContext(current, notebooks);
       const cardNote: BoardCardNote | undefined = actions.createBoardNote && context ? { create: () => actions.createBoardNote!({ ...context, notebookId: context.notebookId ?? current.notebookId }), live: actions.newNotesLive?.(context.notebookId ?? current.notebookId) ?? false, open: host.openCreated((note: NoteListItem) => onOpenNote(note)), hold: compilation.hold } : undefined;
       const edit = drawn === current ? change : (next: CompilationRow) => change({ ...next, view: current.view });
-      const board = <CompilationBoard row={drawn} notebooks={notebooks} assets={assets} assetsLoading={assetsLoading} folders={folders} onOpen={host.openCard(open)} disabled={disabled} readOnly={common.readOnly} facets={common.facets} menu={common.menu} trailing={common.trailing} onView={common.onView} onAdd={common.onAdd} onEditOrder={common.onEditOrder} onArrange={common.onArrange} onRename={common.onRename} onCreateInSource={createInSource} onChange={writable ? edit : undefined} lead={lead} reveal={host.reveal} drawer={page ? host.panelNote ? { panel: host.panelNote } : {} : undefined} cardNote={cardNote} />;
+      const board = <CompilationBoard row={drawn} nesting={level} notebooks={notebooks} assets={assets} assetsLoading={assetsLoading} folders={folders} onOpen={host.openCard(open)} disabled={disabled} readOnly={common.readOnly} facets={common.facets} menu={common.menu} trailing={common.trailing} onView={common.onView} onAdd={common.onAdd} onEditOrder={common.onEditOrder} onArrange={common.onArrange} onRename={common.onRename} onCreateInSource={createInSource} onChange={writable ? edit : undefined} lead={lead} reveal={host.reveal} drawer={page ? host.panelNote ? { panel: host.panelNote } : {} : undefined} cardNote={cardNote} />;
       return host.withPanel(board, current);
     }
     return (

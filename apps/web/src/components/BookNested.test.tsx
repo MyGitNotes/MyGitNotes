@@ -63,7 +63,7 @@ afterEach(() => {
 
 const Editing = ({ children }: { children: ReactNode; }) => createElement(CompilationEditingProvider, { value: useCompilationEditing() }, children);
 const wrapper = ({ children }: { children: ReactNode; }) => createElement(QueryClientProvider, { client }, createElement(Editing, null, children));
-const book = (props: Partial<Parameters<typeof CompilationBook>[0]> = {}) => createElement(CompilationBook, { row, study, notebooks, assets: [], onOpen: () => {}, disabled: false, readOnly: true, ...props });
+const book = (props: Partial<Parameters<typeof CompilationBook>[0]> = {}) => createElement(CompilationBook, { row, nesting: 0, study, notebooks, assets: [], onOpen: () => {}, disabled: false, readOnly: true, ...props });
 const chapters = () => [...document.querySelectorAll<HTMLElement>('.compilation-book > .compilation-book-section')];
 const headings = (root: HTMLElement, level: number) => within(root).getAllByRole('heading', { level }).map(heading => heading.textContent);
 const levels = () => within(screen.getByRole('navigation', { name: 'Contents' })).getAllByRole('listitem').map(entry => [entry.textContent, entry.getAttribute('data-level')]);

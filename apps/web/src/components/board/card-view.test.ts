@@ -4,7 +4,7 @@ import { cardView } from './card-view.js';
 
 function preview(title: string, content: string) {
   const item = { id: 'n', kind: 'note' as const, path: 'study/card-span.md', notebookId: 'study' };
-  return cardView({ key: 'n', item, placed: false, ref: { item: 'n' }, rect: { x: 0, y: 0, w: 100, h: 100 } }, { noteAt: () => ({ id: item.id, notebookId: item.notebookId, path: item.path, title, content, metadata: {}, tags: [] }), assets: [], notebooks: [], folders: [], notebookId: 'study', loading: false, assetsLoading: false, dotClass: () => '' });
+  return cardView({ key: 'n', item, placed: false, ref: { item: 'n' }, rect: { x: 0, y: 0, w: 100, h: 100 } }, { nesting: 0, noteAt: () => ({ id: item.id, notebookId: item.notebookId, path: item.path, title, content, metadata: {}, tags: [] }), assets: [], notebooks: [], folders: [], notebookId: 'study', loading: false, assetsLoading: false, dotClass: () => '' });
 }
 
 it('reads the study board’s formulas and Markdown as text', () => {

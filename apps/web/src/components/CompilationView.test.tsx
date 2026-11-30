@@ -94,7 +94,7 @@ function open(row: CompilationRow, visible = [noteA, noteB], all = visible, opti
       </QueryClientProvider>
     </MemoryRouter>
   );
-  render(createElement(CompilationView, { path, notebookId, notebooks, folders, frame: options.frame ?? 'pane', onOpenNote: () => {}, ...(options.active ? { active: true } : {}) }), { wrapper });
+  render(createElement(CompilationView, { path, notebookId, notebooks, folders, frame: options.frame ?? 'pane', level: options.frame === 'zoom' ? 0 : 1, onOpenNote: () => {}, ...(options.active ? { active: true } : {}) }), { wrapper });
   const book = row.view === 'book';
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function(this: HTMLElement) {
     if (this.classList.contains('screen-drag-overlay-frame')) {

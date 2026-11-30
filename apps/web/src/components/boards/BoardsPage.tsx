@@ -85,7 +85,7 @@ export function BoardsPage({ notebookId, notebooks, folders, writable, sidePanel
     );
     return (
       <div className='boards-page' data-view='board'>
-        <CompilationView key={`${notebookId}:${board}`} notebookId={notebookId} path={board} notebooks={notebooks} folders={folders} frame='page' onOpenNote={onOpenNote} onClose={() => navigate(boardsRoute(notebookId), { replace: true })} sidePanel={sidePanel} lead={lead} />
+        <CompilationView key={`${notebookId}:${board}`} notebookId={notebookId} path={board} notebooks={notebooks} folders={folders} frame='page' level={0} onOpenNote={onOpenNote} onClose={() => navigate(boardsRoute(notebookId), { replace: true })} sidePanel={sidePanel} lead={lead} />
       </div>
     );
   }

@@ -19,10 +19,12 @@ import { NoteListSentinel } from './NoteListSentinel.js';
 import { LoadingStatus } from './LoadingStatus.js';
 import { NoteHtml } from './NoteHtml.js';
 import { NestedDisplayIcon, NestedSummary } from './NestedCompilation.js';
-import { nestedCompilation } from '../lib/nested-compilation.js';
+import { nestedCompilation, type NestingLevel } from '../lib/nested-compilation.js';
 
 export type CompilationAsset = AssetItem & { notebookId: string; };
 export interface CompilationContentProps {
+  /** The compilation's nesting level, which says whether its compilation items expand. */
+  nesting: NestingLevel;
   notebooks: NotebookConfig[];
   notes: NoteListItem[];
   assets: CompilationAsset[];

@@ -100,7 +100,7 @@ function open(row: CompilationRow, notes = [noteA, noteB, noteC], options: { rea
       </QueryClientProvider>
     </MemoryRouter>
   );
-  render(createElement(CompilationView, { path, notebookId, notebooks, folders: [], frame: options.frame ?? 'pane', onOpenNote: () => {} }), { wrapper });
+  render(createElement(CompilationView, { path, notebookId, notebooks, folders: [], frame: options.frame ?? 'pane', level: options.frame === 'zoom' ? 0 : 1, onOpenNote: () => {} }), { wrapper });
   return { createBoardNote, actions };
 }
 

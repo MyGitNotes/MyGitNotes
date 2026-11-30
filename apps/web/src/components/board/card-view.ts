@@ -1,6 +1,6 @@
 import { isCompilationItem } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
-import { nestedCompilation } from '../../lib/nested-compilation.js';
+import { nestedCompilation, type NestingLevel } from '../../lib/nested-compilation.js';
 import { boardMathText } from '../../lib/board/math-text.js';
 import { noteExcerpt } from '../../lib/note-excerpt.js';
 import { itemSection } from '../../lib/compilation-content.js';
@@ -11,6 +11,8 @@ import type { CompilationAsset } from '../CompilationCard.js';
 import type { CardView } from './BoardCard.js';
 
 export interface CardSources {
+  /** The board's nesting level, which says whether its compilation items expand. */
+  nesting: NestingLevel;
   /** The loaded note at a notebook and path. */
   noteAt: (notebookId: string, path: string) => NoteListItem | undefined;
   assets: readonly CompilationAsset[];

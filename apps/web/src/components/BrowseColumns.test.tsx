@@ -388,7 +388,7 @@ function BookPage() {
           <ul aria-label='Notes'>{titles.map(title => <li key={title}>{title}</li>)}</ul>
         </NoteListColumn>
       }
-      note={<CompilationBook row={bookRow} study={study} notebooks={notebooks} assets={[]} onOpen={() => {}} disabled={false} readOnly focusPane={{ active: true }} />}
+      note={<CompilationBook row={bookRow} nesting={1} study={study} notebooks={notebooks} assets={[]} onOpen={() => {}} disabled={false} readOnly focusPane={{ active: true }} />}
       restore={null}
     />
   );

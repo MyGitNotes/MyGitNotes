@@ -86,7 +86,7 @@ function RouterProbe() {
  * Opens a compilation file in a Focus pane's CompilationView (or `view.frame`, with `view.sidePanel`, at `view.url`), its notes, member paths and note links answered by a
  * stubbed fetch, and every write going to `save`. The file's stored copy stays as given, so writes stay pending.
  */
-export function openBoard({ path, notebookId, raw, notes, members = [], links = [], compilations = [], actions: more = {}, respond, view = {} }: { path: string; notebookId: string; raw: string; notes: ReturnType<typeof note>[]; members?: NoteRef[]; links?: { source: string; target: string; }[]; /** What a listing of the notebook's compilations answers. */ compilations?: ReturnType<typeof note>[]; /** Compilation actions beyond saving, such as the 卡片 tool's. */ actions?: Partial<CompilationActions>; /** Answers a request before the stubs do, when it gives a response. */ respond?: (url: URL, init?: RequestInit) => Response | undefined; view?: Partial<Pick<CompilationViewProps, 'frame' | 'sidePanel'>> & { url?: string; /** The browser's own history (window.history) instead of a memory one, with the Back and Forward guard told of it; `/elsewhere` is another page. */ browser?: boolean; }; }) {
+export function openBoard({ path, notebookId, raw, notes, members = [], links = [], compilations = [], actions: more = {}, respond, view = {} }: { path: string; notebookId: string; raw: string; notes: ReturnType<typeof note>[]; members?: NoteRef[]; links?: { source: string; target: string; }[]; /** What a listing of the notebook's compilations answers. */ compilations?: ReturnType<typeof note>[]; /** Compilation actions beyond saving, such as the 卡片 tool's. */ actions?: Partial<CompilationActions>; /** Answers a request before the stubs do, when it gives a response. */ respond?: (url: URL, init?: RequestInit) => Response | undefined; view?: Partial<Pick<CompilationViewProps, 'frame' | 'sidePanel' | 'level'>> & { url?: string; /** The browser's own history (window.history) instead of a memory one, with the Back and Forward guard told of it; `/elsewhere` is another page. */ browser?: boolean; }; }) {
   const stored = { id: path, path, notebookId, title: 'Board', content: raw, metadata: {}, tags: [] };
   fetches.requests = vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, 'http://localhost');
@@ -123,7 +123,7 @@ export function openBoard({ path, notebookId, raw, notes, members = [], links = 
         </BrowserRouter>
       )
       : <MemoryRouter initialEntries={[view.url ?? '/']}>{content(children)}</MemoryRouter>;
-  return render(createElement(CompilationView, { path, notebookId, notebooks, folders: [], frame: view.frame ?? 'pane', sidePanel: view.sidePanel, onOpenNote }), { wrapper });
+  return render(createElement(CompilationView, { path, notebookId, notebooks, folders: [], frame: view.frame ?? 'pane', level: view.level ?? ((view.frame ?? 'pane') === 'pane' ? 1 : 0), sidePanel: view.sidePanel, onOpenNote }), { wrapper });
 }
 export const openExample = (links: { source: string; target: string; }[] = []) => openBoard({ path: 'notes/thesis/chapter-3.compilation.yml', notebookId: 'thesis', raw: example, notes: thesisNotes, links });
 

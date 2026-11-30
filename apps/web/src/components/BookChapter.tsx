@@ -20,10 +20,13 @@ import { withComponentImports } from '../lib/mdx-components/imports.js';
 import { noteLanguageTag } from '../lib/note-language.js';
 import { youtubeLabels } from '../lib/youtube-embed.js';
 import { useNoteEditing } from '../lib/note-editing.js';
+import type { NestingLevel } from '../lib/nested-compilation.js';
 import type { FolderItem, NotebookConfig } from '../lib/types.js';
 
 export interface BookChapterProps {
   chapter: Chapter;
+  /** The book's nesting level, which says whether its compilation items expand. */
+  nesting: NestingLevel;
   assets: CompilationAsset[];
   writable: boolean;
   onOpen: (item: CompilationItem, note?: NoteListItem) => void;
@@ -175,7 +178,7 @@ export function BookChapter(props: BookChapterProps) {
   if (item.kind === 'heading') return <HeadingChapter {...props} />;
   // A compilation item expands in place, one level: its items are drawn as this book draws items.
   if (isCompilationItem(item) && note && level < 4) {
-    return <BookNested chapter={{ ...chapter, note }} level={level as 2 | 3} notebooks={props.notebooks ?? []} folders={props.folders ?? []} assets={assets} onOpen={onOpen} onEntries={onEntries} renderItem={(inner, at, report) => <BookChapter {...props} chapter={inner} level={at} onEntries={report} />} />;
+    return <BookNested chapter={{ ...chapter, note }} nesting={props.nesting + 1} level={level as 2 | 3} notebooks={props.notebooks ?? []} folders={props.folders ?? []} assets={assets} onOpen={onOpen} onEntries={onEntries} renderItem={(inner, at, report) => <BookChapter {...props} chapter={inner} level={at} onEntries={report} />} />;
   }
   // A folder stays mounted outside the scope, so the contents keep its notes.
   if (item.kind === 'folder' && !chapter.missing) {

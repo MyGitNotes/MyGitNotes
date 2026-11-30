@@ -90,6 +90,7 @@ export function useCompilations({ config, remote, folders, canWriteNotebook, rep
       notebooks={config?.notebooks || []}
       folders={folders}
       frame={pane === undefined ? 'zoom' : 'pane'}
+      level={pane === undefined ? 0 : 1}
       // A card in a Focus pane opens its note in another pane (splitting when there is only one); in zoom, or when the Focus cannot take it, it opens in zoom.
       // A heading-anchored item always opens in zoom, scrolled to its heading.
       onOpenNote={(note, anchor) => void (async () => {

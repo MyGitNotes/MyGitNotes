@@ -131,7 +131,7 @@ function MovableDivider({ item, dragDisabled, remove, lane }: { item: Compilatio
   /* eslint-enable react/refs */
 }
 
-export function CompilationLane({ row, dragDisabled, disabled, study, facets, notebooks, assets, folders = [], onOpen, onStudyChange, onView, onSort, onEditOrder, onRename, onAdd, onRemove, onCreateNote, onArrange, readOnly, menu, trailing }: Omit<CompilationContentProps, 'notes'> & Omit<CompilationListActions, 'onCreateInSource'> & { /** The compilation's ⋯, and the lone pane's controls for the header. */ menu?: ReactNode; trailing?: ReactNode; facets?: Record<string, NotebookFacets>; /** Names and orders the chapters of a dynamic compilation grouped by folder. */ folders?: FolderItem[]; row: CompilationRow; dragDisabled?: boolean; disabled: boolean; study: StudyController; readOnly?: boolean; onView?: (view: CompilationRow['view']) => void; onRemove?: (id: string) => void; onRename?: () => void; onCreateNote?: (context?: { notebookId?: string; folder?: string; tag?: string; }) => void; }) {
+export function CompilationLane({ row, nesting, dragDisabled, disabled, study, facets, notebooks, assets, folders = [], onOpen, onStudyChange, onView, onSort, onEditOrder, onRename, onAdd, onRemove, onCreateNote, onArrange, readOnly, menu, trailing }: Omit<CompilationContentProps, 'notes'> & Omit<CompilationListActions, 'onCreateInSource'> & { /** The compilation's ⋯, and the lone pane's controls for the header. */ menu?: ReactNode; trailing?: ReactNode; facets?: Record<string, NotebookFacets>; /** Names and orders the chapters of a dynamic compilation grouped by folder. */ folders?: FolderItem[]; row: CompilationRow; dragDisabled?: boolean; disabled: boolean; study: StudyController; readOnly?: boolean; onView?: (view: CompilationRow['view']) => void; onRemove?: (id: string) => void; onRename?: () => void; onCreateNote?: (context?: { notebookId?: string; folder?: string; tag?: string; }) => void; }) {
   const { t } = useTranslation();
   const host = useRef<HTMLElement>(null), strip = useRef<HTMLDivElement | null>(null);
   const [clock, setClock] = useState(() => new Date());
@@ -142,7 +142,7 @@ export function CompilationLane({ row, dragDisabled, disabled, study, facets, no
   const view = shownView(row.view);
   // Cards show a body, so the lane's page is read with content.
   const laneNotes = useLaneNotes(row, { content: true });
-  const content: CompilationContentProps = { notebooks, assets, onOpen, notes: laneNotes.notes };
+  const content: CompilationContentProps = { nesting, notebooks, assets, onOpen, notes: laneNotes.notes };
   const ordinaryRow = { ...row, study: { ...row.study, filter: 'all' as const, dueFirst: false } };
   const items = studyRowItems(compilationRowItems(row, content.notes, content.assets, content.notebooks, folders), ordinaryRow, content.notes, study.study, clock);
   // Past the cards near the view, the lane makes the renderings of the rest of its notes while the browser is idle, a few at a time,

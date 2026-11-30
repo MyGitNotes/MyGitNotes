@@ -19,6 +19,12 @@ export function nestedCompilation(note: NoteListItem, notebooks: readonly Notebo
   return parsed;
 }
 
+/**
+ * How deep a compilation shows: 0 for the one a page opens, 1 for one shown inside it or as a tab in a Focus pane. Its compilation items
+ * expand only at 0 (`nestedItemShows`), so nothing nests more than one level.
+ */
+export type NestingLevel = 0 | 1;
+
 /** The display a nested compilation's card names: its own default display, a Focus one as a book. */
 export const nestedCardDisplay = (row: CompilationRow) => nestedDisplay(row.view);
 

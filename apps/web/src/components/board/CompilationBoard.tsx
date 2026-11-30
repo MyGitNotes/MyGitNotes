@@ -45,7 +45,7 @@ type BoardHeader = Omit<CompilationHeaderProps, 'row' | 'count' | 'scrollButton'
  * arrival at an address that names it). On the 白板 page (`drawer`) an editable board has the 筆記庫 drawer on its
  * left, folded while a side panel is open (`drawer.panel` names its note); `cardNote` gives it the 卡片 tool.
  */
-export function CompilationBoard({ row, notebooks, assets, assetsLoading = false, folders = [], onOpen, onChange, facets, reveal, drawer, cardNote, onStudyChange, onSort, onEditOrder, onArrange, onAdd, onCreateInSource, menu, ...header }: Omit<CompilationContentProps, 'notes'> & BoardHeader & { row: CompilationRow; assetsLoading?: boolean; facets?: Record<string, NotebookFacets>; folders?: FolderItem[]; onChange?: (row: CompilationRow) => void; reveal?: { card: string; key: string; }; drawer?: { panel?: string; }; cardNote?: BoardCardNote; }) {
+export function CompilationBoard({ row, nesting, notebooks, assets, assetsLoading = false, folders = [], onOpen, onChange, facets, reveal, drawer, cardNote, onStudyChange, onSort, onEditOrder, onArrange, onAdd, onCreateInSource, menu, ...header }: Omit<CompilationContentProps, 'notes'> & BoardHeader & { row: CompilationRow; assetsLoading?: boolean; facets?: Record<string, NotebookFacets>; folders?: FolderItem[]; onChange?: (row: CompilationRow) => void; reveal?: { card: string; key: string; }; drawer?: { panel?: string; }; cardNote?: BoardCardNote; }) {
   const { t } = useTranslation();
   const phone = usePhone();
   // A board places every member, so it reads them all, with the body each card's first lines come from. The status
@@ -90,7 +90,7 @@ export function CompilationBoard({ row, notebooks, assets, assetsLoading = false
   const statusLabel = useStatusLabel();
 
   const byNote = new Map<string, NoteListItem>(notes.map(note => [noteRefKey(note), note]));
-  const views = new Map<string, CardView>(board.cards.map(card => [card.key, cardView(card, { noteAt: (notebookId, path) => byNote.get(noteRefKey({ notebookId, path })), assets, notebooks, folders, notebookId: row.notebookId, loading: lane.loading, assetsLoading, dotClass })]));
+  const views = new Map<string, CardView>(board.cards.map(card => [card.key, cardView(card, { nesting, noteAt: (notebookId, path) => byNote.get(noteRefKey({ notebookId, path })), assets, notebooks, folders, notebookId: row.notebookId, loading: lane.loading, assetsLoading, dotClass })]));
   const sectionTitles = new Map(board.sections.map(section => [section.key, section.title]));
   const textTitles = new Map(board.texts.map(text => [text.id, text.text.split('\n')[0]]));
   const titleOf = (key: BoardElementKey) => {
