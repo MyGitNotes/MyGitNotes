@@ -19,17 +19,30 @@ vi.mock('./i18n/index.js', () => {
   const t = (key: string) => key;
   return { useTranslation: () => ({ t }) };
 });
-const lists = vi.hoisted(() => ({ files: [] as NoteListItem[] }));
-vi.mock('./use-note-queries.js', () => ({ useNoteList: () => ({ notes: lists.files, uncommitted: [], loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} }), useNoteLookup: (refs: { notebookId: string; path: string; }[]) => ({ notes: refs.map(ref => ({ ...ref, id: ref.path, title: ref.path, tags: [], metadata: {} })), committed: [], loading: false, paused: false, error: '', updatedAt: 1, withheld: [] }), useNoteFacets: () => ({ facets: {}, loading: false, error: '' }) }));
+// The compilations are listed without content (their listing metadata only), and the named Focus files read with it.
+const lists = vi.hoisted(() => ({ files: [] as NoteListItem[], read: [] as string[][] }));
+vi.mock('./use-note-queries.js', () => ({
+  useNoteList: (_query: unknown, options: { content?: boolean; }) => ({ notes: lists.files.map(entry => options.content ? entry : { ...entry, content: undefined }), uncommitted: [], loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} }),
+  useNoteLookup: (refs: { notebookId: string; path: string; }[], content: boolean) => {
+    if (content) lists.read.push(refs.map(ref => ref.path));
+    return { notes: refs.flatMap(ref => lists.files.filter(entry => entry.path === ref.path)), committed: [], loading: false, paused: false, error: '', updatedAt: 1, withheld: [] };
+  },
+  useNoteFacets: () => ({ facets: {}, loading: false, error: '' }),
+}));
 
 const { useNoteFocus } = await import('./use-note-focus.js');
-const { useCompilationsWith } = await import('./use-compilation.js');
+const { useNamedFocusFiles } = await import('./use-named-focus-files.js');
 
 const SCOPE = 'named-focus-host-test', REPOSITORY = 'github:owner/kb@main', NOTEBOOK = 'kb~life';
 const notebooks = [{ id: NOTEBOOK, title: 'Life', root: 'notes/life' }, { id: 'kb~work', title: 'Work', root: 'notes/work' }];
 const DESK = 'notes/life/desk.compilation.yml';
 const desk = (tabs = '[{ item: n1 }]', items = '  - { id: h1, kind: heading, title: Part one }\n  - { id: n1, kind: note, path: notes/life/a.md }\n') => `version: 1\nid: desk\ntitle: Desk\narrangement: focus\nitems:\n${items}focus:\n  root: { kind: pane, id: p1, tabs: ${tabs} }\n`;
-const file = (path: string, content: string): NoteListItem => ({ id: path, path, notebookId: NOTEBOOK, title: path, content, metadata: {}, tags: [] }) as unknown as NoteListItem;
+/** A compilation file with the listing metadata the server gives it: its `id`, `arrangement` and dynamic source kind. */
+const file = (path: string, content: string): NoteListItem => {
+  const field = (name: string) => new RegExp(`^${name}: (\\S+)$`, 'm').exec(content)?.[1];
+  const sourceKind = /^source: \{ kind: (\w+)/m.exec(content)?.[1];
+  return { id: path, path, notebookId: NOTEBOOK, title: path, kind: 'compilation', content, metadata: { id: field('id'), arrangement: field('arrangement'), ...(sourceKind ? { sourceKind } : {}) }, tags: [] } as unknown as NoteListItem;
+};
 const shelf = file('notes/life/shelf.compilation.yml', 'version: 1\nid: shelf\ntitle: Shelf\narrangement: book\nitems: []\n');
 
 const save = vi.fn(async (..._args: unknown[]) => ({}));
@@ -41,7 +54,7 @@ let client: QueryClient;
 const wrapper = ({ children }: { children: ReactNode; }) => createElement(QueryClientProvider, { client }, children);
 function render({ focusKey = 'desk', writable = true, page = legacy() }: { focusKey?: string | null; writable?: boolean; page?: FocusPageController; } = {}) {
   return renderHook(() => {
-    const compilations = useCompilationsWith({ actions, register: () => () => {} }, NOTEBOOK, notebooks as never);
+    const compilations = useNamedFocusFiles({ actions, register: () => () => {} }, NOTEBOOK, notebooks as never);
     return useNoteFocus({ page, compilations, notebooks, notebookId: NOTEBOOK, notebookRoot: 'notes/life', repository: REPOSITORY, scope: SCOPE, focusKey, writable, flushEditors: async () => true });
   }, { wrapper });
 }
@@ -62,6 +75,7 @@ beforeEach(() => {
   localStorage.clear();
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   lists.files = [file(DESK, desk()), shelf];
+  lists.read = [];
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -78,6 +92,8 @@ describe('a named Focus shown on the Notes page', () => {
     expect(tabPaths(result.current.layout)).toEqual([['notes/life/a.md']]);
     expect(result.current.compilationAt('shelf')).toBe('notes/life/shelf.compilation.yml');
     expect(result.current.compilationAt('desk')).toBeUndefined();
+    // Only the named Focus file is read with its content; the book is known from its listing.
+    expect(lists.read.at(-1)).toEqual([DESK]);
     // An id of a compilation that is not a Focus, or of none, shows the default Focus.
     expect(render({ focusKey: 'shelf' }).result.current.shown).toBe('current');
   });

@@ -4,7 +4,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { namedFocusRow, NO_COMPILATIONS, staticCompilations } from './testing/no-compilations.js';
-import type { CompilationController } from './use-compilation.js';
+import type { NamedFocusFiles } from './use-named-focus-files.js';
 import { emptyFocusPage, FOCUS_MAX_TABS, FocusError, type FocusLayout, focusPanes, type FocusTab } from '@mygitnotes/core/focus-page';
 import { useNoteFocus } from './use-note-focus.js';
 import { CURRENT_FOCUS } from './focus-view.js';
@@ -457,7 +457,7 @@ describe('useNoteFocus while the named Focuses are read', () => {
   const named = namedFocusRow('f1', NOTEBOOK, 'notes/reading.compilation.yml', [], { root: { kind: 'pane', id: 'p1', tabs: [] } });
   const storeLast = (last: string) => localStorage.setItem(storageKey, JSON.stringify({ current: { root: { kind: 'pane', id: 'p1', tabs: [] } }, entries: {}, last }));
   const lastStored = () => JSON.parse(localStorage.getItem(storageKey) ?? '{}').last;
-  const render = (compilations: CompilationController, focusKey: string | null = null) => renderHook((props: { compilations: CompilationController; }) => useNoteFocus({ compilations: props.compilations, page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey, restoreLast: true, writable: true, flushEditors: async () => true }), { wrapper, initialProps: { compilations } });
+  const render = (compilations: NamedFocusFiles, focusKey: string | null = null) => renderHook((props: { compilations: NamedFocusFiles; }) => useNoteFocus({ compilations: props.compilations, page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey, restoreLast: true, writable: true, flushEditors: async () => true }), { wrapper, initialProps: { compilations } });
 
   it('shows the Default Focus, not the plain list, while the compilations load, and keeps the last Focus', async () => {
     storeLast('f1');

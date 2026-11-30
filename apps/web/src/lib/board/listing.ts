@@ -33,6 +33,14 @@ export function isListedBoard(metadata: Metadata): boolean {
   return metadata.arrangement === 'board' || metadata.arrangement === 'graph' || (typeof metadata.board === 'object' && metadata.board !== null);
 }
 
+/**
+ * Whether a compilation's listing metadata names a named Focus (`isNamedFocus` read without the file's content): custom,
+ * so no dynamic source, and arranged as Focus. The Focus menu lists it, the 合輯 page does not.
+ */
+export function isListedNamedFocus(metadata: Metadata): boolean {
+  return metadata.arrangement === 'focus' && metadata.sourceKind === undefined;
+}
+
 /** The default display a compilation's listing metadata names; a file that names none reads as a book. */
 function listedDisplay(metadata: Metadata): CompilationDisplay {
   const { arrangement, size } = metadata;

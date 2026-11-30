@@ -59,7 +59,7 @@ export interface CompilationWiring {
   register: ReturnType<typeof useEditorRegistry>;
 }
 
-interface ControllerInput extends CompilationWiring {
+export interface ControllerInput extends CompilationWiring {
   entries: NoteListItem[];
   notebooks: readonly NotebookConfig[];
   loading: boolean;
@@ -73,7 +73,7 @@ interface ControllerInput extends CompilationWiring {
 }
 
 /** Keeps edits made to rows as pending until the stored files show them, writes them after a pause, and reports failures. */
-function useCompilationController({ actions, register, entries, notebooks, loading, error: loadError, registryKey, newPath, initialStatus }: ControllerInput): CompilationController {
+export function useCompilationController({ actions, register, entries, notebooks, loading, error: loadError, registryKey, newPath, initialStatus }: ControllerInput): CompilationController {
   const parsed = useMemo(() => entries.map(entry => parseCompilationNote(entry, notebooks)), [entries, notebooks]);
   const stored = useMemo(() => parsed.flatMap(entry => entry.row ? [entry.row] : []), [parsed]);
   // Files a write would lose positions of: drawn, never written.
@@ -272,14 +272,20 @@ export function useCompilations(notebookId: string, notebooks: readonly Notebook
   return useCompilationsWith({ actions: useCompilationActions(), register: useEditorRegistry() }, notebookId, notebooks);
 }
 
-/** `useCompilations` written through `wiring`, for a caller above the providers that give it (the Notes page's Focus). */
-export function useCompilationsWith(wiring: CompilationWiring, notebookId: string, notebooks: readonly NotebookConfig[]): CompilationController {
+/** `useCompilations` written through `wiring`. */
+function useCompilationsWith(wiring: CompilationWiring, notebookId: string, notebooks: readonly NotebookConfig[]): CompilationController {
   const list = useNoteList({ notebookId, kind: 'compilation', showHidden: true, sort: 'updated', order: 'desc' }, { content: true });
   const { hasMore, loadingMore, loadMore } = list;
   useEffect(() => {
     if (hasMore && !loadingMore) loadMore();
   }, [hasMore, loadingMore, loadMore]);
   const entries = useMemo(() => [...list.notes, ...list.uncommitted], [list.notes, list.uncommitted]);
+  const placement = useNewCompilationRows(notebooks);
+  return useCompilationController({ ...wiring, entries, notebooks, loading: list.loading || hasMore, error: list.error, registryKey: `compilations:${notebookId}`, ...placement });
+}
+
+/** Where a controller over a notebook's compilations writes a new row (at its notebook's root), and the status it starts with. */
+export function useNewCompilationRows(notebooks: readonly NotebookConfig[]): Pick<ControllerInput, 'newPath' | 'initialStatus'> {
   const newPath = useCallback((row: CompilationRow, taken: ReadonlySet<string>) => {
     const notebook = notebooks.find(candidate => candidate.id === row.notebookId);
     if (!notebook) throw new Error(`Notebook ${row.notebookId} is not configured.`);
@@ -287,7 +293,7 @@ export function useCompilationsWith(wiring: CompilationWiring, notebookId: strin
   }, [notebooks]);
   const facets = useNoteFacets(false);
   const initialStatus = useCallback((id: string) => initialCompilationStatus([...notebooks], id, facets.facets), [notebooks, facets.facets]);
-  return useCompilationController({ ...wiring, entries, notebooks, loading: list.loading || hasMore, error: list.error, registryKey: `compilations:${notebookId}`, newPath, initialStatus });
+  return { newPath, initialStatus };
 }
 
 /** The path a new compilation named `name` is written to in the root of `notebook`, unused by the rows shown. */

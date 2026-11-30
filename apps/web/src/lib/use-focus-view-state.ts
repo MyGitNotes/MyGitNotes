@@ -1,7 +1,7 @@
 import { noteRefKey } from '@mygitnotes/core/note-query';
 import { useEffect, useState } from 'react';
 import type { FocusLayout } from '@mygitnotes/core/focus-page';
-import type { CompilationController } from './use-compilation.js';
+import type { NamedFocusFiles } from './use-named-focus-files.js';
 import type { FocusPageController } from './use-focus-page.js';
 import { type FocusNotebook, useNamedFocuses } from './named-focus-host.js';
 import { activatePane, adoptedFocusViewKey, CURRENT_FOCUS, entryView, type FocusEntryView, type FocusViewState, showTab } from './focus-view.js';
@@ -11,8 +11,8 @@ import { useFocusWhereabouts } from './use-focus-whereabouts.js';
 export interface FocusViewOptions {
   /** The old Focus file, whose named Focuses are listed read-only until it is converted. */
   page: FocusPageController;
-  /** The notebook's compilations, among them its named Focuses, which are read and written through it. */
-  compilations: CompilationController;
+  /** The notebook's named Focus files, read and written through it, and its other compilations as listed. */
+  compilations: NamedFocusFiles;
   /** The notebooks of the notebook's repository, whose notes its Focus opens too. */
   notebooks?: readonly FocusNotebook[];
   notebookId: string;

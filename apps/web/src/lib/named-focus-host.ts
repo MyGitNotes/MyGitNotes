@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type CompilationRow, focusFromPanes, isNamedFocus, namedFocusPanes, toFocusRefusal, withFocusPanes } from '@mygitnotes/core/compilation';
 import { type Focus, type FocusLayout, focusPanes, notebookFocuses, relocateFocusLayout } from '@mygitnotes/core/focus-page';
-import type { CompilationController } from './use-compilation.js';
+import type { NamedFocusFiles } from './use-named-focus-files.js';
 import type { FocusPageController } from './use-focus-page.js';
 
 type Custom = Extract<CompilationRow, { kind: 'custom'; }>;
@@ -35,7 +35,8 @@ export function notebookAt(notebooks: readonly FocusNotebook[], path: string, fa
 }
 
 interface Options {
-  compilations: CompilationController;
+  /** The notebook's named Focus files, and its other compilations as listed. */
+  compilations: NamedFocusFiles;
   /** The old Focus file, read for its named Focuses until it is converted. */
   legacy: FocusPageController;
   notebookId: string;
@@ -119,7 +120,7 @@ export function useNamedFocuses({ compilations, legacy, notebookId, notebooks }:
     if (moved.length) setMoves(current => new Map([...[...current].map(([from, to]) => [from, move(to)] as const), ...moved]));
   };
   /** The path of the compilation `id` of this notebook when it is no named Focus: `?focus=<id>` shows it on the 合輯 page. */
-  const compilationAt = (id: string) => rows.find(row => row.id === id && row.notebookId === notebookId && !isNamedFocus(row))?.path;
+  const compilationAt = (id: string) => compilations.listed.find(entry => entry.id === id && !entry.namedFocus)?.path;
 
   // While either is read, the Focus asked for may be among them: the default stands in, and the one shown last is kept.
   return { focuses, available: !compilations.loading && !legacy.loading, error: compilations.error, isFile, change, name, rename, remove, relocate, compilationAt, notebookOf };

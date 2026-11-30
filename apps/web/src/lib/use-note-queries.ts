@@ -262,13 +262,14 @@ function withLocalCommitted(served: NoteListItem[], refs: NoteRef[], committed: 
 /**
  * `paused`: the read waits for the connection (the query runs again once the browser is online), so `loading` will not end until then.
  * `updatedAt` changes with each read; `withheld` keys (`noteRefKey`) the notes asked for that this browser deleted (a
- * draft deletion), which the server would still find.
+ * draft deletion), which the server would still find. `keep`: while the notes asked for change, the previous answer
+ * stands in until the new one comes, so a set of notes that grows by one (a new named Focus file) does not empty first.
  */
-export function useNoteLookup(refs: NoteRef[], content: boolean): { notes: NoteListItem[]; committed: NoteListItem[]; loading: boolean; paused: boolean; error: string; updatedAt: number; withheld: string[]; } {
+export function useNoteLookup(refs: NoteRef[], content: boolean, { keep = false }: { keep?: boolean; } = {}): { notes: NoteListItem[]; committed: NoteListItem[]; loading: boolean; paused: boolean; error: string; updatedAt: number; withheld: string[]; } {
   const scope = useNoteQueryScope();
   const stable = useStable(refs);
   const options = noteLookupOptions(scope, stable, content);
-  const result = useQuery({ ...options, ...liveRefresh(scope, stable.map(ref => ref.notebookId)) });
+  const result = useQuery({ ...options, ...liveRefresh(scope, stable.map(ref => ref.notebookId)), ...(keep ? { placeholderData: keepPreviousData } : {}) });
   const served = useMemo(() => result.data?.notes ?? [], [result.data]);
   // In a demo the committed note is the one committed in this browser, where there is one.
   const committed = useMemo(() => withLocalCommitted(served, stable, scope.committed), [served, scope.committed, stable]);

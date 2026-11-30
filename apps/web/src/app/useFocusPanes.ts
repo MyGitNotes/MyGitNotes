@@ -3,7 +3,7 @@ import { FOCUS_NOTE_STATE, focusCompilationRoute, parseWorkspaceRoute, Workspace
 import { useEffect, useState } from 'react';
 import { useNoteEditorRegistry } from '../lib/note-editing.js';
 import type { CompilationActions } from '../lib/compilation-actions.js';
-import { useCompilationsWith } from '../lib/use-compilation.js';
+import { useNamedFocusFiles } from '../lib/use-named-focus-files.js';
 import type { NotebookConfig } from '../lib/types.js';
 import { type FocusTab } from '@mygitnotes/core/focus-page';
 import { useNoteFocus } from '../lib/use-note-focus.js';
@@ -48,7 +48,7 @@ interface Params {
 export function useFocusPanes({ selectedNotebookId, notebookRepository, focusPage, remote, sourceId, repoRoot, activeTab, route, canWrite, editorRegistry, location, navigate, editorRoute, resolveBareNotebook, focusNoteRoute, notebookRoot, notebooks, sameRepository, compilationActions }: Params) {
   // Focus: the URL names the displayed one; named Focuses are the notebook's compilation files arranged as Focus.
   const focusCapacity = usePaneCapacity();
-  const compilations = useCompilationsWith({ actions: compilationActions, register: editorRegistry.register }, selectedNotebookId, notebooks);
+  const compilations = useNamedFocusFiles({ actions: compilationActions, register: editorRegistry.register }, selectedNotebookId, notebooks);
   const focusNotebooks = notebooks.filter(notebook => notebook.id === selectedNotebookId || sameRepository(notebook.id));
   // A view kept before notebook keys belongs to the notebook its local id stands for, as an old URL's does.
   const localId = parseNotebookKey(selectedNotebookId)?.localId;
