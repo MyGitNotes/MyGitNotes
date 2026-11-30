@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APP_ROOT_SEGMENTS, APP_ROUTE_PATHS, compilationsQuery, compilationsRedirect, compilationsRoute, compilationStudyRoute, filesRoute, legacyAllNotebooksRoute, legacyFilesRoute, legacyGraphRoute, notebookRoute, noteReturnRoute, noteRoute, pageOf, parseCaptureRoute, parseWorkspaceRoute } from './routes.js';
+import { APP_ROOT_SEGMENTS, APP_ROUTE_PATHS, compilationsQuery, compilationsRedirect, compilationsRoute, compilationStudyRoute, filesRoute, focusCompilationRoute, legacyAllNotebooksRoute, legacyFilesRoute, legacyGraphRoute, notebookRoute, noteReturnRoute, noteRoute, pageOf, parseCaptureRoute, parseWorkspaceRoute } from './routes.js';
 describe('workspace URLs', () => {
   it('returns editors to their original workspace and preserves filters', () => {
     for (const origin of ['/boards?notebook=example', '/screen?notebook=work', '/notebooks/example/folders/projects?view=graph&tag=demo&q=hello']) {
@@ -87,6 +87,14 @@ describe('focus parameter', () => {
     for (const bad of ['', 'has space', 'a/b', 'a'.repeat(65)]) {
       expect(parseWorkspaceRoute('/notebooks/work', '?focus=' + encodeURIComponent(bad))).toMatchObject({ valid: true, focus: null });
     }
+  });
+  // Spec 2026-11-29-focus-compilation slice 23: `?focus=<id>` names a named Focus, a custom compilation arranged as Focus.
+  it('sends an id whose compilation is no named Focus (converted to a book since) to the 合輯 page with it open', () => {
+    const compilations = new Map([['shelf', 'notes/work/shelf.compilation.yml']]);
+    const at = (id: string) => compilations.get(id);
+    expect(focusCompilationRoute('work', 'shelf', at)).toBe('/compilations?notebook=work&compilation=notes%2Fwork%2Fshelf.compilation.yml');
+    // A named Focus, an unknown id, the default Focus and no parameter stay on the Notes page.
+    for (const focus of ['desk', 'unknown', 'current', null]) expect(focusCompilationRoute('work', focus, at)).toBeNull();
   });
   it('round-trips through noteReturnRoute alongside the rest of the query', () => {
     for (const origin of ['/notebooks/example/folders/projects?focus=current', '/notebooks/example?focus=focus-1&view=list']) {

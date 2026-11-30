@@ -3,6 +3,7 @@ import { createElement, type ReactNode } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NO_COMPILATIONS } from './testing/no-compilations.js';
 import { emptyFocusPage, type FocusLayout, focusPanes, type FocusTab } from '@mygitnotes/core/focus-page';
 import { CURRENT_FOCUS } from './focus-view.js';
 import { focusDocumentClient, type FocusPageController } from './use-focus-page.js';
@@ -36,7 +37,7 @@ function controller(): FocusPageController {
 }
 let client: QueryClient;
 const wrapper = ({ children }: { children: ReactNode; }) => createElement(QueryClientProvider, { client }, children);
-const open = () => renderHook(() => useNoteFocus({ page: controller(), notebookId: NOTEBOOK, notebookRoot: 'notes', repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
+const open = () => renderHook(() => useNoteFocus({ compilations: NO_COMPILATIONS, page: controller(), notebookId: NOTEBOOK, notebookRoot: 'notes', repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
 /** The lists are read again (a rename's frontmatter change, a window focus, the live interval): `paths` is what they show now. */
 const refetch = (paths: string[]) => {
   lists.paths = new Set(paths);
@@ -129,7 +130,7 @@ describe('a Focus tab the lists no longer show', () => {
     });
     const renders: { tabs: string[]; shown: string | null | undefined; }[] = [];
     const hook = renderHook(() => {
-      const focus = useNoteFocus({ page: controller(), notebookId: NOTEBOOK, notebookRoot: 'notes', repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true });
+      const focus = useNoteFocus({ compilations: NO_COMPILATIONS, page: controller(), notebookId: NOTEBOOK, notebookRoot: 'notes', repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true });
       renders.push({ tabs: tabPaths(focus.layout), shown: focus.entry?.shown.p1 });
       return focus;
     }, { wrapper });

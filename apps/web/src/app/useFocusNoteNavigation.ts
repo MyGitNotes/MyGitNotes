@@ -10,6 +10,8 @@ import type { useNoteActions } from './useNoteActions.js';
 interface Params {
   noteFocus: ReturnType<typeof useFocusPanes>['noteFocus'];
   selectedNotebookId: WorkspaceState['selectedNotebookId'];
+  /** Whether a notebook lies in the repository of the selected one, whose Focus opens its notes too. */
+  sameRepository: (notebookId: string) => boolean;
   setFocusNarrowView: ReturnType<typeof useFocusPanes>['setFocusNarrowView'];
   handleOpenNote: ReturnType<typeof useNoteActions>['handleOpenNote'];
   setAddingToFocus: ReturnType<typeof useFocusPanes>['setAddingToFocus'];
@@ -19,10 +21,12 @@ interface Params {
   trackOpen?: (path: string, open: () => Promise<OpenResult>) => Promise<OpenResult>;
 }
 
-export function useFocusNoteNavigation({ noteFocus, selectedNotebookId, setFocusNarrowView, handleOpenNote, setAddingToFocus, isTemplate, trackOpen = (_path, open) => open() }: Params) {
-  /** In a displayed Focus a note of this notebook opens in a pane: the active one, or `source` or beside it per `placement`; false leaves it to zoom. */
+export function useFocusNoteNavigation({ noteFocus, selectedNotebookId, sameRepository, setFocusNarrowView, handleOpenNote, setAddingToFocus, isTemplate, trackOpen = (_path, open) => open() }: Params) {
+  /** Whether the Focus takes a note: one of any notebook of its repository, never a template. */
+  const focusable = (note: Pick<NoteListItem, 'notebookId' | 'path'>) => (note.notebookId === selectedNotebookId || sameRepository(note.notebookId)) && !isTemplate?.(note);
+  /** In a displayed Focus a note of the repository opens in a pane: the active one, or `source` or beside it per `placement`; false leaves it to zoom. */
   const openInFocus = async (note: NoteListItem, source?: string, placement?: OpenPlacement) => {
-    if (!noteFocus.shown || note.notebookId !== selectedNotebookId || isTemplate?.(note)) return false;
+    if (!noteFocus.shown || !focusable(note)) return false;
     const result = await trackOpen(note.path, () => noteFocus.openNote(note.path, source, placement));
     if (result === 'opened') setFocusNarrowView('focus');
     return result === 'opened' || result === 'blocked';
@@ -41,7 +45,7 @@ export function useFocusNoteNavigation({ noteFocus, selectedNotebookId, setFocus
     const note = noteFocus.notes.get(path);
     if (note) void handleOpenNote(note);
   };
-  const addToFocus = (note: NoteItem) => note.notebookId === selectedNotebookId && !isTemplate?.(note) ? () => setAddingToFocus({ tab: { kind: 'note', path: note.path }, label: note.title }) : undefined;
+  const addToFocus = (note: NoteItem) => focusable(note) ? () => setAddingToFocus({ tab: { kind: 'note', path: note.path }, label: note.title }) : undefined;
 
   return { openInFocus, openFromBrowse, openLink, zoomFocusNote, addToFocus };
 }

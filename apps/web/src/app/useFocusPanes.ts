@@ -1,7 +1,10 @@
 import { useLocation, useNavigate } from 'react-router-dom';
-import { FOCUS_NOTE_STATE, parseWorkspaceRoute, WorkspaceTab } from '../lib/routes.js';
-import { useState } from 'react';
+import { FOCUS_NOTE_STATE, focusCompilationRoute, parseWorkspaceRoute, WorkspaceTab } from '../lib/routes.js';
+import { useEffect, useState } from 'react';
 import { useNoteEditorRegistry } from '../lib/note-editing.js';
+import type { CompilationActions } from '../lib/compilation-actions.js';
+import { useCompilationsWith } from '../lib/use-compilation.js';
+import type { NotebookConfig } from '../lib/types.js';
 import { type FocusTab } from '@mygitnotes/core/focus-page';
 import { useNoteFocus } from '../lib/use-note-focus.js';
 import { CURRENT_FOCUS, displayedPanes } from '../lib/focus-view.js';
@@ -34,16 +37,29 @@ interface Params {
   focusNoteRoute: boolean;
   /** The selected notebook's root: its Focus tabs follow a moved note only within it. */
   notebookRoot?: string;
+  /** The workspace's notebooks, which the named Focus files' items are read against. */
+  notebooks: readonly NotebookConfig[];
+  /** Whether a notebook lies in the selected notebook's repository, whose notes its Focus opens too. */
+  sameRepository: (notebookId: string) => boolean;
+  /** What writes the named Focus files: the compilation actions the workspace gives its compilations. */
+  compilationActions: CompilationActions;
 }
 
-export function useFocusPanes({ selectedNotebookId, notebookRepository, focusPage, remote, sourceId, repoRoot, activeTab, route, canWrite, editorRegistry, location, navigate, editorRoute, resolveBareNotebook, focusNoteRoute, notebookRoot }: Params) {
-  // Focus: the URL names the displayed one; named Focus sync through their workspace document.
+export function useFocusPanes({ selectedNotebookId, notebookRepository, focusPage, remote, sourceId, repoRoot, activeTab, route, canWrite, editorRegistry, location, navigate, editorRoute, resolveBareNotebook, focusNoteRoute, notebookRoot, notebooks, sameRepository, compilationActions }: Params) {
+  // Focus: the URL names the displayed one; named Focuses are the notebook's compilation files arranged as Focus.
   const focusCapacity = usePaneCapacity();
+  const compilations = useCompilationsWith({ actions: compilationActions, register: editorRegistry.register }, selectedNotebookId, notebooks);
+  const focusNotebooks = notebooks.filter(notebook => notebook.id === selectedNotebookId || sameRepository(notebook.id));
   // A view kept before notebook keys belongs to the notebook its local id stands for, as an old URL's does.
   const localId = parseNotebookKey(selectedNotebookId)?.localId;
   const focusScope = localId && resolveBareNotebook(localId) === selectedNotebookId ? remote ? sourceId : `local:${repoRoot}` : null;
   // A Notes page whose URL names no Focus shows the one it displayed last, decided while rendering so the list never paints first.
-  const noteFocus = useNoteFocus({ page: focusPage, notebookId: selectedNotebookId, notebookRoot, repository: notebookRepository, scope: focusScope, focusKey: activeTab === 'notes' ? route.focus : null, restoreLast: activeTab === 'notes' || Boolean(editorRoute.note), writable: canWrite, splitBeside: focusCapacity === 'all', flushEditors: editorRegistry.flushEditors });
+  const noteFocus = useNoteFocus({ page: focusPage, compilations, notebooks: focusNotebooks, notebookId: selectedNotebookId, notebookRoot, repository: notebookRepository, scope: focusScope, focusKey: activeTab === 'notes' ? route.focus : null, restoreLast: activeTab === 'notes' || Boolean(editorRoute.note), writable: canWrite, splitBeside: focusCapacity === 'all', flushEditors: editorRegistry.flushEditors });
+  // `?focus=<id>` of a compilation that is no named Focus (converted to a book since) opens it on the 合輯 page instead.
+  const elsewhere = activeTab === 'notes' ? focusCompilationRoute(selectedNotebookId, route.focus, noteFocus.compilationAt) : null;
+  useEffect(() => {
+    if (elsewhere) navigate(elsewhere, { replace: true });
+  }, [elsewhere, navigate]);
   const focusDisplay = noteFocus.layout && noteFocus.entry ? displayedPanes(noteFocus.entry, noteFocus.layout, focusCapacity) : undefined;
   /** On phones the browse region and the Focus take turns filling the screen; a phone starts on the list. */
   const [focusNarrowView, setFocusNarrowView] = useState<'focus' | 'browse'>(() => isPhoneViewport() ? 'browse' : 'focus');

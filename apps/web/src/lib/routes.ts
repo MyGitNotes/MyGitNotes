@@ -285,6 +285,16 @@ export function legacyGraphRoute(search: string, notebook: { id: string; root: s
   return compilationsRoute(notebook.id, row.path, row.board ? { display: 'board' } : {});
 }
 
+/**
+ * Where the Notes page's `?focus=<id>` goes instead, replacing it: the 合輯 page with the compilation of that id open, when
+ * `compilationAt` finds one that is no named Focus (one converted to a book since). Null when the id names a named
+ * Focus, no compilation, or the default Focus.
+ */
+export function focusCompilationRoute(notebook: string, focus: string | null, compilationAt: (id: string) => string | undefined): string | null {
+  const path = focus ? compilationAt(focus) : undefined;
+  return path ? compilationsRoute(notebook, path) : null;
+}
+
 /** The study session of one compilation. */
 export function compilationStudyRoute(notebook: string, path: string) {
   return `/notes/study?${new URLSearchParams({ notebook, path })}`;

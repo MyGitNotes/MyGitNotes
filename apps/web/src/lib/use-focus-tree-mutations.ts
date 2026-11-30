@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { closePane, closeTab, emptyFocusLayout, findFocusPane, findFocusTabInPane, FOCUS_MAX_TABS, type FocusEdge, FocusError, type FocusLayout, focusPanes, type FocusTab, focusTabCount, focusTabKey, mergePanes, moveTab as moveFocusTab, moveTabToSplit, placeTab, placeTabs, splitPane, updateFocus } from '@mygitnotes/core/focus-page';
-import type { FocusPageController } from './use-focus-page.js';
+import { closePane, closeTab, emptyFocusLayout, findFocusPane, findFocusTabInPane, FOCUS_MAX_TABS, type FocusEdge, FocusError, type FocusLayout, focusPanes, type FocusTab, focusTabCount, focusTabKey, mergePanes, moveTab as moveFocusTab, moveTabToSplit, placeTab, placeTabs, splitPane } from '@mygitnotes/core/focus-page';
 import { activatePane, browseTarget, collapseRatios, CURRENT_FOCUS, fillPane, retainPanes, shownAfterClose, showTab, sideTarget, splitRatios } from './focus-view.js';
 import type { FocusViewSession } from './use-focus-view-state.js';
 
@@ -9,7 +8,7 @@ export type OpenResult = 'opened' | 'full' | 'readonly' | 'blocked';
 /** Where a note opened from inside a pane goes: a tab of that pane, or the pane beside it. */
 export type OpenPlacement = 'here' | 'beside';
 
-export function useFocusTreeMutations(page: FocusPageController, { shown, layout, entry, layoutOf, entryOf, editable, flushTabs, setEntry, update, cleanLayout }: FocusViewSession, splitBeside: boolean) {
+export function useFocusTreeMutations({ named, shown, layout, entry, layoutOf, entryOf, editable, flushTabs, setEntry, update, cleanLayout }: FocusViewSession, splitBeside: boolean) {
   const [mutationError, setMutationError] = useState<FocusError | null>(null);
   // An error belongs to the Focus it was raised on.
   const [errorFocus, setErrorFocus] = useState(shown);
@@ -22,7 +21,8 @@ export function useFocusTreeMutations(page: FocusPageController, { shown, layout
     if (!editable(target)) return false;
     try {
       if (target === CURRENT_FOCUS) update(current => ({ ...current, current: change(cleanLayout(current.current)) }), true);
-      else if (!page.change(updateFocus(page.page, target, focus => ({ ...focus, ...change(cleanLayout(focus)) })), page.page)) return false;
+      // A named Focus is its compilation file, written after a pause of quiet.
+      else if (!named.change(target, focus => change(cleanLayout(focus)))) return false;
       setMutationError(null);
       return true;
     } catch (caught) {

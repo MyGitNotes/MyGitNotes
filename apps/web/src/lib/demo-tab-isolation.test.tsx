@@ -4,6 +4,7 @@ import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { NO_COMPILATIONS } from './testing/no-compilations.js';
 import { emptyFocusPage, type FocusLayout } from '@mygitnotes/core/focus-page';
 import { DEFAULT_WORKSPACE_PREFERENCES } from '@mygitnotes/core/workspace-preferences';
 import { focusViewStorageKey } from './focus-view.js';
@@ -91,7 +92,7 @@ it('leaves a real notebook’s Focus view alone when a demo tab changes its own'
   const view = (path: string) => JSON.stringify({ current: layout(path), entries: {}, last: null });
   localStorage.setItem(key, view('notes/mine.md'));
   const controller: FocusPageController = { client: focusDocumentClient as WorkspaceDocumentClient<unknown>, repository: own.id, file: '.github-notes-focus.yaml', device: false, page: emptyFocusPage(), latest: emptyFocusPage, change: () => true, save: async () => {}, reload: async () => {}, refresh: async () => {}, loading: false, saving: false, dirty: false, error: '', writable: true, setError: () => {}, diff: '' };
-  const { result } = renderHook(() => useNoteFocus({ page: controller, notebookId: notebook, repository: own.id, scope: 'main', focusKey: 'current', writable: true, flushEditors: async () => true }), { wrapper });
+  const { result } = renderHook(() => useNoteFocus({ compilations: NO_COMPILATIONS, page: controller, notebookId: notebook, repository: own.id, scope: 'main', focusKey: 'current', writable: true, flushEditors: async () => true }), { wrapper });
   await waitFor(() => expect(result.current.layout).not.toBeNull());
   const before = result.current.layout;
 

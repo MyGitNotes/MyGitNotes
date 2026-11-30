@@ -3,11 +3,13 @@ import { createElement, type ReactNode } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { emptyFocusPage, FOCUS_MAX_TABS, FocusError, type FocusLayout, focusPanes, type FocusTab, nameFocus } from '@mygitnotes/core/focus-page';
+import { namedFocusRow, NO_COMPILATIONS, staticCompilations } from './testing/no-compilations.js';
+import type { CompilationController } from './use-compilation.js';
+import { emptyFocusPage, FOCUS_MAX_TABS, FocusError, type FocusLayout, focusPanes, type FocusTab } from '@mygitnotes/core/focus-page';
 import { useNoteFocus } from './use-note-focus.js';
 import { CURRENT_FOCUS } from './focus-view.js';
 import { focusDocumentClient, type FocusPageController, useFocusPage } from './use-focus-page.js';
-import { deviceDocumentKey, type WorkspaceDocumentClient } from './use-workspace-document.js';
+import type { WorkspaceDocumentClient } from './use-workspace-document.js';
 import { DEMO_TTL_MS, expireDemoData, readDemoRecord, registerDemoRepositories } from './demo-storage.js';
 import { draftScope } from './workspace-repositories.js';
 vi.mock('./i18n/index.js', () => {
@@ -59,7 +61,7 @@ describe('useNoteFocus place', () => {
     const layout: FocusLayout = { root: { kind: 'pane', id: 'p1', tabs: Array.from({ length: FOCUS_MAX_TABS }, (_, index) => tab(`compilation-${index}`)) } };
     localStorage.setItem(storageKey, JSON.stringify({ current: layout, entries: {}, last: null, dock: { left: 320, bottom: 280, collapsed: false } }));
 
-    const { result } = renderHook(() => useNoteFocus({ page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
+    const { result } = renderHook(() => useNoteFocus({ compilations: NO_COMPILATIONS, page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
     await waitFor(() => expect(tabsAt(result.current.layout, 0)?.length).toBe(FOCUS_MAX_TABS));
 
     const attempt = result.current.place(CURRENT_FOCUS, tab('compilation-new'), 'p1');
@@ -70,7 +72,7 @@ describe('useNoteFocus place', () => {
   });
 
   it('still resolves true when the Focus has room', async () => {
-    const { result } = renderHook(() => useNoteFocus({ page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
+    const { result } = renderHook(() => useNoteFocus({ compilations: NO_COMPILATIONS, page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
     await waitFor(() => expect(result.current.layout).not.toBeNull());
 
     await expect(result.current.place(CURRENT_FOCUS, tab('compilation-a'), 'p1')).resolves.toBe(true);
@@ -83,7 +85,7 @@ describe('useNoteFocus mutationError', () => {
 
   it('records a failed change, and clears it on dismiss and when another Focus is shown', async () => {
     localStorage.setItem(storageKey, JSON.stringify({ current: fullLayout(FOCUS_MAX_TABS), entries: {}, last: null }));
-    const { result, rerender } = renderHook(({ focusKey }: { focusKey: string | null; }) => useNoteFocus({ page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey, writable: true, flushEditors: async () => true }), { wrapper, initialProps: { focusKey: CURRENT_FOCUS as string | null } });
+    const { result, rerender } = renderHook(({ focusKey }: { focusKey: string | null; }) => useNoteFocus({ compilations: NO_COMPILATIONS, page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey, writable: true, flushEditors: async () => true }), { wrapper, initialProps: { focusKey: CURRENT_FOCUS as string | null } });
     await waitFor(() => expect(result.current.layout).not.toBeNull());
 
     const fail = () => result.current.place(CURRENT_FOCUS, tab(`compilation-${FOCUS_MAX_TABS}`), 'p1').catch(() => {});
@@ -103,6 +105,7 @@ describe('useNoteFocus mutationError', () => {
     let raced = false;
     const { result } = renderHook(() =>
       useNoteFocus({
+        compilations: NO_COMPILATIONS,
         page: fakeController(),
         notebookId: NOTEBOOK,
         repository: REPOSITORY,
@@ -134,7 +137,7 @@ describe('useNoteFocus openNote', () => {
   const twoColumns = { division: 'columns-2', panes: [{ tabs: [tab('compilation-a')] }, { tabs: [tab('compilation-b')] }] };
   const render = () => {
     localStorage.setItem(storageKey, JSON.stringify({ current: twoColumns, entries: {}, last: null }));
-    const { result } = renderHook(() => useNoteFocus({ page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
+    const { result } = renderHook(() => useNoteFocus({ compilations: NO_COMPILATIONS, page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
     return result;
   };
 
@@ -164,7 +167,7 @@ describe('useNoteFocus openNote', () => {
 
 describe('useNoteFocus close', () => {
   it('returns the pane to the tab shown before the closed one, not to its neighbour', async () => {
-    const { result } = renderHook(() => useNoteFocus({ page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
+    const { result } = renderHook(() => useNoteFocus({ compilations: NO_COMPILATIONS, page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
     await waitFor(() => expect(result.current.layout).not.toBeNull());
     for (const id of ['a', 'b', 'c']) await act(() => result.current.place(CURRENT_FOCUS, tab(id), 'p1'));
     await act(() => result.current.show('p1', 'note:notes/a.compilation.yml'));
@@ -179,7 +182,7 @@ describe('useNoteFocus split and collapse', () => {
   const twoPanes: FocusLayout = { root: { kind: 'split', id: 'columns-2', orientation: 'horizontal', children: [{ kind: 'pane', id: 'p1', tabs: [tab('a'), tab('b')] }, { kind: 'pane', id: 'p2', tabs: [tab('c')] }] } };
   const render = (flushEditors: (paths?: readonly string[]) => Promise<boolean> = async () => true, layout: FocusLayout = twoPanes) => {
     localStorage.setItem(storageKey, JSON.stringify({ current: layout, entries: {}, last: null }));
-    return renderHook(() => useNoteFocus({ page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors }), { wrapper });
+    return renderHook(() => useNoteFocus({ compilations: NO_COMPILATIONS, page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors }), { wrapper });
   };
   const keyOf = (id: string) => `note:notes/${id}.compilation.yml`;
 
@@ -322,7 +325,7 @@ describe('useNoteFocus Split right, Merge all panes and Close pane', () => {
   const layout: FocusLayout = { root: { kind: 'split', id: 'columns-3', orientation: 'horizontal', children: [{ kind: 'pane', id: 'p1', tabs: [tab('a'), tab('b')] }, { kind: 'pane', id: 'p2', tabs: [] }, { kind: 'pane', id: 'p3', tabs: [tab('b'), tab('c')] }] } };
   const render = () => {
     localStorage.setItem(storageKey, JSON.stringify({ current: layout, entries: {}, last: null }));
-    return renderHook(() => useNoteFocus({ page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
+    return renderHook(() => useNoteFocus({ compilations: NO_COMPILATIONS, page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
   };
 
   it('opens the note a pane shows again in a new pane beside it, and makes that pane active', async () => {
@@ -366,7 +369,7 @@ describe('useNoteFocus Split right, Merge all panes and Close pane', () => {
 describe('useNoteFocus openNote beside the only pane', () => {
   const render = (splitBeside: boolean) => {
     localStorage.setItem(storageKey, JSON.stringify({ current: { root: { kind: 'pane', id: 'p1', tabs: [tab('compilation-a')] } }, entries: {}, last: null }));
-    return renderHook(() => useNoteFocus({ page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, splitBeside, flushEditors: async () => true }), { wrapper }).result;
+    return renderHook(() => useNoteFocus({ compilations: NO_COMPILATIONS, page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, splitBeside, flushEditors: async () => true }), { wrapper }).result;
   };
 
   it('splits the pane to the right on desktop and shows the note in the new pane', async () => {
@@ -416,7 +419,7 @@ describe('useNoteFocus openNote beside the only pane', () => {
 });
 
 describe('useNoteFocus default and clear', () => {
-  const opts = (focusKey: string | null, restoreLast = true) => ({ page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey, restoreLast, writable: true, flushEditors: async () => true });
+  const opts = (focusKey: string | null, restoreLast = true) => ({ compilations: NO_COMPILATIONS, page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey, restoreLast, writable: true, flushEditors: async () => true });
 
   it('shows the default Focus when the URL names none and nothing was shown before', async () => {
     const { result } = renderHook(() => useNoteFocus(opts(null)), { wrapper });
@@ -450,31 +453,28 @@ describe('useNoteFocus default and clear', () => {
   });
 });
 
-describe('useNoteFocus while the Focus document is unavailable', () => {
-  const named = nameFocus(emptyFocusPage(), { root: { kind: 'pane', id: 'p1', tabs: [] } }, NOTEBOOK, 'Reading');
+describe('useNoteFocus while the named Focuses are read', () => {
+  const named = namedFocusRow('f1', NOTEBOOK, 'notes/reading.compilation.yml', [], { root: { kind: 'pane', id: 'p1', tabs: [] } });
   const storeLast = (last: string) => localStorage.setItem(storageKey, JSON.stringify({ current: { root: { kind: 'pane', id: 'p1', tabs: [] } }, entries: {}, last }));
   const lastStored = () => JSON.parse(localStorage.getItem(storageKey) ?? '{}').last;
-  const render = (page: FocusPageController, focusKey: string | null = null) => renderHook((props: { page: FocusPageController; }) => useNoteFocus({ page: props.page, notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey, restoreLast: true, writable: true, flushEditors: async () => true }), { wrapper, initialProps: { page } });
-  const ready = (): FocusPageController => ({ ...fakeController(), page: named.page });
+  const render = (compilations: CompilationController, focusKey: string | null = null) => renderHook((props: { compilations: CompilationController; }) => useNoteFocus({ compilations: props.compilations, page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey, restoreLast: true, writable: true, flushEditors: async () => true }), { wrapper, initialProps: { compilations } });
 
-  for (const [name, state] of [['loading', { loading: true }], ['error', { error: 'offline' }]] as const) {
-    it(`shows the Default Focus, not the plain list, while loading is ${name === 'loading'} and keeps the last Focus`, async () => {
-      storeLast(named.focus.id);
-      const { result, rerender } = render({ ...fakeController(), ...state });
-      expect(result.current.shown).toBe(CURRENT_FOCUS);
-      expect(result.current.layout).not.toBeNull();
-      expect(lastStored()).toBe(named.focus.id);
-      rerender({ page: ready() });
-      await waitFor(() => expect(result.current.shown).toBe(named.focus.id));
-      expect(lastStored()).toBe(named.focus.id);
-    });
-  }
-
-  it('shows the Default Focus when the URL names a Focus and the document is unavailable, and the Focus once it loads', async () => {
-    const { result, rerender } = render({ ...fakeController(), loading: true }, named.focus.id);
+  it('shows the Default Focus, not the plain list, while the compilations load, and keeps the last Focus', async () => {
+    storeLast('f1');
+    const { result, rerender } = render(staticCompilations([], { loading: true }));
     expect(result.current.shown).toBe(CURRENT_FOCUS);
-    rerender({ page: ready() });
-    await waitFor(() => expect(result.current.shown).toBe(named.focus.id));
+    expect(result.current.layout).not.toBeNull();
+    expect(lastStored()).toBe('f1');
+    rerender({ compilations: staticCompilations([named]) });
+    await waitFor(() => expect(result.current.shown).toBe('f1'));
+    expect(lastStored()).toBe('f1');
+  });
+
+  it('shows the Default Focus when the URL names a Focus while the compilations load, and the Focus once they are read', async () => {
+    const { result, rerender } = render(staticCompilations([], { loading: true }), 'f1');
+    expect(result.current.shown).toBe(CURRENT_FOCUS);
+    rerender({ compilations: staticCompilations([named]) });
+    await waitFor(() => expect(result.current.shown).toBe('f1'));
   });
 });
 
@@ -482,7 +482,7 @@ describe('useNoteFocus relocatePaths', () => {
   it('points the tabs of the (current) Focus at the path a renamed note now has', async () => {
     const layout: FocusLayout = { root: { kind: 'pane', id: 'p1', tabs: [{ kind: 'note', path: 'notes/old.md' }, { kind: 'note', path: 'notes/other.md' }] } };
     localStorage.setItem(storageKey, JSON.stringify({ current: layout, entries: {}, last: null, dock: { left: 320, bottom: 280, collapsed: false } }));
-    const { result } = renderHook(() => useNoteFocus({ page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
+    const { result } = renderHook(() => useNoteFocus({ compilations: NO_COMPILATIONS, page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
     await waitFor(() => expect(tabsAt(result.current.layout, 0)?.length).toBe(2));
 
     act(() => result.current.relocatePaths('another~notebook', path => path === 'notes/old.md' ? 'notes/new.md' : path));
@@ -498,7 +498,7 @@ describe('useNoteFocus relocatePaths', () => {
     for (const device of [true, false]) {
       const changes: unknown[] = [];
       const page: FocusPageController = { ...fakeController(), device, page: named, change: next => Boolean(changes.push(next)) };
-      const { result, unmount } = renderHook(() => useNoteFocus({ page, notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
+      const { result, unmount } = renderHook(() => useNoteFocus({ compilations: NO_COMPILATIONS, page, notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
       await waitFor(() => expect(result.current.layout).not.toBeNull());
       act(() => result.current.relocatePaths(NOTEBOOK, move));
       expect(changes).toEqual(device ? [{ ...named, focuses: [{ ...named.focuses[0], root: { ...named.focuses[0].root, tabs: [{ kind: 'note', path: 'notes/new.md' }] } }] }] : []);
@@ -512,7 +512,7 @@ describe('useNoteFocus relocatePaths', () => {
     const named = { version: 2 as const, focuses: [{ id: 'f1', notebookId: NOTEBOOK, name: 'Reading', root: { kind: 'pane' as const, id: 'p1', tabs: [{ kind: 'note' as const, path: 'notes/old.md' }] } }] };
     const changes: unknown[] = [];
     const loaded = (writable: boolean): FocusPageController => ({ ...fakeController(), device: true, writable, loading: !writable, page: named, change: next => Boolean(changes.push(next)) });
-    const { result, rerender } = renderHook(({ page }) => useNoteFocus({ page, notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper, initialProps: { page: loaded(false) } });
+    const { result, rerender } = renderHook(({ page }) => useNoteFocus({ compilations: NO_COMPILATIONS, page, notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper, initialProps: { page: loaded(false) } });
     await waitFor(() => expect(result.current.layout).not.toBeNull());
     act(() => result.current.relocatePaths(NOTEBOOK, path => path === 'notes/old.md' ? 'notes/mid.md' : path));
     act(() => result.current.relocatePaths(NOTEBOOK, path => path === 'notes/mid.md' ? 'notes/new.md' : path));
@@ -543,7 +543,7 @@ describe('useNoteFocus relocatePaths', () => {
         return true;
       },
     };
-    const { result } = renderHook(() => useNoteFocus({ page, notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
+    const { result } = renderHook(() => useNoteFocus({ compilations: NO_COMPILATIONS, page, notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
     await waitFor(() => expect(result.current.layout).not.toBeNull());
     act(() => {
       result.current.relocatePaths(NOTEBOOK, path => path === 'notes/old.md' ? 'notes/mid.md' : path);
@@ -561,7 +561,7 @@ describe('useNoteFocus relocatePaths', () => {
     const layout: FocusLayout = { root: { kind: 'pane', id: 'p1', tabs: [{ kind: 'note', path: 'notes/ideas.md' }, { kind: 'note', path: 'notes/big.md' }] } };
     const entry = { activePane: 'p1', shown: { p1: 'note:notes/big.md' }, recent: ['p1'], history: { p1: ['note:notes/big.md', 'note:notes/ideas.md'] }, ratios: {}, hideToolbar: { p1: false } };
     localStorage.setItem(storageKey, JSON.stringify({ current: layout, entries: { [CURRENT_FOCUS]: entry, named: entry }, last: null, dock: { left: 320, bottom: 280, collapsed: false } }));
-    const { result } = renderHook(() => useNoteFocus({ page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
+    const { result } = renderHook(() => useNoteFocus({ compilations: NO_COMPILATIONS, page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
     await waitFor(() => expect(tabsAt(result.current.layout, 0)?.length).toBe(2));
     expect(result.current.entry?.shown.p1).toBe('note:notes/big.md');
 
@@ -579,7 +579,7 @@ describe('useNoteFocus in a demo repository', () => {
 
   it('starts the 24-hour clock with the first view change, so the view is cleared with the rest', async () => {
     registerDemoRepositories([demo]);
-    const { result } = renderHook(() => useNoteFocus({ page: fakeController(), notebookId: 'demo~trpg-en', repository: demo.id, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
+    const { result } = renderHook(() => useNoteFocus({ compilations: NO_COMPILATIONS, page: fakeController(), notebookId: 'demo~trpg-en', repository: demo.id, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
     await waitFor(() => expect(result.current.layout).not.toBeNull());
     await act(async () => {
       await result.current.place(CURRENT_FOCUS, tab('a'), 'p1');
@@ -593,7 +593,7 @@ describe('useNoteFocus in a demo repository', () => {
   });
 
   const focusKeys = () => Object.keys(localStorage).filter(key => key.startsWith('github-notes:focus-view:'));
-  const open = (repository: string, extra: { restoreLast?: boolean; } = {}) => renderHook(() => useNoteFocus({ page: fakeController(), notebookId: 'demo~trpg-en', repository, scope: SCOPE, focusKey: null, restoreLast: true, writable: true, flushEditors: async () => true, ...extra }), { wrapper });
+  const open = (repository: string, extra: { restoreLast?: boolean; } = {}) => renderHook(() => useNoteFocus({ compilations: NO_COMPILATIONS, page: fakeController(), notebookId: 'demo~trpg-en', repository, scope: SCOPE, focusKey: null, restoreLast: true, writable: true, flushEditors: async () => true, ...extra }), { wrapper });
 
   it('does not start the clock by showing a notebook, and still sweeps the view state it kept', async () => {
     registerDemoRepositories([demo]);
@@ -636,37 +636,23 @@ describe('useNoteFocus in a demo repository', () => {
 
 describe("useNoteFocus on this device's layout", () => {
   const owner = { id: REPOSITORY, alias: 'kb' };
-  const deviceKey = deviceDocumentKey(focusDocumentClient, REPOSITORY);
   const focus = (id: string, name: string, notebookId: string, tabs: FocusTab[] = []) => ({ id, notebookId, name, root: { kind: 'pane' as const, id: 'p1', tabs } });
   afterEach(() => vi.unstubAllGlobals());
   const serve = () => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ page: { version: 2, focuses: [focus('f1', 'Reading', NOTEBOOK)] }, revision: 'r1', writable: true, path: '.github-notes-focus.yaml' }))));
 
-  it('merges an edit derived before an await into a layout another tab stored while this tab reloaded', async () => {
+  it('keeps an old named Focus of the device layout read-only: nothing is placed in it', async () => {
     serve();
-    let release!: () => void;
-    const held = new Promise<boolean>(resolve => release = () => resolve(true));
     const { result } = renderHook(() => {
       const page = useFocusPage(owner, () => {}, true);
-      return { page, focus: useNoteFocus({ page, notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: 'f1', writable: true, flushEditors: () => held }) };
+      return { page, focus: useNoteFocus({ compilations: NO_COMPILATIONS, page, notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: 'f1', writable: true, flushEditors: async () => true }) };
     }, { wrapper });
     await waitFor(() => expect(result.current.focus.shown).toBe('f1'));
-    let placed!: Promise<boolean>;
-    act(() => {
-      placed = result.current.focus.place('f1', tab('a'), 'p1');
-    });
-    // While this tab saves its editors, another tab adds a Focus to the device layout and this tab reloads from it.
-    localStorage.setItem(deviceKey, JSON.stringify({ page: { version: 2, focuses: [focus('f1', 'Reading', 'life'), focus('f3', 'Other tab', 'life')] } }));
-    act(() => window.dispatchEvent(new StorageEvent('storage', { key: deviceKey })));
-    await waitFor(() => expect(result.current.page.page.focuses).toHaveLength(2));
-    await waitFor(() => expect(result.current.page.loading).toBe(false));
-    release();
-    await act(async () => expect(await placed).toBe(true));
-    expect(JSON.parse(localStorage.getItem(deviceKey)!).page.focuses).toEqual([focus('f1', 'Reading', 'life', [tab('a')]), focus('f3', 'Other tab', 'life')]);
+    expect(result.current.focus.editable).toBe(false);
+    await act(async () => expect(await result.current.focus.place('f1', tab('a'), 'p1')).toBe(false));
   });
 
   it('names nothing and keeps (current) when the write is refused', async () => {
-    const page: FocusPageController = { ...fakeController(), change: () => false };
-    const { result } = renderHook(() => useNoteFocus({ page, notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
+    const { result } = renderHook(() => useNoteFocus({ compilations: staticCompilations([], { change: () => false }), page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
     await waitFor(() => expect(result.current.layout).not.toBeNull());
     await act(async () => {
       await result.current.place(CURRENT_FOCUS, tab('a'), 'p1');

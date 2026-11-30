@@ -1,13 +1,20 @@
 import { noteRefKey } from '@mygitnotes/core/note-query';
-import { useEffect, useMemo, useState } from 'react';
-import { type FocusLayout, notebookFocuses } from '@mygitnotes/core/focus-page';
+import { useEffect, useState } from 'react';
+import type { FocusLayout } from '@mygitnotes/core/focus-page';
+import type { CompilationController } from './use-compilation.js';
 import type { FocusPageController } from './use-focus-page.js';
+import { type FocusNotebook, useNamedFocuses } from './named-focus-host.js';
 import { activatePane, adoptedFocusViewKey, CURRENT_FOCUS, entryView, type FocusEntryView, type FocusViewState, showTab } from './focus-view.js';
 import { focusViewStore } from './focus-view-storage.js';
 import { useFocusWhereabouts } from './use-focus-whereabouts.js';
 
 export interface FocusViewOptions {
+  /** The old Focus file, whose named Focuses are listed read-only until it is converted. */
   page: FocusPageController;
+  /** The notebook's compilations, among them its named Focuses, which are read and written through it. */
+  compilations: CompilationController;
+  /** The notebooks of the notebook's repository, whose notes its Focus opens too. */
+  notebooks?: readonly FocusNotebook[];
   notebookId: string;
   /** The notebook's root, repository-relative: a tab follows its note only within it. Unknown, no tab follows yet. */
   notebookRoot?: string;
@@ -26,11 +33,13 @@ export interface FocusViewOptions {
 
 const notePath = (key: string | null) => key?.startsWith('note:') ? key.slice('note:'.length) : undefined;
 const notePaths = (keys: (string | null)[]) => keys.map(notePath).filter((path): path is string => Boolean(path));
-/** The editor keys of the notes the tabs `keys` show; a Focus belongs to one notebook. */
-const noteKeys = (notebookId: string, keys: (string | null)[]) => notePaths(keys).map(path => noteRefKey({ notebookId, path }));
 
-export function useFocusViewState({ page, notebookId, notebookRoot, repository, scope, focusKey, restoreLast = false, writable, flushEditors }: FocusViewOptions) {
-  const flushTabs = (keys: (string | null)[]) => flushEditors(noteKeys(notebookId, keys));
+const NO_NOTEBOOKS: readonly FocusNotebook[] = [];
+
+export function useFocusViewState({ page, compilations, notebooks = NO_NOTEBOOKS, notebookId, notebookRoot, repository, scope, focusKey, restoreLast = false, writable, flushEditors }: FocusViewOptions) {
+  const named = useNamedFocuses({ compilations, legacy: page, notebookId, notebooks });
+  /** Saves the editors of the notes the tabs `keys` show, each under the notebook of the repository that holds it. */
+  const flushTabs = (keys: (string | null)[]) => flushEditors(notePaths(keys).map(path => noteRefKey({ notebookId: named.notebookOf(path), path })));
   // Until the workspace says which repository serves the notebook the view has no home: it is not read or kept, or it would be filed under no repository at all.
   const key = repository ? adoptedFocusViewKey(repository, scope, notebookId) : '';
   // The store is state, not a memo, so a dropped cache cannot lose a view not yet kept; a new home swaps it during render.
@@ -48,25 +57,26 @@ export function useFocusViewState({ page, notebookId, notebookRoot, repository, 
     return store.subscribe(sync);
   }, [store]);
 
-  const available = !page.loading && !page.error;
-  const focuses = useMemo(() => available ? notebookFocuses(page.page, notebookId) : [], [available, page.page, notebookId]);
+  const available = named.available;
+  const { focuses } = named;
   const known = (target: string) => target === CURRENT_FOCUS || focuses.some(focus => focus.id === target);
   const storedLayout = (target: string, snapshot: FocusViewState): FocusLayout | undefined => target === CURRENT_FOCUS ? snapshot.current : focuses.find(focus => focus.id === target);
   /** The Focus asked for: the URL's, else the one displayed last, else the default. One that no longer exists gives way to the default. */
   const requested = focusKey ?? (restoreLast ? view.last ?? CURRENT_FOCUS : null);
-  // While the Focus document is not available, a named Focus cannot be shown yet, so the Default stands in for it; `last` keeps the name.
+  // While the compilations are read, a named Focus cannot be shown yet, so the Default stands in for it; `last` keeps the name.
   const shown = requested && known(requested) ? requested : requested ? CURRENT_FOCUS : null;
   // The displayed Focus's notes are read (without bodies) for tab titles and to hide notes that no longer exist.
   const storedLayoutShown = shown ? storedLayout(shown, view) : undefined;
-  const { notes, moved, cleanLayout, followedView } = useFocusWhereabouts(notebookId, notebookRoot, storedLayoutShown);
+  const { notes, moved, cleanLayout, followedView } = useFocusWhereabouts(notebookId, notebookRoot, storedLayoutShown, notebooks);
   /** Gone notes and compilations are hidden now and dropped on the next write. */
   const layoutOf = (target: string) => {
     const layout = storedLayout(target, latestView());
     return layout && cleanLayout(layout);
   };
   const entryOf = (target: string, layout = layoutOf(target)) => layout ? entryView(followedView(latestView()), target, layout) : undefined;
-  const namedWritable = writable && page.writable && available;
-  const editable = (target: string) => target === CURRENT_FOCUS || namedWritable;
+  // A named Focus file is written where its notebook may be written; an old named Focus never is.
+  const namedWritable = writable && available;
+  const editable = (target: string) => target === CURRENT_FOCUS || (namedWritable && named.isFile(target));
 
   const layout = storedLayoutShown ? cleanLayout(storedLayoutShown) : null;
   const entry = shown && layout ? entryView(followedView(view), shown, layout) : null;
@@ -96,6 +106,6 @@ export function useFocusViewState({ page, notebookId, notebookRoot, repository, 
     if (shown) setEntry(shown, current => ({ ...current, hideToolbar: { ...current.hideToolbar, [pane]: on } }));
   };
   const setDock = (dock: Partial<FocusViewState['dock']>) => update(current => ({ ...current, dock: { ...current.dock, ...dock } }));
-  return { view, latestView, update, focuses, shown, layout, entry, namedWritable, editable, layoutOf, entryOf, setEntry, notes, moved, cleanLayout, flushTabs, show, activate, setRatios, setHideToolbar, setDock };
+  return { named, view, latestView, update, focuses, shown, layout, entry, namedWritable, editable, layoutOf, entryOf, setEntry, notes, moved, cleanLayout, flushTabs, show, activate, setRatios, setHideToolbar, setDock };
 }
 export type FocusViewSession = ReturnType<typeof useFocusViewState>;

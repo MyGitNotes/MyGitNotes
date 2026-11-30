@@ -114,6 +114,10 @@ import { useLeaveWarning } from './lib/use-leave-warning.js';
 import { useGistConfirm } from './components/GistConfirmDialog.js';
 import { I18nProvider, useTranslation } from './lib/i18n/index.js';
 import { liveActionLocked, liveDestinationFolder } from './components/live/live-drafts.js';
+import { useCompilationActionsValue } from './app/useCompilationActionsValue.js';
+import type { NotebookConfig } from './lib/types.js';
+
+const NO_NOTEBOOKS: readonly NotebookConfig[] = [];
 
 /** The workspace itself, behind the sign-in gate; the entry loads it as its own chunk. */
 export const AppContent: React.FC = () => {
@@ -177,7 +181,11 @@ export const AppContent: React.FC = () => {
 
   const { deletedNotes, setDeletedNotes, undoToast, setUndoToast, handleDeleteNote, handleRestoreNote } = useDeletionUndo({ canWriteNotebook, revisionFor, setNotebookRevision, updateDraft, editingNote, setEditingNote, navigate, returnTo, remote, setActionError, readNoteForChange, invalidateNotes, gitStatus, setGitStatus, repositoryFor });
 
-  const { hasActiveTab, focusCapacity, noteFocus, focusDisplay, focusNarrowView, setFocusNarrowView, addingToFocus, setAddingToFocus, activePaneNote, activeNotePath, focusDocumentPanel, setDocumentContainer, showFocus, requestClear, confirmingClear, setConfirmingClear } = useFocusPanes({ selectedNotebookId, notebookRepository: repositoryFor(selectedNotebookId)?.id ?? '', focusPage, remote, sourceId, repoRoot, activeTab, route, canWrite: canWriteNotebook(selectedNotebookId), editorRegistry, location, navigate, editorRoute, resolveBareNotebook, focusNoteRoute: noteLink.inFocus, notebookRoot: config?.notebooks.find(nb => nb.id === selectedNotebookId)?.root });
+  /** Whether a notebook lies in the selected notebook's repository, whose notes its Focus opens too. */
+  const sameRepository = (notebookId: string) => Boolean(repositoryFor(notebookId)) && repositoryFor(notebookId)?.id === repositoryFor(selectedNotebookId)?.id;
+  // The named Focuses are compilation files, written as the compilations of the other pages are.
+  const focusFileActions = useCompilationActionsValue({ remote, canWriteNotebook, repositoryId: notebookId => repositoryFor(notebookId)?.id, revisionFor, save: handleSaveNote, remove: handleDeleteNote, stageWorkingNote, invalidateNotes, setGitStatus, createNote: undefined, createBoardNote: undefined, createCard: undefined, newNotesLive: undefined });
+  const { hasActiveTab, focusCapacity, noteFocus, focusDisplay, focusNarrowView, setFocusNarrowView, addingToFocus, setAddingToFocus, activePaneNote, activeNotePath, focusDocumentPanel, setDocumentContainer, showFocus, requestClear, confirmingClear, setConfirmingClear } = useFocusPanes({ selectedNotebookId, notebookRepository: repositoryFor(selectedNotebookId)?.id ?? '', focusPage, remote, sourceId, repoRoot, activeTab, route, canWrite: canWriteNotebook(selectedNotebookId), editorRegistry, location, navigate, editorRoute, resolveBareNotebook, focusNoteRoute: noteLink.inFocus, notebookRoot: config?.notebooks.find(nb => nb.id === selectedNotebookId)?.root, notebooks: config?.notebooks ?? NO_NOTEBOOKS, sameRepository, compilationActions: focusFileActions });
 
   const navigation = useWorkspaceNavigation({ repositoryId: browseRepositoryId, filterVocabulary: browseFacets.filterVocabulary, location, queryState, selectedFolders, setFilterQuery, navigate, route, activeTab, selectedNotebookId, folderRoot, viewMode, selectedFolder, config, editorRegistry, fileManagerRef, loading, editorRoute, resolveBareNotebook });
   const { changeFilters, clearFilters, changeAllNotebooks, setActiveTab, openFiles, navigateSettings, agentSystemRef, resourceNavigationBusy, setResourceNavigationBusy, notebookSwitchBusy, setSelectedNotebookId, setSelectedFolder } = navigation;
@@ -221,7 +229,7 @@ export const AppContent: React.FC = () => {
 
   const { handleOpenNote, closeZoom } = useNoteActions({ activeTab, editorRegistry, setEditingNote, config, location, editorRoute, focusNoteRoute: noteLink.inFocus, returnTo, selectedFolder, selectedNotebookId, navigate, setAssets });
 
-  const { openInFocus, openFromBrowse, openLink, zoomFocusNote, addToFocus } = useFocusNoteNavigation({ noteFocus, selectedNotebookId, setFocusNarrowView, handleOpenNote, setAddingToFocus, isTemplate, trackOpen });
+  const { openInFocus, openFromBrowse, openLink, zoomFocusNote, addToFocus } = useFocusNoteNavigation({ noteFocus, selectedNotebookId, sameRepository, setFocusNarrowView, handleOpenNote, setAddingToFocus, isTemplate, trackOpen });
   const boardPanel = boardPanelActions({ noteFocus, selectedNotebookId, flushEditors: () => editorRegistry.flushEditors(), navigate, handleOpenNote, closeZoomState: () => setEditingNote(null), showFocus: () => setFocusNarrowView('focus'), setActionError, t, documentPanel: focusDocumentPanel });
 
   const { handleRestoreNoteFile, handleUpdateNoteStatus, handleOpenFolderIndex } = useNoteRestoration({ remote, readDraft, updateDraft, setEditingNote, navigate, returnTo, invalidateNotes, setGitStatus, setActionError, handleSaveNote, readNoteForChange, selectedNotebookId, canWriteNotebook, t, config, queryClient, queryScope, stageWorkingNote, revisionFor, location, liveLocked: note => liveActionLocked(note, 'other', liveDrafts) });
