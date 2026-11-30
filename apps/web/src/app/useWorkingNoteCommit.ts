@@ -281,7 +281,7 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
     }
     // The old Focus file's online deletion and the files its conversion drafted go in one commit, or neither does.
     for (const group of groups.values()) {
-      const missing = conversionSelectionRefusal(group.repository, { deletion: group.documents.some(document => document.client === focusDeletionClient), paths: group.entries.map(entry => entry.note.path) });
+      const missing = conversionSelectionRefusal(group.repository, { deletion: group.documents.some(document => document.client === focusDeletionClient), paths: group.entries.map(entry => entry.note.path) }, ref => Boolean(readWorkingNotes(draftStore(group.repository))[ref.path]));
       if (missing) throw new Error(t('changes.focusConversionGroup', { files: missing.join(', ') }));
     }
     const committed: string[] = [];

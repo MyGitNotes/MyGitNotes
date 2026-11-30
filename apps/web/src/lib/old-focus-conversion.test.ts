@@ -9,22 +9,23 @@ import { focusDocumentClient } from './use-focus-page.js';
 const repository = { id: 'github:me/notes@main', alias: 'notes' };
 const oldPage = { version: 2, focuses: [{ id: 'desk', notebookId: 'life', name: 'Desk', root: { kind: 'pane', id: 'p1', tabs: [] } }] };
 const group = [{ notebookId: 'notes~life', path: 'notes/life/desk.compilation.yml' }, { notebookId: 'notes~life', path: 'notes/life/week.compilation.yml' }];
+const all = () => true;
 const stage = (extra: Record<string, unknown> = { group }) => localStorage.setItem(documentDraftKey(focusDeletionClient, repository.id), JSON.stringify({ page: null, base: oldPage, revision: 'r1', id: 'd1', ancestors: [], ...extra }));
 afterEach(() => localStorage.clear());
 
 it('answers what a selection lacks: the deletion needs every file, a file needs the deletion and the other files', () => {
   stage();
   expect(conversionGroup(repository)).toEqual(group);
-  expect(conversionSelectionRefusal(repository, { deletion: true, paths: [] })).toEqual(group.map(ref => ref.path));
-  expect(conversionSelectionRefusal(repository, { deletion: false, paths: [group[0].path] })).toEqual(['.github-notes-focus.yaml', group[1].path]);
-  expect(conversionSelectionRefusal(repository, { deletion: true, paths: group.map(ref => ref.path) })).toBeUndefined();
-  expect(conversionSelectionRefusal(repository, { deletion: false, paths: ['notes/life/other.md'] })).toBeUndefined();
+  expect(conversionSelectionRefusal(repository, { deletion: true, paths: [] }, all)).toEqual(group.map(ref => ref.path));
+  expect(conversionSelectionRefusal(repository, { deletion: false, paths: [group[0].path] }, all)).toEqual(['.github-notes-focus.yaml', group[1].path]);
+  expect(conversionSelectionRefusal(repository, { deletion: true, paths: group.map(ref => ref.path) }, all)).toBeUndefined();
+  expect(conversionSelectionRefusal(repository, { deletion: false, paths: ['notes/life/other.md'] }, all)).toBeUndefined();
 });
 
 it('sets no condition without a deletion, or for a deletion drafted before groups', () => {
-  expect(conversionSelectionRefusal(repository, { deletion: false, paths: [group[0].path] })).toBeUndefined();
+  expect(conversionSelectionRefusal(repository, { deletion: false, paths: [group[0].path] }, all)).toBeUndefined();
   stage({});
-  expect(conversionSelectionRefusal(repository, { deletion: true, paths: [] })).toBeUndefined();
+  expect(conversionSelectionRefusal(repository, { deletion: true, paths: [] }, all)).toBeUndefined();
 });
 
 it('discards the deletion with every draft it goes with', () => {
@@ -42,4 +43,12 @@ it('restores this device’s copy of the Focus file the deletion kept', () => {
   stage({ group, device });
   discardConversionGroup(repository, () => {});
   expect(localStorage.getItem(key)).toBe(device);
+});
+
+// Review R-C012: a file of the group whose draft is gone (committed or discarded) is no longer asked for.
+it('asks only for the group’s files that still have drafts', () => {
+  stage();
+  const drafted = (ref: { path: string; }) => ref.path === group[0].path;
+  expect(conversionSelectionRefusal(repository, { deletion: true, paths: [group[0].path] }, drafted)).toBeUndefined();
+  expect(conversionSelectionRefusal(repository, { deletion: true, paths: [] }, drafted)).toEqual([group[0].path]);
 });

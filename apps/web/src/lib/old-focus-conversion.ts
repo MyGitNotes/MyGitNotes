@@ -32,10 +32,11 @@ export function conversionGroup(repository: DocumentRepository): NoteRef[] {
 /**
  * Why a Changes selection of one repository cannot be committed: it holds the old Focus file's deletion without every
  * file the conversion drafted, or one of those files without the deletion. Answers the paths the selection lacks, or
- * undefined when it can be committed. Committed apart, other devices would lose the named Focuses, or keep both.
+ * undefined when it can be committed; files whose drafts are gone (`drafted`) are left out. Committed apart, other devices would lose the named Focuses, or keep both.
  */
-export function conversionSelectionRefusal(repository: DocumentRepository, selected: { deletion: boolean; paths: readonly string[]; }): string[] | undefined {
-  const group = conversionGroup(repository).map(ref => ref.path);
+export function conversionSelectionRefusal(repository: DocumentRepository, selected: { deletion: boolean; paths: readonly string[]; }, drafted: (ref: NoteRef) => boolean): string[] | undefined {
+  // Only the files still waiting as drafts: one committed or discarded since is no longer asked for.
+  const group = conversionGroup(repository).filter(drafted).map(ref => ref.path);
   if (!group.length) return;
   const picked = new Set(selected.paths);
   if (!selected.deletion && !group.some(path => picked.has(path))) return;
