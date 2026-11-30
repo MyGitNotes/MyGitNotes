@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type CompilationPage, type CompilationRow, compilationSlug, uniqueCompilationPath, updateCompilationText } from '@mygitnotes/core/compilation';
 import { type NoteListItem, type NoteRef, noteRefKey } from '@mygitnotes/core/note-query';
-import { useCompilationActions } from './compilation-actions.js';
+import { type CompilationActions, useCompilationActions } from './compilation-actions.js';
 import { compilationMetadata, compilationText, parseCompilationNote, type ParsedCompilation, planCompilationWrites, writableCompilationText } from './compilation-rows.js';
 import { useEditorRegistry } from './note-editing.js';
 import { initialCompilationStatus } from './compilation-status.js';
@@ -53,7 +53,13 @@ export interface CompilationHold {
   release: () => void;
 }
 
-interface ControllerInput {
+/** What a controller writes through: the workspace's compilation actions, and the registry of editors saved before the page unmounts. */
+export interface CompilationWiring {
+  actions: CompilationActions;
+  register: ReturnType<typeof useEditorRegistry>;
+}
+
+interface ControllerInput extends CompilationWiring {
   entries: NoteListItem[];
   notebooks: readonly NotebookConfig[];
   loading: boolean;
@@ -67,9 +73,7 @@ interface ControllerInput {
 }
 
 /** Keeps edits made to rows as pending until the stored files show them, writes them after a pause, and reports failures. */
-function useCompilationController({ entries, notebooks, loading, error: loadError, registryKey, newPath, initialStatus }: ControllerInput): CompilationController {
-  const actions = useCompilationActions();
-  const register = useEditorRegistry();
+function useCompilationController({ actions, register, entries, notebooks, loading, error: loadError, registryKey, newPath, initialStatus }: ControllerInput): CompilationController {
   const parsed = useMemo(() => entries.map(entry => parseCompilationNote(entry, notebooks)), [entries, notebooks]);
   const stored = useMemo(() => parsed.flatMap(entry => entry.row ? [entry.row] : []), [parsed]);
   // Files a write would lose positions of: drawn, never written.
@@ -265,6 +269,11 @@ function useCompilationController({ entries, notebooks, loading, error: loadErro
  * rows read in the order that list shows them; the controller's create and hold paths are tested through it.
  */
 export function useCompilations(notebookId: string, notebooks: readonly NotebookConfig[]): CompilationController {
+  return useCompilationsWith({ actions: useCompilationActions(), register: useEditorRegistry() }, notebookId, notebooks);
+}
+
+/** `useCompilations` written through `wiring`, for a caller above the providers that give it (the Notes page's Focus). */
+export function useCompilationsWith(wiring: CompilationWiring, notebookId: string, notebooks: readonly NotebookConfig[]): CompilationController {
   const list = useNoteList({ notebookId, kind: 'compilation', showHidden: true, sort: 'updated', order: 'desc' }, { content: true });
   const { hasMore, loadingMore, loadMore } = list;
   useEffect(() => {
@@ -278,7 +287,7 @@ export function useCompilations(notebookId: string, notebooks: readonly Notebook
   }, [notebooks]);
   const facets = useNoteFacets(false);
   const initialStatus = useCallback((id: string) => initialCompilationStatus([...notebooks], id, facets.facets), [notebooks, facets.facets]);
-  return useCompilationController({ entries, notebooks, loading: list.loading || hasMore, error: list.error, registryKey: `compilations:${notebookId}`, newPath, initialStatus });
+  return useCompilationController({ ...wiring, entries, notebooks, loading: list.loading || hasMore, error: list.error, registryKey: `compilations:${notebookId}`, newPath, initialStatus });
 }
 
 /** The path a new compilation named `name` is written to in the root of `notebook`, unused by the rows shown. */
@@ -290,6 +299,6 @@ export function newCompilationPath(notebook: Pick<NotebookConfig, 'root'>, name:
 export function useCompilation(ref: NoteRef, notebooks: readonly NotebookConfig[]): CompilationController & { note: NoteListItem | undefined; missing: boolean; } {
   const lookup = useNoteLookup([ref], true);
   const entries = useMemo(() => lookup.notes, [lookup.notes]);
-  const controller = useCompilationController({ entries, notebooks, loading: lookup.loading, error: lookup.error, registryKey: noteRefKey(ref) });
+  const controller = useCompilationController({ actions: useCompilationActions(), register: useEditorRegistry(), entries, notebooks, loading: lookup.loading, error: lookup.error, registryKey: noteRefKey(ref) });
   return { ...controller, note: entries[0], missing: !lookup.loading && !lookup.error && entries.length === 0 };
 }
