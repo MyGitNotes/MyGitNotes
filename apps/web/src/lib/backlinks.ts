@@ -1,5 +1,5 @@
 import type { NoteGraphData, NoteGraphNode } from '@mygitnotes/core/note-graph';
-import { parser } from '@lezer/markdown';
+import { GFM, parser as commonMark } from '@lezer/markdown';
 
 /**
  * 連到這裡: the notes of the graph with a link to the note `noteKey` names (its `noteRefKey`), one per source, without the
@@ -20,6 +20,8 @@ export interface Mention {
 /** A title this short names no mention: one character occurs everywhere. */
 export const MENTION_MIN_TITLE = 2;
 const FRONTMATTER = /^---[ \t]*\r?\n[^]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
+/** GFM, so a bare URL, a `www.` address and an email are `URL` nodes, links as the reader renders them. */
+const parser = commonMark.configure(GFM);
 const WIKILINK = /\[\[[^\]\r\n]*\]\]/g;
 /** Markdown that is no running text: code, raw HTML, a link definition, and links and images (shortcut `[text]` excepted, as it is a link only where a definition names it). */
 const SKIPPED = new Set(['InlineCode', 'FencedCode', 'CodeBlock', 'HTMLBlock', 'HTMLTag', 'CommentBlock', 'Comment', 'ProcessingInstructionBlock', 'LinkReference', 'Autolink', 'URL']);

@@ -44,6 +44,15 @@ describe('findUnlinkedMention', () => {
     for (const content of ['見 [卡片盒筆記法](card.md)。', '見 [書](卡片盒筆記法.md)。', '見 [[卡片盒筆記法]]。', '見 [[card|卡片盒筆記法]]。', '見 `卡片盒筆記法`。', '```\n卡片盒筆記法\n```\n', 'intro\n\n    卡片盒筆記法\n', '---\ntitle: 卡片盒筆記法\n---\n正文', '<https://example.com/卡片盒筆記法>', '![卡片盒筆記法](a.png)']) expect(findUnlinkedMention(content, title), content).toBeNull();
   });
 
+  // GFM autolinks: a bare URL, a www. address and an email are links as the reader renders them (zk-F001).
+  it('skips a mention inside a bare URL, a www. address or an email', () => {
+    expect(findUnlinkedMention('See https://react.dev/learn', 'react')).toBeNull();
+    expect(findUnlinkedMention('See www.react.dev today', 'react')).toBeNull();
+    expect(findUnlinkedMention('Mail team@react.dev', 'react')).toBeNull();
+    expect(findUnlinkedMention('See https://react.dev/learn about React', 'react')).toEqual({ from: 34, to: 39 });
+    expect(linkMention('See https://react.dev/learn', 'react', text => `[${text}](react.md)`)).toBeNull();
+  });
+
   it('finds the first mention outside them', () => {
     const content = '見 [卡片盒筆記法](card.md) 與 `卡片盒筆記法`，再談卡片盒筆記法。';
     expect(findUnlinkedMention(content, title)).toEqual({ from: content.lastIndexOf(title), to: content.lastIndexOf(title) + title.length });
