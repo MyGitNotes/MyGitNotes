@@ -80,22 +80,26 @@ export function WorkspaceLinks({ notebooks, folders, children, onOpenNote }: {
   useEffect(() => {
     latest.current = { onOpenNote, scope, t };
   });
-  const openNote = useCallback((ref: NoteRef, source?: HTMLElement) => {
-    void (async () => {
-      setError('');
-      let note: NoteListItem | undefined;
-      try {
-        note = (await queryClient.fetchQuery(noteLookupOptions(latest.current.scope, [ref], true))).notes[0];
-      } catch (error) {
-        setError((error as Error).message);
-        return;
-      }
-      if (!note) return setError(latest.current.t('links.missing'));
-      for (const handler of before.current) if (!await handler()) return;
-      // As a followed link: the destination reads the body from the shared cache and overlays its latest local draft.
-      latest.current.onOpenNote({ ...note, content: undefined }, undefined, source);
-    })();
+  /** Says whether the note opened. */
+  const openRef = useCallback(async (ref: NoteRef, source?: HTMLElement) => {
+    setError('');
+    let note: NoteListItem | undefined;
+    try {
+      note = (await queryClient.fetchQuery(noteLookupOptions(latest.current.scope, [ref], true))).notes[0];
+    } catch (error) {
+      setError((error as Error).message);
+      return false;
+    }
+    if (!note) {
+      setError(latest.current.t('links.missing'));
+      return false;
+    }
+    for (const handler of before.current) if (!await handler()) return false;
+    // As a followed link: the destination reads the body from the shared cache and overlays its latest local draft.
+    latest.current.onOpenNote({ ...note, content: undefined }, undefined, source);
+    return true;
   }, [queryClient]);
+  const openNote = useCallback((ref: NoteRef, source?: HTMLElement) => void openRef(ref, source), [openRef]);
   const value = useMemo(() => ({ registerBeforeNavigate, openComponentFile, notebooks, openNote }), [registerBeforeNavigate, openComponentFile, notebooks, openNote]);
   const open = async (element: HTMLElement, newTab: boolean) => {
     const href = element.dataset.workspaceLink || '';
