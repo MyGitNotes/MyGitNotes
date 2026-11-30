@@ -25,10 +25,8 @@ export function dynamicOrderAfterDrop(items: readonly CompilationItem[], grouped
   return members.map(item => item.path);
 }
 
+/** A contents row drops on a row of its own chapter: under the pointer, or the nearest one for a keyboard drag. */
 export const screenCollision: CollisionDetection = args => {
   const candidates = { ...args, droppableContainers: args.droppableContainers.filter(container => container.data.current?.chapterId === args.active.data.current?.chapterId) };
-  if (!args.pointerCoordinates) return closestCenter({ ...candidates, droppableContainers: candidates.droppableContainers.filter(container => !String(container.id).startsWith('lane:') || container.data.current?.empty) });
-  const hits = pointerWithin(candidates);
-  const cards = hits.filter(hit => !String(hit.id).startsWith('lane:'));
-  return cards.length ? cards : hits;
+  return args.pointerCoordinates ? pointerWithin(candidates) : closestCenter(candidates);
 };

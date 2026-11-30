@@ -1,14 +1,13 @@
 // @vitest-environment jsdom
-import { createElement, type ReactNode, useState } from 'react';
+import { createElement, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { horizontalListSortingStrategy, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { DndContext } from '@dnd-kit/core';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { type CompilationRow, moveCompilationItem } from '@mygitnotes/core/compilation';
-import { screenCollision } from '../lib/compilation-drag.js';
+import type { CompilationRow } from '@mygitnotes/core/compilation';
 import { CompilationMoveContext } from '../lib/compilation-move.js';
+import { type CompilationInsert, CompilationInsertContext } from '../lib/compilation-insert.js';
 import { emptyStudyWorkspace } from '@mygitnotes/core/study';
 import type { NotebookConfig } from '../lib/types.js';
 import { setNoteQueryScope } from '../lib/use-note-queries.js';
@@ -29,11 +28,6 @@ vi.mock('../lib/markdown.js', async importOriginal => {
 /** A component frame, were a card to mount one: a lane's cards never do. */
 const mountFrame = vi.hoisted(() => vi.fn(() => ({ reload() {}, destroy() {} })));
 vi.mock('../lib/mdx-components/frame.js', () => ({ mountComponentFrame: mountFrame }));
-vi.mock('@dnd-kit/sortable', async importOriginal => {
-  const original = await importOriginal<typeof import('@dnd-kit/sortable')>();
-  return { ...original, SortableContext: vi.fn(original.SortableContext), useSortable: vi.fn(original.useSortable) };
-});
-
 const flushEditors = vi.fn<(keys?: readonly string[]) => Promise<boolean>>();
 const refreshNotes = vi.fn<() => Promise<void>>();
 const editorProps = vi.fn<(note: { notebookId: string; }) => { readOnly: boolean; }>();
@@ -73,8 +67,6 @@ let resizeCallbacks: ResizeObserverCallback[];
 beforeEach(() => {
   nearSlots.all = true;
   nearSlots.slots.clear();
-  vi.mocked(SortableContext).mockClear();
-  vi.mocked(useSortable).mockClear();
   flushEditors.mockReset().mockResolvedValue(true);
   refreshNotes.mockReset().mockResolvedValue();
   editorProps.mockReset().mockReturnValue({ readOnly: false });
@@ -163,9 +155,6 @@ const altWheel = (target: Element) => {
   target.dispatchEvent(event);
   return event.defaultPrevented;
 };
-/** Whether the card titled `title` is dragged by its header. */
-const draggable = (title: string) => [...document.querySelectorAll('.screen-card')].find(card => card.querySelector('.screen-card-title')?.textContent === title)?.querySelector('.screen-card-header')?.hasAttribute('data-drag');
-const sortableStrategy = () => vi.mocked(SortableContext).mock.calls.at(-1)?.[0].strategy;
 
 it('keeps the strip, its scroll buttons and Alt+wheel at 560px of compilation width', async () => {
   render(compilationView('560px'), { wrapper });
@@ -174,18 +163,15 @@ it('keeps the strip, its scroll buttons and Alt+wheel at 560px of compilation wi
   expect(screen.getByLabelText('Scroll left: Pinned')).toBeInTheDocument();
   expect(screen.getByLabelText('Scroll right: Pinned')).toBeInTheDocument();
   expect(altWheel(document.querySelector('.screen-lane-strip')!)).toBe(true);
-  expect(sortableStrategy()).toBe(horizontalListSortingStrategy);
 });
 
-it('lists cards top to bottom under 560px: no scroll buttons, no Alt+wheel, a vertical sorting strategy', async () => {
+it('lists cards top to bottom under 560px: no scroll buttons, no Alt+wheel', async () => {
   render(compilationView('559px'), { wrapper });
   await waitFor(() => expect(screen.getByText('Note A')).toBeInTheDocument());
   expect(document.querySelector('.screen-lane')).toHaveAttribute('data-orientation', 'vertical');
   expect(screen.queryByLabelText('Scroll left: Pinned')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Scroll right: Pinned')).not.toBeInTheDocument();
   expect(altWheel(document.querySelector('.screen-lane-strip')!)).toBe(false);
-  expect(sortableStrategy()).toBe(verticalListSortingStrategy);
-  expect(draggable('Note A')).toBe(true);
 });
 
 it('switches layout when the compilation is resized across 560px without writing anything', async () => {
@@ -196,11 +182,9 @@ it('switches layout when the compilation is resized across 560px without writing
   resizeTo(400);
   expect(document.querySelector('.screen-lane')).toHaveAttribute('data-orientation', 'vertical');
   expect(screen.queryByLabelText('Scroll right: Pinned')).not.toBeInTheDocument();
-  expect(sortableStrategy()).toBe(verticalListSortingStrategy);
   resizeTo(560);
   expect(document.querySelector('.screen-lane')).toHaveAttribute('data-orientation', 'horizontal');
   expect(screen.getByLabelText('Scroll right: Pinned')).toBeInTheDocument();
-  expect(sortableStrategy()).toBe(horizontalListSortingStrategy);
   expect(screen.getByText('Note A')).toBeInTheDocument();
   for (const callback of [onView, onSort, onRemove, onStudyChange]) expect(callback).not.toHaveBeenCalled();
   expect(vi.mocked(fetch).mock.calls.slice(requests).filter(([, init]) => init?.method && init.method !== 'GET')).toEqual([]);
@@ -354,20 +338,6 @@ it("reads a dynamic compilation's next members while the end of the lane is stil
   }
 });
 
-it('drags a card by its header row only', async () => {
-  const onDragStart = vi.fn();
-  render(createElement(DndContext, { onDragStart }, lane({ row: two, onRemove: vi.fn() })), { wrapper });
-  const body = await within(card('item-1')).findByText('Body of A');
-  expect(draggable('Note A')).toBe(true);
-  expect(body.closest('[data-drag]')).toBeNull();
-  fireEvent.pointerDown(card('item-1').querySelector('.screen-card-header')!, { isPrimary: true, button: 0, clientX: 10, clientY: 10 });
-  await waitFor(() => expect(onDragStart).toHaveBeenCalledTimes(1));
-  expect(onDragStart.mock.calls[0][0].active.id).toBe('item-1');
-  // The drag ends, and with it the sensor's hold on the document's clicks.
-  fireEvent.pointerUp(document, { isPrimary: true });
-  await act(async () => void await new Promise(resolve => setTimeout(resolve, 0)));
-});
-
 it('keeps asset cards as they are (E14)', async () => {
   const mixed: CompilationRow = { ...two, items: [{ id: 'asset-1', kind: 'asset', notebookId: 'nb1', path: 'notes/nb1/x.pdf' }, { id: 'item-1', kind: 'note', notebookId: 'nb1', path: 'notes/nb1/a.md' }] };
   render(lane({ row: mixed, assets: [{ notebookId: 'nb1', path: 'notes/nb1/x.pdf', name: 'x.pdf', size: 2048, rawUrl: '/x.pdf' } as never] }), { wrapper });
@@ -410,51 +380,52 @@ it('removes a divider alone, keeping its items, and offers no Edit or open on it
   expect(onRemove).toHaveBeenCalledWith('h1');
 });
 
-/** The lane inside the drag context and reorder the compilation view gives it, storing where a move leaves the items. */
-function DragHarness({ start, onMoved }: { start: CompilationRow; onMoved: (ids: string[]) => void; }) {
-  const [current, setCurrent] = useState(start);
-  const reorder = (id: string, target: string) => {
-    if (current.kind !== 'custom') return;
-    const moved = moveCompilationItem({ rows: [current] }, id, current.id, current.items.findIndex(item => item.id === target)).rows[0];
-    setCurrent(moved);
-    if (moved.kind === 'custom') onMoved(moved.items.map(item => item.id));
-  };
-  return createElement(DndContext, { collisionDetection: screenCollision, onDragEnd: ({ active, over }) => over && active.id !== over.id && reorder(String(active.id), String(over.id)) }, createElement(CompilationMoveContext.Provider, { value: ({ id, target }) => reorder(id, target) }, lane({ row: current })));
-}
-
 const altArrow = (target: Element, key: string) => fireEvent.keyDown(target, { key, code: key, altKey: true });
 
-it('drags a card by its header and a divider by itself, with no grip button', async () => {
-  render(createElement(DragHarness, { start: chaptered, onMoved: vi.fn() }), { wrapper });
+// Spec slice 20 (lane simplified): the lane is a display only. Order and chapters are edited in the contents column and the book, and new
+// cards come from the contents column and the note panel, so no card or divider drags, moves by key or has an insertion line beside it,
+// even inside the drag, move and insert contexts the compilation view gives its displays.
+it('is a display only: no insertion line, end row, drag handle or keyboard move, inside every context the view gives it', async () => {
+  const move = vi.fn(), choose = vi.fn();
+  const insert: CompilationInsert = { gaps: true, dragging: false, choices: ['note', 'existing', 'chapter', 'asset'], choose, draftChapter: null, saveChapter: vi.fn(), cancelChapter: vi.fn() };
+  const onRemove = vi.fn();
+  render(createElement(DndContext, null, createElement(CompilationMoveContext.Provider, { value: move }, createElement(CompilationInsertContext.Provider, { value: insert }, lane({ row: chaptered, onRemove })))), { wrapper });
   await waitFor(() => expect(screen.getByText('Note A')).toBeInTheDocument());
-  expect(screen.queryByRole('button', { name: /^Move (item|chapter heading):/ })).not.toBeInTheDocument();
-  const sortable = (id: string) => vi.mocked(useSortable).mock.results.filter((_, index) => vi.mocked(useSortable).mock.calls[index][0].id === id).at(-1)?.value as ReturnType<typeof useSortable>;
-  const header = card('item-1').querySelector('.screen-card-header')!;
-  expect(header).toHaveAttribute('data-drag');
-  expect(Object.keys(sortable('item-1').listeners ?? {})).toContain('onPointerDown');
-  expect(screen.getByRole('button', { name: 'Note A' })).toHaveAttribute('aria-keyshortcuts', 'Alt+ArrowLeft Alt+ArrowRight');
-  expect(screen.getByRole('group', { name: 'Move chapter heading: External meetings' })).toHaveAttribute('data-drag');
-});
-
-it('moves a card across a divider into the next chapter, and a divider alone, with Alt+arrows', async () => {
-  const moved = vi.fn();
-  render(createElement(DragHarness, { start: chaptered, onMoved: moved }), { wrapper });
-  await waitFor(() => expect(screen.getByText('Note A')).toBeInTheDocument());
+  expect(screen.queryAllByRole('button', { name: 'Insert here' })).toHaveLength(0);
+  expect(screen.queryByRole('button', { name: 'Add a section' })).not.toBeInTheDocument();
+  expect(document.querySelector('.compilation-insert-gap, .compilation-insert-end')).toBeNull();
+  expect(document.querySelector('[data-drag], [aria-keyshortcuts], [aria-roledescription="sortable"]')).toBeNull();
+  expect(screen.queryByRole('group', { name: /^Move chapter heading:/ })).not.toBeInTheDocument();
   const title = screen.getByRole('button', { name: 'Note A' });
   title.focus();
   altArrow(title, 'ArrowRight');
-  await waitFor(() => expect(moved).toHaveBeenLastCalledWith(['h1', 'h2', 'item-1', 'item-2']));
-  // The moved card keeps keyboard focus, and moves back the other way.
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Note A' })).toHaveFocus());
-  altArrow(screen.getByRole('button', { name: 'Note A' }), 'ArrowLeft');
-  await waitFor(() => expect(moved).toHaveBeenLastCalledWith(['h1', 'item-1', 'h2', 'item-2']));
-  // Plain arrows and the cross axis do nothing.
-  moved.mockClear();
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Note A' }), { key: 'ArrowRight', code: 'ArrowRight' });
-  altArrow(screen.getByRole('button', { name: 'Note A' }), 'ArrowDown');
-  expect(moved).not.toHaveBeenCalled();
-  altArrow(screen.getByRole('group', { name: 'Move chapter heading: External meetings' }), 'ArrowRight');
-  await waitFor(() => expect(moved).toHaveBeenLastCalledWith(['h1', 'item-1', 'item-2', 'h2']));
+  altArrow(title, 'ArrowDown');
+  fireEvent.pointerDown(card('item-1').querySelector('.screen-card-header')!, { isPrimary: true, button: 0, clientX: 10, clientY: 10 });
+  fireEvent.pointerMove(document, { isPrimary: true, clientX: 60, clientY: 10 });
+  fireEvent.pointerUp(document, { isPrimary: true });
+  expect(move).not.toHaveBeenCalled();
+  expect(choose).not.toHaveBeenCalled();
+  // A card and a divider keep their remove from the compilation.
+  fireEvent.click(screen.getByRole('button', { name: 'Unpin: Note A' }));
+  expect(onRemove).toHaveBeenCalledWith('item-1');
+  fireEvent.click(screen.getByRole('button', { name: 'Remove chapter heading (items stay): Internal meetings' }));
+  expect(onRemove).toHaveBeenCalledWith('h1');
+});
+
+// The host's onOpen is the page's onOpenNote: the note panel on the 合輯 page, another pane in a Focus pane, the note screen on a phone.
+it('opens a note card with its item and note from a click on its header, body or title, on a phone as on a desktop', async () => {
+  const onOpen = vi.fn();
+  render(lane({ row: two, onOpen }), { wrapper });
+  fireEvent.click(await within(card('item-1')).findByText('Body of A'));
+  fireEvent.click(card('item-1').querySelector('.screen-card-header')!);
+  fireEvent.click(within(card('item-2')).getByRole('button', { name: 'Note B' }));
+  expect(onOpen.mock.calls.map(([item, note]) => [item.id, note?.path])).toEqual([['item-1', 'notes/nb1/a.md'], ['item-1', 'notes/nb1/a.md'], ['item-2', 'notes/nb1/b.md']]);
+  cleanup();
+  phone();
+  onOpen.mockClear();
+  render(lane({ row: two, onOpen }), { wrapper });
+  fireEvent.click(await within(card('item-2')).findByText('Body of B'));
+  expect(onOpen.mock.calls.map(([item, note]) => [item.id, note?.path])).toEqual([['item-2', 'notes/nb1/b.md']]);
 });
 
 it('offers Arrange contents on a writable custom compilation', async () => {

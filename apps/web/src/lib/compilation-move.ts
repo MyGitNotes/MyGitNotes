@@ -46,7 +46,7 @@ export interface KeyboardMove {
   after: boolean;
 }
 
-/** The compilation view's reorder, shared by drops and keyboard moves, for its contents rows and lane cards. */
+/** The compilation view's reorder, shared by drops and keyboard moves, for its contents rows. */
 export const CompilationMoveContext = createContext<((move: KeyboardMove) => void) | undefined>(undefined);
 export const useCompilationMove = () => useContext(CompilationMoveContext);
 

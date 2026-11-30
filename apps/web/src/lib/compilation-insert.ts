@@ -106,7 +106,7 @@ export async function insertNewNote({ row, at, context, capture, finish, create,
 /** What a menu of the insertion line or the end row can add. */
 export type InsertChoice = 'note' | 'existing' | 'chapter' | 'asset';
 
-/** The open compilation's insertion controls, for the book and the lanes; absent where nothing may be added. */
+/** The open compilation's insertion controls, for the book and its contents; absent where nothing may be added. */
 export interface CompilationInsert {
   /** Insertion lines between items: custom compilations only, and only while their order is the file's. */
   gaps: boolean;

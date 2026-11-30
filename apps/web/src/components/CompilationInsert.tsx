@@ -7,7 +7,7 @@ import { useTranslation } from '../lib/i18n/index.js';
 const CHOICE_ICONS: Record<InsertChoice, ReactNode> = { note: <Plus aria-hidden='true' />, existing: <ArrowDownRight aria-hidden='true' />, chapter: <Heading aria-hidden='true' />, asset: <Play aria-hidden='true' /> };
 
 /** The one menu every insertion line, 「＋ 新增一節」 row and the list's 「＋ 加入」 opens, its trigger being the line, the row or the button. */
-export function InsertMenu({ at, side = 'bottom', children }: { at: InsertAt; /** A line between cards side by side spans the lane's height, so its menu opens beside it. */ side?: 'bottom' | 'right'; children: ReactNode; }) {
+export function InsertMenu({ at, children }: { at: InsertAt; children: ReactNode; }) {
   const { t } = useTranslation();
   const insert = useCompilationInsert();
   // A choice moves focus on (the chapter title field, a picker, the new note's editor); only a menu dismissed returns it to the line.
@@ -19,7 +19,7 @@ export function InsertMenu({ at, side = 'bottom', children }: { at: InsertAt; /*
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           className='focus-menu compilation-insert-menu'
-          side={side}
+          side='bottom'
           align='start'
           sideOffset={4}
           collisionPadding={8}
@@ -93,19 +93,19 @@ function ChapterDraft() {
 }
 
 /**
- * The insertion line between two sections or cards: no room of its own until hovered or focused, then a "+" line that
+ * The insertion line between two sections of a book: no room of its own until hovered or focused, then a "+" line that
  * opens the insert menu. While a chapter heading is titled at its place, the title field takes it. Absent for a
  * compilation that cannot be added to in place, and while an item is dragged.
  */
-export function InsertGap({ at, axis = 'vertical' }: { at: InsertAt; axis?: 'vertical' | 'horizontal'; }) {
+export function InsertGap({ at }: { at: InsertAt; }) {
   const { t } = useTranslation();
   const insert = useCompilationInsert();
   if (!insert) return null;
   if (insert.draftChapter && insertKey(insert.draftChapter) === insertKey(at)) return <ChapterDraft />;
   if (!insert.gaps || insert.dragging) return null;
   return (
-    <div className='compilation-insert-gap' data-axis={axis}>
-      <InsertMenu at={at} side={axis === 'horizontal' ? 'right' : 'bottom'}>
+    <div className='compilation-insert-gap'>
+      <InsertMenu at={at}>
         <button type='button' className='compilation-insert-line' aria-label={t('book.insertHere')}>
           <span className='compilation-insert-plus'>
             <Plus aria-hidden='true' />
@@ -116,8 +116,8 @@ export function InsertGap({ at, axis = 'vertical' }: { at: InsertAt; axis?: 'ver
   );
 }
 
-/** 「＋ 新增一節」 at the end of the book, the contents or a lane; it opens the same menu for the end. */
-export function InsertEnd({ place }: { place: 'book' | 'contents' | 'lane'; }) {
+/** 「＋ 新增一節」 at the end of the book or its contents; it opens the same menu for the end. */
+export function InsertEnd({ place }: { place: 'book' | 'contents'; }) {
   const { t } = useTranslation();
   const insert = useCompilationInsert();
   if (!insert) return null;
