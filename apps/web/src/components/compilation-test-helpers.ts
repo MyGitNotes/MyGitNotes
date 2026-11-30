@@ -5,7 +5,7 @@ export function stubScrollIntoView() {
   if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};
 }
 
-/** Picks `display` (Book, Whiteboard, Lane · Small, …) in the title row's display Select of the compilation named `name`. */
+/** Picks `display` (Book, Whiteboard, Cards · Small, …) in the title row's display Select of the compilation named `name`. */
 export async function chooseDisplay(name: string, display: string) {
   stubScrollIntoView();
   const select = screen.getByRole('combobox', { name: `Display: ${name}` });

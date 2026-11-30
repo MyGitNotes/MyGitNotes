@@ -105,7 +105,7 @@ it('narrows the list by its display filter, which the address keeps; show=board 
   await chooseShow('Book');
   await waitFor(() => expect(address()).toBe(compilationsRoute('thesis', null, { show: 'book' })));
   expect(titles()).toEqual(['曾是白板', '論文大綱']);
-  await chooseShow('Lane');
+  await chooseShow('Cards');
   await waitFor(() => expect(address()).toBe(compilationsRoute('thesis', null, { show: 'lane' })));
   expect(titles()).toEqual(['閱讀清單']);
   await chooseShow('All');
@@ -145,7 +145,7 @@ it('creates an empty compilation of the chosen display with 新增合輯 and ope
   expect(onCreate).toHaveBeenLastCalledWith('book');
   await waitFor(() => expect(address()).toBe(compilationsRoute('thesis', 'notes/thesis/untitled.compilation.yml')));
   act(() => void at.navigate!(compilationsRoute('thesis')));
-  for (const [label, view] of [['Whiteboard', 'board'], ['Lane', 'small'], ['Book', 'book']] as const) {
+  for (const [label, view] of [['Whiteboard', 'board'], ['Cards', 'small'], ['Book', 'book']] as const) {
     const trigger = await screen.findByRole('button', { name: 'New compilation as…' });
     act(() => trigger.focus());
     fireEvent.keyDown(trigger, { key: 'Enter' });

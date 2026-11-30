@@ -7,12 +7,12 @@ const items = 'items:\n  - id: h1\n    kind: heading\n    title: 一、問題\n 
 const files: Record<string, string> = {
   board: `version: 1\nid: board\ntitle: 第三章\ndescription: 口試前定稿\narrangement: board\n${items}board:\n  cards:\n    - { item: n1, x: 0, y: 0 }\n`,
   // A lane and a book that hold board data: a board switched to another arrangement stays in the list.
-  lane: `version: 1\nid: lane\ntitle: 曾是白板的河道\narrangement: lane\nsize: small\n${items}board:\n  cards:\n    - { item: n1, x: 0, y: 0 }\n`,
+  lane: `version: 1\nid: lane\ntitle: 曾是白板的卡片盒\narrangement: lane\nsize: small\n${items}board:\n  cards:\n    - { item: n1, x: 0, y: 0 }\n`,
   book: `version: 1\nid: book\ntitle: 曾是白板的書\narrangement: book\n${items}board: {}\n`,
   // The graph arrangement a board replaces is read as a board.
   graph: `version: 1\nid: graph\ntitle: 舊關聯圖\narrangement: graph\n${items}`,
   dynamic: 'version: 1\nid: dynamic\ntitle: 標籤白板\narrangement: board\nsource: { kind: tag, tag: thesis }\n',
-  plain: `version: 1\nid: plain\ntitle: 只是河道\narrangement: lane\nsize: small\n${items}`,
+  plain: `version: 1\nid: plain\ntitle: 只是卡片盒\narrangement: lane\nsize: small\n${items}`,
 };
 const entry = (id: string, updated: string, raw = files[id]!): NoteListItem => {
   const path = `notes/thesis/${id}.compilation.yml`;
@@ -24,22 +24,22 @@ const entries = [entry('plain', '2026-11-25T09:00:00Z'), entry('lane', '2026-11-
 describe('the 合輯 page list', () => {
   const titles = (show: Parameters<typeof showsTile>[1]) => compilationTiles(entries).filter(tile => showsTile(tile, show)).map(tile => tile.title);
   it('lists every compilation that opens, newest edit first', () => {
-    expect(titles(null)).toEqual(['只是河道', '第三章', '標籤白板', '曾是白板的書', '曾是白板的河道', '舊關聯圖']);
+    expect(titles(null)).toEqual(['只是卡片盒', '第三章', '標籤白板', '曾是白板的書', '曾是白板的卡片盒', '舊關聯圖']);
   });
 
   it('keeps for 白板 every compilation arranged as a board or holding board data, as the former 白板 page listed them', () => {
-    expect(titles('board')).toEqual(['第三章', '標籤白板', '曾是白板的書', '曾是白板的河道', '舊關聯圖']);
+    expect(titles('board')).toEqual(['第三章', '標籤白板', '曾是白板的書', '曾是白板的卡片盒', '舊關聯圖']);
     expect(isListedBoard(entry('plain', '').metadata)).toBe(false);
   });
 
-  it('keeps for 書本 and 河道 the compilations that open in that display', () => {
+  it('keeps for 書本 and 卡片盒 the compilations that open in that display', () => {
     expect(titles('book')).toEqual(['曾是白板的書']);
-    expect(titles('lane')).toEqual(['只是河道', '曾是白板的河道']);
+    expect(titles('lane')).toEqual(['只是卡片盒', '曾是白板的卡片盒']);
   });
 
   it('gives a tile its display, description, item and chapter counts and last edit; a dynamic one says where its members come from', () => {
     const [plain, board, dynamic] = compilationTiles(entries);
-    expect(plain).toMatchObject({ title: '只是河道', display: 'small', board: false });
+    expect(plain).toMatchObject({ title: '只是卡片盒', display: 'small', board: false });
     expect(board).toEqual({ path: 'notes/thesis/board.compilation.yml', notebookId: 'thesis', title: '第三章', description: '口試前定稿', display: 'board', board: true, items: 2, chapters: 1, updated: Date.parse('2026-11-24T09:00:00Z') });
     expect(dynamic).toEqual({ path: 'notes/thesis/dynamic.compilation.yml', notebookId: 'thesis', title: '標籤白板', display: 'board', board: true, source: 'tag', updated: Date.parse('2026-11-23T09:00:00Z') });
     const filtered = entry('filtered', '2026-11-23T09:00:00Z', 'version: 1\nid: filtered\ntitle: 篩選書\narrangement: focus\nsource: { kind: filter, tags: [thesis, draft], match: all }\n');

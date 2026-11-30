@@ -209,7 +209,7 @@ it('switches layout when the compilation is resized across 560px without writing
 it('offers the whiteboard in the display Select where it offered the graph', async () => {
   const onView = vi.fn();
   render(lane({ row, onView }), { wrapper });
-  expect(screen.getByRole('combobox', { name: 'Display: Pinned' })).toHaveTextContent('Lane · Thumbnail');
+  expect(screen.getByRole('combobox', { name: 'Display: Pinned' })).toHaveTextContent('Cards · Thumbnail');
   await chooseDisplay('Pinned', 'Whiteboard');
   expect(onView).toHaveBeenCalledWith('board');
 });

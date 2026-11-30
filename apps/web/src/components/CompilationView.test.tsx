@@ -230,7 +230,7 @@ it('switches the display from a Select of the five displays in the title row, wi
   act(() => display.focus());
   fireEvent.keyDown(display, { key: 'Enter' });
   const options = await screen.findAllByRole('option');
-  expect(options.map(option => option.textContent)).toEqual(['Book', 'Whiteboard', 'Lane · Thumbnail', 'Lane · Small', 'Lane · Medium']);
+  expect(options.map(option => option.textContent)).toEqual(['Book', 'Whiteboard', 'Cards · Thumbnail', 'Cards · Small', 'Cards · Medium']);
   act(() => options[3].focus());
   fireEvent.keyDown(options[3], { key: 'Enter' });
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1));

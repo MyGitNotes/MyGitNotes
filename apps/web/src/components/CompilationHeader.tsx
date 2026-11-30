@@ -17,7 +17,7 @@ export const shownView = nestedDisplay;
 /** The displays a compilation can be switched to, in the switch's order. */
 export const COMPILATION_SWITCH_VIEWS = ['book', 'board', 'thumbnail', 'small', 'medium'] as const;
 
-/** A display's name in the switch: 書本, 白板, or the lane with its card size (河道・小). */
+/** A display's name in the switch: 書本, 白板, or the lane with its card size (卡片盒・小). */
 export const displayLabel = (view: (typeof COMPILATION_SWITCH_VIEWS)[number], t: I18nContextValue['t']) => view === 'book' || view === 'board' ? t(`screen.${view}`) : t('screen.laneSize', { size: t(`screen.${view}`) });
 
 export interface CompilationHeaderProps {
