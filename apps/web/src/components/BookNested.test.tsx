@@ -137,6 +137,28 @@ it('reads the compilation items of a book in a Focus pane (level 1) as reference
   expect(within(within(screen.getByRole('dialog', { name: 'Contents' })).getByRole('navigation', { name: 'Contents' })).getAllByRole('listitem').map(entry => [entry.textContent, entry.getAttribute('data-level')])).toEqual([['Inner', '0'], ['Part one', '0'], ['Note A', '1'], ['Inner', '1']]);
 });
 
+// Coordinator review (2026-11-30): at level 1 a compilation item is one entry of the book, so the pager and its parts or pages come from
+// the book's own items only, whichever the reading mode; at level 0 the nested compilation's items are pages of their own (above).
+it.each(['continuous', 'paged'] as const)('turns %s through the own items of a book in a Focus pane (level 1), a compilation item one part or page that holds none of its items', async mode => {
+  writeBookReadingMode(mode);
+  render(book({ nesting: 1, focusPane: { active: true } }), { wrapper });
+  const pager = () => within(screen.getByRole('navigation', { name: mode === 'paged' ? 'Pages' : 'Sections' }));
+  const shown = () => chapters().map(chapter => within(chapter).getAllByRole('heading')[0].textContent);
+  const turns = () => pager().getAllByRole('button').map(button => button.querySelector('.compilation-book-turn-title')?.textContent ?? null);
+  const seen: [string[], (string | null)[]][] = [];
+  await waitFor(() => expect(shown()).toEqual(['Inner']));
+  for (let step = 0; step < 6; step++) {
+    seen.push([shown(), turns()]);
+    const next = pager().getByRole('button', { name: /^Next/ });
+    if (next.hasAttribute('disabled')) break;
+    const before = shown().join();
+    fireEvent.click(next);
+    await waitFor(() => expect(shown().join()).not.toEqual(before));
+  }
+  expect(seen).toEqual(mode === 'paged' ? [[['Inner'], [null, 'Note A']], [['Note A'], ['Inner', 'Inner']], [['Inner'], ['Note A', null]]] : [[['Inner'], [null, 'Part one']], [['Part one'], ['Inner', null]]]);
+  expect(screen.queryByText('The body of note B.')).toBeNull();
+});
+
 it('reads a nested compilation whose default display is Focus as a book, never as panes or as its YAML', async () => {
   render(book({ row: { ...row, items: [nest('only')] } }), { wrapper });
   await waitFor(() => expect(headings(chapters()[0], 3)).toEqual(['Note B', 'Part']));
