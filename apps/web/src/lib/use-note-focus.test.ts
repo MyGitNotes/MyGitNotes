@@ -653,7 +653,7 @@ describe("useNoteFocus on this device's layout", () => {
 
   // Review R-C008: the file is created after a pause; when that write fails, (current) holds its tabs again.
   it('gives (current) its tabs back when the named Focus file cannot be written', async () => {
-    const { result } = renderHook(() => useNoteFocus({ compilations: staticCompilations([], { change: () => true, save: async () => false }), page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
+    const { result } = renderHook(() => useNoteFocus({ compilations: staticCompilations([], { change: () => true, save: async () => false, rowSaved: async () => false }), page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
     await waitFor(() => expect(result.current.layout).not.toBeNull());
     await act(async () => {
       await result.current.place(CURRENT_FOCUS, tab('a'), 'p1');
@@ -665,6 +665,20 @@ describe("useNoteFocus on this device's layout", () => {
     expect(id).toBeDefined();
     await waitFor(() => expect(tabsAt(result.current.view.current, 0)).toEqual([tab('a')]));
     expect(result.current.view.last).toBe(CURRENT_FOCUS);
+  });
+
+  // Review R-C013: another file's failed write in the same batch leaves the named Focus as named.
+  it('keeps (current) empty when only another write of the batch failed', async () => {
+    const { result } = renderHook(() => useNoteFocus({ compilations: staticCompilations([], { change: () => true, save: async () => false, rowSaved: async () => true }), page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
+    await waitFor(() => expect(result.current.layout).not.toBeNull());
+    await act(async () => {
+      await result.current.place(CURRENT_FOCUS, tab('a'), 'p1');
+    });
+    await act(async () => {
+      result.current.name('Reading');
+      await Promise.resolve();
+    });
+    expect(tabsAt(result.current.view.current, 0)).toEqual([]);
   });
 
   it('names nothing and keeps (current) when the write is refused', async () => {

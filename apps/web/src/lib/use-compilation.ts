@@ -21,6 +21,11 @@ export interface CompilationController {
   /** Writes what is waiting and resolves once nothing is in flight: true when every write succeeded. */
   save: () => Promise<boolean>;
   /**
+   * Writes what is waiting, as `save`, and answers whether the row `id` was written: false only when its own write
+   * failed, true when it went through, was never waiting, or still waits behind a hold.
+   */
+  rowSaved: (id: string) => Promise<boolean>;
+  /**
    * Holds every other caller's writes off until `release`: while held, `change` and `save` are refused with `reason`
    * as the error, so a write the holder may yet take back (the 卡片 tool's new card, rolled back when its write fails)
    * reaches no file through another edit, nor does anything that waits for the writes (the editors' save before a
@@ -120,6 +125,8 @@ export function useCompilationController({ actions, register, entries, notebooks
     /* eslint-enable react/set-state-in-effect */
   }, [stored]);
 
+  // Whether each row's last write went through, by row id: what `rowSaved` answers.
+  const written = useRef(new Map<string, boolean>());
   const write = useCallback(async () => {
     const batch = [...queued.current];
     queued.current.clear();
@@ -135,8 +142,10 @@ export function useCompilationController({ actions, register, entries, notebooks
           // Written over the stored text, which keeps every byte the row does not change: its quotes, comments and the fields it leaves out.
           await api.save({ path, notebookId: row.notebookId }, updateCompilationText(entry?.content, row), compilationMetadata(row));
         } else await api.create(row.notebookId, path, compilationText(row), compilationMetadata(row));
+        written.current.set(row?.id ?? path, true);
       } catch (caught) {
         failed.push(path);
+        written.current.set(row?.id ?? path, false);
         setError(caught instanceof Error ? caught.message : String(caught));
       }
     }
@@ -157,6 +166,12 @@ export function useCompilationController({ actions, register, entries, notebooks
     if (!waiting) return flush();
     setError(waiting);
     return Promise.resolve(false);
+  }, [flush, refusal]);
+
+  const rowSaved = useCallback(async (id: string) => {
+    if (refusal()) return true;
+    await flush();
+    return written.current.get(id) !== false;
   }, [flush, refusal]);
 
   const change = useCallback((next: CompilationPage) => {
@@ -260,7 +275,7 @@ export function useCompilationController({ actions, register, entries, notebooks
   }, [flush]);
 
   const writable = rows.length > 0 ? rows.every(row => actions.canWrite(row.notebookId)) : false;
-  return { page: { rows }, invalid: parsed.filter(entry => entry.error), change, save, hold, capture, loading, saving, error: error || loadError, setError, writable, upgradeLoss: lossy };
+  return { page: { rows }, invalid: parsed.filter(entry => entry.error), change, save, rowSaved, hold, capture, loading, saving, error: error || loadError, setError, writable, upgradeLoss: lossy };
 }
 
 /**

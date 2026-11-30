@@ -86,3 +86,21 @@ it('draws but never writes a legacy graph whose positions a board cannot keep', 
   expect(result.current.page.rows[0].view).toBe('board');
   expect(result.current.error).toMatch(/Wide: not saved, its legacy graph layout places 2001 notes/);
 });
+
+// Review R-C013: 命名 asks whether its own create was written, not the whole flushed batch.
+it('reports whether one row was written, apart from the other writes of its batch', async () => {
+  create.mockImplementation(
+    (async (_notebookId: string, path: string) => {
+      if (path.includes('broken')) throw new Error('refused');
+      return {};
+    }) as never,
+  );
+  const { result } = renderHook(() => useCompilations('life', notebooks as never));
+  act(() => void result.current.change({ rows: [{ ...lane, id: 'ok', name: 'Fine' }, { ...lane, id: 'bad', name: 'Broken' }] }));
+  let answers: boolean[] = [];
+  await act(async () => {
+    answers = await Promise.all([result.current.rowSaved('ok'), result.current.rowSaved('bad')]);
+  });
+  expect(answers).toEqual([true, false]);
+  create.mockImplementation(async () => ({}));
+});

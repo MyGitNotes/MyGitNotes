@@ -7,6 +7,7 @@ export const NO_COMPILATIONS: NamedFocusFiles = {
   invalid: [],
   change: () => true,
   save: async () => true,
+  rowSaved: async () => true,
   hold: () => {
     throw new Error('No compilations to hold.');
   },
