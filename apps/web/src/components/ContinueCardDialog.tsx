@@ -100,6 +100,8 @@ export function ContinueCardDialog({ note, notebooks, canWrite, newNotesLive, cr
         return false;
       }
       if (!await current.save()) {
+        // No card is left behind a compilation that could not take it, as a quick card's save takes it back.
+        await receipt.rollback().catch(() => {});
         setError(t('continue.failed'));
         return false;
       }

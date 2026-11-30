@@ -140,3 +140,14 @@ it('asks where new notes start live, its custom compilation refused with the rea
   await waitFor(() => expect(createCard).toHaveBeenCalledOnce());
   expect(save).not.toHaveBeenCalled();
 });
+
+// A compilation write that fails leaves no card behind it: the card is taken back, as a quick card's is (zk-F002).
+it('takes the card back when its compilation cannot be saved, and opens nothing', async () => {
+  save.mockRejectedValueOnce(new Error('The compilation changed elsewhere.'));
+  await start(noteA);
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  const receipt = await (createCard.mock.results[0].value as Promise<{ rollback: () => Promise<void>; }>);
+  await waitFor(() => expect(receipt.rollback).toHaveBeenCalledOnce());
+  expect(openCard).not.toHaveBeenCalled();
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+});
