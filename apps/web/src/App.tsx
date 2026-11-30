@@ -46,7 +46,7 @@ import { hasStoredFocusView, isEmptyFocus } from './lib/focus-view.js';
 import { noteLookupOptions, useNotebookTemplates } from './lib/use-note-queries.js';
 import { isTemplatePath } from './lib/note-templates.js';
 import { useTemplateActions } from './app/useTemplateActions.js';
-import { compilationsQuery, filesRoute, FOCUS_NOTE_STATE, notebookRoute, parseWorkspaceRoute } from './lib/routes.js';
+import { compilationsQuery, filesRoute, FOCUS_NOTE_STATE, focusRoute, parseWorkspaceRoute } from './lib/routes.js';
 import { draftScope, legacyImportOffered, pageRepository } from './lib/workspace-repositories.js';
 import { demoFocusesOf, useDemoScenario } from './app/useDemoScenario.js';
 import { forgetNoteDrafts } from './lib/storage.js';
@@ -395,7 +395,7 @@ export const AppContent: React.FC = () => {
               ? target => {
                 setEditingNote(null);
                 setFocusNarrowView('focus');
-                navigate(`${notebookRoute(selectedNotebookId)}?${new URLSearchParams({ focus: target })}`, { replace: true });
+                navigate(focusRoute(selectedNotebookId, target), { replace: true });
               }
               : undefined}
           />

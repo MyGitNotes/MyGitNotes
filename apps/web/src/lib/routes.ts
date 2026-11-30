@@ -308,7 +308,12 @@ export function focusCompilationRoute(notebook: string, focus: string | null, co
  */
 export function namedFocusRoute(notebook: string, compilation: string | null, listed: readonly { id?: string; path: string; namedFocus: boolean; }[]): string | null {
   const entry = compilation ? listed.find(candidate => candidate.path === compilation && candidate.namedFocus) : undefined;
-  return entry?.id ? `${notebookRoute(notebook)}?${new URLSearchParams({ focus: entry.id })}` : null;
+  return entry?.id ? focusRoute(notebook, entry.id) : null;
+}
+
+/** The Notes page showing the Focus `id` of `notebook` (a named Focus's id is its compilation file's `id`). */
+export function focusRoute(notebook: string, id: string): string {
+  return `${notebookRoute(notebook)}?${new URLSearchParams({ focus: id })}`;
 }
 
 /** The Notes page's query without `focus=current`, which the default Focus needs no parameter for; null when it has none. */

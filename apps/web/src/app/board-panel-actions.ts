@@ -4,7 +4,7 @@ import type { BoardPanelActions } from '../components/board/useBoardPanel.js';
 import { focusErrorMessage } from '../lib/focus-error-message.js';
 import { CURRENT_FOCUS } from '../lib/focus-view.js';
 import type { I18nContextValue } from '../lib/i18n/index.js';
-import { notebookRoute } from '../lib/routes.js';
+import { focusRoute } from '../lib/routes.js';
 import type { NoteFocus } from '../lib/use-note-focus.js';
 
 interface Params {
@@ -39,7 +39,7 @@ export function boardPanelActions({ noteFocus, selectedNotebookId, flushEditors,
     }
     closeZoomState();
     showFocus();
-    navigate(`${notebookRoute(selectedNotebookId)}?${new URLSearchParams({ focus: target })}`);
+    navigate(focusRoute(selectedNotebookId, target));
   };
   // Zoom replaces the page, or the compilation zoomed around the panel, so the panel's note is saved first.
   const fullscreen = async (note: NoteListItem) => {
