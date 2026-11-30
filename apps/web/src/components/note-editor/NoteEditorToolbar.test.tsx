@@ -142,6 +142,23 @@ it('has no 「放進合輯…」 for a reader', async () => {
   expect(screen.queryByRole('menuitem', { name: 'File into compilation…' })).toBeNull();
 });
 
+it('offers 「接續這張卡」 after 「放進合輯…」 in a writable workspace, and runs it', async () => {
+  const onContinue = vi.fn();
+  render(toolbar(undefined, { onFileInto: vi.fn(), onContinue }));
+  await openMore();
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent).slice(0, 2)).toEqual(['File into compilation…', 'Continue this card']);
+  await act(async () => {
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Continue this card' }));
+  });
+  expect(onContinue).toHaveBeenCalledOnce();
+});
+
+it('has no 「接續這張卡」 for a reader', async () => {
+  render(toolbar(undefined, { onContinue: vi.fn(), readOnly: true }));
+  await openMore();
+  expect(screen.queryByRole('menuitem', { name: 'Continue this card' })).toBeNull();
+});
+
 it('leaves out of the ⋯ menu what the note cannot do', async () => {
   render(toolbar());
   await openMore();

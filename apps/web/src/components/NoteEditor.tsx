@@ -2,7 +2,7 @@ import { createPortal } from 'react-dom';
 import { Tooltip } from './Tooltip.js';
 import { EditorFooter } from './EditorFooter.js';
 import { useOutlineActions, useOutlineInsertion } from '../lib/outline-actions.js';
-import { useFilingActions } from '../lib/filing-actions.js';
+import { useContinueAction, useFilingActions } from '../lib/filing-actions.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { NoteQuickActions } from './note-editor/NoteQuickActions.js';
 import { forwardRef, type ReactNode, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -226,7 +226,11 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
   const addToOutline = !template && outlines?.canAdd(note.notebookId) && !session.locked ? () => outlines.add({ ...note, title: session.title, content: session.content }) : undefined;
   const filing = useFilingActions();
   // 放進合輯 reads the note's tags and status as the editor holds them: a dynamic compilation's membership turns on them.
-  const fileInto = !template && filing?.canFile(note.notebookId) ? () => filing.open([{ ...note, title: session.title, metadata: session.metadata, tags: Array.isArray(session.metadata.tags) ? session.metadata.tags.map(String) : note.tags }]) : undefined;
+  const filed = { ...note, title: session.title, metadata: session.metadata, tags: Array.isArray(session.metadata.tags) ? session.metadata.tags.map(String) : note.tags };
+  const fileInto = !template && filing?.canFile(note.notebookId) ? () => filing.open([filed]) : undefined;
+  // 接續這張卡: a card after this note, in the 合輯 page's open compilation or a custom compilation holding it.
+  const continuation = useContinueAction(filed);
+  const continueCard = !template && isMarkdown ? continuation : undefined;
   // An inline note has no footer to show the counts in.
   const { t } = useTranslation();
   const changes = useNoteDiffStats(frame === 'inline' ? undefined : readDiff, session.isDirty, !session.isSaving && !session.hasUnsavedChanges);
@@ -426,7 +430,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
   // title per Q3 (a filed note renames after checking in, a pending one writes `title:`), the Gist read-only (Q4).
   // The YAML view stays writable while the block does not parse, so it can be fixed there; the form is disabled by `frontmatterInvalid`.
   const panel = shared ? { ...directPanel, history: liveHistory, onRename: liveRename, lineNumberOffset: liveFrontmatter.lineOffset, readOnly: false, locked: !shared.online, yamlSource: liveFrontmatter.yaml, frontmatterInvalid: liveFrontmatter.valid ? undefined : liveFrontmatter.error ?? '', liveNote: true } : directPanel;
-  const actionProps = { frame: inline ? 'pane' as const : frame, note, session, docPanel, isMarkdown, autoSave, readOnly, editorMode, setEditorMode, editorModes, showLineNumbers: lineNumbersShown, toggleLineNumbers, showFormatToolbar, toggleFormatToolbar: isMarkdown && !session.locked ? toggleFormatToolbar : undefined, phoneEditing: liveSection && !sectionFocused ? undefined : phoneEditing, onRefresh: refresh, onClose, toggleZoom, hasZoomNavigation: Boolean(zoomNavigation), onMove: moveNote, onAddToOutline: addToOutline, onFileInto: fileInto, onPlaySlides: slideDeck, onSaveAsTemplate: readOnly || template || !onSaveAsTemplate ? undefined : () => onSaveAsTemplate({ title: session.title, metadata: session.metadata, content: session.content }), liveDraft, checkInButton, paneControls };
+  const actionProps = { frame: inline ? 'pane' as const : frame, note, session, docPanel, isMarkdown, autoSave, readOnly, editorMode, setEditorMode, editorModes, showLineNumbers: lineNumbersShown, toggleLineNumbers, showFormatToolbar, toggleFormatToolbar: isMarkdown && !session.locked ? toggleFormatToolbar : undefined, phoneEditing: liveSection && !sectionFocused ? undefined : phoneEditing, onRefresh: refresh, onClose, toggleZoom, hasZoomNavigation: Boolean(zoomNavigation), onMove: moveNote, onAddToOutline: addToOutline, onFileInto: fileInto, onContinue: continueCard, onPlaySlides: slideDeck, onSaveAsTemplate: readOnly || template || !onSaveAsTemplate ? undefined : () => onSaveAsTemplate({ title: session.title, metadata: session.metadata, content: session.content }), liveDraft, checkInButton, paneControls };
   const toolbar = (liveToolbar?: LiveToolbarState) => {
     if (!inline) return <NoteEditorToolbar {...actionProps} liveToolbar={liveToolbar} beforeLeave={beforeLeave} onRename={shared ? liveRename : directPanel.onRename} frontmatterInvalid={shared ? !liveFrontmatter.valid : unreadable} template={template} statuses={statuses} availableTags={availableTags} actionsSlot={actionsSlot} phoneChrome={phone ? { quickActions, hasHistory: Boolean(history), overlay: barOverlay, hidden: barHidden, liveBadge: liveEdit.badgeShown, liveEditing: Boolean(liveEdit.checkout) } : undefined} />;
     if (!actionsSlot) return null;

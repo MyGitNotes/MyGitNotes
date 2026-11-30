@@ -187,10 +187,10 @@
 .compilation-book-contents .compilation-book-jump[aria-current='location'] { background: var(--workspace-selection); color: var(--color-primary); font-weight: 600; }
 .compilation-book-contents .compilation-book-jump:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .compilation-book-contents li.compilation-book-movable { touch-action: manipulation; user-select: none; -webkit-touch-callout: none; }
-/* A row's 從合輯移除 shows on the row the pointer or the keyboard is on; a touch screen, with no hover, always shows it. */
-.compilation-book-contents .compilation-book-remove { width: 24px; height: 24px; padding: 4px; opacity: 0; }
-.compilation-book-contents li:hover .compilation-book-remove, .compilation-book-contents li:focus-within .compilation-book-remove { opacity: 1; }
-@media (pointer: coarse) { .compilation-book-contents .compilation-book-remove { width: 44px; height: 44px; padding: 14px; opacity: 1; } }
+/* A row's 從合輯移除 and ⋯ (接續這張卡) show on the row the pointer or the keyboard is on, or while the ⋯ is open; a touch screen, with no hover, always shows them. */
+.compilation-book-contents :is(.compilation-book-remove, .compilation-book-row-menu) { width: 24px; height: 24px; padding: 4px; opacity: 0; }
+.compilation-book-contents li:hover :is(.compilation-book-remove, .compilation-book-row-menu), .compilation-book-contents li:focus-within :is(.compilation-book-remove, .compilation-book-row-menu), .compilation-book-contents .compilation-book-row-menu[data-state='open'] { opacity: 1; }
+@media (pointer: coarse) { .compilation-book-contents :is(.compilation-book-remove, .compilation-book-row-menu) { width: 44px; height: 44px; padding: 14px; opacity: 1; } }
 .compilation-book-load-more { margin: 8px 8px 0; }
 /* The overview rail (BookOverviewRail) asks for room on the right (`--overview-rail-space`), and the book keeps a little more beside it. */
 .compilation-book { display: flex; flex-direction: column; gap: 14px; min-width: 0; min-height: 0; padding: 2px calc(8px + var(--overview-rail-space, 0px) + min(8px, var(--overview-rail-space, 0px))) 32px 0; overflow-y: auto; scroll-padding-top: 8px; }

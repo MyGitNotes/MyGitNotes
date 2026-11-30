@@ -5,6 +5,7 @@ import { AssistantDock } from './components/assistant/AssistantDock.js';
 import { TypstPreviewDock } from './components/typst-preview/TypstPreviewDock.js';
 import { useWebAgentTools } from './app/useWebAgentTools.js';
 import { AddToOutlineDialog } from './components/AddToOutlineDialog.js';
+import { ContinueCardDialog } from './components/ContinueCardDialog.js';
 import { FileIntoCompilationDialog, FilingNotice } from './components/FileIntoCompilationDialog.js';
 import { useFileIntoCompilation } from './app/useFileIntoCompilation.js';
 import { QuickCardNotice, QuickCardReadOnly, QuickCardSheet } from './components/QuickCardSheet.js';
@@ -78,6 +79,7 @@ import { boardPanelActions } from './app/board-panel-actions.js';
 import { useActionErrorReset } from './app/useActionErrorReset.js';
 import { useCreateNote } from './app/useCreateNote.js';
 import { useBoardNoteCreation } from './app/useBoardNoteCreation.js';
+import { useContinueCard } from './app/useContinueCard.js';
 import { useNoteMove } from './app/useNoteMove.js';
 import { noteFolder } from './lib/note-move.js';
 import { RenameNoteDialog } from './components/RenameNoteDialog.js';
@@ -263,6 +265,7 @@ export const AppContent: React.FC = () => {
   const movingNotebook = noteMove.request?.mode === 'move' ? config?.notebooks.find(nb => nb.id === noteMove.request?.note.notebookId) : undefined;
   // 放進合輯, from a note's ⋯ or the multi-select bar.
   const filing = useFileIntoCompilation({ config, canWriteNotebook, flushEditors: editorRegistry.flushEditors, relocateFile: noteMove.relocateFile, navigate });
+  const continuing = useContinueCard({ canWriteNotebook, openCard: note => void openFromBrowse(note) });
   const { toolbar: bulkToolbar, moveDialog: bulkMoveDialog, tagNotes, moveNotes } = useBulkToolbar({ selection, onFileInto: notes => filing.value.open(notes, selection.clearSelection), config, remote, folders, repositories, setRepositoryRevision, setActionError, canWriteFiles, statuses: notebookStatuses, availableTags, liveDrafts, tagOperations, onUpdateNoteStatus: handleUpdateNoteStatus, beforeFileChange, onFilesChanged, invalidateNotes, t });
 
   // A note the Focus shows, or a linked note waiting to open there, is not shown in zoom; nor is a compilation, whose route the 合輯 page replaces.
@@ -313,7 +316,7 @@ export const AppContent: React.FC = () => {
   const focusArea = <FocusArea focus={noteFocus} capacity={focusCapacity} notebookRoot={folderRoot ?? ''} notebook={selectedNotebook} folders={folders} renderCompilation={renderCompilation} searchMatches={focusMatches} onZoomNote={zoomFocusNote} documentPanel={focusDocumentPanel} />;
 
   return (
-    <WorkspaceProviders remote={remote} loading={loading} sourceId={sourceId} notebooks={config?.notebooks} folders={folders} repositories={repositories} agentEnabled={agentEnabled} webAgentTools={webAgentTools} outlineActions={outlineActions.value} filingActions={filing.value} statusEntries={statusEntries} phoneNotes={phoneNotesValue} syncTargets={syncTargets} onSynced={refreshAfterSync} liveEditTarget={liveEditTarget} compilationActions={compilationActions} liveDrafts={liveDrafts} openLink={(note, anchor, source) => void openLink(note, anchor, source)} locateNote={locateNote} noteEditing={{ register: editorRegistry.register, editorProps, flushEditors: editorRegistry.flushEditors, refreshNotes, closeZoom, addToFocus, moveNote: noteMove.moveNote, renameNote: noteMove.renameNote, renameNoteTo: noteMove.renameNoteTo }} noteSheet={noteSheetActions({ phone, notebooks: config?.notebooks, canWriteNotebook, updateStatus: handleUpdateNoteStatus, moveNote: noteMove.moveNote, deleteNote: handleDeleteNote })}>
+    <WorkspaceProviders remote={remote} loading={loading} sourceId={sourceId} notebooks={config?.notebooks} folders={folders} repositories={repositories} agentEnabled={agentEnabled} webAgentTools={webAgentTools} outlineActions={outlineActions.value} filingActions={{ ...filing.value, ...continuing.value }} statusEntries={statusEntries} phoneNotes={phoneNotesValue} syncTargets={syncTargets} onSynced={refreshAfterSync} liveEditTarget={liveEditTarget} compilationActions={compilationActions} liveDrafts={liveDrafts} openLink={(note, anchor, source) => void openLink(note, anchor, source)} locateNote={locateNote} noteEditing={{ register: editorRegistry.register, editorProps, flushEditors: editorRegistry.flushEditors, refreshNotes, closeZoom, addToFocus, moveNote: noteMove.moveNote, renameNote: noteMove.renameNote, renameNoteTo: noteMove.renameNoteTo }} noteSheet={noteSheetActions({ phone, notebooks: config?.notebooks, canWriteNotebook, updateStatus: handleUpdateNoteStatus, moveNote: noteMove.moveNote, deleteNote: handleDeleteNote })}>
       <div className='app-shell h-dvh min-w-0 flex-1 overflow-hidden flex flex-col font-sans transition-colors duration-200' data-workspace-tab={activeTab} data-screen-focus={Boolean(route.study)} style={{ backgroundColor: 'var(--color-bg)', color: 'var(--color-text)' }}>
         <WorkspaceBanners coreBaseline={!remote && defaultRepositoryBranch === 'core'} legacyNotice={legacyImport.notice} defaultRepository={defaultRepository} manifestWritable={manifestWritable} onManifestCreated={() => refreshWorkspace(true)} />
         {/* Top Header */}
@@ -426,6 +429,7 @@ export const AppContent: React.FC = () => {
         />
       )}
       {quickCard.readOnly && <QuickCardReadOnly onDismiss={quickCard.dismissReadOnly} />}
+      {continuing.request && <ContinueCardDialog key={continuing.request.id} note={continuing.request.note} notebooks={config?.notebooks || []} canWrite={canWriteNotebook} newNotesLive={boardNotes.newNotesLive} create={boardNotes.createCard} onContinued={continuing.continued} onClose={continuing.close} />}
       {filing.notice && <FilingNotice result={filing.notice} onOpen={() => void filing.openFiled()} onDismiss={filing.dismissNotice} />}
       {legacyImport.dialog}
     </WorkspaceProviders>

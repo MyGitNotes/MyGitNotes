@@ -51,7 +51,8 @@ export function useFileIntoCompilation({ config, canWriteNotebook, flushEditors,
     return () => clearTimeout(timer);
   }, [notice]);
 
-  const value: FilingActions = {
+  // 接續這張卡's `continueCard` comes from `useContinueCard`.
+  const value: Omit<FilingActions, 'continueCard'> = {
     open: (notes, onFiled) => {
       if (!notes.length || !notes.every(note => canWriteNotebook(note.notebookId))) return;
       setNotice(null);

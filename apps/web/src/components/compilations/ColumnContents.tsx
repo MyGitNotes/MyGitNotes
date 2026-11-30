@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { CompilationRow } from '@mygitnotes/core/compilation';
+import { type CompilationRow, isCompilationPath } from '@mygitnotes/core/compilation';
 import { useContentsColumn } from '../../lib/contents-column.js';
+import { useContinueHere } from '../../lib/filing-actions.js';
 import { useTranslation } from '../../lib/i18n/index.js';
 import { useStatusLabel } from '../../lib/status-color.js';
 import type { NotebookConfig } from '../../lib/types.js';
@@ -47,7 +48,11 @@ export interface ColumnContentsProps extends Omit<BookContentsProps, 'onJump'> {
 export function ColumnContents({ row, notebooks, controls, onJump, entries, dragItems, ...contents }: ColumnContentsProps) {
   const { t } = useTranslation();
   const column = useContentsColumn();
+  const here = useContinueHere();
   if (!column?.target) return null;
+  // A note row's ⋯ continues its note (接續這張卡) where the open compilation takes cards: a row that may leave a custom compilation,
+  // whose item is a note other than a compilation.
+  const continuable = here && row.kind === 'custom' && contents.removable ? new Map([...contents.removable].filter(([, id]) => row.items.some(item => item.id === id && item.kind === 'note' && !isCompilationPath(item.path)))) : undefined;
   // A row closes the drawer it was chosen in, then the display goes to it.
   const jump = (anchor: string) => {
     column.close();
@@ -62,7 +67,7 @@ export function ColumnContents({ row, notebooks, controls, onJump, entries, drag
         {row.kind === 'dynamic' && <SourceChips row={row} notebooks={notebooks} />}
         {controls}
         {/* A search narrows the rows to read, not to reorder: the rows it hides would move with them. */}
-        <BookContents {...contents} entries={shown} dragItems={query ? undefined : dragItems} addRow={contents.addRow !== false && !query} onJump={jump} />
+        <BookContents {...contents} entries={shown} dragItems={query ? undefined : dragItems} addRow={contents.addRow !== false && !query} onJump={jump} continuing={continuable?.size && here ? { items: continuable, run: here.continueItem, refused: here.refused } : undefined} />
         {query && !shown.length && <p className='compilations-contents-empty'>{t('compilations.noContentsMatch')}</p>}
       </>
     ),

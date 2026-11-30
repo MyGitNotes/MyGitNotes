@@ -379,6 +379,51 @@ describe('新增卡片 in the contents column', () => {
   });
 });
 
+describe("a note row's ⋯ 接續這張卡 in the contents column", () => {
+  const continueFrom = async (title: string) => {
+    openMenu(within(await column()).getByRole('button', { name: `More actions: ${title}` }));
+    return screen.findByRole('menuitem', { name: /Continue this card/ });
+  };
+
+  it.each([['book', 'book'], ['卡片盒', 'small'], ['board', 'board']] as const)('writes a card right after the note in the %s display, its body starting with the link, and opens it in the note panel', async (_, view) => {
+    openPage(compilationsRoute(notebookId, READING), { files: [{ ...book, view }] });
+    await row('Note B');
+    fireEvent.click(await continueFrom('Note A'));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(createCard).toHaveBeenCalledExactlyOnceWith({ notebookId, folder: `${root}/inbox`, tags: [], title: 'Untitled', body: expect.stringMatching(/^Continues: \[Note A\]\(\.\.\/alpha\/a\.md\)/) });
+    const items = written().items!;
+    expect(items.map(entry => entry.kind === 'note' ? entry.path : entry.id)).toEqual(['heading', noteA.path, `${root}/inbox/20261130153010.md`, noteB.path]);
+    await waitFor(() => expect(query().note).toBe(`${root}/inbox/20261130153010.md`));
+    expect(await screen.findByRole('complementary', { name: 'Note panel' })).toBeInTheDocument();
+  });
+
+  it('is offered on note rows of a writable custom compilation only: not on a chapter heading, a read-only or a dynamic compilation', async () => {
+    openPage(compilationsRoute(notebookId, READING));
+    await row('Note B');
+    expect(within(await column()).getByRole('button', { name: 'More actions: Note B' })).toBeInTheDocument();
+    expect(within(await column()).queryByRole('button', { name: 'More actions: Chapter' })).toBeNull();
+    cleanup();
+    openPage(compilationsRoute(notebookId, READING), { readOnly: true });
+    await row('Note B');
+    expect(within(await column()).queryByRole('button', { name: /More actions/ })).toBeNull();
+    cleanup();
+    openPage(compilationsRoute(notebookId, READING), { files: [tagged] });
+    await row('Note B');
+    expect(within(await column()).queryByRole('button', { name: /More actions/ })).toBeNull();
+  });
+
+  it('refuses with the reason where new notes start live, writing nothing', async () => {
+    openPage(compilationsRoute(notebookId, READING), { live: true });
+    await row('Note B');
+    const choice = await continueFrom('Note A');
+    expect(choice).toHaveAttribute('aria-disabled', 'true');
+    expect(choice).toHaveTextContent('In this repository a new card has no path until it is checked in');
+    fireEvent.click(choice);
+    expect(createCard).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+  });
+});
+
 describe('a row of the contents column goes to its item in the display', () => {
   it('scrolls the book to its book section', async () => {
     const scrollTo = vi.fn();
