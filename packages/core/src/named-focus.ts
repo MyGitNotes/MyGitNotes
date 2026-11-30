@@ -119,6 +119,16 @@ export function withFocusPanes(row: Custom, tree: FocusTreeLayout<{ path: string
 }
 
 /**
+ * A named Focus with a tab, in its first pane, for each note item no tab names yet (one just added from its book), so
+ * the write keeps it. Any other row, or one without a stored `focus` (which drops nothing), is returned as is. Throws
+ * `tab-limit` when the new items would pass the tab limit.
+ */
+export function withItemTabs(row: CompilationRow): CompilationRow {
+  if (!isNamedFocus(row) || row.kind !== 'custom' || !row.focus) return row;
+  return withFocusPanes(row, namedFocusPanes(row), () => row.notebookId);
+}
+
+/**
  * The items and `focus` of a new compilation made from a Focus that names notes by path (the default Focus): one note
  * item per distinct path, numbered `n1`, `n2`, … in tree order (panes depth first, tabs in order), and the same tree,
  * node ids and sizes kept, with each tab naming its item. A note open in two panes is one item tabbed twice.

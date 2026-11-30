@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 're
 import { DndContext, DragOverlay, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { COMPILATION_MAX_ORDER, type CompilationItem, type CompilationRow, isNamedFocus, moveCompilationItem } from '@mygitnotes/core/compilation';
+import { COMPILATION_MAX_ORDER, type CompilationItem, type CompilationRow, isNamedFocus, moveCompilationItem, withItemTabs } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { useCompilationPaneActions } from '../lib/inline-toolbar.js';
 import { useNoteEditing } from '../lib/note-editing.js';
@@ -195,9 +195,17 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
     if (await editing.flushEditors()) navigate(compilationStudyRoute(notebookId, path));
   };
   // The reader's own changes to the compilation show at once, though a section in focus holds the order against its autosaves.
+  // A named Focus's note items follow its tabs, so a note added to one gets a tab in its first pane; past the tab limit it is refused.
   const change = (next: CompilationRow) => {
+    let tabbed: CompilationRow;
+    try {
+      tabbed = withItemTabs(next);
+    } catch (error) {
+      compilation.setError((error as Error).message);
+      return false;
+    }
     slots.rehold();
-    return compilation.change({ rows: [next] });
+    return compilation.change({ rows: [tabbed] });
   };
   /** Puts item `id` in `target`'s place, for a drop on it or a keyboard move onto it; resolves whether the order changed. */
   const reorder = async (id: string, target: string): Promise<boolean> => {

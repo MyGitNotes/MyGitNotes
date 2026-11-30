@@ -258,6 +258,23 @@ it("opens a Focus tab's contents from the first button of the title row, in a dr
   expect(await screen.findByRole('dialog', { name: /Reading/ })).toBeInTheDocument();
 });
 
+// Review R-C002: a named Focus's note items follow its tabs, so a note added to it from a pane's book gets a tab in its first pane.
+it('adds a note to a named Focus shown in a pane with a tab, so the write keeps it', async () => {
+  const focus = { root: { kind: 'pane' as const, id: 'p1', tabs: [{ item: 'a' }, { item: 'b' }] } };
+  open({ ...custom, view: 'focus', focus }, [noteA, noteB, noteC]);
+  await screen.findByText('Body: Note A');
+  fireEvent.click(within(document.querySelector<HTMLElement>('.screen-lane-heading')!).getByRole('button', { name: 'Show contents' }));
+  const controls = within(screen.getByRole('dialog', { name: 'Contents' })).getByRole('group', { name: 'List controls: Reading' });
+  openMenu(within(controls).getByRole('button', { name: 'Add item: Reading' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: /Add an existing note/ }));
+  fireEvent.click(await within(await screen.findByRole('dialog', { name: /Reading/ })).findByRole('button', { name: /Note C/ }));
+  await waitFor(() => expect(save).toHaveBeenCalled(), { timeout: 2000 });
+  const file = written();
+  const added = file.items!.find(entry => 'path' in entry && entry.path === noteC.path);
+  expect(added).toBeDefined();
+  expect(file.focus?.root.kind === 'pane' && file.focus.root.tabs).toEqual([{ item: 'a' }, { item: 'b' }, { item: added!.id }]);
+});
+
 it("opens a lane's list from the title row, with its controls, and a row brings its card into view", async () => {
   const scrollIntoView = vi.fn();
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView });
