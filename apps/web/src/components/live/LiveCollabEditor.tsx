@@ -10,9 +10,9 @@ import { checkInLive, isMergeConflict, isNotLive, type LiveCheckInAnswer, type L
 import { holdClaim, takeClaim } from '../../lib/live-claims.js';
 import { noteLiveSocketClosing } from '../../lib/live-closing.js';
 import { liveOwnerClaim, relocateUnsynced, unsyncedKey, unsyncedLiveStore, type UnsyncedLiveText, unsyncedOf } from '../../lib/live-unsynced.js';
-import { isNetworkFailure } from '../../lib/api.js';
+import { ApiError, isNetworkFailure } from '../../lib/api.js';
 import { noteLanguageTag } from '../../lib/note-language.js';
-import { onReachable } from '../../lib/live-reachability.js';
+import { onReachable, retryOnTimer } from '../../lib/live-reachability.js';
 import { Button } from '../Button.js';
 import { LoadingStatus } from '../LoadingStatus.js';
 import type { OverviewRailOptions } from '../overview-rail/OverviewRail.js';
@@ -156,6 +156,9 @@ const REFUSALS: Record<RefusedReason, TranslationKey> = { 'too-large': 'live.too
 /** The socket of the app's own origin, as the page reached it: `wss:` under https. */
 const socketUrl = () => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/live/socket`;
 
+/** A ticket request that never reached the server, or that the server failed to answer: the tab waits for the server, as offline. */
+const serverMissed = (error: unknown) => isNetworkFailure(error) || (error instanceof ApiError && error.status >= 500);
+
 /** How long typing waits before the browser keeps it: each keystroke is stored on the server within a few milliseconds. */
 const KEEP_MS = 500;
 /** The origin of a kept update applied to a new session's document: neither the tab's own typing nor the server's. */
@@ -274,6 +277,8 @@ export function LiveCollabEditor({ checkout, editor, onRefetch, renderToolbar, b
     /** The session's typing and owner went to the next session, which merges them. */
     let handedOver = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    /** Connects again on a timer while the server has not answered a reconnect's ticket. */
+    let stopRetry: (() => void) | undefined;
     const keptEntry = (): UnsyncedLiveText => ({ key, owner, scope, notebookId, path, ...(latest.current.title ? { title: latest.current.title } : {}), document: opened, update: Y.encodeStateAsUpdate(doc), text: text.toString(), baseText: base, mergeId, savedAt: Date.now() });
     /** Keeps the typing the server has not stored in the browser. */
     const keep = (): Promise<void> => {
@@ -313,6 +318,7 @@ export function LiveCollabEditor({ checkout, editor, onRefetch, renderToolbar, b
       taken = [];
       clearTimeout(timer);
       stopped = true;
+      stopRetry?.();
       // Its socket closes after this returns: a check-in of the note waits for that (VQ P1-a).
       noteLiveSocketClosing(notebookId, path, provider?.configuration.websocketProvider?.webSocket);
       provider?.destroy();
@@ -452,6 +458,8 @@ export function LiveCollabEditor({ checkout, editor, onRefetch, renderToolbar, b
       setKept(null);
       setConnection(current => (current.unreachable ? { ...current, status: 'connecting', unreachable: false } : current));
       let held: string | null = first.ticket;
+      /** The last ticket request never reached the server, or the server failed to answer it. */
+      let ticketMissed = false;
       /** A fresh ticket for every connect; one that names another epoch's document means the note was checked in and reopened. */
       const token = async () => {
         if (held) {
@@ -461,12 +469,27 @@ export function LiveCollabEditor({ checkout, editor, onRefetch, renderToolbar, b
         }
         try {
           const next = await socketTicket(notebookId, path);
+          ticketMissed = false;
           if (next.document === first.document) return next.ticket;
         } catch (error) {
-          if (!isNotLive(error)) throw error;
+          if (!isNotLive(error)) {
+            ticketMissed = serverMissed(error);
+            throw error;
+          }
         }
         released();
         return '';
+      };
+      /**
+       * A reconnect whose ticket the server never answered (a lost or stalled link, a restart, a proxy's 502) is no refusal:
+       * the session keeps its document and its editor, offline, and connects again with a fresh ticket once the browser is
+       * back online, the page shows again, or the timer comes round.
+       */
+      const waitForServer = () => {
+        provider?.disconnect();
+        stopRetry ??= retryOnTimer(() => {
+          if (!stopped && status !== 'connected') void provider?.connect();
+        });
       };
       provider = new LiveProvider({
         url: socketUrl(),
@@ -495,6 +518,8 @@ export function LiveCollabEditor({ checkout, editor, onRefetch, renderToolbar, b
         onClose: ({ event }) => setConnection(({ kept, ...current }) => ({ ...current, renewing: event.code === RENEW_CODE, people: event.code === RENEW_CODE && kept !== undefined ? kept : current.people })),
         onSynced: ({ state }) => {
           if (!state || stopped) return;
+          stopRetry?.();
+          stopRetry = undefined;
           synced = true;
           // Synced with nothing typed, the document holds the server's text alone: the base, though the connect's own step may wait on its acknowledgement.
           if (!keeping && !dirty) base = text.toString();
@@ -542,8 +567,10 @@ export function LiveCollabEditor({ checkout, editor, onRefetch, renderToolbar, b
           else if (message.type === 'moved') latest.current.onRefetch();
           else if (message.type === 'refused') end({ kind: 'refused', reason: message.reason === 'too-large' || message.reason === 'busy' ? message.reason : 'other' });
         },
-        // A refused ticket is not retried: the note was checked in meanwhile, or the server refused this tab.
+        // A refused ticket is not retried: the note was checked in meanwhile, or the server refused this tab. One the server
+        // never answered waits for it instead.
         onAuthenticationFailed: () => {
+          if (ticketMissed) return waitForServer();
           void socketTicket(notebookId, path).then(next => next.document === first.document ? failed(latest.current.t('live.socketRefused')) : released(), error => isNotLive(error) ? released() : failed((error as Error).message));
         },
       });

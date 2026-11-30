@@ -583,46 +583,74 @@ describe('a refusal from the server', () => {
 });
 
 describe('a reconnect whose ticket fails', () => {
-  const failTickets = () => fetchMock.mockImplementation(async (url: string) => url === '/api/live/socket-ticket' ? json({ error: 'The server is restarting.' }, 503) : json({}));
+  /** The ticket request never reaches the server (a stalled or lost link), or the server fails to answer it (a restart, a proxy's 502). */
+  const misses = [['the server fails to answer', async () => json({ error: 'The server is restarting.' }, 503)], ['the request never reaches the server', async () => Promise.reject(new TypeError('Failed to fetch'))]] as const;
+  const failTickets = (miss: () => Promise<Response>) => fetchMock.mockImplementation(async (url: string) => url === '/api/live/socket-ticket' ? miss() : json({}));
+  const answerTickets = () => fetchMock.mockImplementation(async (url: string) => url === '/api/live/socket-ticket' ? ticket(++tickets) : json({}));
   /** The provider connects again: its ticket request fails, and it reports the authentication failed. */
   const reconnect = async () => {
     await act(async () => {
-      await expect(provider().configuration.token()).rejects.toThrow('The server is restarting.');
+      await expect(provider().configuration.token()).rejects.toThrow();
       provider().configuration.onAuthenticationFailed?.({ reason: 'Failed to get token' });
     });
   };
-
-  it('with nothing unsaved, says so and offers to go back to the editor', async () => {
-    await open();
-    sync();
-    await provider().configuration.token();
-    failTickets();
-    await reconnect();
-    expect(provider().destroyed).toBe(true);
-    expect(screen.getByRole('alert')).toHaveTextContent('The server is restarting.');
-    expect(screen.queryByRole('button', { name: 'Copy my version' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Back to the editor' })).toBeInTheDocument();
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
-  it('with unsaved changes, offers the tab’s text to copy or download before going back to the editor', async () => {
+  it('keeps the note in the editor, offline, and connects again once the server answers', async () => {
+    for (const [miss, answer] of misses) {
+      const view = await open();
+      sync('# A\nhello\n');
+      await provider().configuration.token();
+      vi.useFakeTimers();
+      failTickets(answer);
+      await reconnect();
+      // The provider let go of its socket; the session, its document and its editor stay.
+      emit(config => config.onStatus?.({ status: 'disconnected' }));
+      expect(provider().destroyed, miss).toBe(false);
+      expect(fake.order, miss).toContain('disconnect');
+      expect(screen.getByLabelText('Live note content'), miss).toHaveValue('# A\nhello\n');
+      expect(screen.queryByRole('alert'), miss).toBeNull();
+      expect(screen.getByText('Offline'), miss).toBeInTheDocument();
+      // Nothing comes back by itself: a timer tries again, with a fresh ticket.
+      answerTickets();
+      fake.order.length = 0;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(fake.order, miss).toContain('connect');
+      vi.useRealTimers();
+      await expect(provider().configuration.token()).resolves.toMatch(/^t\d+x+$/);
+      emit(config => {
+        config.onStatus?.({ status: 'connected' });
+        config.onSynced?.({ state: true });
+      });
+      expect(fake.providers, miss).toHaveLength(1);
+      expect(screen.getByLabelText('Live note content'), miss).toHaveValue('# A\nhello\n');
+      view.unmount();
+      fake.providers.length = 0;
+    }
+  });
+
+  it('keeps unsaved typing in the session, which syncs it once the browser is back online', async () => {
     await open();
     sync('# A\n');
     await provider().configuration.token();
     typeUnsaved('typed during the restart\n');
     emit(config => config.onStatus?.({ status: 'disconnected' }));
-    failTickets();
+    failTickets(misses[0][1]);
     await reconnect();
-    expect(provider().destroyed).toBe(true);
-    expect(screen.getByRole('alert')).toHaveTextContent('The server is restarting.');
-    expect(screen.getByRole('alert')).toHaveTextContent('were not saved');
-    await offersMine('# A\ntyped during the restart\n');
-    // Back to the editor starts a new session, from the server's text.
-    fetchMock.mockImplementation(async (url: string) => url === '/api/live/socket-ticket' ? ticket(++tickets) : json({}));
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Back to the editor' }));
-    });
-    expect(fake.providers).toHaveLength(2);
     expect(provider().destroyed).toBe(false);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(provider().configuration.document.getText('content').toString()).toBe('# A\ntyped during the restart\n');
+    answerTickets();
+    fake.order.length = 0;
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(fake.order).toContain('connect');
+    expect(fake.providers).toHaveLength(1);
   });
 });
 
