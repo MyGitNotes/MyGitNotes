@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type CompilationPage, type CompilationRow, compilationSlug, uniqueCompilationPath } from '@mygitnotes/core/compilation';
+import { type CompilationPage, type CompilationRow, compilationSlug, uniqueCompilationPath, updateCompilationText } from '@mygitnotes/core/compilation';
 import { type NoteListItem, type NoteRef, noteRefKey } from '@mygitnotes/core/note-query';
 import { useCompilationActions } from './compilation-actions.js';
 import { compilationMetadata, compilationText, parseCompilationNote, type ParsedCompilation, planCompilationWrites, writableCompilationText } from './compilation-rows.js';
@@ -127,8 +127,10 @@ function useCompilationController({ entries, notebooks, loading, error: loadErro
         const entry = listed.find(candidate => candidate.path === path);
         if (row === null) {
           if (entry) await api.remove(entry);
-        } else if (existing.some(candidate => candidate.path === path)) await api.save({ path, notebookId: row.notebookId }, compilationText(row), compilationMetadata(row));
-        else await api.create(row.notebookId, path, compilationText(row), compilationMetadata(row));
+        } else if (existing.some(candidate => candidate.path === path)) {
+          // Written over the stored text, which keeps every byte the row does not change: its quotes, comments and the fields it leaves out.
+          await api.save({ path, notebookId: row.notebookId }, updateCompilationText(entry?.content, row), compilationMetadata(row));
+        } else await api.create(row.notebookId, path, compilationText(row), compilationMetadata(row));
       } catch (caught) {
         failed.push(path);
         setError(caught instanceof Error ? caught.message : String(caught));

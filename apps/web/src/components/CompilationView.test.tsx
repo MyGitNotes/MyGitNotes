@@ -168,7 +168,8 @@ it("keeps the description out of the header, in the title's tooltip, and preserv
   fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
   expect(written()).toMatchObject({ title: 'Next readings', description });
-  expect(save.mock.calls[0][1].endsWith(external)).toBe(true);
+  // The settings write changes only the title: the description and the external field stay where they are.
+  expect(save.mock.calls[0][1]).toBe(raw.replace('\ntitle: Reading\n', '\ntitle: Next readings\n'));
 });
 
 // Spec slice 4 and the owner's placements (design 2026-11-29, A1–A4, B1, C1, P1–P2): the compilation header is the Focus pane's note header.
@@ -222,8 +223,10 @@ it('switches the display from a Select of the five displays in the title row, wi
   act(() => options[3].focus());
   fireEvent.keyDown(options[3], { key: 'Enter' });
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  // Only the arrangement line changes: a lane without `size` reads as small, so none is added.
+  expect(save.mock.calls[0][1]).toBe(compilationText(custom).replace('arrangement: book\n', 'arrangement: lane\n'));
   expect(written().arrangement).toBe('lane');
-  expect(written().size).toBe('small');
+  expect(written().size).toBeUndefined();
 });
 
 it("opens a Focus tab's contents from the first button of the title row, in a drawer headed by the name and count with the list controls; adding closes it first", async () => {

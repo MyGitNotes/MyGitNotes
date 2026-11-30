@@ -1,9 +1,9 @@
 import YAML from 'yaml';
 import type { z } from 'zod';
-import { sameYamlValue, spliceTopLevelField, stringifyCompilationYaml, takeCompilationExtensions, writeCompilationYaml } from './compilation-yaml.js';
+import { blockSequence, compilationExtensions, extensionsShape, flowEntrySource, replaceBlockSequence, replaceTopLevelField, sameYamlValue, spliceTopLevelField, stringifyCompilationYaml, takeCompilationExtensions, topLevelFieldSource, writeCompilationYaml } from './compilation-yaml.js';
 import { type CompilationBoard, relocateBoard } from './compilation-board.js';
 import { relocateFocus } from './compilation-focus.js';
-import { COMPILATION_SUFFIX, CompilationError, compilationFields, type CompilationFile, knownCompilationFields, knownCompilationKeys, parseCompilation } from './compilation-format.js';
+import { COMPILATION_SUFFIX, CompilationError, compilationFields, type CompilationFile, knownCompilationFields, knownCompilationKeys, parseCompilation, writtenCompilationFields } from './compilation-format.js';
 
 /** Edits of a compilation's text that keep every byte they do not change: tags and status, and the paths it names when files move. */
 
@@ -150,7 +150,8 @@ function editCompilationFields(raw: string, edit: { tags: readonly string[]; sta
 
 /**
  * Rewrites the paths a compilation pins when files or folders move; returns the new text, or null when nothing it
- * names moved, or when the file has a board and is invalid before or after the move.
+ * names moved, or when the file has a board and is invalid before or after the move. A file valid before and after
+ * the move changes only the fields and entries that name a moved path (`editCompilationText`).
  */
 export function relocateCompilation(raw: string, move: (path: string) => string): string | null {
   const document = YAML.parseDocument(raw);
@@ -188,14 +189,14 @@ export function relocateCompilation(raw: string, move: (path: string) => string)
   edits.push(...boardEdits);
   if (!edits.length && !removals.length) return null;
   const next = writeRelocated(document, raw, edits, removals);
-  if (hasBoard) {
-    try {
-      parseCompilation(next);
-    } catch {
-      return null;
-    }
+  let moved: CompilationFile;
+  try {
+    moved = parseCompilation(next);
+  } catch {
+    return hasBoard ? null : next;
   }
-  return next;
+  // A valid file keeps every byte but those of the paths that moved.
+  return editCompilationText(raw, moved, next) ?? next;
 }
 
 function writeRelocated(document: YAML.Document, raw: string, edits: readonly { location: (string | number)[]; next: string; }[], removals: readonly (string | number)[][]): string {
@@ -225,4 +226,94 @@ function setPlain(root: unknown, location: readonly (string | number)[], next: u
   const last = location[location.length - 1];
   if (next === undefined && Array.isArray(parent)) parent.splice(Number(last), 1);
   else parent[last] = next;
+}
+
+/** The id of a list entry that has one, as items do. */
+const entryId = (value: unknown) => value && typeof value === 'object' && typeof (value as { id?: unknown; }).id === 'string' ? (value as { id: string; }).id : undefined;
+
+/**
+ * The sequence field `key` of `raw` turned from `was` into `next` by its entries: an entry `raw` already holds keeps its
+ * text and the comment lines above it, wherever it moves; a changed entry keeps the comment lines of the one with its
+ * id; a new or changed entry is written as `fresh` writes it, at the list's indentation, or, with `restyle`, on one
+ * line when the entry it replaces (the one with its id, else the list's first) is a one-line flow mapping. Undefined
+ * unless both texts hold the field as a block sequence of these entries.
+ */
+function editSequence(raw: string, key: string, was: readonly unknown[], next: readonly unknown[], fresh: string, restyle: boolean): string | undefined {
+  const old = blockSequence(raw, key), made = blockSequence(fresh, key);
+  if (!old || !made || old.entries.length !== was.length || made.entries.length !== next.length) return;
+  const used = new Set<number>();
+  const shift = (source: string) => {
+    const by = old.column - made.column;
+    return source.split('\n').map(line => !line ? line : by >= 0 ? ' '.repeat(by) + line : line.slice(-by)).join(old.eol);
+  };
+  const sources = next.map((entry, index) => {
+    const same = sameYamlValue(was[index], entry) && !used.has(index) ? index : was.findIndex((candidate, at) => !used.has(at) && sameYamlValue(candidate, entry));
+    if (same >= 0) {
+      used.add(same);
+      return old.entries[same].lead + old.entries[same].own;
+    }
+    const id = entryId(entry);
+    const replaced = id === undefined ? -1 : was.findIndex((candidate, at) => !used.has(at) && entryId(candidate) === id);
+    if (replaced >= 0) used.add(replaced);
+    const like = old.entries[replaced >= 0 ? replaced : 0];
+    const own = restyle && like.flow ? flowEntrySource(entry, old.column, like.padded, old) : shift(made.entries[index].own);
+    return (replaced >= 0 ? like.lead : '') + own;
+  });
+  return replaceBlockSequence(raw, old, sources);
+}
+
+/** The known fields `next` written as the whole file is, in the YAML schema and version of `raw`. */
+function freshText(raw: string, next: Record<string, unknown>): string {
+  const document = YAML.parseDocument(raw);
+  return writeCompilationYaml(next, { entries: [], schema: document.schema, directives: document.directives });
+}
+
+/**
+ * Writes `after` over `raw`, the stored text of a valid compilation, changing only the source of the known fields whose
+ * written value differs (`writtenCompilationFields`): every other field, comment, quote and external field keeps its
+ * bytes and place. A string field keeps its quotes and the comment on its line (`spliceTopLevelField`); a list keeps the
+ * text of each entry it already holds (`editSequence`); any other changed field is written as the whole file would
+ * write it, in its old place, or after the fields before it. `written`, a text of `after` that keeps the style of `raw`
+ * (its document edited in place), is where changed fields and entries are taken from instead. A lane's `size: small`,
+ * which a lane without `size` reads as, is not added to a file that leaves it out. `raw` itself is returned when
+ * nothing differs.
+ *
+ * Undefined when `raw` does not open, the edit cannot be made in place, or its result would not read back as `after`
+ * with the external fields `raw` holds: the caller writes the file out again.
+ */
+export function editCompilationText(raw: string, after: CompilationFile, written?: string): string | undefined {
+  let before: CompilationFile;
+  try {
+    before = parseCompilation(raw);
+  } catch {
+    return undefined;
+  }
+  const was = writtenCompilationFields(before), next = writtenCompilationFields(after);
+  if (next.arrangement === 'lane' && next.size === 'small' && was.size === undefined) delete next.size;
+  const changed = [...new Set([...Object.keys(next), ...Object.keys(was)])].filter(key => !sameYamlValue(was[key], next[key]));
+  if (!changed.length) return raw;
+  const fresh = written ?? freshText(raw, next);
+  let text: string | undefined = raw;
+  for (const key of changed) {
+    const value = next[key], order = fieldsBefore(key);
+    let edited: string | undefined;
+    if (value === undefined || typeof value === 'string') edited = spliceTopLevelField(text, key, value as string | undefined, order);
+    else if (Array.isArray(value) && value.length) {
+      if (Array.isArray(was[key])) edited = editSequence(text, key, was[key] as unknown[], value, fresh, written === undefined);
+      if (edited === undefined && value.every(entry => typeof entry === 'string')) edited = spliceTopLevelField(text, key, value as string[], order);
+    }
+    if (edited === undefined) {
+      const source = topLevelFieldSource(fresh, key);
+      edited = source === undefined ? undefined : replaceTopLevelField(text, key, source, order);
+    }
+    text = edited;
+    if (text === undefined) return undefined;
+  }
+  try {
+    const reread = parseCompilation(text);
+    if (!sameYamlValue(writtenCompilationFields(reread), next) || !sameYamlValue(extensionsShape(reread[compilationExtensions]), extensionsShape(before[compilationExtensions]))) return undefined;
+  } catch {
+    return undefined;
+  }
+  return text;
 }

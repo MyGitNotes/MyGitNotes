@@ -47,15 +47,15 @@ it('keeps the blog fields through rename, arrangement, reorder, add and remove',
   }
 });
 
-it('keeps extensions where they are on backend metadata and tag writes, and puts them last on relocation, without changing their values', () => {
+it('keeps extensions where they are on backend metadata, tag writes and relocation, without changing their values', () => {
   const saved = serializeNoteFile(owner.path, { status: 'review' }, raw, false, new Date(), raw);
   const tagged = replaceFileTags(raw, owner.path, ['causal']);
   const relocated = relocateCompilation(raw, path => path.replace('/lessons/', '/chapters/'))!;
   // A metadata or tag write replaces only its own field's source.
   expect(saved).toBe(raw.replace('status: draft\n', 'status: review\n'));
   expect(tagged).toBe(raw.replace('status: draft\n', 'tags:\n  - causal\nstatus: draft\n'));
-  expect(relocated).toContain(`description: ${description}\n`);
-  expect(relocated.endsWith(translation)).toBe(true);
+  // A relocation rewrites only the paths that moved.
+  expect(relocated).toBe(raw.replaceAll('/causal/lessons/', '/causal/chapters/'));
   expect(parseCompilation(saved).status).toBe('review');
   expect(parseCompilation(tagged).tags).toEqual(['causal']);
   expect(parseCompilation(relocated).items).toEqual(expect.arrayContaining([expect.objectContaining({ path: expect.stringContaining('/chapters/') })]));

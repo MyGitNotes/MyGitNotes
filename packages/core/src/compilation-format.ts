@@ -128,11 +128,15 @@ export function parseCompilation(raw: string, scope?: readonly string[]): Compil
   return file;
 }
 
-export function serializeCompilation(file: CompilationFile): string {
+/** The known fields of a compilation as they are written: in the file's order, empty lists and blank descriptions left out. */
+export function writtenCompilationFields(file: CompilationFile): Record<string, unknown> {
   const { version, id, title, arrangement, size, tags, status, items, source, sort, group, manualOrder, study, progression, graph, board, focus } = file;
   const description = file.description?.trim();
-  const ordered = { version, id, title, ...(description ? { description } : {}), arrangement, ...(size ? { size } : {}), ...(tags?.length ? { tags } : {}), ...(status ? { status } : {}), ...(items ? { items } : {}), ...(source ? { source: orderedSource(source) } : {}), ...(sort ? { sort } : {}), ...(group ? { group } : {}), ...(manualOrder?.length ? { manualOrder } : {}), ...(study ? { study } : {}), ...(progression ? { progression } : {}), ...(graph ? { graph } : {}), ...(board ? { board: orderedBoard(board) } : {}), ...(focus ? { focus: orderedFocus(focus) } : {}) };
-  return writeCompilationYaml(ordered, file[compilationExtensions]);
+  return { version, id, title, ...(description ? { description } : {}), arrangement, ...(size ? { size } : {}), ...(tags?.length ? { tags } : {}), ...(status ? { status } : {}), ...(items ? { items } : {}), ...(source ? { source: orderedSource(source) } : {}), ...(sort ? { sort } : {}), ...(group ? { group } : {}), ...(manualOrder?.length ? { manualOrder } : {}), ...(study ? { study } : {}), ...(progression ? { progression } : {}), ...(graph ? { graph } : {}), ...(board ? { board: orderedBoard(board) } : {}), ...(focus ? { focus: orderedFocus(focus) } : {}) };
+}
+
+export function serializeCompilation(file: CompilationFile): string {
+  return writeCompilationYaml(writtenCompilationFields(file), file[compilationExtensions]);
 }
 
 export interface CompilationFields {
