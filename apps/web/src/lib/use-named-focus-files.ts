@@ -1,4 +1,5 @@
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
+import type { CompilationRow } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { isListedNamedFocus } from './board/listing.js';
 import { type CompilationController, type CompilationWiring, useCompilationController, useNewCompilationRows } from './use-compilation.js';
@@ -39,6 +40,9 @@ export function useNamedFocusFiles(wiring: CompilationWiring, notebookId: string
   const refs = useMemo(() => listed.filter(entry => entry.namedFocus).map(entry => ({ notebookId, path: entry.path })), [listed, notebookId]);
   const files = useNoteLookup(refs, true, { keep: true });
   const placement = useNewCompilationRows(notebooks);
-  const controller = useCompilationController({ ...wiring, entries: files.notes, notebooks, loading: list.loading || hasMore || files.loading, error: list.error || files.error, registryKey: `named-focuses:${notebookId}`, ...placement });
+  // A new named Focus never takes the path of another compilation of the notebook, which this controller does not read.
+  const { newPath } = placement;
+  const placeNew = useCallback((row: CompilationRow, taken: ReadonlySet<string>) => newPath!(row, new Set([...taken, ...listed.map(entry => entry.path)])), [newPath, listed]);
+  const controller = useCompilationController({ ...wiring, entries: files.notes, notebooks, loading: list.loading || hasMore || files.loading, error: list.error || files.error, registryKey: `named-focuses:${notebookId}`, ...placement, newPath: placeNew });
   return { ...controller, listed };
 }

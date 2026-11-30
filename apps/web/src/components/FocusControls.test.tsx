@@ -173,6 +173,19 @@ describe('the Focus menu', () => {
     expect(shown.at(-1)).toBe(parseCompilation(content).id);
   });
 
+  it('names a Focus whose name another compilation’s file holds at the next free path, never over that file', async () => {
+    lists.files = [book];
+    localStorage.setItem(`github-notes:focus-view:${REPOSITORY}:${NOTEBOOK}`, JSON.stringify({ current: { root: { kind: 'pane', id: 'p1', tabs: [{ kind: 'note', path: 'notes/life/a.md' }] } }, entries: {} }));
+    renderMenu();
+    const menu = await openMenu();
+    vi.useFakeTimers();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Name this Focus…' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Shelf' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await quiet(350);
+    expect(create.mock.calls[0]?.[1]).toBe('notes/life/shelf-2.compilation.yml');
+  });
+
   it('has no 命名 in a read-only notebook', async () => {
     renderMenu({ writable: false });
     const menu = await openMenu();
