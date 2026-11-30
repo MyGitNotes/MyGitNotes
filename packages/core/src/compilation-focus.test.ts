@@ -72,7 +72,8 @@ describe('the focus block', () => {
   });
 
   it('round-trips a split whose panes carry sizes byte for byte, size between id and tabs', () => {
-    const raw = example.replace(/focus:\n[\s\S]*$/, 'focus:\n  root:\n    kind: split\n    id: s1\n    orientation: horizontal\n    children:\n      - { kind: pane, id: p1, size: 40, tabs: [{ item: n1 }, { item: n2 }] }\n      - { kind: pane, id: p2, size: 60, tabs: [{ path: notes/b.md }] }\n');
+    // A book, as a named Focus would drop the note items its panes no longer name.
+    const raw = example.replace('arrangement: focus', 'arrangement: book').replace(/focus:\n[\s\S]*$/, 'focus:\n  root:\n    kind: split\n    id: s1\n    orientation: horizontal\n    children:\n      - { kind: pane, id: p1, size: 40, tabs: [{ item: n1 }, { item: n2 }] }\n      - { kind: pane, id: p2, size: 60, tabs: [{ path: notes/b.md }] }\n');
     expect(rowOf(raw).focus?.root).toMatchObject({ children: [{ size: 40 }, { size: 60 }] });
     expect(written(rowOf(raw))).toBe(raw);
   });

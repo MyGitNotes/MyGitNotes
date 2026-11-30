@@ -1,0 +1,106 @@
+import type { CompilationRow, CompilationView } from './compilation.js';
+import { type CompilationFocus, type CompilationFocusNode, type CompilationFocusTab, compilationFocusTree, fitFocus } from './compilation-focus.js';
+import type { CompilationFileItem } from './compilation-format.js';
+import { FOCUS_MAX_TABS, focusPanes, focusTabCount, type FocusTreeLayout, type FocusTreeNode } from './focus-tree.js';
+
+/**
+ * Named Focuses: a custom compilation whose default display is Focus. It is listed in the Focus menu and shown on the
+ * Notes page; every other compilation is listed on the 合輯 page. Its note items follow its tabs, and 轉換 moves a
+ * compilation between the two by changing its display, keeping its path, id, items and `focus`.
+ */
+
+type Custom = Extract<CompilationRow, { kind: 'custom'; }>;
+/** A display a compilation converts to: those of the 合輯 page's Select. Never Focus, and not the graph it replaced. */
+export type CompilationDisplay = Exclude<CompilationView, 'focus' | 'graph'>;
+/** Why a compilation cannot become a named Focus: its notes come from a filter, or it holds more note items than a Focus holds tabs. */
+export type ToFocusRefusal = 'dynamic' | 'tab-limit';
+
+export class NamedFocusError extends Error {
+  constructor(public readonly code: ToFocusRefusal | 'not-named-focus', message: string) {
+    super(message);
+    this.name = 'NamedFocusError';
+  }
+}
+
+/** Whether a compilation is a named Focus: custom and arranged as Focus. A dynamic one arranged as Focus (only by hand) is not; it reads as a book. */
+export const isNamedFocus = (row: CompilationRow): boolean => row.kind === 'custom' && row.view === 'focus';
+
+const LANES: readonly CompilationView[] = ['thumbnail', 'small', 'medium'];
+
+/** The ids of the note items a tab names: an `{ item }` tab by id, a `{ path }` tab the note items at its path. */
+function tabbedItems(focus: CompilationFocus, items: readonly { id: string; kind: string; path?: string; }[]): Set<string> {
+  const ids = new Set<string>(), paths = new Set<string>();
+  for (const pane of focusPanes(focus)) {
+    for (const tab of pane.tabs) {
+      if ('item' in tab) ids.add(tab.item);
+      else paths.add(tab.path);
+    }
+  }
+  return new Set(items.filter(item => item.kind === 'note' && (ids.has(item.id) || (item.path !== undefined && paths.has(item.path)))).map(item => item.id));
+}
+
+/**
+ * A named Focus's items as its tabs leave them: a note item (a compilation item too) that no tab names is dropped,
+ * every other item kept. Without a `focus` block nothing is dropped, so a hand-written file keeps its notes until a
+ * Focus is stored. Same reference when nothing is dropped.
+ */
+export function fitFocusItems<T extends { id: string; kind: string; path?: string; }>(items: T[], focus: CompilationFocus | undefined): T[] {
+  if (!focus) return items;
+  const tabbed = tabbedItems(focus, items);
+  const kept = items.filter(item => item.kind !== 'note' || tabbed.has(item.id));
+  return kept.length === items.length ? items : kept;
+}
+
+/**
+ * The items and `focus` of a new compilation made from a Focus that names notes by path (the default Focus): one note
+ * item per distinct path, numbered `n1`, `n2`, … in tree order (panes depth first, tabs in order), and the same tree,
+ * node ids and sizes kept, with each tab naming its item. A note open in two panes is one item tabbed twice.
+ */
+export function focusFromPanes<Tab extends { path: string; }>(tree: FocusTreeLayout<Tab>): { items: CompilationFileItem[]; focus: CompilationFocus; } {
+  const ids = new Map<string, string>();
+  for (const pane of focusPanes(tree)) for (const tab of pane.tabs) if (!ids.has(tab.path)) ids.set(tab.path, `n${ids.size + 1}`);
+  const node = (value: FocusTreeNode<Tab>): CompilationFocusNode => {
+    const size = value.size === undefined ? {} : { size: value.size };
+    return value.kind === 'pane' ? { kind: 'pane', id: value.id, ...size, tabs: value.tabs.map(tab => ({ item: ids.get(tab.path)! })) } : { kind: 'split', id: value.id, ...size, orientation: value.orientation, children: value.children.map(node) };
+  };
+  return { items: [...ids].map(([path, id]) => ({ id, kind: 'note', path })), focus: { root: node(tree.root) } };
+}
+
+/** 轉成合輯 of a named Focus: the same compilation shown in `display`. Only the arrangement changes (and, for a lane, the size); items and `focus` stay, so 轉成 Focus restores the panes. */
+export function focusToCompilation(row: CompilationRow, display: CompilationDisplay): CompilationRow {
+  if (!isNamedFocus(row)) throw new NamedFocusError('not-named-focus', 'Only a named Focus converts to a compilation');
+  return { ...row, view: display };
+}
+
+/** The stored Focus with only the tabs the row can hold, and the note items no tab names yet, as tabs, in item order. */
+function focusPlan(row: Custom): { focus: CompilationFocus; added: CompilationFocusTab[]; } {
+  const focus = row.focus ? fitFocus(row.focus, { items: row.items }) : { root: { kind: 'pane' as const, id: 'p1', tabs: [] } };
+  const tabbed = tabbedItems(focus, row.items);
+  return { focus, added: row.items.filter(item => item.kind === 'note' && !tabbed.has(item.id)).map(item => ({ item: item.id })) };
+}
+
+/** Why `row` cannot become a named Focus, or undefined when it can. */
+export function toFocusRefusal(row: CompilationRow): ToFocusRefusal | undefined {
+  if (row.kind === 'dynamic') return 'dynamic';
+  const notes = row.items.filter(item => item.kind === 'note').length;
+  const { focus, added } = focusPlan(row);
+  return notes > FOCUS_MAX_TABS || focusTabCount(focus) + added.length > FOCUS_MAX_TABS ? 'tab-limit' : undefined;
+}
+
+/**
+ * 轉成 Focus: the same compilation as a named Focus. Its `focus` is the stored tree with every note and compilation item
+ * that has no tab added to the first pane in item order, or one pane of them all when none is stored; its other items
+ * (headings, folders, assets, videos) stay untouched, and the lane size the file stores is kept. Throws the refusal.
+ */
+export function compilationToFocus(row: CompilationRow): Custom {
+  const refusal = toFocusRefusal(row);
+  if (refusal === 'dynamic') throw new NamedFocusError(refusal, 'A dynamic compilation’s notes come from its filter; it cannot become a Focus');
+  if (refusal) throw new NamedFocusError(refusal, `A Focus holds at most ${FOCUS_MAX_TABS} tabs`);
+  const custom = row as Custom;
+  const { focus, added } = focusPlan(custom);
+  const next = added.length ? compilationFocusTree.placeTabs(focus, added, focusPanes(focus)[0].id).layout : focus;
+  // A lane's size is its view; the default size is not written where the file left it out.
+  const size = LANES.includes(custom.view) ? custom.view === 'small' && custom.size === undefined ? undefined : custom.view as Custom['size'] : custom.size;
+  const { size: _size, ...rest } = custom;
+  return { ...rest, view: 'focus', ...(size ? { size } : {}), focus: next };
+}

@@ -11,6 +11,7 @@ import type { BuiltinSortField, MetadataSortField } from './note-sort.js';
 import { COMPILATION_MAX_HEADINGS, COMPILATION_MAX_ORDER } from './compilation-primitives.js';
 import { COMPILATION_MAX_ITEMS, COMPILATION_SUFFIX, type CompilationCards, type CompilationExtraFields, type CompilationFile, compilationFileStem, type CompilationItem, type GraphLayout, serializeCompilation } from './compilation-format.js';
 import { editCompilationText } from './compilation-text-edits.js';
+import { fitFocusItems, isNamedFocus } from './named-focus.js';
 
 export * from './compilation-board.js';
 export * from './compilation-focus.js';
@@ -21,6 +22,7 @@ export * from './compilation-membership.js';
 export * from './compilation-nesting.js';
 export * from './compilation-source.js';
 export * from './compilation-text-edits.js';
+export * from './named-focus.js';
 export { COMPILATION_MAX_HEADINGS, COMPILATION_MAX_ORDER };
 
 /** The workspace `schema_version` that replaced the Screen file with compilation files. */
@@ -93,11 +95,13 @@ export function compilationFile(row: CompilationRow): CompilationFile {
   const lane = row.view !== 'graph' && row.view !== 'book' && row.view !== 'board' && row.view !== 'focus';
   const size = lane ? row.view as CompilationFile['size'] : row.size;
   const common = { ...compilationExtraFields(row), version: 1 as const, id: row.id, title: row.name, arrangement: lane ? 'lane' as const : row.view as 'graph' | 'book' | 'board' | 'focus', ...(size ? { size } : {}), ...(row.tags?.length ? { tags: row.tags } : {}), ...(row.status ? { status: row.status } : {}), ...(row.study ? { study: row.study } : {}), ...(row.progression ? { progression: row.progression } : {}), ...(row.graph ? { graph: row.graph } : {}), ...(row.cards ? { cards: row.cards } : {}) };
-  // Every way the app removes an item writes through here, so a removed item's card, section and arrows go with it.
-  const board = row.board && fitBoard(row.board, row.kind === 'custom' ? { items: row.items } : { group: row.group });
-  // Likewise a removed item's tabs; its panes stay (D4).
+  // Every way the app removes an item writes through here, so a removed item's tabs go with it; its panes stay (D4).
   const focus = row.focus && fitFocus(row.focus, row.kind === 'custom' ? { items: row.items } : {});
-  if (row.kind === 'custom') return { ...common, ...(board ? { board } : {}), ...(focus ? { focus } : {}), items: row.items.map(item => item.kind === 'youtube' || item.kind === 'heading' ? item : { id: item.id, kind: item.kind, path: item.path, ...(item.kind === 'note' && item.anchor ? { anchor: item.anchor } : {}) }) };
+  // A named Focus's note items follow its tabs: one no tab names any more is dropped.
+  const items = row.kind === 'custom' ? isNamedFocus(row) ? fitFocusItems(row.items, focus) : row.items : [];
+  // Likewise a removed item's card, section and arrows.
+  const board = row.board && fitBoard(row.board, row.kind === 'custom' ? { items } : { group: row.group });
+  if (row.kind === 'custom') return { ...common, ...(board ? { board } : {}), ...(focus ? { focus } : {}), items: items.map(item => item.kind === 'youtube' || item.kind === 'heading' ? item : { id: item.id, kind: item.kind, path: item.path, ...(item.kind === 'note' && item.anchor ? { anchor: item.anchor } : {}) }) };
   return { ...common, ...(board ? { board } : {}), ...(focus ? { focus } : {}), source: sourceFile(row.source), ...(row.sort ? { sort: row.sort } : {}), ...(row.group ? { group: row.group } : {}), ...(row.manualOrder?.length ? { manualOrder: row.manualOrder } : {}) };
 }
 
