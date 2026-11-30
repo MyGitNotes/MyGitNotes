@@ -4,6 +4,8 @@
 .card-composer-title { flex: 1 1 auto; min-width: 0; font-weight: 600; }
 .card-composer-body { width: 100%; min-height: 5.5em; resize: vertical; font: inherit; line-height: 1.5; }
 .card-composer-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
-.card-composer-hint { margin-right: auto; color: var(--color-muted); font-size: 12px; }
+/* The shortcut hint takes its own row, so 存檔並打開 and 存檔 stay side by side in a narrow column; a touch screen has no Mod+Enter to show. */
+.card-composer-hint { flex: 1 1 100%; color: var(--color-muted); font-size: 12px; }
+@media (pointer: coarse) { .card-composer-hint { display: none; } }
 .card-composer-confirm { display: flex; flex-direction: column; gap: 6px; }
 .card-composer-confirm > p { margin: 0; color: var(--color-text); font-size: 13px; }
