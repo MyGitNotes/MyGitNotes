@@ -50,7 +50,9 @@ export function useNoteFocus(options: NoteFocusOptions) {
     const id = named.name(cleanLayout(latestView().current), label);
     // A refused write names nothing: (current) keeps its layout.
     if (!id) return;
-    moveDefault(id, id);
+    const snapshot = moveDefault(id, id);
+    // The file is created after a pause; a failed create gives (current) its tabs back.
+    void named.saved().then(ok => ok || restoreDefault(snapshot));
     return id;
   };
   /** (current)'s tabs, as 轉成合輯 writes them. */

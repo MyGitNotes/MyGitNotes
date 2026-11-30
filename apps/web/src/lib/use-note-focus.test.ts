@@ -651,6 +651,22 @@ describe("useNoteFocus on this device's layout", () => {
     await act(async () => expect(await result.current.focus.place('f1', tab('a'), 'p1')).toBe(false));
   });
 
+  // Review R-C008: the file is created after a pause; when that write fails, (current) holds its tabs again.
+  it('gives (current) its tabs back when the named Focus file cannot be written', async () => {
+    const { result } = renderHook(() => useNoteFocus({ compilations: staticCompilations([], { change: () => true, save: async () => false }), page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
+    await waitFor(() => expect(result.current.layout).not.toBeNull());
+    await act(async () => {
+      await result.current.place(CURRENT_FOCUS, tab('a'), 'p1');
+    });
+    let id: string | undefined;
+    act(() => {
+      id = result.current.name('Reading');
+    });
+    expect(id).toBeDefined();
+    await waitFor(() => expect(tabsAt(result.current.view.current, 0)).toEqual([tab('a')]));
+    expect(result.current.view.last).toBe(CURRENT_FOCUS);
+  });
+
   it('names nothing and keeps (current) when the write is refused', async () => {
     const { result } = renderHook(() => useNoteFocus({ compilations: staticCompilations([], { change: () => false }), page: fakeController(), notebookId: NOTEBOOK, repository: REPOSITORY, scope: SCOPE, focusKey: CURRENT_FOCUS, writable: true, flushEditors: async () => true }), { wrapper });
     await waitFor(() => expect(result.current.layout).not.toBeNull());

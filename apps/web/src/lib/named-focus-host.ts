@@ -122,7 +122,10 @@ export function useNamedFocuses({ compilations, legacy, notebookId, notebooks }:
   /** The path of the compilation `id` of this notebook when it is no named Focus: `?focus=<id>` shows it on the 合輯 page. */
   const compilationAt = (id: string) => compilations.listed.find(entry => entry.id === id && !entry.namedFocus)?.path;
 
+  /** Writes the files waiting for their pause now; false when one failed (the controller reports it and drops its row). */
+  const saved = () => compilations.save();
+
   // While either is read, the Focus asked for may be among them: the default stands in, and the one shown last is kept.
-  return { focuses, available: !compilations.loading && !legacy.loading, error: compilations.error, isFile, change, name, rename, remove, relocate, compilationAt, notebookOf };
+  return { focuses, available: !compilations.loading && !legacy.loading, error: compilations.error, isFile, change, name, saved, rename, remove, relocate, compilationAt, notebookOf };
 }
 export type NamedFocuses = ReturnType<typeof useNamedFocuses>;
