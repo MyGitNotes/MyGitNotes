@@ -1,6 +1,6 @@
 import { Tooltip } from '../Tooltip.js';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { AlertTriangle, BookPlus, Check, ExternalLink, FolderInput, LayoutTemplate, ListTree, MoreHorizontal, PencilLine, Trash2 } from 'lucide-react';
+import { AlertTriangle, BookPlus, Check, CornerDownRight, ExternalLink, FolderInput, LayoutTemplate, ListTree, MoreHorizontal, PencilLine, Trash2 } from 'lucide-react';
 import { useTranslation } from '../../lib/i18n/index.js';
 import { NoteExportItems } from '../NoteExportMenu.js';
 import type { LiveToolbarState } from '../live/LiveToolbarControls.js';
@@ -24,6 +24,8 @@ interface NoteActionsMenuProps {
   onAddToOutline?: () => void;
   /** Files the note into a compilation (放進合輯): opens the dialog that lists them. */
   onFileInto?: () => void;
+  /** 接續這張卡: writes a card that continues the note, right after it where a compilation holds it. */
+  onContinue?: () => void;
   /** Moves the note to another folder of its notebook. */
   onMove?: () => void;
   /** Copies the note into its notebook's `.templates/` folder as a template named after it. */
@@ -39,7 +41,7 @@ interface NoteActionsMenuProps {
 }
 
 /** The note editor's "⋯" button: the actions that file the note or take it out of the editor — add it to an outline or a compilation, move it, export or copy it. */
-export function NoteActionsMenu({ path, notebookId, noteLang, title, content, copyState, onCopy, locked, onAddToOutline, onFileInto, onMove, onSaveAsTemplate, liveDraft, liveToolbar, className }: NoteActionsMenuProps) {
+export function NoteActionsMenu({ path, notebookId, noteLang, title, content, copyState, onCopy, locked, onAddToOutline, onFileInto, onContinue, onMove, onSaveAsTemplate, liveDraft, liveToolbar, className }: NoteActionsMenuProps) {
   const { t } = useTranslation();
   const label = t(copyState === 'copied' ? 'editor.noteCopied' : copyState === 'error' ? 'editor.noteCopyFailed' : 'editor.moreActions');
   const Icon = copyState === 'copied' ? Check : copyState === 'error' ? AlertTriangle : MoreHorizontal;
@@ -63,6 +65,12 @@ export function NoteActionsMenu({ path, notebookId, noteLang, title, content, co
             <DropdownMenu.Item onSelect={onFileInto}>
               <BookPlus size={14} aria-hidden='true' />
               <span>{t('filing.action')}</span>
+            </DropdownMenu.Item>
+          )}
+          {onContinue && (
+            <DropdownMenu.Item onSelect={onContinue}>
+              <CornerDownRight size={14} aria-hidden='true' />
+              <span>{t('continue.action')}</span>
             </DropdownMenu.Item>
           )}
           {onMove && (
@@ -99,7 +107,7 @@ export function NoteActionsMenu({ path, notebookId, noteLang, title, content, co
               </DropdownMenu.Item>
             </Tooltip>
           )}
-          {(onAddToOutline || onFileInto || onMove || onSaveAsTemplate || liveDraft?.onRename || openInTab || discard) && <DropdownMenu.Separator />}
+          {(onAddToOutline || onFileInto || onContinue || onMove || onSaveAsTemplate || liveDraft?.onRename || openInTab || discard) && <DropdownMenu.Separator />}
           <NoteExportItems path={path} notebookId={notebookId} noteLang={noteLang} title={title} content={content} onCopy={onCopy} />
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

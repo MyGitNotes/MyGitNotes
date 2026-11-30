@@ -2,7 +2,8 @@ import { Tooltip } from './Tooltip.js';
 import { type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AlertCircle, X } from 'lucide-react';
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import { AlertCircle, CornerDownRight, MoreHorizontal, X } from 'lucide-react';
 import type { BookEntry } from '../lib/book-chapters.js';
 import type { ContentsDragItem } from '../lib/book-contents.js';
 import { moveShortcuts, moveStep, moveTarget, useCompilationMove, useKeptFocus } from '../lib/compilation-move.js';
@@ -27,6 +28,34 @@ export interface BookContentsProps {
   /** The rows that may leave the compilation, by anchor, naming the item each removes; `onRemove` removes it. */
   removable?: ReadonlyMap<string, string>;
   onRemove?: (id: string) => void;
+  /** The note rows whose ⋯ offers 接續這張卡, by anchor, naming the item each continues; `refused` says why it is disabled. */
+  continuing?: { items: ReadonlyMap<string, string>; run: (id: string, title: string) => void; refused?: string; };
+}
+
+/** A note row's ⋯: 接續這張卡, which writes a card right after the row's note, or why the compilation takes none now. */
+function RowMenu({ title, refused, onContinue }: { title: string; refused?: string; onContinue: () => void; }) {
+  const { t } = useTranslation();
+  const label = t('continue.rowMenu', { title });
+  return (
+    <DropdownMenu.Root modal={false}>
+      <Tooltip label={label}>
+        <DropdownMenu.Trigger className='ui-icon-button compilation-book-row-menu' aria-label={label}>
+          <MoreHorizontal size={14} aria-hidden='true' />
+        </DropdownMenu.Trigger>
+      </Tooltip>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content className='focus-menu compilation-insert-menu' align='end' sideOffset={4} collisionPadding={8} onEscapeKeyDown={event => event.stopPropagation()}>
+          <DropdownMenu.Item disabled={Boolean(refused)} onSelect={onContinue}>
+            <CornerDownRight size={14} aria-hidden='true' />
+            <span className='compilation-insert-choice'>
+              <span>{t('continue.action')}</span>
+              {refused && <small>{refused}</small>}
+            </span>
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
 }
 
 /** A movable row and the plain rows it carries: a folder's note sections move with their folder. */
@@ -50,7 +79,7 @@ function contentsGroups(entries: readonly BookEntry[], dragItems: ReadonlyMap<st
  * The contents keep the entry in view visible. Each entry jumps to its section; an orderable entry is dragged by its
  * whole row once the pointer moves (a long press on touch), or moved one place with Alt+Up/Down.
  */
-export function BookContents({ entries, dragItems, active, hasMore, loadingMore, onLoadMore, onJump, addRow = true, chapterTitle = false, removable, onRemove }: BookContentsProps) {
+export function BookContents({ entries, dragItems, active, hasMore, loadingMore, onLoadMore, onJump, addRow = true, chapterTitle = false, removable, onRemove, continuing }: BookContentsProps) {
   const { t } = useTranslation();
   const nav = useRef<HTMLElement>(null);
   const move = useCompilationMove();
@@ -80,6 +109,7 @@ export function BookContents({ entries, dragItems, active, hasMore, loadingMore,
   };
   const jump = (entry: BookEntry, item?: ContentsDragItem) => {
     const removed = onRemove && removable?.get(entry.anchor);
+    const continued = continuing?.items.get(entry.anchor);
     // A heading leaves alone, its items staying in the chapter before; an item leaves the compilation, its note staying where it is.
     const removeLabel = `${t(entry.heading ? 'compilation.removeChapter' : 'compilation.removeItem')}: ${entry.title}`;
     return (
@@ -90,6 +120,7 @@ export function BookContents({ entries, dragItems, active, hasMore, loadingMore,
             {entry.missing && <AlertCircle size={13} role='img' aria-label={t('screen.missing')} />}
           </button>
         </Tooltip>
+        {continued && continuing && <RowMenu title={entry.title} refused={continuing.refused} onContinue={() => continuing.run(continued, entry.title)} />}
         {removed && (
           <Tooltip label={removeLabel}>
             <button type='button' className='ui-icon-button compilation-book-remove' aria-label={removeLabel} onClick={() => onRemove(removed)}>

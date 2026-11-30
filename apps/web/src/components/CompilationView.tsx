@@ -9,6 +9,7 @@ import { useNoteEditing } from '../lib/note-editing.js';
 import { useCompilationActions } from '../lib/compilation-actions.js';
 import { chapterItem, type CompilationInsert, CompilationInsertContext, type InsertAt, type InsertChoice, insertIntoRow, insertionIndex, insertNewNote } from '../lib/compilation-insert.js';
 import { CardComposerContext } from '../lib/card-composer.js';
+import { ContinueHereProvider } from '../lib/filing-actions.js';
 import { isCardBoxRow } from '@mygitnotes/core/compilation-filing';
 import { CompilationEditingProvider, useCompilationEditing } from '../lib/compilation-editing.js';
 import { useOutlineActions } from '../lib/outline-actions.js';
@@ -42,6 +43,7 @@ import { useBoardHost } from './board/useBoardHost.js';
 import { LoadingStatus } from './LoadingStatus.js';
 import { useCompilationAssets, useCompilationItemOpen } from './useCompilationItemOpen.js';
 import { useCompilationCards } from './useCompilationCards.js';
+import { useCompilationContinue } from './useCompilationContinue.js';
 import { compilationNotebookIds } from '../lib/compilation-rows.js';
 import { WorkspaceDialog } from './WorkspaceDialog.js';
 
@@ -255,6 +257,8 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
   };
   // 新增卡片: the 合輯 page's open compilation takes cards written in the composer at the top of its list.
   const cards = useCompilationCards({ row, notebooks, offered: frame === 'page' && writable && !disabled, capture: compilation.capture, finish: slots.finish, current: () => latest.current?.row, change, save: compilation.save, onError: compilation.setError, onSaved: folder => setNotice(t('card.saved', { folder })), open: host.openWritten((note: NoteListItem) => onOpenNote(note)) });
+  // 接續這張卡: a note row's ⋯ and the ⋯ of a note shown here continue in the 合輯 page's open custom compilation, the card opening in the note panel.
+  const continuing = useCompilationContinue({ row, notebooks, page: frame === 'page', writable: writable && !disabled, capture: compilation.capture, finish: slots.finish, current: () => latest.current?.row, change, save: compilation.save, onError: compilation.setError, open: host.openWritten((note: NoteListItem) => onOpenNote(note)) });
   const insertChoices = (current: CompilationRow): InsertChoice[] => {
     const choices: InsertChoice[] = current.kind === 'custom' ? [...canCreateInPlace(current) ? ['note' as const] : [], 'existing', 'chapter', 'asset'] : canCreateInPlace(current) || actions.createNote ? ['note'] : [];
     if (!cards.offered) return choices;
@@ -402,7 +406,9 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
                   {/* eslint-disable-next-line react/refs -- The insert controls read the latest row from a ref only when a menu choice runs, never while rendering. */}
                   <CompilationInsertContext.Provider value={insert?.choices.length ? insert : undefined}>
                     <CardComposerContext.Provider value={cards.value}>
-                      <DisplayForVisitContext.Provider value={frame === 'page'}>{view(row)}</DisplayForVisitContext.Provider>
+                      <ContinueHereProvider value={continuing}>
+                        <DisplayForVisitContext.Provider value={frame === 'page'}>{view(row)}</DisplayForVisitContext.Provider>
+                      </ContinueHereProvider>
                     </CardComposerContext.Provider>
                   </CompilationInsertContext.Provider>
                 </CompilationMoveContext.Provider>
