@@ -9,9 +9,10 @@ import { PhoneNotesProvider } from '../../lib/phone-notes.js';
 import type { NoteItem } from '../../lib/types.js';
 import { forgetCheckedIn, type LiveNoteEditing, takeLiveEditRequest } from '../../lib/live-api.js';
 import { MentionLinksScope, useMentionLinks } from '../../lib/mention-links.js';
+import { OutlineActionsProvider, type OutlineInsertionRequest } from '../../lib/outline-actions.js';
 import { NoteEditor, type NoteEditorProps } from '../NoteEditor.js';
 
-/* 加連結 into a note the built-in collab editor shows: the edit goes into the live text, through the collab editor. */
+/* 加連結 and 加入大綱 into a note the built-in collab editor shows: the edit goes into the live text, through the collab editor. */
 
 interface FakeConfig {
   document: Y.Doc;
@@ -136,4 +137,27 @@ it('keeps the message, writing nothing, when the live text cannot be written (it
   sync(seed);
   await waitFor(() => expect(errors).toEqual(['This note cannot be written now, so no link was added.']));
   expect(shared().toString()).toBe(seed);
+});
+
+it('adds the link 加入大綱 asked for at the end of the live text once the document is synced, refusing nothing while it syncs', async () => {
+  const outlineError = vi.fn();
+  const request: OutlineInsertionRequest = { id: 1, destination: { notebookId: note.notebookId, path: note.path }, source: { notebookId: note.notebookId, path: 'notes/life/source.md', title: 'Source' } };
+  let claimed = false;
+  render(
+    <OutlineActionsProvider value={{ add: () => {}, canAdd: () => true, pending: claimed ? null : request, cancel: () => {}, error: outlineError, consume: () => !claimed && (claimed = true) }}>
+      <PhoneNotesProvider value={{ back: () => {}, changesCount: 0 }}>
+        <PanelProvider>
+          <NoteEditor {...{ note, frame: 'pane', active: true, statuses: [], autoSave: true, onSave: async () => note, onRestoreFile: async () => null, branch: 'main', draftScope: 'src:main', onClose: () => {}, live } as NoteEditorProps} />
+        </PanelProvider>
+      </PhoneNotesProvider>
+    </OutlineActionsProvider>,
+  );
+  await act(async () => {});
+  await waitFor(() => expect(fake.providers.length).toBe(1));
+  await act(async () => void await new Promise(resolve => setTimeout(resolve, 600)));
+  expect(outlineError).not.toHaveBeenCalled();
+  const seed = '---\ntitle: Alpha\n---\n\n# Alpha\n\nBody.\n';
+  sync(seed);
+  await waitFor(() => expect(shared().toString()).toBe(`${seed}\n- [Source](source.md)\n`));
+  expect(outlineError).not.toHaveBeenCalled();
 });

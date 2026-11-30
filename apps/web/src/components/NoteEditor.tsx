@@ -344,10 +344,9 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
       collabEditorRef.current?.insert(text, at === undefined ? at : at + start, to === undefined ? to : to + start);
     },
   });
-  const awaitingRecovery = useOutlineInsertion(note, session, directWriter);
-  // 加連結 edits the live text in the collab editor once the note is checked out and its text synced; a note framed in
-  // another live editor, or checked in to one, is not written here.
-  const mentionState = (): EditorWriteState => {
+  // 加入大綱 and 加連結 edit the live text in the collab editor once the note is checked out and its text synced; a note
+  // framed in another live editor, or checked in to one, is not written here.
+  const writeStateNow = (): EditorWriteState => {
     if (givenReadOnly || (live && live.editor.kind !== 'builtin' && liveEdit.active)) return { kind: 'readOnly' };
     if (collabShown) {
       if (!shared?.online) return { kind: 'wait' };
@@ -356,7 +355,9 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
     if (liveEdit.editorShown || !session.ready || session.recoveredDraft) return { kind: 'wait' };
     return readOnly || session.locked ? { kind: 'readOnly' } : { kind: 'write', content: session.content };
   };
-  useMentionLinking(note, mentionState(), collabShown ? collabWriter : directWriter);
+  const writeState = writeStateNow(), bodyEditor = collabShown ? collabWriter : directWriter;
+  const awaitingRecovery = useOutlineInsertion(note, writeState, bodyEditor, Boolean(session.recoveredDraft));
+  useMentionLinking(note, writeState, bodyEditor);
   // The toolbar's Edit on a phone, or for a live note that is not checked out, its 編輯.
   const phoneEditing = phone && directShown && !session.locked ? { editing, onEdit: () => setEditing(true), onDone: finishEditing } : liveEdit.edit ? { editing: false, onEdit: liveEdit.edit, onDone: liveEdit.edit } : undefined;
   // On a phone a double tap on the text does what Edit does. The direct editor turns writable with the caret where the
