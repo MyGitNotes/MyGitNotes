@@ -1,4 +1,4 @@
-import { isCompilationItem } from '@mygitnotes/core/compilation';
+import { isCompilationItem, nestedItemShows } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { nestedCompilation, type NestingLevel } from '../../lib/nested-compilation.js';
 import { boardMathText } from '../../lib/board/math-text.js';
@@ -61,8 +61,8 @@ export function cardView(card: PlacedCard, sources: CardSources): CardView {
   const note = sources.noteAt(item.notebookId, item.path);
   if (!note) return { ...base, title: lastSegment(item.path).replace(/\.md$/, ''), loading: sources.loading, missing: !sources.loading };
   const dot = note.status ? sources.dotClass(note.status) : undefined;
-  // A compilation item names the compilation, its display and its count; its YAML is no excerpt.
-  if (isCompilationItem(item)) return { ...base, note, title: boardMathText(note.title) || lastSegment(item.path), nested: { parsed: nestedCompilation(note, sources.notebooks) }, loading: typeof note.content !== 'string' };
+  // A compilation item names the compilation, its display and its count (only its display on a nested board); its YAML is no excerpt.
+  if (isCompilationItem(item)) return { ...base, note, title: boardMathText(note.title) || lastSegment(item.path), nested: { parsed: nestedCompilation(note, sources.notebooks), reference: nestedItemShows(sources.nesting) === 'reference' }, loading: typeof note.content !== 'string' };
   const { title, excerpt } = preview(note);
   if (item.anchor) return { ...base, note, ...(dot ? { dot } : {}), title, excerpt: boardMathText(itemSection(item, note)?.heading ?? item.anchor) };
   return { ...base, note, ...(dot ? { dot } : {}), title: title || lastSegment(item.path), excerpt, loading: typeof note.content !== 'string' };

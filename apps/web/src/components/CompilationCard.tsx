@@ -2,7 +2,7 @@ import { Tooltip } from './Tooltip.js';
 import { type KeyboardEvent, type ReactNode, useMemo, useState } from 'react';
 import type { useSortable } from '@dnd-kit/sortable';
 import { ExternalLink, FileText, Folder, Image as ImageIcon, Play, Youtube } from 'lucide-react';
-import { type CompilationItem, type CompilationRow, isCompilationItem, isFileItem } from '@mygitnotes/core/compilation';
+import { type CompilationItem, type CompilationRow, isCompilationItem, isFileItem, nestedItemShows } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import type { AssetItem, NotebookConfig } from '../lib/types.js';
 import { itemSection, noteSummary, wholeNoteItem } from '../lib/compilation-content.js';
@@ -132,7 +132,7 @@ export function CompilationCard({ item, view, controls, drag, loading = false, .
         )}
       </header>
       <div className='screen-card-content' tabIndex={0} aria-label={title}>
-        {nested ? <NestedSummary parsed={nestedCompilation(nested, content.notebooks)} /> : note ? reading : item.kind === 'folder' && !outside
+        {nested ? <NestedSummary parsed={nestedCompilation(nested, content.notebooks)} reference={nestedItemShows(content.nesting) === 'reference'} /> : note ? reading : item.kind === 'folder' && !outside
           ? (
             <div className='screen-folder-list'>
               {folderNotes.error && <p role='alert' className='screen-missing'>{folderNotes.error}</p>}

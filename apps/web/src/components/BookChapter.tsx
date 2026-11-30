@@ -1,13 +1,14 @@
 import { Tooltip } from './Tooltip.js';
 import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import { ExternalLink, FileText, Pencil, Play } from 'lucide-react';
-import { type CompilationItem, isCompilationItem } from '@mygitnotes/core/compilation';
+import { type CompilationItem, isCompilationItem, nestedItemShows } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import type { BookChapter as Chapter, BookEntry } from '../lib/book-chapters.js';
 import { BOOK_SCOPE_ALL, BookScopeProvider, isScopePage, scopeShows, useBookScope } from '../lib/book-scope-context.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { BookFolder } from './BookFolder.js';
 import { BookNested } from './BookNested.js';
+import { NestedReference } from './NestedCompilation.js';
 import { BookSection } from './BookSection.js';
 import { InsertGap } from './CompilationInsert.js';
 import type { CompilationAsset } from './CompilationCard.js';
@@ -176,8 +177,10 @@ export function BookChapter(props: BookChapterProps) {
   const scope = useBookScope();
   const { item, note, asset, title, anchor } = chapter;
   if (item.kind === 'heading') return <HeadingChapter {...props} />;
-  // A compilation item expands in place, one level: its items are drawn as this book draws items.
-  if (isCompilationItem(item) && note && level < 4) {
+  // In a book that is itself nested (a tab in a Focus pane), a compilation item is a reference that opens it.
+  const reference = isCompilationItem(item) && !chapter.missing && nestedItemShows(props.nesting) === 'reference';
+  // Elsewhere a compilation item expands in place, one level: its items are drawn as this book draws items.
+  if (isCompilationItem(item) && note && level < 4 && !reference) {
     return <BookNested chapter={{ ...chapter, note }} nesting={props.nesting + 1} level={level as 2 | 3} notebooks={props.notebooks ?? []} folders={props.folders ?? []} assets={assets} onOpen={onOpen} onEntries={onEntries} renderItem={(inner, at, report) => <BookChapter {...props} chapter={inner} level={at} onEntries={report} />} />;
   }
   // A folder stays mounted outside the scope, so the contents keep its notes.
@@ -187,6 +190,7 @@ export function BookChapter(props: BookChapterProps) {
   }
   if (!scopeShows(scope, anchor)) return null;
   const page = isScopePage(scope, anchor);
+  if (reference) return <NestedReference anchor={anchor} title={title} level={level} page={page} onOpen={() => onOpen(item, note)} />;
   if (item.kind === 'note' && note && item.anchor) return <AnchoredChapter chapter={chapter} level={level} page={page} writable={writable} onOpen={onOpen} />;
   if (item.kind === 'note' && note) {
     return <BookSection anchor={anchor} slot={item.id} level={level} page={page} note={note} writable={writable} onOpenZoom={() => onOpen(item, note)} onLiveTitle={onLiveTitle} />;

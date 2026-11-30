@@ -24,8 +24,9 @@ export interface CardView {
   notebook?: MarkedNotebook;
   missing: boolean;
   loading: boolean;
-  /** A compilation item: its file as read from the note, for the display and count the card names instead of an excerpt. */
-  nested?: { parsed: ParsedCompilation | undefined; };
+  /** A compilation item: its file as read from the note, for the display and count the card names instead of an excerpt; a `reference` on
+   * a nested board names its display alone. */
+  nested?: { parsed: ParsedCompilation | undefined; reference: boolean; };
 }
 
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i;
@@ -58,7 +59,7 @@ export const BoardCard = memo(function BoardCard({ card, view, originX, originY,
         <span className='board-card-title'>{view.title}</span>
       </span>
       {thumbnail && <img className='board-card-thumbnail' src={thumbnail} alt='' loading='lazy' />}
-      {view.missing ? <span className='board-card-excerpt board-card-missing'>{t('board.missing')}</span> : item.kind === 'folder' ? <FolderCount item={item} /> : view.nested ? <NestedSummary parsed={view.nested.parsed} className='board-card-excerpt' /> : view.excerpt ? <span className='board-card-excerpt'>{view.excerpt}</span> : view.loading ? <span className='board-card-excerpt'>{t('notes.loading')}</span> : null}
+      {view.missing ? <span className='board-card-excerpt board-card-missing'>{t('board.missing')}</span> : item.kind === 'folder' ? <FolderCount item={item} /> : view.nested ? <NestedSummary parsed={view.nested.parsed} reference={view.nested.reference} className='board-card-excerpt' /> : view.excerpt ? <span className='board-card-excerpt'>{view.excerpt}</span> : view.loading ? <span className='board-card-excerpt'>{t('notes.loading')}</span> : null}
       {view.notebook && <span className='board-card-notebook' aria-hidden='true'>{hasNotebookMark(view.notebook) ? <NotebookMark notebook={view.notebook} size='tab' /> : <span className='board-card-initial'>{notebookInitial(view.notebook.title)}</span>}</span>}
     </button>
   );

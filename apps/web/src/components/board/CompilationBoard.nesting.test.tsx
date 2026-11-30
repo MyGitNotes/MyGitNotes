@@ -31,8 +31,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('draws a compilation item as one card: its title, the display it opens in and its count, no YAML excerpt', async () => {
-  openBoard({ path: BOARD, notebookId: 'thesis', raw, notes: [...thesisNotes, music, plan], members });
+it('draws a compilation item as one card: its title, the display it opens in and its count, no YAML excerpt (level 0)', async () => {
+  openBoard({ path: BOARD, notebookId: 'thesis', raw, notes: [...thesisNotes, music, plan], members, view: { frame: 'zoom', sidePanel } });
   await waitFor(() => expect(card('c1')).toHaveTextContent('3 items'));
   expect(card('c1').querySelector('.board-card-title')).toHaveTextContent('音樂板');
   expect(card('c1').querySelector('.screen-nested-summary')).toHaveAttribute('data-display', 'medium');
@@ -41,6 +41,19 @@ it('draws a compilation item as one card: its title, the display it opens in and
   expect(card('c2').querySelector('.screen-nested-summary')).toHaveAttribute('data-display', 'book');
   expect(card('c2')).toHaveTextContent('Book2 items');
   expect(card('n1').querySelector('.screen-nested-summary')).toBeNull();
+});
+
+// Owner decision 10 (2026-11-30): a board in a Focus pane is a nested level, so its compilation items are reference cards naming them and
+// their display, reading none of what they hold.
+it('draws a compilation item of a board in a Focus pane (level 1) as a reference card: its title and display, no count', async () => {
+  openBoard({ path: BOARD, notebookId: 'thesis', raw, notes: [...thesisNotes, music, plan], members });
+  await waitFor(() => expect(card('c1').querySelector('.screen-nested-summary')).toHaveAttribute('data-display', 'medium'));
+  for (const key of ['c1', 'c2']) expect(card(key).querySelector('.screen-nested-summary')).toHaveAttribute('data-reference', '');
+  expect(card('c1').querySelector('.board-card-title')).toHaveTextContent('音樂板');
+  expect(card('c1')).not.toHaveTextContent('items');
+  expect(card('c2').querySelector('.screen-nested-summary')).toHaveTextContent(/^Book$/);
+  fireEvent.click(card('c2'));
+  expect(onOpenNote).toHaveBeenCalledWith(expect.objectContaining({ path: 'notes/thesis/plan.compilation.yml' }), undefined);
 });
 
 it('opens a compilation card as the compilation, never as a note in the side panel', async () => {

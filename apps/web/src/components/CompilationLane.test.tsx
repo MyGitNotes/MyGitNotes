@@ -500,6 +500,28 @@ it('shows a compilation item as one card naming it, its display and its count, w
   expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ path: inner.path }), expect.objectContaining({ title: 'Inner' }));
 });
 
+// Owner decision 10 (2026-11-30): a compilation tab in a Focus pane is a nested level, so a compilation among its items is a reference
+// card naming it and its display; it reads nothing of what that compilation holds, not even its count.
+it('shows a compilation item of a lane in a Focus pane (level 1) as a reference card naming it and its display, reading none of its members', async () => {
+  const inner = { id: 'inner', path: 'notes/nb1/inner.compilation.yml', notebookId: 'nb1', title: 'Inner', content: 'version: 1\nid: inner\ntitle: Inner\narrangement: lane\nsize: medium\nsource: { kind: tag, tag: music }\n', tags: [], metadata: {} };
+  const requests = vi.fn(async (_input: string) => Response.json({ revision: REVISION, notes: [{ id: 'a', path: 'notes/nb1/a.md', notebookId: 'nb1', title: 'Note A', content: 'Body of A', tags: [], metadata: {} }, inner] }));
+  vi.stubGlobal('fetch', requests);
+  const onOpen = vi.fn();
+  const nested = { ...two, items: [itemA, { id: 'nest', kind: 'note' as const, notebookId: 'nb1', path: inner.path }] };
+  const view = render(lane({ row: nested, nesting: 1, onOpen }), { wrapper });
+  await waitFor(() => expect(card('nest').querySelector('.screen-nested-summary')).toHaveAttribute('data-display', 'medium'));
+  expect(card('nest').querySelector('.screen-nested-summary')).toHaveAttribute('data-reference', '');
+  expect(card('nest').querySelector('.screen-nested-summary')).toHaveTextContent(/^Medium$/);
+  expect(requests.mock.calls.some(([url]) => String(url).includes('select=paths'))).toBe(false);
+  fireEvent.click(within(card('nest')).getByRole('button', { name: 'Inner' }));
+  expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ path: inner.path }), expect.objectContaining({ title: 'Inner' }));
+  view.unmount();
+  // At level 0 (zoom, until the 合輯 page) the same card counts its members.
+  render(lane({ row: nested, nesting: 0 }), { wrapper });
+  await waitFor(() => expect(requests.mock.calls.some(([url]) => String(url).includes('select=paths'))).toBe(true));
+  expect(card('nest').querySelector('.screen-nested-summary')).not.toHaveAttribute('data-reference');
+});
+
 it('shows a component block on a card as its chip and children, and runs no frame there even where the deployment runs components', async () => {
   publishMdxComponents({ on: true, revision: 'r1' });
   const content = 'import Chart from \'./components/Chart.tsx\'\n\n<Chart title="π">\nUnder the **chart**.\n</Chart>\n\n## Later\n\n<Chart title="e" />\n';

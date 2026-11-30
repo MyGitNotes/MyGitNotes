@@ -114,6 +114,29 @@ it("shows the nested compilation's compilation items as references that open the
   expect(onOpen).toHaveBeenLastCalledWith(expect.objectContaining({ path: 'notes/nb1/inner.compilation.yml' }), expect.objectContaining({ title: 'Inner' }));
 });
 
+// Owner decision 10 (2026-11-30): a compilation tab in a Focus pane counts as a nested level, so its compilation items are references that
+// open them; the same book at level 0 (zoom, until the 合輯 page) still reads them as chapters (above).
+it('reads the compilation items of a book in a Focus pane (level 1) as references that open them, never as chapters of their items', async () => {
+  const onOpen = vi.fn();
+  render(book({ nesting: 1, focusPane: { active: true }, onOpen }), { wrapper });
+  await waitFor(() => expect(chapters()).toHaveLength(1));
+  const [first] = chapters();
+  expect(first).toHaveClass('compilation-book-reference');
+  expect(first).toHaveAttribute('data-kind', 'compilation');
+  expect(headings(first, 2)).toEqual(['Inner']);
+  expect(document.querySelector('.compilation-book-nested')).toBeNull();
+  expect(screen.queryByText('The body of note B.')).toBeNull();
+  fireEvent.click(within(first).getByRole('button', { name: 'Open this compilation: Inner' }));
+  expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ path: 'notes/nb1/inner.compilation.yml' }), expect.objectContaining({ title: 'Inner' }));
+  // Inside a chapter it is a book section naming it; the contents list it without its items.
+  fireEvent.click(nextSection());
+  await waitFor(() => expect(headings(chapters()[0], 2)).toEqual(['Part one']));
+  expect(headings(chapters()[0], 3)).toEqual(['Note A', 'Inner']);
+  expect(within(chapters()[0]).queryAllByRole('heading', { level: 4 })).toEqual([]);
+  fireEvent.click(screen.getByRole('button', { name: 'Show contents' }));
+  expect(within(within(screen.getByRole('dialog', { name: 'Contents' })).getByRole('navigation', { name: 'Contents' })).getAllByRole('listitem').map(entry => [entry.textContent, entry.getAttribute('data-level')])).toEqual([['Inner', '0'], ['Part one', '0'], ['Note A', '1'], ['Inner', '1']]);
+});
+
 it('reads a nested compilation whose default display is Focus as a book, never as panes or as its YAML', async () => {
   render(book({ row: { ...row, items: [nest('only')] } }), { wrapper });
   await waitFor(() => expect(headings(chapters()[0], 3)).toEqual(['Note B', 'Part']));
