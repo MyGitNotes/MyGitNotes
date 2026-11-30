@@ -3,8 +3,7 @@ import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import type { NoteFilters } from '@mygitnotes/core/note-filters';
-import type { FilterControls } from '../lib/filter-controls.js';
+import type { FilterControls, ListFilters } from '../lib/filter-controls.js';
 import { I18nProvider } from '../lib/i18n/index.js';
 import { FilterChips } from './FilterChips.js';
 
@@ -14,7 +13,7 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-const controls = (value: Partial<NoteFilters> = {}, extra: Partial<FilterControls> = {}): FilterControls => ({ value: { kind: 'note', notebookId: 'life', folders: [], descendants: true, tags: [], tagMode: 'any', q: '', status: null, showHidden: false, ...value }, neighbors: false, notebooks: [{ id: 'life', title: 'Life', root: 'notes/life/' }], folders: [], tags: [], statuses: [], count: 1, onChange: vi.fn(), allNotebooks: false, onAllNotebooksChange: vi.fn(), onClear: vi.fn(), ...extra });
+const controls = (value: Partial<ListFilters> = {}, extra: Partial<FilterControls> = {}): FilterControls => ({ value: { kind: 'note', notebookId: 'life', folders: [], descendants: true, tags: [], tagMode: 'any', q: '', status: null, showHidden: false, ...value }, neighbors: false, notebooks: [{ id: 'life', title: 'Life', root: 'notes/life/' }], folders: [], tags: [], statuses: [], count: 1, onChange: vi.fn(), allNotebooks: false, onAllNotebooksChange: vi.fn(), onClear: vi.fn(), ...extra });
 const chips = (filters: FilterControls, onAdd = vi.fn()) => {
   render(createElement(I18nProvider, null, createElement(FilterChips, { filters, onAdd })));
   return onAdd;
@@ -37,10 +36,10 @@ it('shows the notebook as context, and each folder, status, tag and the search a
   expect(filters.onChange).toHaveBeenCalledWith({ q: '' });
 });
 
-it('shows outlines and compilations, and every notebook, as chips that can be taken off', () => {
-  const filters = controls({ kind: 'compilation' }, { allNotebooks: true });
+it('shows outlines, and every notebook, as chips that can be taken off', () => {
+  const filters = controls({ kind: 'outline' }, { allNotebooks: true });
   chips(filters);
-  fireEvent.click(screen.getByRole('button', { name: 'Remove Compilations' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Outlines' }));
   expect(filters.onChange).toHaveBeenCalledWith({ kind: 'note' });
   fireEvent.click(screen.getByRole('button', { name: 'Remove All notebooks' }));
   expect(filters.onAllNotebooksChange).toHaveBeenCalledWith(false);

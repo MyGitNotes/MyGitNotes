@@ -117,7 +117,6 @@ interface Params {
   handleUpdateNoteStatus: ReturnType<typeof useNoteRestoration>['handleUpdateNoteStatus'];
   noteMove: ReturnType<typeof useNoteMove>;
   createNote: ReturnType<typeof useCreateNote>['createNote'];
-  createUntitledCompilation: () => Promise<void>;
   openFileManager: ReturnType<typeof useFileNavigation>['openFileManager'];
   beforeFileChange: ReturnType<typeof useFileNavigation>['beforeFileChange'];
   /** What a phone's pull on the list runs: the latest Git state, through the app's own refresh and pull (`pullLatest`). */
@@ -128,7 +127,7 @@ interface Params {
 }
 
 /** The Notes page's views: its browse region (the list or board with its notices), the folders and filters beside it, a phone's screens and the three columns. */
-export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, remote, loading, folders, foldersLoading, actionError, refreshWorkspace, refreshDocuments, staleNotice, readNoteForChange, notebookGroups, unavailableNotebooks, route, activeTab, selectedNotebookId, selectedNotebook, selectedFolder, folderRoot, showHidden, canWrite, canWriteFiles, filtersOpen, setFiltersOpen, navigation, facets, browse, sort, selection, tags, bulkToolbar, noteFocus, activeNotePath, columns, notesColumns, presentation, board, noteSearch, focusNoteSearch, notebookAppearance, handleOpenNote, openFromBrowse, handleDeleteNote, handleUpdateNoteStatus, noteMove, createNote, createUntitledCompilation, openFileManager, beforeFileChange, navigationDisabled, setShortcutMode, pullLatest }: Params) {
+export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, remote, loading, folders, foldersLoading, actionError, refreshWorkspace, refreshDocuments, staleNotice, readNoteForChange, notebookGroups, unavailableNotebooks, route, activeTab, selectedNotebookId, selectedNotebook, selectedFolder, folderRoot, showHidden, canWrite, canWriteFiles, filtersOpen, setFiltersOpen, navigation, facets, browse, sort, selection, tags, bulkToolbar, noteFocus, activeNotePath, columns, notesColumns, presentation, board, noteSearch, focusNoteSearch, notebookAppearance, handleOpenNote, openFromBrowse, handleDeleteNote, handleUpdateNoteStatus, noteMove, createNote, openFileManager, beforeFileChange, navigationDisabled, setShortcutMode, pullLatest }: Params) {
   const { changeFilters, setActiveTab, resourceNavigationBusy, notebookSwitchBusy, setSelectedNotebookId, setSelectedFolder, setViewMode, setGroupByFolder } = navigation;
   const { facetsQuery, notebookFacets, notebookStatuses, workspaceTagNames, searchQuery, viewMode, folderless } = facets;
   const { folderIndex, baseQuery, listResult, displayedNotes, filterProps, immediateSubfolders, breadcrumbs, indexLookup, highlightQuery, groupable, groupedByFolder } = browse;
@@ -149,13 +148,9 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
   /** Whether the folders show beside the list (the notebooks column, or a phone's drawer while the path line names the folder), so the list keeps only the folder's index. */
   const folderTree = !phone || layout.path;
   const openFilters = () => setPhoneFilterOpen(true);
-  // An outline or compilation list offers its own kind; every kind starts at the notebook root, moved from its editor.
-  const newKind = route.kind === 'outline' || route.kind === 'compilation' ? route.kind : 'note';
-  const createNewKind = () => {
-    if (newKind === 'outline') void createNote({ kind: 'outline' });
-    else if (newKind === 'compilation') void createUntitledCompilation();
-    else void createNote();
-  };
+  // An outline list offers outlines; every kind starts at the notebook root, moved from its editor.
+  const newKind = route.kind;
+  const createNewKind = () => void createNote(newKind === 'outline' ? { kind: 'outline' } : undefined);
   // The index names its folder, or the notebook at its root, so it reads as that folder's page rather than a note called "Index".
   const indexFolderName = selectedFolder ? breadcrumbs[breadcrumbs.length - 1].name : config?.notebooks.find(nb => nb.id === selectedNotebookId)?.title ?? '';
   // Held here, not in the list, so a folder stays collapsed when switching views.
@@ -268,7 +263,7 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
   );
   /** A phone's list screen: beside a Focus the path line over the list, and the list. */
   const phoneList = (withPath: boolean) => {
-    const path = browsePath({ kind: route.kind, notebookTitle: selectedNotebook?.title ?? '', breadcrumbs, labels: { outline: t('outline.list'), compilations: t('sidebar.compilations') } });
+    const path = browsePath({ kind: route.kind, notebookTitle: selectedNotebook?.title ?? '', breadcrumbs, labels: { outline: t('outline.list') } });
     const count = filterProps.count;
     return (
       <PhoneBrowseList
@@ -299,7 +294,7 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
     // Column 1: every notebook, the open one unfolded into its folders, outlines and compilations, or the rail of their initials.
     const notebookColumn = <NotebookColumn mode={columns.layout.notebooks} columnId={NOTEBOOK_COLUMN_ID} notebooks={config?.notebooks || []} groups={notebookGroups} unavailableNotebooks={unavailableNotebooks} selectedNotebookId={selectedNotebookId} onSelectNotebook={id => void setSelectedNotebookId(id)} switchDisabled={loading || resourceNavigationBusy || notebookSwitchBusy} counts={facetsQuery.facets ? Object.fromEntries(Object.entries(facetsQuery.facets).map(([id, facet]) => [id, facet.total])) : undefined} current={selectedNotebook && <NotebookTree notebook={selectedNotebook} filters={filterProps} facets={facetsQuery.facets} folders={folders} foldersLoading={foldersLoading} foldersWritable={canWriteFiles} selectedFolder={selectedFolder} onSelectFolder={setSelectedFolder} onManageFiles={openFileManager} beforeFolderChange={beforeFolderChange} onFoldersChanged={onFoldersChanged} onDropNote={dropNoteOnFolder} expanded={foldedTree !== selectedNotebookId} onToggleExpanded={() => setFoldedTree(folded => folded === selectedNotebookId ? null : selectedNotebookId)} onContextMenu={event => notebookAppearance.onContextMenu(event, selectedNotebookId)} />} query={searchQuery} onQueryChange={value => changeFilters({ q: value })} searchRef={notesColumns ? noteSearch : undefined} onOpenSearch={focusNoteSearch} kind={route.kind} onSelectKind={kind => changeFilters({ kind, folders: [] })} onNotebookContextMenu={notebookAppearance.onContextMenu} />;
     // Column 2: where the list is, its view switch and fold toggle, the Status, Tags and Sort buttons, and the list or board.
-    const listPath = route.kind === 'outline' ? [t('outline.list')] : route.kind === 'compilation' ? [t('sidebar.compilations')] : breadcrumbs.filter(segment => segment.path !== null).map(segment => segment.name);
+    const listPath = route.kind === 'outline' ? [t('outline.list')] : breadcrumbs.filter(segment => segment.path !== null).map(segment => segment.name);
     // The root choice is named after the notebook: beside the rail the picker stands for the whole path.
     const folderChoices: FolderChoice[] = [{ value: '', label: config?.notebooks.find(nb => nb.id === selectedNotebookId)?.title ?? t('browse.allFolders') }, ...folders.filter(folder => folder.notebookId === selectedNotebookId).map(folder => ({ value: folder.path, label: folder.path })).sort((a, b) => a.value.localeCompare(b.value))];
     const listColumn = (

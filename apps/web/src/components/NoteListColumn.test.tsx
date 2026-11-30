@@ -2,9 +2,8 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import type { NoteFilters } from '@mygitnotes/core/note-filters';
 import type { NotebookFacets } from '@mygitnotes/core/note-query';
-import type { FilterControls } from '../lib/filter-controls.js';
+import type { FilterControls, ListFilters } from '../lib/filter-controls.js';
 import { I18nProvider } from '../lib/i18n/index.js';
 import { listFacets } from '../lib/list-facets.js';
 import { NoteListColumn, type NoteListColumnProps } from './NoteListColumn.js';
@@ -21,7 +20,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function controls(value: Partial<NoteFilters> = {}, onChange: FilterControls['onChange'] = () => {}, extra: Partial<FilterControls> = {}): FilterControls {
+function controls(value: Partial<ListFilters> = {}, onChange: FilterControls['onChange'] = () => {}, extra: Partial<FilterControls> = {}): FilterControls {
   return { value: { kind: 'note', notebookId: 'life', folders: [], descendants: true, tags: [], tagMode: 'any', q: '', status: null, showHidden: false, ...value }, neighbors: false, notebooks: [{ id: 'life', title: 'Life', root: 'notes/life', statuses: ['todo', 'done'] }], folders: [], tags: ['work', 'play', 'music'], statuses: ['todo', 'done'], count: 7, onChange, allNotebooks: false, onAllNotebooksChange: () => {}, onClear: () => {}, ...extra };
 }
 

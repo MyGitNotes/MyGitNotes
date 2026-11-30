@@ -5,8 +5,7 @@ import path from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import type { NoteFilters } from '@mygitnotes/core/note-filters';
-import type { FilterControls } from '../lib/filter-controls.js';
+import type { FilterControls, ListFilters } from '../lib/filter-controls.js';
 import { I18nProvider } from '../lib/i18n/index.js';
 import type { BrowsePresentation } from '../lib/browse-columns.js';
 import { ListFilterButtons, type ListFilterButtonsProps } from './ListFilterButtons.js';
@@ -202,7 +201,7 @@ it('lists the notebook’s templates in the New menu, then Manage templates', as
 });
 
 function sortButtons(props: Partial<ListFilterButtonsProps>) {
-  const filters: FilterControls = { value: { kind: 'note', notebookId: 'life', folders: [], descendants: true, tags: [], tagMode: 'any', q: '', status: null, showHidden: false } as NoteFilters, neighbors: false, notebooks, folders: [], tags: [], statuses: [], count: 0, onChange: () => {}, allNotebooks: false, onAllNotebooksChange: () => {}, onClear: () => {} };
+  const filters: FilterControls = { value: { kind: 'note', notebookId: 'life', folders: [], descendants: true, tags: [], tagMode: 'any', q: '', status: null, showHidden: false } as ListFilters, neighbors: false, notebooks, folders: [], tags: [], statuses: [], count: 0, onChange: () => {}, allNotebooks: false, onAllNotebooksChange: () => {}, onClear: () => {} };
   const all: ListFilterButtonsProps = { filters, counts: { total: 0, statuses: {}, tags: {} } as never, notebookId: 'life', sortField: 'updated', sortOrder: 'desc', onSortChange: () => {}, sortable: true, showHidden: false, hiddenNoteCount: 0, onShowHiddenChange: () => {}, ...props };
   return (
     <I18nProvider>

@@ -1,9 +1,12 @@
 import type { NoteFilters } from '@mygitnotes/core/note-filters';
 import type { FolderItem, NotebookConfig } from './types.js';
 
+/** The Notes list's filters: it lists notes or outlines; compilations are listed on the 合輯 page. */
+export type ListFilters = Omit<NoteFilters, 'kind'> & { kind?: 'note' | 'outline'; };
+
 export interface FilterControls {
   /** `value.notebookId` is the query scope: `'all'` while `allNotebooks` is on. */
-  value: NoteFilters;
+  value: ListFilters;
   neighbors: boolean;
   notebooks: NotebookConfig[];
   folders: FolderItem[];
@@ -11,7 +14,7 @@ export interface FilterControls {
   statuses: string[];
   /** Matching notes, or null while the count is still being answered. */
   count: number | null;
-  onChange: (patch: Partial<NoteFilters> & { neighbors?: boolean; }) => void;
+  onChange: (patch: Partial<ListFilters> & { neighbors?: boolean; }) => void;
   allNotebooks: boolean;
   onAllNotebooksChange: (value: boolean) => void;
   onClear: () => void;

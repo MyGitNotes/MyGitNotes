@@ -1020,7 +1020,6 @@ export const zhTW: Record<TranslationKey, string> = {
   'header.newMenu': '新增選單',
   'compilation.new': '新增合輯',
   'compilation.untitled': '未命名合輯',
-  'compilation.create': '建立合輯筆記',
   'header.searchPlaceholder': '搜尋筆記、標籤、內文...',
   'header.clearSearch': '清除搜尋',
   'header.newNote': '新增筆記',

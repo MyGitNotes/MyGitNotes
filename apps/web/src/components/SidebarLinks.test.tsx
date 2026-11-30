@@ -5,9 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { History } from 'lucide-react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import type { NoteFilters } from '@mygitnotes/core/note-filters';
 import type { NotebookFacets } from '@mygitnotes/core/note-query';
-import type { FilterControls } from '../lib/filter-controls.js';
+import type { FilterControls, ListFilters } from '../lib/filter-controls.js';
 import { I18nProvider } from '../lib/i18n/index.js';
 import { type WebFeature, WebFeaturesProvider } from '../lib/web-features.js';
 import { PhoneFilterSheet } from './PhoneListBar.js';
@@ -16,7 +15,7 @@ import { NotebookColumn } from './NotebookColumn.js';
 
 const kind = { total: 0, statuses: {}, tags: {} };
 const facets: Record<string, NotebookFacets> = { life: { total: 7, hidden: 0, statuses: { todo: 3 }, tags: { work: 2 }, directories: {}, outlines: kind, compilations: kind } };
-const filters: FilterControls = { value: { kind: 'note', notebookId: 'life', folders: [], descendants: true, tags: [], tagMode: 'any', q: '', status: null, showHidden: false } as NoteFilters, neighbors: false, notebooks: [{ id: 'life', title: 'Life', root: 'notes/life', statuses: ['todo'] }], folders: [], tags: ['work'], statuses: ['todo'], count: 7, onChange: () => {}, allNotebooks: false, onAllNotebooksChange: () => {}, onClear: () => {} };
+const filters: FilterControls = { value: { kind: 'note', notebookId: 'life', folders: [], descendants: true, tags: [], tagMode: 'any', q: '', status: null, showHidden: false } as ListFilters, neighbors: false, notebooks: [{ id: 'life', title: 'Life', root: 'notes/life', statuses: ['todo'] }], folders: [], tags: ['work'], statuses: ['todo'], count: 7, onChange: () => {}, allNotebooks: false, onAllNotebooksChange: () => {}, onClear: () => {} };
 
 const archive: WebFeature = { id: 'archive', sidebarLinks: () => [{ id: 'old', label: 'Old notes', href: 'https://old.example.com/list', icon: History }, { id: 'script', label: 'Script', href: 'javascript:alert(1)' }, { id: 'tabbed', label: 'Tabbed', href: '/\t/evil.example.com' }, { id: 'help', label: 'Help', href: '/help' }] };
 

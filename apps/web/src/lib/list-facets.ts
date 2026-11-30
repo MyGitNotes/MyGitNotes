@@ -10,9 +10,9 @@ export interface ListFacets {
   tags: Record<string, number>;
 }
 
-/** An outline or compilation list counts its own documents, the same as the list shows. */
+/** An outline list counts its own documents, the same as the list shows. */
 const kindFacets = (facet: NotebookFacets, kind: FilterControls['value']['kind']): NotebookFacets => {
-  const counts = kind === 'outline' ? facet.outlines : kind === 'compilation' ? facet.compilations : null;
+  const counts = kind === 'outline' ? facet.outlines : null;
   return counts ? { ...facet, total: counts.total, hidden: 0, statuses: counts.statuses, tags: counts.tags, directories: {} } : facet;
 };
 

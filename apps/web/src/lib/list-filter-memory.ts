@@ -7,11 +7,8 @@ import { filterParsers } from './filter-query.js';
 const { tag, tagMode, status, live, showHidden, groupByFolder, kind, descendants } = filterParsers;
 const parsers = { tag, tagMode, status, live, showHidden, groupByFolder, kind, descendants };
 const load = createLoader(parsers);
-/** The list's filters in a query; the former list of compilations (`kind=compilation`) is the 合輯 page now, so it is never kept. */
-const parse = (query: URLSearchParams) => {
-  const filters = load(query);
-  return filters.kind === 'compilation' ? { ...filters, kind: 'note' as const } : filters;
-};
+/** The list's filters in a query; the former list of compilations (`kind=compilation`) is the 合輯 page now, and parses as no kind. */
+const parse = (query: URLSearchParams) => load(query);
 const serialize = createSerializer(parsers);
 const keys = Object.keys(parsers);
 export const changesListFilters = (patch: object) => keys.some(key => Object.hasOwn(patch, key));

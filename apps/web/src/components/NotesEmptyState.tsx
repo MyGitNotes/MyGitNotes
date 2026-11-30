@@ -1,17 +1,17 @@
-import { FileText, GalleryHorizontalEnd, ListTree, Plus } from 'lucide-react';
+import { FileText, ListTree, Plus } from 'lucide-react';
 import { Button } from './Button.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { usePhone } from '../lib/use-phone.js';
 /** What a browse view lists, and so what its empty state offers to create. */
-export type BrowseKind = 'note' | 'outline' | 'compilation';
+export type BrowseKind = 'note' | 'outline';
 
-const CREATE = { note: { label: 'notes.createNote', Icon: Plus }, outline: { label: 'outline.create', Icon: ListTree }, compilation: { label: 'compilation.create', Icon: GalleryHorizontalEnd } } as const;
+const CREATE = { note: { label: 'notes.createNote', Icon: Plus }, outline: { label: 'outline.create', Icon: ListTree } } as const;
 
 /** Shown by a browse view when the current filter matches no notes or folders. */
 export function NotesEmptyState({ readOnly, kind = 'note', onNewNote }: { readOnly: boolean; kind?: BrowseKind; onNewNote: () => void; }) {
   const { t } = useTranslation();
   const { label, Icon } = CREATE[kind];
-  // A phone adds a note only from the navigation's centre button; its empty outline and compilation lists keep their own, since nothing else there creates one.
+  // A phone adds a note only from the navigation's centre button; its empty outline list keeps its own, since nothing else there creates one.
   const phone = usePhone();
   return (
     <div className='flex flex-col items-center justify-center h-96 text-center px-4'>

@@ -40,8 +40,8 @@ export interface NotebookColumnProps {
   /** The rail's search button: opens the column at its search field. */
   onOpenSearch: () => void;
   /** What the list shows, for the rail's outline button, a toggle: pressed again, it goes back to the notes. */
-  kind: 'note' | 'outline' | 'compilation';
-  onSelectKind: (kind: 'note' | 'outline' | 'compilation') => void;
+  kind: 'note' | 'outline';
+  onSelectKind: (kind: 'note' | 'outline') => void;
   /** A notebook's context menu (its rail tile or its row), where the page offers 「外觀…」. */
   onNotebookContextMenu?: (event: MouseEvent<HTMLElement>, notebookId: string) => void;
 }

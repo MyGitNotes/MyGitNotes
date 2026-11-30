@@ -4,7 +4,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import type { NoteFilters } from '@mygitnotes/core/note-filters';
 import type { NotebookFacets } from '@mygitnotes/core/note-query';
 import type { CompilationRow } from '@mygitnotes/core/compilation';
 import { emptyStudyWorkspace } from '@mygitnotes/core/study';
@@ -12,7 +11,7 @@ import { CompilationEditingProvider, useCompilationEditing } from '../lib/compil
 import { setNoteQueryScope } from '../lib/use-note-queries.js';
 import type { StudyController } from '../lib/use-study-workspace.js';
 import { CompilationBook } from './CompilationBook.js';
-import type { FilterControls } from '../lib/filter-controls.js';
+import type { FilterControls, ListFilters } from '../lib/filter-controls.js';
 import { I18nProvider } from '../lib/i18n/index.js';
 import { type BrowseColumnsLayout, type BrowsePresentation } from '../lib/browse-columns.js';
 import { listFacets } from '../lib/list-facets.js';
@@ -42,7 +41,7 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-function controls(value: Partial<NoteFilters> = {}): FilterControls {
+function controls(value: Partial<ListFilters> = {}): FilterControls {
   return { value: { kind: 'note', notebookId: 'life', folders: [], descendants: true, tags: [], tagMode: 'any', q: '', status: null, showHidden: false, ...value }, neighbors: false, notebooks, folders, tags: ['work'], statuses: ['todo', 'done'], count: 7, onChange: () => {}, allNotebooks: false, onAllNotebooksChange: () => {}, onClear: () => {} };
 }
 

@@ -2,9 +2,8 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import type { NoteFilters } from '@mygitnotes/core/note-filters';
 import type { NotebookFacets } from '@mygitnotes/core/note-query';
-import type { FilterControls } from '../lib/filter-controls.js';
+import type { FilterControls, ListFilters } from '../lib/filter-controls.js';
 import type { FolderItem } from '../lib/types.js';
 import { I18nProvider } from '../lib/i18n/index.js';
 import { listFacets } from '../lib/list-facets.js';
@@ -21,7 +20,7 @@ const kind = { total: 0, statuses: {}, tags: {} };
 const facets: Record<string, NotebookFacets> = { life: { total: 7, hidden: 0, statuses: { todo: 3, done: 4 }, tags: { work: 2 }, directories: {}, outlines: kind, compilations: kind } };
 const folders: FolderItem[] = [{ notebookId: 'life', path: 'projects', title: 'Projects', order: 0 }];
 const notebook = { id: 'life', title: 'Life', root: 'notes/life', statuses: ['todo', 'done'] };
-const filters = (value: Partial<NoteFilters> = {}): FilterControls => ({ value: { kind: 'note', notebookId: 'life', folders: [], descendants: true, tags: [], tagMode: 'any', q: '', status: null, showHidden: false, ...value }, neighbors: false, notebooks: [notebook], folders: [], tags: ['work'], statuses: ['todo', 'done'], count: 7, onChange: () => {}, allNotebooks: false, onAllNotebooksChange: () => {}, onClear: () => {} });
+const filters = (value: Partial<ListFilters> = {}): FilterControls => ({ value: { kind: 'note', notebookId: 'life', folders: [], descendants: true, tags: [], tagMode: 'any', q: '', status: null, showHidden: false, ...value }, neighbors: false, notebooks: [notebook], folders: [], tags: ['work'], statuses: ['todo', 'done'], count: 7, onChange: () => {}, allNotebooks: false, onAllNotebooksChange: () => {}, onClear: () => {} });
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -64,7 +63,7 @@ it('beside a note, the notebooks column holds the folders and the list column th
   expect(screen.queryByRole('separator', { name: 'Resize folders and list' })).toBeNull();
 });
 
-function drawer(value?: Partial<NoteFilters>) {
+function drawer(value?: Partial<ListFilters>) {
   const controls = filters(value);
   return render(
     <I18nProvider>

@@ -1019,7 +1019,6 @@ export const en = {
   'header.newMenu': 'New menu',
   'compilation.new': 'New compilation',
   'compilation.untitled': 'Untitled compilation',
-  'compilation.create': 'Create Compilation Note',
   'header.searchPlaceholder': 'Search notes, tags, content...',
   'header.clearSearch': 'Clear search',
   'header.newNote': 'New Note',

@@ -1,6 +1,5 @@
-import { type NoteFilters } from '@mygitnotes/core/note-filters';
 import { type NoteQuery, noteSearchTerms } from '@mygitnotes/core/note-query';
-import type { FilterControls } from '../lib/filter-controls.js';
+import type { FilterControls, ListFilters } from '../lib/filter-controls.js';
 import { isNoteHidden } from '@mygitnotes/core/note-status';
 import { parseWorkspaceRoute, WorkspaceTab } from '../lib/routes.js';
 import { useMemo } from 'react';
@@ -47,8 +46,8 @@ export function useBrowseNotes({ scopeNotebookId, selectedFolders, selectedTags,
   // Live states filter only where the workspace has a live editor; a link that names them elsewhere keeps every note.
   const liveAvailable = Boolean(useNoteQueryScope().live?.length);
   const selectedLive = useMemo(() => (liveAvailable ? route.live : []), [liveAvailable, route.live]);
-  const noteFilters = useMemo<NoteFilters>(() => ({ kind: route.kind, notebookId: scopeNotebookId, folders: scopeFolders, tags: selectedTags, descendants, tagMode: route.tagMode, q: searchQuery, status: selectedStatus, showHidden, live: selectedLive }), [route.kind, scopeNotebookId, scopeFolders, selectedTags, descendants, route.tagMode, searchQuery, selectedStatus, showHidden, selectedLive]);
-  const kindList = route.kind === 'compilation' || route.kind === 'outline';
+  const noteFilters = useMemo<ListFilters>(() => ({ kind: route.kind, notebookId: scopeNotebookId, folders: scopeFolders, tags: selectedTags, descendants, tagMode: route.tagMode, q: searchQuery, status: selectedStatus, showHidden, live: selectedLive }), [route.kind, scopeNotebookId, scopeFolders, selectedTags, descendants, route.tagMode, searchQuery, selectedStatus, showHidden, selectedLive]);
+  const kindList = route.kind === 'outline';
   // Typing in the search box must not fire one server query per keystroke.
   const debouncedSearch = useDebounced(searchQuery);
   // A filtered result spans the subtree, so the folder view lists it whole instead of one level; a selected folder alone is not a filter there.

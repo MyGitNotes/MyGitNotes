@@ -20,14 +20,13 @@ describe('phoneBrowseLayout', () => {
 });
 
 describe('browsePath', () => {
-  const labels = { outline: 'Outlines', compilations: 'Compilations' };
+  const labels = { outline: 'Outlines' };
   it('names the folders below the notebook root, or the notebook at its root', () => {
     expect(browsePath({ kind: 'note', notebookTitle: 'Research', breadcrumbs: [{ name: 'All folders', path: null }, { name: 'Projects', path: 'projects' }, { name: 'Thesis', path: 'projects/thesis' }], labels })).toBe('Projects / Thesis');
     expect(browsePath({ kind: 'note', notebookTitle: 'Research', breadcrumbs: [{ name: 'All folders', path: null }], labels })).toBe('Research');
   });
 
-  it('names the outline and compilation lists by their kind', () => {
+  it('names the outline list by its kind', () => {
     expect(browsePath({ kind: 'outline', notebookTitle: 'Research', breadcrumbs: [], labels })).toBe('Outlines');
-    expect(browsePath({ kind: 'compilation', notebookTitle: 'Research', breadcrumbs: [], labels })).toBe('Compilations');
   });
 });

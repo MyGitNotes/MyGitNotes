@@ -3,9 +3,8 @@ import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import type { NoteFilters } from '@mygitnotes/core/note-filters';
 import type { NotebookFacets } from '@mygitnotes/core/note-query';
-import type { FilterControls } from '../lib/filter-controls.js';
+import type { FilterControls, ListFilters } from '../lib/filter-controls.js';
 import type { FolderItem } from '../lib/types.js';
 import { I18nProvider } from '../lib/i18n/index.js';
 import { Sidebar } from './Sidebar.js';
@@ -26,7 +25,7 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-const controls = (value: Partial<NoteFilters> = {}, onChange: FilterControls['onChange'] = () => {}, liveAvailable?: boolean): FilterControls => ({ value: { kind: 'note', notebookId: 'life', folders: [], descendants: true, tags: [], tagMode: 'any', q: '', status: null, showHidden: false, ...value }, neighbors: false, notebooks: [{ id: 'life', title: 'Life', root: 'notes/life', statuses: ['todo', 'done'] }], folders: [], tags: Object.keys(manyTags), statuses: ['todo', 'done'], count: 12, onChange, allNotebooks: false, onAllNotebooksChange: () => {}, onClear: () => {}, ...(liveAvailable === undefined ? {} : { liveAvailable }) });
+const controls = (value: Partial<ListFilters> = {}, onChange: FilterControls['onChange'] = () => {}, liveAvailable?: boolean): FilterControls => ({ value: { kind: 'note', notebookId: 'life', folders: [], descendants: true, tags: [], tagMode: 'any', q: '', status: null, showHidden: false, ...value }, neighbors: false, notebooks: [{ id: 'life', title: 'Life', root: 'notes/life', statuses: ['todo', 'done'] }], folders: [], tags: Object.keys(manyTags), statuses: ['todo', 'done'], count: 12, onChange, allNotebooks: false, onAllNotebooksChange: () => {}, onClear: () => {}, ...(liveAvailable === undefined ? {} : { liveAvailable }) });
 
 /** The Status and Tags panels of the list column's filter buttons, which took the chips the browse dock showed beside a Focus. */
 function panels(filters = controls(), tagFacets: Record<string, number> = manyTags) {

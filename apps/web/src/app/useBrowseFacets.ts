@@ -23,9 +23,9 @@ export function useBrowseFacets({ showHidden, config, scopeNotebookId, selectedF
   const facetNotebookIds = useMemo(() => queryNotebookIds(config?.notebooks || [], scopeNotebookId, selectedFolders), [config, scopeNotebookId, selectedFolders]);
   const merged = useMemo(() => mergeNotebookFacets(facetNotebookIds.flatMap(id => facetsQuery.facets?.[id] || [])), [facetsQuery.facets, facetNotebookIds]);
   // A native kind's list and filters describe the same documents.
-  const kindList = route.kind === 'compilation' || route.kind === 'outline';
+  const kindList = route.kind === 'outline';
   const notebookFacets = useMemo(() => {
-    const kind = route.kind === 'outline' ? merged.outlines : route.kind === 'compilation' ? merged.compilations : null;
+    const kind = route.kind === 'outline' ? merged.outlines : null;
     return kind ? { ...merged, total: kind.total, hidden: 0, statuses: kind.statuses, tags: kind.tags, directories: {} } : merged;
   }, [merged, route.kind]);
   const notebookStatuses = useMemo(() => noteQueryStatuses(config?.notebooks || [], facetNotebookIds.length === 1 ? facetNotebookIds[0] : 'all', Object.keys(notebookFacets.statuses)), [config, facetNotebookIds, notebookFacets]);
