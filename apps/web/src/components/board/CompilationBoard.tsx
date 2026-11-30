@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import type { CompilationRow } from '@mygitnotes/core/compilation';
 import type { NotebookFacets, NoteListItem } from '@mygitnotes/core/note-query';
@@ -20,6 +20,9 @@ import { usePhone } from '../../lib/use-phone.js';
 import { Button } from '../Button.js';
 import type { CompilationContentProps } from '../CompilationCard.js';
 import { CompilationHeader, type CompilationHeaderProps } from '../CompilationHeader.js';
+import { type CompilationListActions, CompilationListControls } from '../CompilationListControls.js';
+import { BookDrawer, ListButton } from '../BookDrawer.js';
+import { boardListEntries } from '../../lib/compilation-list-entries.js';
 import { LoadingStatus } from '../LoadingStatus.js';
 import { BoardCanvas } from './BoardCanvas.js';
 import { BoardDrawer, useDrawerFold } from './BoardDrawer.js';
@@ -31,7 +34,7 @@ import { useBoardCamera } from './useBoardCamera.js';
 import { useBoardEditor } from './useBoardEditor.js';
 import './board.css';
 
-type BoardHeader = Omit<CompilationHeaderProps, 'row' | 'count' | 'notebooks' | 'scrollButton' | 'extra'>;
+type BoardHeader = Omit<CompilationHeaderProps, 'row' | 'count' | 'scrollButton' | 'noteActions' | 'listButton'> & CompilationListActions;
 
 /**
  * The whiteboard arrangement of a compilation, drawn: its cards where the file places them and the rest auto-placed,
@@ -42,7 +45,7 @@ type BoardHeader = Omit<CompilationHeaderProps, 'row' | 'count' | 'notebooks' | 
  * arrival at an address that names it). On the 白板 page (`drawer`) an editable board has the 筆記庫 drawer on its
  * left, folded while a side panel is open (`drawer.panel` names its note); `cardNote` gives it the 卡片 tool.
  */
-export function CompilationBoard({ row, notebooks, assets, assetsLoading = false, folders = [], onOpen, onChange, facets, extra, reveal, drawer, cardNote, ...header }: Omit<CompilationContentProps, 'notes'> & BoardHeader & { row: CompilationRow; assetsLoading?: boolean; facets?: Record<string, NotebookFacets>; extra?: ReactNode; folders?: FolderItem[]; onChange?: (row: CompilationRow) => void; reveal?: { card: string; key: string; }; drawer?: { panel?: string; }; cardNote?: BoardCardNote; }) {
+export function CompilationBoard({ row, notebooks, assets, assetsLoading = false, folders = [], onOpen, onChange, facets, reveal, drawer, cardNote, onStudyChange, onSort, onEditOrder, onArrange, onAdd, onCreateInSource, menu, ...header }: Omit<CompilationContentProps, 'notes'> & BoardHeader & { row: CompilationRow; assetsLoading?: boolean; facets?: Record<string, NotebookFacets>; folders?: FolderItem[]; onChange?: (row: CompilationRow) => void; reveal?: { card: string; key: string; }; drawer?: { panel?: string; }; cardNote?: BoardCardNote; }) {
   const { t } = useTranslation();
   const phone = usePhone();
   // A board places every member, so it reads them all, with the body each card's first lines come from. The status
@@ -54,7 +57,7 @@ export function CompilationBoard({ row, notebooks, assets, assetsLoading = false
   const placed = useMemo(() => place(row), [place, row]);
   // Custom positions are known at once; a dynamic board's members arrive with the query.
   const loaded = row.kind === 'custom' || !lane.loading;
-  const camera = useBoardCamera({ board: `${row.notebookId}:${row.path}`, bounds: placed.bounds, loaded });
+  const camera = useBoardCamera({ board: `${row.notebookId}:${row.path}`, bounds: placed.bounds, loaded, phone });
   const editable = Boolean(onChange) && !phone && !header.readOnly && !header.disabled;
   const adding = useBoardAdding({ row, placed, camera, ...(editable && cardNote ? { cardNote } : {}) });
   const editor = useBoardEditor({ row, placed, place, editable, onChange, camera, held: adding.held, ...(adding.card ? { card: adding.card } : {}) });
@@ -113,9 +116,32 @@ export function CompilationBoard({ row, notebooks, assets, assetsLoading = false
   const live = [...editor.selection].filter(key => drawnKeys.has(key));
   const only = live.length === 1 ? live[0] : undefined;
   const linked = editable && row.kind === 'custom' && !editor.draft && !editor.preview ? board.cards.find(card => `card:${card.key}` === only && card.item.kind === 'note') : undefined;
+  // The board's list: a drawer over it with the list's controls, as a book's contents are in a Focus tab.
+  const [list, setList] = useState<HTMLElement | null>(null);
+  const host = useRef<HTMLElement>(null), opener = useRef<HTMLButtonElement>(null);
+  const closeList = () => {
+    setList(null);
+    opener.current?.focus();
+  };
+  const jump = (anchor: string) => {
+    setList(null);
+    const [kind, ...rest] = anchor.split(':'), key = rest.join(':');
+    // A row centres its card or section and selects the card, leaving the keyboard where it was.
+    const target = kind === 'card' ? board.cards.find(candidate => candidate.key === key) : board.sections.find(candidate => candidate.key === key);
+    if (!target) return;
+    centreOn({ x: target.rect.x + target.rect.w / 2, y: target.rect.y + target.rect.h / 2 });
+    if (kind === 'card') setSelection(new Set([`card:${key}` as const]));
+  };
+  const entries = boardListEntries(
+    board.sections,
+    board.cards.map(card => {
+      const view = views.get(card.key);
+      return { key: card.key, section: card.section, title: view?.title ?? card.key, note: card.item.kind === 'note', status: view?.note?.status };
+    }),
+  );
   const section = (
-    <section id={`screen-lane-${row.id}`} className={`screen-lane screen-view-board board-arrangement ${row.kind === 'dynamic' ? 'screen-lane-dynamic' : ''}`}>
-      <CompilationHeader {...header} disabled={header.disabled || adding.holding} row={row} count={board.cards.length} notebooks={notebooks} facets={facets} extra={phone ? undefined : extra} hideArrangement={phone} />
+    <section ref={host} id={`screen-lane-${row.id}`} className={`screen-lane screen-view-board board-arrangement ${row.kind === 'dynamic' ? 'screen-lane-dynamic' : ''}`}>
+      <CompilationHeader {...header} disabled={header.disabled || adding.holding} row={row} count={board.cards.length} menu={phone ? undefined : menu} hideArrangement={phone} listButton={<ListButton kind='list' compact buttonRef={opener} expanded={Boolean(list)} onClick={() => setList(host.current)} />} />
       {lane.error && <p role='alert' className='screen-error'>{lane.error}</p>}
       {graph.error && showNoteLinks && <p role='alert' className='screen-error'>{graph.error}</p>}
       <BoardCanvas title={row.name} board={board} arrows={arrows} noteLinks={noteLinks} views={views} descriptions={descriptions} arrowTexts={arrowTexts} phone={phone} showNoteLinks={showNoteLinks} onNoteLinks={changeNoteLinks} onOpen={onOpen} camera={camera} editor={editor} dynamic={row.kind === 'dynamic'} labels={usedLabels(row)} titleOf={titleOf} onDropNote={drawer && editable ? adding.dropAt : undefined} overlay={linked?.item.kind === 'note' && <BoardLinked key={linked.key} card={linked} note={linked.item} camera={camera.camera} shown={onBoard} onAdd={notes => adding.addLinked(linked.key, notes)} />} />
@@ -123,14 +149,15 @@ export function CompilationBoard({ row, notebooks, assets, assetsLoading = false
       {empty && !lane.loading && !editor.draft && (
         <div className='board-empty'>
           <p>{t('board.empty')}</p>
-          {!header.readOnly && !header.disabled && row.kind === 'custom' && header.onAdd && (
-            <Button onClick={header.onAdd}>
+          {!header.readOnly && !header.disabled && row.kind === 'custom' && onAdd && (
+            <Button onClick={onAdd}>
               <Plus size={14} aria-hidden='true' />
               {t('screen.addItem')}
             </Button>
           )}
         </div>
       )}
+      {list && <BookDrawer kind='list' container={list} title={row.name} count={board.cards.length} controls={<CompilationListControls row={row} disabled={header.disabled || adding.holding} readOnly={header.readOnly || phone} notebooks={notebooks} facets={facets} board onAction={() => setList(null)} onStudyChange={onStudyChange} onSort={onSort} onEditOrder={onEditOrder} onArrange={onArrange} onAdd={onAdd} onCreateInSource={onCreateInSource} />} entries={entries} active={null} hasMore={false} loadingMore={false} onLoadMore={() => {}} addRow={false} onJump={jump} onClose={closeList} />}
     </section>
   );
   if (!drawer || !editable) return section;

@@ -4,6 +4,11 @@ export interface AgentFocus {
   file: string;
   /** The notebook `file` belongs to, named when Pi reaches notes through the page's note tools rather than as files. */
   notebookId?: string;
+  /**
+   * The compilation `file` is read in, as a book's section, or the compilation itself on a lane or board: only the
+   * container, in the same notebook and named as `file` is, never the file a line number counts in.
+   */
+  compilation?: string;
   line?: number;
   column?: number;
   /** Where a selection that starts at `line`/`column` ends; absent for a bare caret. */
@@ -82,7 +87,7 @@ export const emptyTranscript: TranscriptState = { entries: [], tools: {}, dialog
 
 const CONTEXT_OPEN = '<editor-context>';
 const CONTEXT_CLOSE = '</editor-context>';
-const CONTEXT_PATTERN = /^<editor-context>\nfile: (.+)\n(?:notebook: (.+)\n)?(?:(?:cursor: line (\d+), column (\d+)|selection: line (\d+), column (\d+) to line (\d+), column (\d+))\n)?<\/editor-context>\n\n/;
+const CONTEXT_PATTERN = /^<editor-context>\nfile: (.+)\n(?:notebook: (.+)\n)?(?:compilation: (.+)\n)?(?:(?:cursor: line (\d+), column (\d+)|selection: line (\d+), column (\d+) to line (\d+), column (\d+))\n)?<\/editor-context>\n\n/;
 
 /** Prefixes a message with the file in focus and, when given, the caret; Pi reads the file itself when it needs it. */
 export function withFocus(text: string, focus: AgentFocus | undefined): string {
@@ -90,7 +95,8 @@ export function withFocus(text: string, focus: AgentFocus | undefined): string {
   const start = `line ${focus.line}, column ${focus.column ?? 1}`;
   const place = focus.line === undefined ? '' : focus.endLine === undefined ? `cursor: ${start}\n` : `selection: ${start} to line ${focus.endLine}, column ${focus.endColumn ?? 1}\n`;
   const notebook = focus.notebookId === undefined ? '' : `notebook: ${focus.notebookId}\n`;
-  return `${CONTEXT_OPEN}\nfile: ${focus.file}\n${notebook}${place}${CONTEXT_CLOSE}\n\n${text}`;
+  const compilation = focus.compilation === undefined ? '' : `compilation: ${focus.compilation}\n`;
+  return `${CONTEXT_OPEN}\nfile: ${focus.file}\n${notebook}${compilation}${place}${CONTEXT_CLOSE}\n\n${text}`;
 }
 
 /**
@@ -108,9 +114,9 @@ export function focusLabel(focus: AgentFocus): string {
 export function splitFocus(message: string): { text: string; focus?: AgentFocus; } {
   const match = CONTEXT_PATTERN.exec(message);
   if (!match) return { text: message };
-  const [, file, notebookId, line, column, start, startColumn, end, endColumn] = match;
+  const [, file, notebookId, compilation, line, column, start, startColumn, end, endColumn] = match;
   const text = message.slice(match[0].length);
-  const named = notebookId === undefined ? { file } : { file, notebookId };
+  const named: AgentFocus = { file, ...(notebookId === undefined ? {} : { notebookId }), ...(compilation === undefined ? {} : { compilation }) };
   if (line !== undefined) return { text, focus: { ...named, line: Number(line), column: Number(column) } };
   if (start !== undefined) return { text, focus: { ...named, line: Number(start), column: Number(startColumn), endLine: Number(end), endColumn: Number(endColumn) } };
   return { text, focus: named };

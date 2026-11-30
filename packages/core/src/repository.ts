@@ -120,4 +120,6 @@ export interface WorkspaceStatus {
   repositoryChoice?: boolean;
   /** Whether Settings offers Core updates: for the local Core checkout, or for a remote deployment's product repository. */
   coreUpdate: boolean;
+  /** The deployment runs the owner's React components in `.mdx` notes (`MYGITNOTES_MDX_COMPONENTS`); never set from a repository. */
+  mdxComponents?: true;
 }

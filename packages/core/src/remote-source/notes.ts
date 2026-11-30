@@ -16,7 +16,8 @@ import { type LiveLink, liveNoteState } from '../live-repository.js';
 import type { RemoteEntry } from './types.js';
 import { HistorySource } from './history.js';
 
-const INDEX_VERSION = 'v4';
+// v5: release 1 of Focus-in-compilations changed the listing metadata (focus counts, compilations, sourceType) and which compilation files are valid.
+const INDEX_VERSION = 'v5';
 /** The shape of a cached template list; a change of `NoteTemplateInfo` or of how a template is described raises it. */
 const TEMPLATES_VERSION = 'v1';
 

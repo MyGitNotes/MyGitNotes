@@ -22,7 +22,7 @@ async function streamWorktreeChanges(_req: Request, res: Response) {
   await openEventStream(res, () => workspaceWorktrees(res), error => res.status(500).json({ error: error instanceof Error ? error.message : String(error) }), (worktrees, write) => watchWorktrees(worktrees, repositories => write(`event: change\ndata: ${JSON.stringify({ repositories })}\n\n`), ['files', 'commits']));
 }
 
-export function createLocalWorkspaceRouter(): Router {
+export function createLocalWorkspaceRouter({ mdxComponents }: { mdxComponents: boolean; }): Router {
   const router = Router();
 
   router.get('/', async (_req: Request, res: Response) => {
@@ -40,7 +40,7 @@ export function createLocalWorkspaceRouter(): Router {
         await refreshUpstream(handle.root);
         return { ...base, branch, write: branch === 'main', gitStatus: await getGitStatus(handle.root), ...unavailable };
       }));
-      const body: WorkspaceStatus = { keyedConfig, local: true, defaultRepository: workspace.default?.ref.id ?? null, repositories, coreUpdate: true, ...(workspace.default?.localPath ? { repoRoot: workspace.default.localPath } : {}) };
+      const body: WorkspaceStatus = { keyedConfig, local: true, defaultRepository: workspace.default?.ref.id ?? null, repositories, coreUpdate: true, ...(mdxComponents ? { mdxComponents: true as const } : {}), ...(workspace.default?.localPath ? { repoRoot: workspace.default.localPath } : {}) };
       res.json(body);
     } catch (err: unknown) {
       res.status(500).json({ error: err instanceof Error ? err.message : String(err) });

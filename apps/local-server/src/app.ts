@@ -12,6 +12,7 @@ import { choosesRepository, chosenRepositorySource, cookieWorkspaceChoices, work
 import { createRemoteMCP } from './mcp.js';
 import { createRemoteCoreUpdateRouter } from './remote-core-update.js';
 import { createLocalApp } from './local-app.js';
+import { mdxComponentsSetting } from './mdx-components-setting.js';
 import { namesBuiltFile, webStatic } from './web-static.js';
 import { createAuth } from './auth.js';
 import { demoPageCredentials, refuseDemoPageSignIn } from './demo-page.js';
@@ -163,6 +164,8 @@ export function createApp(base: string, overrides: Partial<AppServices> = {}): e
   // Visitors open the one repository they chose only where choices are kept; an edition without them keeps each
   // person's repositories through its membership store.
   const visitorChoice = choosesRepository() && Boolean(workspaceChoices);
+  // Read at start, so an unknown value, or the switch on where readers bring their own repositories, stops the deployment.
+  const mdxComponents = mdxComponentsSetting(process.env, { local, visitorChoice: choosesRepository(), edition: Boolean(services.editionSources) || workspaceChoices === null });
   if (product && choosesRepository()) throw new Error("A product repository (MYGITNOTES_PRODUCT_REPOSITORY or product_repository) offers Core updates, which a deployment where each visitor chooses a repository does not give its visitors. Remove it, or name the deployment's repository with MYGITNOTES_REPOSITORY.");
   // A long-running server checks live notes in every night itself, and about every minute those everyone left; on Vercel an external cron calls /api/live/sweep.
   // Both sweeps use the app's live editor, so each of their check-ins has its commit published too.
@@ -248,7 +251,7 @@ export function createApp(base: string, overrides: Partial<AppServices> = {}): e
       return { content: fs.readFileSync(resolveSafePath(asLocal(handle).root, notePath), 'utf8'), repository: handle };
     };
     app.get('/r2-assets/*', createLocalR2AssetHandler(assetStorage, readLocalNote, r2Cache(r2CacheRoot(base)), { remote: () => hostedR2SourceFromEnv() }));
-    app.use(createLocalApp(base));
+    app.use(createLocalApp(base, { mdxComponents }));
   } else {
     /** Whether the request carries a signed-in session; each repository still checks its own access. */
     const signedIn = (res: express.Response) => Boolean(requestPerson(res) || requestToken(res));
@@ -299,7 +302,7 @@ export function createApp(base: string, overrides: Partial<AppServices> = {}): e
           const live = liveNotes ? { live: view ? view.discards || view.retargets || view.merges ? { ...view.editor, ...(view.discards ? { discard: true as const } : {}), ...(view.retargets ? { retarget: true as const } : {}), ...(view.merges ? { merge: true as const } : {}) } : view.editor : null } : {};
           return { ...base, ...manifest, branch: handle.reader.branch, revision: snapshot.sha, write: handle.authenticated && handle.reader.canWrite(snapshot), ...live, ...('unavailable' in entry ? { unavailable: entry.unavailable } : {}) };
         }));
-        const body: WorkspaceStatus = { keyedConfig, local: false, defaultRepository: workspace.default?.ref.id ?? null, repositories, coreUpdate: Boolean(product), ...(visitorChoice ? { repositoryChoice: true } : {}) };
+        const body: WorkspaceStatus = { keyedConfig, local: false, defaultRepository: workspace.default?.ref.id ?? null, repositories, coreUpdate: Boolean(product), ...(visitorChoice ? { repositoryChoice: true } : {}), ...(mdxComponents ? { mdxComponents: true as const } : {}) };
         res.json(body);
       } catch (error) {
         fail(res, error);

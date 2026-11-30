@@ -102,6 +102,22 @@ describe('Alt wheel horizontal scrolling', () => {
     /* eslint-disable-next-line react-hooks/rules-of-hooks -- The mocked useEffect runs the effect at once. */
     expect(() => useAltWheelHorizontalScroll({ current: host }, { current: host }, '.prose-custom *')).toThrow(/display: contents/);
   });
+  // Owner (0.53.0): lane cards became rendered notes, and Alt+wheel over one no longer moved the lane, so the cards past it never came into view.
+  it('hands Alt+wheel that a note held over its text to a sideways scroller around the note, but not one a nested scroller took', () => {
+    const lane = box('div', 'lane', 3000, 300);
+    lane.style.overflowX = 'auto';
+    document.body.append(lane);
+    const { host, table, cell, text, wheel } = setup();
+    lane.append(host);
+    /* eslint-disable-next-line react-hooks/rules-of-hooks -- The mocked useEffect runs the effect at once. */
+    useAltWheelHorizontalScroll({ current: lane }, { current: lane });
+    expect(wheel(text).prevented).toBe(true);
+    expect(lane.scrollLeft).toBe(40);
+    expect(wheel(cell, { at: 1000 })).toEqual({ prevented: true, stopped: true });
+    expect(table.scrollLeft).toBe(40);
+    expect(lane.scrollLeft).toBe(40);
+    expect(host.scrollLeft).toBe(0);
+  });
   it('leaves events already handled by a nested scroller alone', () => {
     const { host, text } = setup(false);
     text.addEventListener('wheel', event => event.preventDefault());

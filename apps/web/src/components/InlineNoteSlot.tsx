@@ -1,5 +1,5 @@
 import { Tooltip } from './Tooltip.js';
-import { type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type FocusEvent, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { EditorView } from '@codemirror/view';
 import { Check } from 'lucide-react';
@@ -7,30 +7,33 @@ import { noteRefKey } from '@mygitnotes/core/note-query';
 import { clickSourceOffset } from '../lib/click-source.js';
 import { useCompilationEditingContext } from '../lib/compilation-editing.js';
 import { attachDoubleTap, DOUBLE_TAP_GAP_MS } from '../lib/double-tap.js';
-import { useInlineToolbarTarget } from '../lib/inline-toolbar.js';
+import { useInlineToolbar } from '../lib/inline-toolbar.js';
+import { scrollerOf, useNearViewport } from '../lib/near-viewport.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import type { NoteEditorSession } from './note-editor/types.js';
 import { Button } from './Button.js';
 import { HostedNoteEditor } from './NoteEditorHost.js';
+import { useBookSectionAgent } from '../lib/pi-agent/book-target.js';
 
 /** Where a click on a note's body is meant for the thing clicked, not for the note: links, controls and embeds. */
 const INTERACTIVE = 'a,button,input,select,textarea,summary,label,[role="button"],iframe,video,audio,.note-youtube-embed,.mermaid,[data-mermaid]';
-/** How far a press may move and still be a click; further, it selects text. */
-const CLICK_SLOP_PX = 4;
-const EDITOR_TARGET = '.cm-content[contenteditable="true"],textarea';
-/** The note's own source textarea, not the cell and block editors that live inside the Markdown editor. */
-const SOURCE_TEXTAREA = '[data-markdown-editor] > div > div > textarea';
+const EDITOR_TARGET = '.cm-content[contenteditable],textarea';
+/** The note's own source textarea, alone or in split's source pane; not the cell and block editors that live inside the Markdown editor. */
+const SOURCE_TEXTAREA = '[data-markdown-editor] > div > div > textarea, [data-markdown-editor] > .note-split-view > .note-split-pane > div > div > textarea';
+/** What says the editor has built the note (or why it cannot): until then the slot keeps showing the note as it reads. */
+const EDITOR_READY = `${EDITOR_TARGET},.note-preview,.note-editor-placeholder[role="alert"],.note-live-edit`;
+/** How long a slot waits for its editor before it shows whatever the editor shows. */
+const READY_TIMEOUT_MS = 3000;
 
 export interface InlineNoteSlotParts {
-  /** While the slot edits and its host has no toolbar place of its own (a lane card): the editor's toolbar with Done, for the slot's top. */
-  toolbar: ReactNode;
-  /** The reading view, or the note's editor while the slot edits. */
+  /** The note's editor, or how it reads until the editor is there (and, on a phone, until it is asked to edit). */
   body: ReactNode;
+  /** On a phone, whether the slot edits; where every slot is an editor, always false. */
   editing: boolean;
-  /** The note's title, following the editor's while the slot edits. */
+  /** The note's title, following its editor's. */
   title: string;
   /** Spread on the element that frames the slot. */
-  frameProps: HTMLAttributes<HTMLElement> & { ref: (element: HTMLElement | null) => void; };
+  frameProps: HTMLAttributes<HTMLElement> & { 'ref': (element: HTMLElement | null) => void; 'data-inline-slot': string; 'data-inline-key': string; };
 }
 
 export interface InlineNoteSlotProps {
@@ -39,125 +42,66 @@ export interface InlineNoteSlotProps {
   notebookId: string;
   path: string;
   title: string;
-  /** Whether the host allows editing the note here. */
+  /** On a phone, whether the host allows editing the note here; elsewhere the editor itself knows whether the note is read-only. */
   writable: boolean;
   /** `grow`: the editor takes its content's height (a Book section). `fill`: it fills the card's content area and scrolls inside. */
   layout: 'grow' | 'fill';
-  /** The note as it reads, rendered with `sourceLines` so a click maps to the Markdown. */
+  /** A paged book's page: the note's editor is the one a Focus pane shows, not a section's continuous one. */
+  page?: boolean;
+  /** The note as it reads, rendered with `sourceLines` so a double tap maps to the Markdown. */
   reading: ReactNode;
-  /** The Markdown `reading` renders, which a click on it maps into for the caret; without it editing starts at the top. */
+  /** The Markdown `reading` renders, which a phone's double tap on it maps into for the caret; without it editing starts at the top. */
   source?: string;
-  /** Opens the note in zoom: the title, and a click on the body where editing is not offered. */
+  /** Opens the note in zoom: a phone's tap on the body, where a double tap may still follow. */
   onOpenZoom: () => void;
   children: (parts: InlineNoteSlotParts) => ReactNode;
 }
 
-/** The nearest ancestor that scrolls vertically, which keeps a Book section's heading still while its neighbours resize. */
-function scroller(from: HTMLElement | null): HTMLElement | null {
-  for (let element = from?.parentElement ?? null; element; element = element.parentElement) {
-    const overflow = getComputedStyle(element).overflowY;
-    if ((overflow === 'auto' || overflow === 'scroll') && element.scrollHeight > element.clientHeight) return element;
-  }
-  return null;
-}
-
 /**
- * A note slot of an open compilation, a Book section or a lane card: the note as it reads, or its editor in place.
- * The editor is the shared hosted editor, so drafts, autosave, conflicts and ownership hand-over are the editor's own;
- * the compilation's editing state keeps one slot editing at a time.
+ * Focuses the note's editor inside `root` once it is there, selecting `select` (or putting the caret at the end where it is
+ * not found), or putting the caret at `caret`; with neither the editor keeps its selection. Returns the clean-up.
  */
-export function InlineNoteSlot({ slot, notebookId, path, title, writable, layout, reading, source, onOpenZoom, children }: InlineNoteSlotProps) {
-  const { t } = useTranslation();
-  const { editing: current, start, finish } = useCompilationEditingContext();
-  const toolbarTarget = useInlineToolbarTarget();
-  const key = noteRefKey({ notebookId, path });
-  const editing = current?.slot === slot;
-  const [session, setSession] = useState<NoteEditorSession | null>(null);
-  const [frame, setFrame] = useState<HTMLElement | null>(null);
-  const [readingView, setReadingView] = useState<HTMLElement | null>(null);
-  const [actions, setActions] = useState<HTMLElement | null>(null);
-  const bar = useRef<HTMLDivElement>(null);
-  const press = useRef<{ device: string; x: number; y: number; } | null>(null);
-  const top = useRef<number | null>(null);
-  const refocus = useRef(false);
-  /** Where in the note's Markdown the click that began editing landed, for the editor's caret once it mounts. */
-  const caret = useRef(0);
-  const zoomTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const shown = editing ? session?.title || title : title;
-
-  const begin = async (at = 0) => {
-    caret.current = at;
-    top.current = frame?.getBoundingClientRect().top ?? null;
-    if (!await start({ slot, key })) top.current = null;
-  };
-  const end = async () => {
-    refocus.current = true;
-    if (!await finish()) refocus.current = false;
-  };
-  /** The caret for a click at (`x`, `y`) on `target` in the reading view. */
-  const offsetAt = (target: Element, x: number, y: number) => readingView && source !== undefined ? clickSourceOffset(readingView, source, target, x, y) : 0;
-
-  // Entering edit mode keeps the heading where it was on screen, even when the section just left shrank above it.
-  useLayoutEffect(() => {
-    if (!editing || top.current === null) return;
-    const delta = (frame?.getBoundingClientRect().top ?? top.current) - top.current;
-    top.current = null;
-    const parent = scroller(frame);
-    if (parent && delta) parent.scrollTop += delta;
-  }, [editing, frame]);
-
-  // Back to reading after Done or Escape, focus sits on the slot's title, where its keys reach the note again.
-  useEffect(() => {
-    if (editing || !refocus.current) return;
-    refocus.current = false;
-    frame?.querySelector<HTMLElement>('.compilation-book-title, .screen-card-title')?.focus();
-  }, [editing, frame]);
-
-  // The editor mounts once its note has loaded and, after a hand-over, been claimed; focus it then with the caret where the click landed.
-  // Editing begun from outside the slot (a note just inserted) selects the text it names, or puts the caret at the end, and brings the slot into view.
-  const select = editing ? current?.select : undefined;
-  useEffect(() => {
-    const root = frame;
-    if (!editing || !root) return;
-    /** The selection in `text`: the clicked offset, or the text to select. */
-    const range = (text: string): [number, number] => {
-      if (select === undefined) return [Math.min(caret.current, text.length), Math.min(caret.current, text.length)];
+function focusEditorWhenReady(root: HTMLElement, { select, caret }: { select?: string; caret?: number; }, done?: () => void) {
+  const range = (text: string): [number, number] | null => {
+    if (select !== undefined) {
       const from = text.indexOf(select);
       return from < 0 ? [text.length, text.length] : [from, from + select.length];
-    };
-    if (select !== undefined) root.scrollIntoView?.({ block: 'nearest' });
-    const focusAt = () => {
-      const target = root.querySelector<HTMLElement>(EDITOR_TARGET);
-      if (!target) return false;
-      if (target instanceof HTMLTextAreaElement) {
-        const [from, to] = range(target.value);
-        if (!target.contains(document.activeElement)) target.focus({ preventScroll: true });
-        target.setSelectionRange(from, to);
-        return true;
-      }
+    }
+    return caret === undefined ? null : [Math.min(caret, text.length), Math.min(caret, text.length)];
+  };
+  const focusAt = () => {
+    const target = root.querySelector<HTMLElement>(EDITOR_TARGET);
+    if (!target) return false;
+    if (target instanceof HTMLTextAreaElement) {
+      const at = range(target.value);
+      if (!target.contains(document.activeElement)) target.focus({ preventScroll: true });
+      if (at) target.setSelectionRange(...at);
+    } else {
       const view = EditorView.findFromDOM(target);
       if (view) {
-        const [from, to] = range(view.state.doc.toString());
-        view.dispatch({ selection: { anchor: from, head: to } });
+        const at = range(view.state.doc.toString());
+        if (at) view.dispatch({ selection: { anchor: at[0], head: at[1] } });
         view.focus();
       } else if (!target.contains(document.activeElement)) target.focus({ preventScroll: true });
-      return true;
-    };
-    if (focusAt()) return;
-    const observer = new MutationObserver(() => {
-      if (focusAt()) observer.disconnect();
-    });
-    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['contenteditable'] });
-    return () => observer.disconnect();
-  }, [editing, frame, select]);
+    }
+    done?.();
+    return true;
+  };
+  if (focusAt()) return () => {};
+  const observer = new MutationObserver(() => {
+    if (focusAt()) observer.disconnect();
+  });
+  observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['contenteditable'] });
+  return () => observer.disconnect();
+}
 
-  // A plain-text note is a textarea, which does not grow with its text; a Book section sizes it to its lines so the book scrolls as one document.
+/** A plain-text note is a textarea, which does not grow with its text; a Book section sizes it to its lines so the book scrolls as one document. */
+function useFittedTextarea(root: HTMLElement | null, on: boolean) {
   useEffect(() => {
-    const root = frame;
-    if (!editing || layout !== 'grow' || !root) return;
+    if (!on || !root) return;
     const fit = (area: HTMLTextAreaElement) => {
       // Measuring needs the height released, which can pull a scrolled book up; the scroll position is put back.
-      const parent = scroller(area);
+      const parent = scrollerOf(area);
       const top = parent?.scrollTop;
       area.style.height = 'auto';
       area.style.height = `${area.scrollHeight}px`;
@@ -176,7 +120,179 @@ export function InlineNoteSlot({ slot, notebookId, path, title, writable, layout
       root.removeEventListener('input', onInput);
       observer.disconnect();
     };
-  }, [editing, layout, frame]);
+  }, [on, root]);
+}
+
+/**
+ * A Book section that changes height while it lies wholly above the part of the book in view (an editor that mounts or goes,
+ * a note that loads) moves the book's scroll position by as much, so what the reader looks at stays put. Browsers that anchor
+ * scrolling themselves already do this.
+ */
+function useKeptScroll(frame: HTMLElement | null, on: boolean) {
+  useEffect(() => {
+    if (!on || !frame || typeof ResizeObserver === 'undefined' || globalThis.CSS?.supports?.('overflow-anchor', 'auto')) return;
+    let height = frame.getBoundingClientRect().height;
+    const observer = new ResizeObserver(() => {
+      const box = frame.getBoundingClientRect();
+      const delta = box.height - height;
+      height = box.height;
+      const parent = scrollerOf(frame);
+      if (!delta || !parent) return;
+      if (box.bottom - Math.max(delta, 0) <= parent.getBoundingClientRect().top) parent.scrollTop += delta;
+    });
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, [frame, on]);
+}
+
+/**
+ * A note slot wider than a phone: the note's editor, as in a Focus pane, with no reading or editing state. Only a slot near
+ * the part of the compilation in view mounts its editor (and one that holds focus, was asked for it, or has unsaved typing
+ * keeps it); the others show the note as it reads, which stays until the editor has built the note, so nothing jumps. The
+ * slot that has or last had focus (else the one in view, which the host decides) puts its toolbar in the host's toolbar.
+ */
+function EditorSlot({ slot, notebookId, path, title, layout, page = false, reading, children }: InlineNoteSlotProps) {
+  const { focused, request, enter, leave, served, mount } = useCompilationEditingContext();
+  const toolbar = useInlineToolbar();
+  const key = noteRefKey({ notebookId, path });
+  const [frame, setFrame] = useState<HTMLElement | null>(null);
+  const [holder, setHolder] = useState<HTMLElement | null>(null);
+  const [session, setSession] = useState<NoteEditorSession | null>(null);
+  const near = useNearViewport(frame);
+  const asked = request?.slot === slot ? request : null;
+  const editor = near || focused?.slot === slot || Boolean(asked) || Boolean(session?.dirty);
+  const [ready, setReady] = useState(false);
+  if (!editor && ready) setReady(false);
+  const shown = session?.title || title;
+  const agentSection = useBookSectionAgent(slot, notebookId, path, editor);
+
+  useEffect(() => editor ? mount(key) : undefined, [editor, mount, key]);
+  // A slot that goes (its item removed, its page turned) no longer holds the toolbar or the order.
+  const holdsFocus = useRef(false);
+  useEffect(() => {
+    holdsFocus.current = focused?.slot === slot;
+  });
+  useEffect(() => () => {
+    if (holdsFocus.current) leave();
+  }, [leave]);
+  // The note as it reads stays in place until the editor shows the note, a notice, or a while has passed.
+  useEffect(() => {
+    if (!editor || ready || !holder) return;
+    const check = () => {
+      if (!holder.querySelector(EDITOR_READY)) return false;
+      setReady(true);
+      return true;
+    };
+    if (check()) return;
+    const observer = new MutationObserver(check);
+    observer.observe(holder, { childList: true, subtree: true });
+    const timer = setTimeout(() => setReady(true), READY_TIMEOUT_MS);
+    return () => {
+      observer.disconnect();
+      clearTimeout(timer);
+    };
+  }, [editor, ready, holder]);
+  // A slot asked to take focus comes into view for a new note, then focuses its editor, selecting the placeholder.
+  useEffect(() => {
+    if (!asked || !ready || !holder) return;
+    if (asked.select !== undefined) frame?.scrollIntoView?.({ block: 'nearest' });
+    return focusEditorWhenReady(holder, { select: asked.select }, () => served(slot));
+  }, [asked, ready, holder, frame, served, slot]);
+  useFittedTextarea(holder, editor && layout === 'grow');
+  useKeptScroll(frame, layout === 'grow');
+
+  const actionsSlot = toolbar ? toolbar.bound === slot ? toolbar.target : null : undefined;
+  const body = (
+    <div className='compilation-inline-body' data-layout={layout}>
+      {!(editor && ready) && <div className='compilation-inline-reading'>{reading}</div>}
+      {editor && (
+        <div ref={setHolder} className='compilation-inline-editor' role='group' aria-label={shown} data-layout={layout} data-pending={ready ? undefined : ''}>
+          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' continuous={!page} active={false} actionsSlot={actionsSlot} agentSection={agentSection} onSession={setSession} />
+        </div>
+      )}
+    </div>
+  );
+  const onFocus = (event: FocusEvent<HTMLElement>) => {
+    // The toolbar is the slot's own in React's tree, portalled into the host's bar; focus there is not in the slot itself.
+    if (event.currentTarget.contains(event.target as Node)) enter({ slot, key });
+  };
+  return children({ body, editing: false, title: shown, frameProps: { 'ref': setFrame, 'onFocus': onFocus, 'data-inline-slot': slot, 'data-inline-key': key } });
+}
+
+/** The nearest ancestor that scrolls vertically, which keeps a Book section's heading still while its neighbours resize. */
+function scroller(from: HTMLElement | null): HTMLElement | null {
+  for (let element = from?.parentElement ?? null; element; element = element.parentElement) {
+    const overflow = getComputedStyle(element).overflowY;
+    if ((overflow === 'auto' || overflow === 'scroll') && element.scrollHeight > element.clientHeight) return element;
+  }
+  return null;
+}
+
+/**
+ * A note slot on a phone: the note as it reads, where a tap opens zoom and a double tap edits in place with the caret where
+ * it landed, as a phone's note does; the compilation's editing state keeps one slot editing at a time, and Done or Escape
+ * returns it to reading. The editor is the shared hosted editor, so drafts, autosave, conflicts and ownership hand-over are
+ * the editor's own.
+ */
+function ReadingSlot({ slot, notebookId, path, title, writable, layout, page = false, reading, source, onOpenZoom, children }: InlineNoteSlotProps) {
+  const { t } = useTranslation();
+  const { editing: current, start, finish } = useCompilationEditingContext();
+  const toolbarTarget = useInlineToolbar()?.target;
+  const key = noteRefKey({ notebookId, path });
+  const editing = current?.slot === slot;
+  const [session, setSession] = useState<NoteEditorSession | null>(null);
+  const [frame, setFrame] = useState<HTMLElement | null>(null);
+  const [readingView, setReadingView] = useState<HTMLElement | null>(null);
+  const [actions, setActions] = useState<HTMLElement | null>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  /** The kind of pointer of the last press on the reading view, for a browser whose click does not say. */
+  const device = useRef('');
+  const top = useRef<number | null>(null);
+  const refocus = useRef(false);
+  /** Where in the note's Markdown the double tap that began editing landed, for the editor's caret once it mounts. */
+  const caret = useRef(0);
+  const zoomTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const shown = editing ? session?.title || title : title;
+  const agentSection = useBookSectionAgent(slot, notebookId, path, editing);
+
+  const begin = async (at = 0) => {
+    caret.current = at;
+    top.current = frame?.getBoundingClientRect().top ?? null;
+    if (!await start({ slot, key })) top.current = null;
+  };
+  const end = async () => {
+    refocus.current = true;
+    if (!await finish()) refocus.current = false;
+  };
+  /** The caret for a tap at (`x`, `y`) on `target` in the reading view. */
+  const offsetAt = (target: Element, x: number, y: number) => readingView && source !== undefined ? clickSourceOffset(readingView, source, target, x, y) : 0;
+
+  // Entering edit mode keeps the heading where it was on screen, even when the section just left shrank above it.
+  useLayoutEffect(() => {
+    if (!editing || top.current === null) return;
+    const delta = (frame?.getBoundingClientRect().top ?? top.current) - top.current;
+    top.current = null;
+    const parent = scroller(frame);
+    if (parent && delta) parent.scrollTop += delta;
+  }, [editing, frame]);
+
+  // Back to reading after Done or Escape, focus sits on the slot's title, where its keys reach the note again.
+  useEffect(() => {
+    if (editing || !refocus.current) return;
+    refocus.current = false;
+    // A page's title is out of sight and not a button: its heading takes focus.
+    (frame?.querySelector<HTMLElement>(page ? '[data-book-anchor]' : '.compilation-book-title, .screen-card-title'))?.focus();
+  }, [editing, frame, page]);
+
+  // The editor mounts once its note has loaded and, after a hand-over, been claimed; focus it then with the caret where the tap landed.
+  // Editing begun from outside the slot (a note just inserted) selects the text it names, or puts the caret at the end, and brings the slot into view.
+  const select = editing ? current?.select : undefined;
+  useEffect(() => {
+    if (!editing || !frame) return;
+    if (select !== undefined) frame.scrollIntoView?.({ block: 'nearest' });
+    return focusEditorWhenReady(frame, select === undefined ? { caret: caret.current } : { select });
+  }, [editing, frame, select]);
+  useFittedTextarea(frame, editing && layout === 'grow');
 
   // A touch reads: one tap opens zoom, a double tap edits where it landed, as a phone's note does (the first tap's zoom waits to see).
   useEffect(() => {
@@ -197,13 +313,9 @@ export function InlineNoteSlot({ slot, notebookId, path, title, writable, layout
   const onBodyClick = (event: MouseEvent<HTMLElement>) => {
     const target = event.target as HTMLElement;
     if (target.closest(INTERACTIVE) || window.getSelection()?.toString()) return;
-    const pressed = press.current;
-    press.current = null;
-    // A press that moved before it lifted selected text, or tried to: it is not a click to edit.
-    if (pressed && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > CLICK_SLOP_PX) return;
-    const device = (event.nativeEvent as { pointerType?: string; }).pointerType || pressed?.device || '';
-    if (writable && (device === 'mouse' || device === 'pen')) void begin(offsetAt(target, event.clientX, event.clientY));
-    else if (writable && device === 'touch') {
+    const pointer = (event.nativeEvent as { pointerType?: string; }).pointerType || device.current;
+    device.current = '';
+    if (writable && pointer === 'touch') {
       clearTimeout(zoomTimer.current);
       zoomTimer.current = setTimeout(onOpenZoom, DOUBLE_TAP_GAP_MS);
     } else onOpenZoom();
@@ -228,29 +340,41 @@ export function InlineNoteSlot({ slot, notebookId, path, title, writable, layout
   };
 
   const doneLabel = t('compilation.finishNote', { title: shown });
-  // The note editor's own toolbar (mode, formatting, save state) goes in `actions`; Done ends it, as Escape does.
-  const toolbar = editing
-    ? (
-      <div ref={bar} className='compilation-edit-toolbar' role='toolbar' aria-label={shown}>
-        <div ref={setActions} className='compilation-edit-toolbar-editor' />
-        <Tooltip label={doneLabel}>
-          <Button size='small' variant='primary' className='compilation-edit-done' aria-label={doneLabel} onClick={() => void end()}>
-            <Check aria-hidden='true' />
-            <span>{t('editor.finishEditing')}</span>
-          </Button>
-        </Tooltip>
-      </div>
-    )
-    : null;
+  // The phone editor places its mode and formatting controls beside Done.
+  const toolbar = (
+    <div ref={bar} className='compilation-edit-toolbar' role='toolbar' aria-label={shown}>
+      <div ref={setActions} className='compilation-edit-toolbar-editor' />
+      <Tooltip label={doneLabel}>
+        <Button size='small' variant='primary' className='compilation-edit-done' aria-label={doneLabel} onClick={() => void end()}>
+          <Check aria-hidden='true' />
+          <span>{t('editor.finishEditing')}</span>
+        </Button>
+      </Tooltip>
+    </div>
+  );
   const body = editing
     ? (
-      <div className='compilation-inline-editor' role='group' aria-label={shown} data-layout={layout}>
-        <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' active={false} claim actionsSlot={actions} onSession={setSession} />
-        {toolbarTarget !== undefined && toolbarTarget && createPortal(toolbar, toolbarTarget)}
+      <div className='compilation-inline-body' data-layout={layout}>
+        <div className='compilation-inline-editor' role='group' aria-label={shown} data-layout={layout}>
+          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' continuous={!page} active={false} claim actionsSlot={toolbarTarget === undefined ? undefined : actions} agentSection={agentSection} onSession={setSession} />
+          {toolbarTarget && createPortal(toolbar, toolbarTarget)}
+        </div>
       </div>
     )
-    : <div ref={setReadingView} className='compilation-inline-reading' onPointerDown={(event: PointerEvent<HTMLElement>) => void (press.current = { device: event.pointerType, x: event.clientX, y: event.clientY })} onClick={onBodyClick}>{reading}</div>;
-  /* eslint-disable react/refs -- The render prop receives handlers that read refs only when an event runs, never while rendering. */
-  return children({ toolbar: toolbarTarget === undefined ? toolbar : null, body, editing, title: shown, frameProps: { ref: setFrame, ...(editing ? { 'data-editing': '', 'data-key-scope': 'compilation-edit', 'onKeyDown': onKeyDown } : {}) } as InlineNoteSlotParts['frameProps'] });
-  /* eslint-enable react/refs */
+    : (
+      <div className='compilation-inline-body' data-layout={layout}>
+        <div ref={setReadingView} className='compilation-inline-reading' onPointerDown={event => void (device.current = event.pointerType)} onClick={onBodyClick}>{reading}</div>
+      </div>
+    );
+  const frameProps = { 'ref': setFrame, 'data-inline-slot': slot, 'data-inline-key': key, ...(editing ? { 'data-editing': '', 'data-key-scope': 'compilation-edit', 'onKeyDown': onKeyDown } : {}) };
+  return children({ body, editing, title: shown, frameProps });
+}
+
+/**
+ * A note slot of an open compilation, a Book section or a lane card. Wider than a phone it is the note's editor, as a Focus
+ * pane is; on a phone it reads, and edits in place after a double tap.
+ */
+export function InlineNoteSlot(props: InlineNoteSlotProps) {
+  const { everyEditor } = useCompilationEditingContext();
+  return everyEditor ? <EditorSlot {...props} /> : <ReadingSlot {...props} />;
 }

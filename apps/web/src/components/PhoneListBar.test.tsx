@@ -51,6 +51,14 @@ it('opens the search over the bar, which sends what is typed, and the command th
   expect(search).toHaveAttribute('data-open');
 });
 
+// The bottom bar's Search from Settings opened the field without the cursor, because the focus ran a frame after the open was asked for, before the page change had rendered it.
+it('puts the cursor in the field in the render that opens it', () => {
+  const searchRef = createRef<NoteSearchHandle>();
+  bar({ searchRef });
+  act(() => searchRef.current!.focus());
+  expect(within(document.getElementById('note-toolbar-search')!).getByRole('searchbox')).toHaveFocus();
+});
+
 function SearchingBar() {
   const [query, setQuery] = useState('');
   return createElement(PhoneListBar, props({ query, onQueryChange: setQuery }));

@@ -14,13 +14,16 @@ import { useWorkspaceNavigation } from './useWorkspaceNavigation.js';
 
 const config = { workspace: { default_notebook: 'life' }, notebooks: [{ id: 'life', title: 'Life', root: 'notes/life' }, { id: 'thesis', title: 'Thesis', root: 'notes/thesis' }] };
 const editorRegistry = { flushEditors: async () => true } as never;
-const fileManagerRef = { current: null };
+const fileManagerRef: { current: { prepareLeave: () => Promise<boolean>; } | null; } = { current: null };
 const resolveBareNotebook = () => null;
 const folders: FolderItem[] = [{ notebookId: 'life', path: 'journal', title: 'Journal', order: 0 }, { notebookId: 'life', path: 'archive', title: 'Archive', order: 1 }, { notebookId: 'thesis', path: 'sources/因果', title: 'Sources', order: 0 }];
 const folderKey = (id: string, repository = 'repo') => `github-notes:last-folder:${repository}:${id}`;
 
 beforeEach(() => localStorage.clear());
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  fileManagerRef.current = null;
+});
 
 /** Exercise the browse and navigation hooks together with the app's query adapter. */
 interface OpenOptions {
@@ -41,14 +44,40 @@ function notesAt(url: string, { foldersLoading = false, rememberedNotebook = nul
     const editorRoute = useMemo(() => parseWorkspaceRoute(location.pathname, location.search), [location.pathname, location.search]);
     const [queryState, setFilterQuery] = useQueryStates(filterParsers);
     const [filtersOpen, setFiltersOpen] = useState(false);
-    const [, setFileMetadataOpen] = useState(false);
     const selectedNotebookId = openingNotebook({ routed: editorRoute.notebook ?? undefined, remembered: rememberedNotebook, config });
     const workspaceConfig = config as never;
-    const browse = useBrowseRoute({ editorRoute, config: workspaceConfig, location, queryState, setFileMetadataOpen, loading: false, loadError: '', filtersOpen, setFiltersOpen, selectedNotebookId, focusNoteRoute: isFocusNoteState(location.state), phone: false, folders, foldersLoading, repositoryId });
-    const navigation = useWorkspaceNavigation({ repositoryId, location, navigate, ...browse, editorRoute, selectedNotebookId, config: workspaceConfig, loading: false, resolveBareNotebook, queryState, setFilterQuery, viewMode: 'flat', editorRegistry, fileManagerRef });
+    const browse = useBrowseRoute({ editorRoute, config: workspaceConfig, location, queryState, loading: false, loadError: '', filtersOpen, setFiltersOpen, selectedNotebookId, focusNoteRoute: isFocusNoteState(location.state), phone: false, folders, foldersLoading, repositoryId });
+    const navigation = useWorkspaceNavigation({ repositoryId, location, navigate, ...browse, editorRoute, selectedNotebookId, config: workspaceConfig, loading: false, resolveBareNotebook, queryState, setFilterQuery, viewMode: 'flat', editorRegistry, fileManagerRef: fileManagerRef as never });
     return { ...browse, location, navigation, navigationType, back: () => navigate(-1) };
   }, { wrapper, initialProps: { foldersLoading } });
 }
+
+it.each(['/files', '/assets/'])('replaces the old %s address and preserves notebook and path', async path => {
+  const { result } = notesAt(`${path}?notebook=life&asset=notes%2Flife%2F圖.png`);
+  await waitFor(() => expect(result.current.location.pathname).toBe('/settings'));
+  expect(result.current.route.files).toBe(true);
+  expect(Object.fromEntries(new URLSearchParams(result.current.location.search))).toEqual({ section: 'files', notebook: 'life', asset: 'notes/life/圖.png' });
+  expect(result.current.navigationType).toBe('REPLACE');
+});
+
+it('asks the file manager before leaving Settings → Files for another page, a settings section or another notebook', async () => {
+  let stay = true;
+  const asked: string[] = [];
+  fileManagerRef.current = { prepareLeave: async () => (asked.push('leave'), !stay) };
+  const { result } = notesAt('/settings?section=files&notebook=life');
+  expect(result.current.route.files).toBe(true);
+  await act(() => result.current.navigation.setActiveTab('notes'));
+  expect(await act(() => result.current.navigation.navigateSettings('#settings-theme'))).toBe(false);
+  await act(() => result.current.navigation.setSelectedNotebookId('thesis'));
+  expect(asked).toEqual(['leave', 'leave', 'leave']);
+  expect(result.current.location.pathname + result.current.location.search).toBe('/settings?section=files&notebook=life');
+  stay = false;
+  await act(() => result.current.navigation.setSelectedNotebookId('thesis'));
+  await waitFor(() => expect(result.current.location.search).toBe('?section=files&notebook=thesis'));
+  expect(await act(() => result.current.navigation.navigateSettings('#settings-theme'))).toBe(true);
+  await waitFor(() => expect(result.current.location.hash).toBe('#settings-theme'));
+  expect(result.current.route.files).toBe(false);
+});
 
 // UAT (boss): tags 社會 and CoC picked in two notebooks stayed on when thesis opened, so it listed no notes until Clear all.
 it("opens another notebook without the last notebook's tags and status, keeping the search", async () => {

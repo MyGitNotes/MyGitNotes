@@ -78,7 +78,7 @@
 .board-empty button { pointer-events: auto; }
 
 /* Editing (wider screens, writable boards): the tools, the selection, and what a gesture draws. */
-.board-stage[data-editable] .board-viewport, .board-stage[data-editable] .board-viewport:active { cursor: default; }
+.board-stage[data-tool='card'] .board-viewport { cursor: default; }
 .board-stage[data-tool='text'] .board-viewport { cursor: text; }
 .board-stage[data-tool='section'] .board-viewport, .board-stage[data-tool='arrow'] .board-viewport { cursor: crosshair; }
 .board-card[data-selected] { outline: 2px solid var(--color-primary); outline-offset: 2px; }

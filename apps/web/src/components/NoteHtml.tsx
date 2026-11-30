@@ -5,6 +5,8 @@ import { useMermaidDiagrams } from '../lib/use-mermaid-diagrams.js';
 import { usePdfFigures } from '../lib/use-pdf-figures.js';
 import { useQrCodes } from '../lib/use-qrcodes.js';
 import { useAltWheelHorizontalScroll } from '../lib/use-alt-wheel-horizontal-scroll.js';
+import { useMdxComponents } from '../lib/use-mdx-components.js';
+import { useWorkspaceLinks } from './WorkspaceLinks.js';
 
 /** A surface nothing is drawn on. */
 const UNDRAWN = { current: null };
@@ -12,10 +14,14 @@ const UNDRAWN = { current: null };
 /**
  * Mounts `renderNote` HTML and draws its mermaid diagrams and QR codes and turns its PDF annotation figures into page viewers;
  * `notebookId` names the note's notebook for its links. `untrusted` HTML (a chat reply) gets none of them, since they load
- * what the HTML names and a class written in it could ask for them.
+ * what the HTML names and a class written in it could ask for them. With `components`, where the deployment runs them, a
+ * `.mdx` note's component blocks run in their frames; only the read surfaces ask (the read view, Split preview, a book's sections and
+ * chapters), so every other surface (cards, lanes, the rail, thumbnails) shows their chips.
  */
-export function NoteHtml({ html, className, notebookId, untrusted = false }: { html: string; className: string; notebookId?: string; untrusted?: boolean; }) {
+export function NoteHtml({ html, className, notebookId, untrusted = false, components = false }: { html: string; className: string; notebookId?: string; untrusted?: boolean; components?: boolean; }) {
   const surface = useRef<HTMLDivElement>(null);
+  const { openComponentFile } = useWorkspaceLinks();
+  useMdxComponents(surface, html, { enabled: components && !untrusted, notebookId, openFile: openComponentFile });
   useMermaidDiagrams(untrusted ? UNDRAWN : surface, html);
   usePdfFigures(untrusted ? UNDRAWN : surface, html);
   useQrCodes(untrusted ? UNDRAWN : surface, html);

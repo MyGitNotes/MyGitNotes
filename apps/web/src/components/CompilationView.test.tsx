@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createElement, type ReactNode } from 'react';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
@@ -12,7 +12,12 @@ import { compilationText } from '../lib/compilation-rows.js';
 import { PanelProvider } from '../lib/panel-context.js';
 import { setNoteQueryScope } from '../lib/use-note-queries.js';
 import { CompilationView } from './CompilationView.js';
+import { openMenu } from './compilation-test-helpers.js';
 
+/** Which note slots are near the part in view: none, so their editors stay out of these tests of the compilation's own controls. */
+const nearSlots = vi.hoisted(() => ({ all: false, slots: new Set<string>() }));
+vi.mock('../lib/near-viewport.js', async importOriginal => ({ ...await importOriginal<typeof import('../lib/near-viewport.js')>(), useNearViewport: (element: HTMLElement | null) => Boolean(element) && (nearSlots.all || nearSlots.slots.has(element!.dataset.inlineSlot ?? '')) }));
+vi.mock('./NoteEditorHost.js', () => ({ HostedNoteEditor: ({ path, agentSection }: { path: string; agentSection?: { caret: boolean; }; }) => createElement('textarea', { 'aria-label': `Editor ${path}`, 'defaultValue': 'body', 'data-agent': agentSection && (agentSection.caret ? 'caret' : 'named') }) }));
 vi.mock('../lib/note-editing.js', async importOriginal => ({ ...await importOriginal<typeof import('../lib/note-editing.js')>(), useEditorRegistry: () => () => () => {}, useNoteEditing: () => editing }));
 
 const notebookId = 'nb1';
@@ -33,6 +38,7 @@ const editing = { flushEditors: async () => true, refreshNotes: async () => {}, 
 
 beforeEach(() => {
   save.mockReset().mockResolvedValue();
+  nearSlots.all = false;
   HTMLDialogElement.prototype.showModal ??= function(this: HTMLDialogElement) {
     this.setAttribute('open', '');
   };
@@ -62,7 +68,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function open(row: CompilationRow, visible = [noteA, noteB], all = visible, options: { readOnly?: boolean; failPaths?: boolean; missingFromLookup?: string; assets?: { path: string; name: string; }[]; raw?: string; } = {}) {
+function open(row: CompilationRow, visible = [noteA, noteB], all = visible, options: { readOnly?: boolean; failPaths?: boolean; missingFromLookup?: string; assets?: { path: string; name: string; }[]; raw?: string; active?: boolean; } = {}) {
   const stored = { id: row.id, path, notebookId, title: row.name, content: options.raw ?? compilationText(row), metadata: {}, tags: [] };
   const requests = vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, 'http://localhost');
@@ -88,7 +94,7 @@ function open(row: CompilationRow, visible = [noteA, noteB], all = visible, opti
       </QueryClientProvider>
     </MemoryRouter>
   );
-  render(createElement(CompilationView, { path, notebookId, notebooks, folders, frame: 'pane', onOpenNote: () => {} }), { wrapper });
+  render(createElement(CompilationView, { path, notebookId, notebooks, folders, frame: 'pane', onOpenNote: () => {}, ...(options.active ? { active: true } : {}) }), { wrapper });
   const book = row.view === 'book';
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function(this: HTMLElement) {
     if (this.classList.contains('screen-drag-overlay-frame')) {
@@ -119,20 +125,162 @@ async function drag(name: string, direction: 'ArrowDown' | 'ArrowRight' | 'Arrow
 
 const written = () => parseCompilation(save.mock.calls.at(-1)![1], [root]);
 
-it('shows the description and preserves external YAML when applying compilation settings', async () => {
+// Owner report (0.51.0): 「description 跑出來了，怎麼和本來的 note editor 不一樣？」 A Focus pane shows no paragraph under its header; the description is the title's tooltip.
+// Owner report (0.53.0): the agent is told the section being read with its caret, so typing to the agent must not let that section go.
+it('keeps the section focus was in named with its caret while focus goes to the agent panel, and lets it go when focus goes elsewhere', async () => {
+  nearSlots.all = true;
+  open(custom, [noteA, noteB], [noteA, noteB], { active: true });
+  const editorB = await screen.findByLabelText('Editor notes/nb1/alpha/b.md', undefined, { timeout: 5000 });
+  act(() => editorB.focus());
+  await waitFor(() => expect(editorB).toHaveAttribute('data-agent', 'caret'));
+  const panel = document.body.appendChild(document.createElement('section'));
+  panel.className = 'pi-agent-panel';
+  const message = panel.appendChild(document.createElement('textarea'));
+  act(() => message.focus());
+  expect(editorB).toHaveAttribute('data-agent', 'caret');
+  const elsewhere = document.body.appendChild(document.createElement('button'));
+  act(() => elsewhere.focus());
+  await waitFor(() => expect(editorB).not.toHaveAttribute('data-agent', 'caret'));
+  // jsdom keeps focus on a removed element, and the next test's menu then never opens: hand focus back to the body first.
+  act(() => elsewhere.blur());
+  panel.remove();
+  elsewhere.remove();
+});
+
+it("keeps the description out of the header, in the title's tooltip, and preserves it and external YAML when applying compilation settings", async () => {
   const description = 'Notes for the next session';
   const external = 'translationKey: "reading"\n';
   const raw = `description: ${description}\n${external}${compilationText(custom)}`;
   open(custom, undefined, undefined, { raw });
-  expect(await screen.findByText(description)).toBeVisible();
+  const title = await screen.findByText('Reading', { selector: '.screen-lane-heading h3 *' });
+  expect(screen.queryByText(description)).toBeNull();
+  expect(document.querySelector('.screen-lane-description')).toBeNull();
+  fireEvent.keyDown(document, { key: 'Tab' });
+  fireEvent.focus(title);
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(description);
+  fireEvent.blur(title);
   fireEvent.keyDown(screen.getByRole('button', { name: 'More compilation actions: Reading' }), { key: 'ArrowDown' });
+  // Spec slice 4: the title row's ⋯ holds study and the file's own actions (the outline, Focus, rename and move where the host offers them).
+  expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toEqual(['Start studying', 'Edit compilation', 'Duplicate compilation', 'Delete compilation']);
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit compilation' }));
   const dialog = screen.getByRole('dialog', { name: 'Edit compilation' });
   fireEvent.change(within(dialog).getByRole('textbox', { name: 'Compilation name' }), { target: { value: 'Next readings' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Apply' }));
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
   expect(written()).toMatchObject({ title: 'Next readings', description });
-  expect(save.mock.calls[0][1].endsWith(external)).toBe(true);
+  // The settings write changes only the title: the description and the external field stay where they are.
+  expect(save.mock.calls[0][1]).toBe(raw.replace('\ntitle: Reading\n', '\ntitle: Next readings\n'));
+});
+
+// Spec slice 4 and the owner's placements (design 2026-11-29, A1–A4, B1, C1, P1–P2): the compilation header is the Focus pane's note header.
+// The title row carries the compilation's own properties, the second row only the note toolbar, and the list's controls go with the list.
+it("keeps the title row's ⋯ there, and no list control in the header", async () => {
+  open(custom);
+  await screen.findByText('Body: Note A');
+  const header = document.querySelector<HTMLElement>('.screen-lane-header')!;
+  for (const name of [/^Start studying/, /^Arrange contents/, /^Add to outline/, /^Filters and sorting/, /^Add item/, /^Status/, /^List options/]) expect(within(header).queryByRole('button', { name })).toBeNull();
+  expect(within(document.querySelector<HTMLElement>('.screen-lane-heading')!).getByRole('button', { name: 'More compilation actions: Reading' })).toBeInTheDocument();
+});
+
+it('leaves the second row to the note toolbar, and puts the list controls with the contents: status, add and the list ⋯ holding Arrange contents', async () => {
+  open(custom);
+  await screen.findByText('Body: Note A');
+  const second = document.querySelector<HTMLElement>('.screen-lane-header .screen-lane-actions')!;
+  expect(within(second).getByRole('group', { name: 'Reading mode' })).toBeInTheDocument();
+  expect(within(second).queryByRole('combobox')).toBeNull();
+  expect(within(second).queryByRole('button', { name: /Reading$/ })).toBeNull();
+  const controls = screen.getByRole('group', { name: 'List controls: Reading' });
+  expect(controls.closest('.compilation-book-aside')).not.toBeNull();
+  expect(within(controls).getByRole('button', { name: 'Status: All' })).toBeInTheDocument();
+  expect(within(controls).getByRole('button', { name: 'Add item: Reading' })).toBeInTheDocument();
+  openMenu(within(controls).getByRole('button', { name: 'List options: Reading' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Arrange contents' }));
+  expect(await screen.findByRole('dialog', { name: /Arrange contents/ })).toBeInTheDocument();
+});
+
+it('reads a file arranged as focus as a book, until the Notes page shows its own Focus', async () => {
+  open({ ...custom, view: 'focus' });
+  expect(await screen.findByText('Body: Note A')).toBeInTheDocument();
+  expect(document.querySelector('.compilation-view')).toHaveAttribute('data-arrangement', 'book');
+  expect(document.querySelector('.compilation-book-view')).not.toBeNull();
+  expect(screen.getByRole('combobox', { name: 'Display: Reading' })).toHaveTextContent('Book');
+});
+
+it('switches the display from a Select of the five displays in the title row, with no tab buttons', async () => {
+  // Radix's Select brings the chosen option into view as it opens.
+  Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
+  onTestFinished(() => void delete (Element.prototype as Partial<Element>).scrollIntoView);
+  open(custom);
+  await screen.findByText('Body: Note A');
+  const title = document.querySelector<HTMLElement>('.screen-lane-heading')!;
+  const display = within(title).getByRole('combobox', { name: 'Display: Reading' });
+  expect(document.querySelector('.screen-view-tabs')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Whiteboard' })).toBeNull();
+  act(() => display.focus());
+  fireEvent.keyDown(display, { key: 'Enter' });
+  const options = await screen.findAllByRole('option');
+  expect(options.map(option => option.textContent)).toEqual(['Book', 'Whiteboard', 'Lane · Thumbnail', 'Lane · Small', 'Lane · Medium']);
+  act(() => options[3].focus());
+  fireEvent.keyDown(options[3], { key: 'Enter' });
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  // Only the arrangement line changes: a lane without `size` reads as small, so none is added.
+  expect(save.mock.calls[0][1]).toBe(compilationText(custom).replace('arrangement: book\n', 'arrangement: lane\n'));
+  expect(written().arrangement).toBe('lane');
+  expect(written().size).toBeUndefined();
+});
+
+it("opens a Focus tab's contents from the first button of the title row, in a drawer headed by the name and count with the list controls; adding closes it first", async () => {
+  open(custom);
+  await screen.findByText('Body: Note A');
+  const title = document.querySelector<HTMLElement>('.screen-lane-heading')!;
+  const button = within(title).getByRole('button', { name: 'Show contents' });
+  expect(title.querySelector('button')).toBe(button);
+  fireEvent.click(button);
+  const drawer = screen.getByRole('dialog', { name: 'Contents' });
+  expect(within(drawer).getByRole('heading', { name: /^Reading/ })).toHaveTextContent('Reading2 items');
+  const controls = within(drawer).getByRole('group', { name: 'List controls: Reading' });
+  openMenu(within(controls).getByRole('button', { name: 'Add item: Reading' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: /Add an existing note/ }));
+  expect(screen.queryByRole('dialog', { name: 'Contents' })).toBeNull();
+  expect(await screen.findByRole('dialog', { name: /Reading/ })).toBeInTheDocument();
+});
+
+it("opens a lane's list from the title row, with its controls, and a row brings its card into view", async () => {
+  const scrollIntoView = vi.fn();
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView });
+  onTestFinished(() => void delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView);
+  open({ ...dynamic, view: 'small' });
+  await screen.findByText('Body: Note A');
+  const title = document.querySelector<HTMLElement>('.screen-lane-heading')!;
+  fireEvent.click(within(title).getByRole('button', { name: 'Show list' }));
+  const drawer = screen.getByRole('dialog', { name: 'List' });
+  const controls = within(drawer).getByRole('group', { name: 'List controls: Reading' });
+  expect(within(controls).getByRole('button', { name: 'Sort: Title (A-Z)' })).toBeInTheDocument();
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Note B' }));
+  expect(screen.queryByRole('dialog', { name: 'List' })).toBeNull();
+  expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  expect(scrollIntoView.mock.contexts[0]).toHaveAttribute('data-screen-item', expect.stringContaining('b'));
+});
+
+it("names a metadata sort in a dynamic list's sort chip, and labels a filter that names no tag, folder or status", async () => {
+  open({ ...dynamic, source: { kind: 'filter', tags: [], match: 'any', folders: [], recursive: true, type: 'note', hidden: false, notebookId }, sort: { field: 'metadata.week', order: 'asc' } } as CompilationRow);
+  await screen.findByText('Body: Note A');
+  expect(document.querySelector('.screen-dynamic-label')).toHaveTextContent('Dynamic compilation · Cards from a filter');
+  const title = document.querySelector<HTMLElement>('.screen-lane-heading')!;
+  fireEvent.click(within(title).getByRole('button', { name: 'Show list' }));
+  const controls = within(screen.getByRole('dialog', { name: 'List' })).getByRole('group', { name: 'List controls: Reading' });
+  expect(within(controls).getByRole('button', { name: 'Sort: week (ascending)' })).toBeInTheDocument();
+});
+
+it("keeps a dynamic compilation's Edit order in its list ⋯", async () => {
+  open({ ...dynamic, view: 'small' });
+  await screen.findByText('Body: Note A');
+  expect(screen.queryByRole('button', { name: /^Edit order/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Show list' }));
+  openMenu(within(screen.getByRole('dialog', { name: 'List' })).getByRole('button', { name: 'List options: Reading' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit order' }));
+  expect(screen.queryByRole('dialog', { name: 'List' })).toBeNull();
+  expect(await screen.findByRole('dialog', { name: /Edit order/ })).toBeInTheDocument();
 });
 
 it.each([{ handle: 'Note A', expected: ['heading', 'b', 'a'] }, { handle: 'Chapter', expected: ['a', 'heading', 'b'] }])('saves a custom book contents move of $handle with Alt+Down, announcing it', async ({ handle, expected }) => {
@@ -296,4 +444,11 @@ it('does not write if a listed member disappears from the full lookup', async ()
   await drag('Note A', 'ArrowRight');
   expect(await screen.findByRole('alert')).toHaveTextContent('Drag the item again');
   expect(save).not.toHaveBeenCalled();
+});
+
+it('reads a compilation arranged as Focus in a Focus pane as a book, Focus being top-level only, never as panes or lane cards', async () => {
+  open({ ...custom, view: 'focus' });
+  await waitFor(() => expect(document.querySelector('.compilation-book-view')).toBeInTheDocument());
+  expect(await screen.findByRole('heading', { level: 3, name: 'Note A' })).toBeInTheDocument();
+  expect(document.querySelector('.screen-card, .focus-pane')).toBeNull();
 });

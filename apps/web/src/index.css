@@ -237,12 +237,9 @@ tr:hover .status-cell:not(:disabled) .select-chevron, .status-cell:not(:disabled
 .note-quick-action:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .note-quick-action[data-action='commit'][data-armed] { border-color: var(--color-primary); color: var(--color-on-primary); background: var(--color-primary); }
 .note-quick-action[data-action='restore'][data-armed] { border-color: var(--color-danger); color: var(--color-on-danger); background: var(--color-danger); }
-.note-inline-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--color-success); }
-.note-inline-status[data-state='pending'] .note-inline-dot, .note-inline-status[data-state='saving'] .note-inline-dot { background: var(--color-warning); }
 /* A card's or Book section's editor: one quiet line of save state under the note. */
 /* The phone rule that clears room under a full editor for its floating toolbar leaves an empty band here, where the editor has no toolbar. */
 .note-editor[data-frame='inline'] .note-editor-body { padding-bottom: 0; }
-.note-inline-status { display: flex; flex: none; align-items: center; gap: 6px; margin: 0; padding: 2px 16px 8px; font-size: 11px; color: var(--color-muted); }
 /* Another host owns the note's editor: a read-only rendering with the control that moves editing here. */
 .note-preview { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 .note-preview-bar { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--color-line); font-size: 12px; color: var(--color-muted); }

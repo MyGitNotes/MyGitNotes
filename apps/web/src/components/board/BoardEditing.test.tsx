@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { compilationChapters, type CompilationFile, parseCompilation } from '@mygitnotes/core/compilation';
 import { editing, openExample, resetBoardTest, save } from './board-test-helpers.js';
+import { chooseDisplay, chooseListOption } from '../compilation-test-helpers.js';
 
+// A book's note sections read here, far from view: their editors are the compilation tests' concern.
+vi.mock('../../lib/near-viewport.js', async importOriginal => ({ ...await importOriginal<typeof import('../../lib/near-viewport.js')>(), useNearViewport: () => false }));
 vi.mock('../../lib/note-editing.js', async importOriginal => ({ ...await importOriginal<typeof import('../../lib/note-editing.js')>(), useEditorRegistry: () => () => () => {}, useNoteEditing: () => editing }));
 
 beforeEach(() => {
@@ -72,9 +75,23 @@ describe('editing the board', () => {
     expect(selected()).toEqual([]);
   });
 
-  it('frames a box selection from empty board: the cards and text it touches, no section it does not hold whole', async () => {
+  it('pans a plain empty-board drag in screen pixels without changing the selection', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(500);
     await ready();
-    drag(region(), [1300, 800], [20, 200]);
+    press(at('n1'), 50, 80);
+    const origin = () => region().style.backgroundPosition.split(' ').map(parseFloat);
+    const [x, y] = origin();
+    drag(region(), [700, 420], [745, 385]);
+    expect(origin()[0]).toBeCloseTo(x + 45);
+    expect(origin()[1]).toBeCloseTo(y - 35);
+    expect(selected()).toEqual(['card:n1']);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('Shift-drags a box from empty board: the cards and text it touches, no section it does not hold whole', async () => {
+    await ready();
+    drag(region(), [1300, 800], [20, 200], { shiftKey: true });
     expect(selected().sort()).toEqual(['card:n2', 'card:n5', 'text:t8k2m']);
     expect(save).not.toHaveBeenCalled();
   });
@@ -87,7 +104,7 @@ describe('editing the board', () => {
     expect(chapters(file)).toEqual(['一、問題: n2', '二、德性知識論: n3 n4 n5 n1']);
     expect(file.board?.cards).toContainEqual({ item: 'n1', x: 424, y: 56 });
     expect(within(screen.getByRole('group', { name: '二、德性知識論' })).getByRole('button', { name: /^第三章導論/ })).toBeInTheDocument();
-    fireEvent.click(within(screen.getByRole('group', { name: 'View size: 第三章：德性與依據' })).getByRole('button', { name: 'Book' }));
+    await chooseDisplay('第三章：德性與依據', 'Book');
     const contents = await screen.findByRole('navigation', { name: 'Contents' });
     await waitFor(() => expect([...contents.querySelectorAll('.compilation-book-jump')].map(button => button.textContent)).toEqual(['一、問題', '依據關係的因果條件', '二、德性知識論', '德性與能力的區分', 'Sosa 2007 第三講', 'gone.md', '第三章導論']));
   });
@@ -159,7 +176,7 @@ describe('editing the board', () => {
 
   it('deletes a section framed whole by a box, its cards staying with their arrows', async () => {
     await ready();
-    drag(region(), [-20, -20], [300, 400]);
+    drag(region(), [-20, -20], [300, 400], { shiftKey: true });
     expect(selected().sort()).toEqual(['card:n1', 'card:n2', 'section:h1']);
     fireEvent.keyDown(document.activeElement!, { key: 'Delete' });
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Delete section?' })).getByRole('button', { name: 'Delete section' }));
@@ -173,7 +190,7 @@ describe('editing the board', () => {
     await ready();
     drag(at('n3'), [370, 60], [450, 160]);
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByRole('button', { name: 'Arrange contents: 第三章：德性與依據' }));
+    await chooseListOption('第三章：德性與依據', 'Arrange contents');
     const dialog = await screen.findByRole('dialog', { name: 'Arrange contents: 第三章：德性與依據' });
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Remove chapter heading (items stay): 一、問題' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));

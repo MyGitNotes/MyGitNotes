@@ -14,6 +14,9 @@ import { setNoteQueryScope } from '../lib/use-note-queries.js';
 import { CompilationView } from './CompilationView.js';
 
 const editing = { flushEditors: async () => true, refreshNotes: async () => {}, editorProps: () => ({ readOnly: false }), addToFocus: () => undefined };
+/** Which note slots are near the part in view: none, so sections read as they render until one is asked to take focus. */
+const nearSlots = vi.hoisted(() => ({ all: false, slots: new Set<string>() }));
+vi.mock('../lib/near-viewport.js', async importOriginal => ({ ...await importOriginal<typeof import('../lib/near-viewport.js')>(), useNearViewport: (element: HTMLElement | null) => Boolean(element) && (nearSlots.all || nearSlots.slots.has(element!.dataset.inlineSlot ?? '')) }));
 vi.mock('../lib/note-editing.js', async importOriginal => ({ ...await importOriginal<typeof import('../lib/note-editing.js')>(), useEditorRegistry: () => () => () => {}, useNoteEditing: () => editing }));
 // The hosted editor is a textarea holding the note's content, as the source editor is.
 vi.mock('./NoteEditorHost.js', async () => {
@@ -171,10 +174,11 @@ it('adds a chapter heading at the line chosen, titled in place: Enter saves, Esc
   fireEvent.keyDown(title, { key: 'Enter' });
   await waitFor(() => expect(save).toHaveBeenCalled(), { timeout: 2000 });
   expect(writtenIds()).toEqual(['#Chapter', 'a.md', '#Second part', 'b.md']);
-  expect(await screen.findByRole('heading', { name: 'Second part' })).toBeInTheDocument();
+  // The new chapter is a section of its own: the reader stays in the one it was added in, which now ends by naming it next.
+  expect(await within(screen.getByRole('navigation', { name: 'Sections' })).findByRole('button', { name: /^Next section\s*Second part/ })).toBeInTheDocument();
 });
 
-it('creates a new note at the line chosen and ends editing it in place, its placeholder selected', async () => {
+it("creates a new note at the line chosen and focuses its section's editor, its placeholder selected", async () => {
   const { createBoardNote } = open(custom);
   await screen.findByText('Body: Note B');
   await choose(lineBefore('Note B'), 'New note');
@@ -182,12 +186,12 @@ it('creates a new note at the line chosen and ends editing it in place, its plac
   await waitFor(() => expect(save).toHaveBeenCalled(), { timeout: 2000 });
   expect(writtenIds()).toEqual(['#Chapter', 'a.md', 'untitled.md', 'b.md']);
   const editor = await screen.findByRole('textbox', { name: `Editor ${root}/untitled.md` }) as HTMLTextAreaElement;
-  expect(editor.closest('.compilation-book-section')).toHaveAttribute('data-editing');
+  expect(editor.closest('.compilation-book-section')).toHaveAttribute('data-inline-slot');
   await waitFor(() => expect(editor).toHaveFocus());
   expect(editor.value.slice(editor.selectionStart, editor.selectionEnd)).toBe('Write your note here.');
 });
 
-it('offers a dynamic compilation only a new note at its end, made in its source folder, then edits it', async () => {
+it("offers a dynamic compilation only a new note at its end, made in its source folder, then focuses its section's editor", async () => {
   const drafted = note('drafts/one', 'Draft one');
   const { createBoardNote } = open(dynamic, [drafted]);
   await screen.findByText('Body: Draft one');
@@ -199,7 +203,7 @@ it('offers a dynamic compilation only a new note at its end, made in its source 
   fireEvent.click(screen.getByRole('menuitem', { name: /^New note/ }));
   await waitFor(() => expect(createBoardNote).toHaveBeenCalledWith({ notebookId, folder: 'drafts' }));
   const editor = await screen.findByRole('textbox', { name: `Editor ${root}/drafts/untitled.md` });
-  expect(editor.closest('.compilation-book-section')).toHaveAttribute('data-editing');
+  await waitFor(() => expect(editor).toHaveFocus());
   expect(save).not.toHaveBeenCalled();
 });
 

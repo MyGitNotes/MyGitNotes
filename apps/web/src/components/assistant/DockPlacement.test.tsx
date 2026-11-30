@@ -40,10 +40,7 @@ it('offers no Agent tab in the right rail, even where the agent is offered', () 
   expect(names('tab')).toEqual(['Calendar', 'Todo', 'Changes']);
 });
 
-it('offers only Metadata and Changes on the Files page, with the document tools of a Focus beside the tools', () => {
-  rail({ fileMode: true });
-  expect(names('tab')).toEqual(['Metadata', 'Changes']);
-  cleanup();
+it('offers the document tools of a Focus beside the tools', () => {
   rail({ documentPanel: { enabled: true, onContainer: vi.fn() } });
   expect(names('tab')).toEqual(['Calendar', 'Todo', 'Changes', 'Outline', 'Find in note', 'Frontmatter', 'View settings', 'History']);
 });

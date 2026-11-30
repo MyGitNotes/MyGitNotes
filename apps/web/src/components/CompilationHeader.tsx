@@ -1,74 +1,83 @@
 import { Tooltip } from './Tooltip.js';
-import { type ButtonHTMLAttributes, type ReactNode, useState } from 'react';
-import { BookOpen, Brain, ChevronLeft, ChevronRight, Columns2, Columns3, LayoutGrid, ListOrdered, Plus, Presentation, SlidersHorizontal, TableOfContents, Zap } from 'lucide-react';
-import type { CompilationRow, CompilationSort } from '@mygitnotes/core/compilation';
-import { type NotebookFacets, noteQueryStatuses } from '@mygitnotes/core/note-query';
-import type { NotebookConfig } from '../lib/types.js';
-import { useTranslation } from '../lib/i18n/index.js';
-import { useStatusLabel } from '../lib/status-color.js';
+import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { ChevronLeft, ChevronRight, Zap } from 'lucide-react';
+import { type CompilationRow, nestedDisplay } from '@mygitnotes/core/compilation';
+import { type I18nContextValue, useTranslation } from '../lib/i18n/index.js';
 import type { ScrollDirection } from '../lib/use-hold-scroll.js';
 import { Button } from './Button.js';
 import { Select } from './Select.js';
 import './study.css';
 
-/** What the arrangement switch marks: the whiteboard for the graph arrangement it replaces, which no file is read as any more. */
-export const shownView = (view: CompilationRow['view']): Exclude<CompilationRow['view'], 'graph'> => view === 'graph' ? 'board' : view;
+/**
+ * What the display switch marks: the whiteboard for the graph arrangement it replaces, which no file is read as any more, and the book for a
+ * `focus` arrangement, which shows as a book until the Notes page hosts a compilation's own Focus.
+ */
+export const shownView = nestedDisplay;
 
-/** The arrangement switch: the three lane sizes, book and whiteboard. */
-export const compilationViewTabs = [{ value: 'thumbnail', icon: LayoutGrid }, { value: 'small', icon: Columns3 }, { value: 'medium', icon: Columns2 }, { value: 'book', icon: BookOpen }, { value: 'board', icon: Presentation }] as const;
-/** The arrangements a compilation can be switched to, in the switch's order. */
-export const COMPILATION_SWITCH_VIEWS = compilationViewTabs.map(tab => tab.value);
+/** The displays a compilation can be switched to, in the switch's order. */
+export const COMPILATION_SWITCH_VIEWS = ['book', 'board', 'thumbnail', 'small', 'medium'] as const;
+
+/** A display's name in the switch: 書本, 白板, or the lane with its card size (河道・小). */
+export const displayLabel = (view: (typeof COMPILATION_SWITCH_VIEWS)[number], t: I18nContextValue['t']) => view === 'book' || view === 'board' ? t(`screen.${view}`) : t('screen.laneSize', { size: t(`screen.${view}`) });
 
 export interface CompilationHeaderProps {
   row: CompilationRow;
   count: number;
   disabled: boolean;
   readOnly?: boolean;
-  notebooks: NotebookConfig[];
-  facets?: Record<string, NotebookFacets>;
-  onStudy?: () => void;
   onView?: (view: CompilationRow['view']) => void;
-  onAdd?: () => void;
-  onSort?: (sort: CompilationSort) => void;
-  /** Opens the dialog that sets a dynamic compilation's manual order. */
-  onEditOrder?: () => void;
-  /** Opens the dialog that arranges a custom compilation's items and chapters. */
-  onArrange?: () => void;
   /** Renames the compilation from its name; absent when it cannot be renamed. */
   onRename?: () => void;
-  onStudyChange?: (study: NonNullable<CompilationRow['study']>) => void;
-  /** Adds a note to a dynamic compilation's source. */
-  onCreateInSource?: () => void;
-  /** Props for the left and right scroll buttons; absent when the arrangement does not scroll sideways. */
+  /** Props for the left and right scroll buttons; absent when the display does not scroll sideways. */
   scrollButton?: (direction: ScrollDirection) => ButtonHTMLAttributes<HTMLButtonElement>;
-  /** View-level actions that follow the others, such as edit, copy and delete. */
-  extra?: ReactNode;
-  /** Hides the status filter, which a whiteboard does not apply: its cards stay where they are placed. */
-  hideQuery?: boolean;
-  /** Hides the arrangement switch, as a phone does on a whiteboard, which it only shows. */
+  /** The compilation's ⋯ menu, after the display switch. */
+  menu?: ReactNode;
+  /** The pane's own controls (its menu and ✕) where the compilation is a lone Focus tab: the end of the toolbar row, as in a note's toolbar. */
+  trailing?: ReactNode;
+  /** The Focus pane's note toolbar for the section in view: the second row. */
+  noteActions?: ReactNode;
+  /** The button that opens the compilation's list (目錄 or 清單) where the list is not in the list column: first in the title row. */
+  listButton?: ReactNode;
+  /** Hides the display switch, as a phone does on a whiteboard, which it only shows. */
   hideArrangement?: boolean;
   /** Shown before the name: the 白板 page's breadcrumb. */
   lead?: ReactNode;
 }
 
-/** The compilation's name, source and the controls shared by its arrangements. */
-export function CompilationHeader({ row, count, disabled, readOnly, notebooks, facets, onStudy, onView, onAdd, onSort, onEditOrder, onArrange, onRename, onStudyChange, onCreateInSource, scrollButton, extra, hideQuery = false, hideArrangement = false, lead }: CompilationHeaderProps) {
+/** A dynamic source in a few words: its tags as `#tag`, its folders and status. */
+function sourceSummary(source: Extract<CompilationRow, { kind: 'dynamic'; }>['source'], t: I18nContextValue['t']): string {
+  if (source.kind === 'tag') return `#${source.tag}`;
+  if (source.kind === 'folder') return source.path;
+  return [...source.tags.map(tag => `#${tag}`), ...source.folders, ...(source.status ? [source.status] : [])].join(' · ') || t('boards.dynamicFilter');
+}
+
+/**
+ * The compilation's header, from the Focus pane's note header: a title row with the compilation's own properties (its name, count and
+ * source, the display switch and its ⋯), then a row with only the Focus note toolbar for the section in view, ending with the pane's ✕.
+ * Its list's controls (status, sort, add, arrange) are not here: they sit with the list, in the list column or the list drawer.
+ */
+export function CompilationHeader({ row, count, disabled, readOnly, onView, onRename, scrollButton, menu, trailing, noteActions, listButton, hideArrangement = false, lead }: CompilationHeaderProps) {
   const { t } = useTranslation();
-  const [queryOpen, setQueryOpen] = useState(false);
-  const query = row.study || { filter: 'all' as const, dueFirst: false };
-  const filtered = Boolean(query.status);
-  const labelOf = useStatusLabel(notebooks.find(notebook => notebook.id === row.notebookId)?.statuses);
-  const statuses = noteQueryStatuses(notebooks, row.notebookId, Object.keys(facets?.[row.notebookId]?.statuses || {}));
-  const source = row.kind === 'dynamic' ? row.source.kind === 'tag' ? `#${row.source.tag}` : row.source.path : '';
+  const source = row.kind === 'dynamic' ? sourceSummary(row.source, t) : '';
+  // A display with no note toolbar (a whiteboard) has no second row: the pane's controls end the title row.
+  const toolbarRow = Boolean(noteActions);
   return (
     <header className='screen-lane-header'>
       <div className='screen-lane-heading'>
         {lead}
+        {listButton}
+        {/* As a Focus pane's header, one row: the description is the title's tooltip, not a paragraph under it. */}
         <h3>
           {onRename && !readOnly
             ? (
-              <Tooltip label={t('files.rename')}>
+              <Tooltip label={row.description || t('files.rename')} detail={row.description ? t('files.rename') : undefined}>
                 <button type='button' className='title-rename' disabled={disabled} onClick={onRename}>{row.name}</button>
+              </Tooltip>
+            )
+            : row.description
+            ? (
+              <Tooltip label={row.description}>
+                <span className='screen-lane-name' tabIndex={0}>{row.name}</span>
               </Tooltip>
             )
             : row.name}
@@ -84,118 +93,24 @@ export function CompilationHeader({ row, count, disabled, readOnly, notebooks, f
             </span>
           </Tooltip>
         )}
-      </div>
-      <div className='screen-lane-actions'>
-        {!readOnly && !hideQuery && (
-          <Tooltip label={t('screen.filtersAndSort')}>
-            <Button
-              type='button'
-              size='icon'
-              className={`screen-lane-query-toggle ${filtered ? 'is-active' : ''}`}
-              aria-label={`${t('screen.filtersAndSort')}: ${row.name}`}
-              aria-expanded={queryOpen}
-              aria-controls={`screen-query-${row.id}`}
-              onClick={() => setQueryOpen(open => !open)}
-            >
-              <SlidersHorizontal size={18} />
-            </Button>
-          </Tooltip>
-        )}
-        {!readOnly && !hideQuery && (
-          <div id={`screen-query-${row.id}`} className='screen-lane-query' data-open={queryOpen}>
-            <label className='screen-lane-filter'>
-              {t('study.status')}
-              <select className='ui-control' disabled={disabled} value={query.status || ''} onChange={event => onStudyChange?.({ ...query, status: event.target.value || undefined })}>
-                <option value=''>{t('study.filter.all')}</option>
-                {statuses.map(status => <option key={status} value={status}>{labelOf(status)}</option>)}
-              </select>
-            </label>
-            {row.kind === 'dynamic' && (
-              <div className='screen-lane-sort-group'>
-                <label className='screen-lane-sort'>
-                  <span>{t('sort.select')}</span>
-                  <Select
-                    className='screen-sort-select'
-                    aria-label={`${t('sort.select')}: ${row.name}`}
-                    disabled={disabled}
-                    value={`${row.sort?.field || 'title'}:${row.sort?.order || 'asc'}`}
-                    onValueChange={value => {
-                      const [field, order] = value.split(':') as [CompilationSort['field'], CompilationSort['order']];
-                      onSort?.({ field, order });
-                    }}
-                    options={([['updated:desc', 'sort.updatedDesc'], ['updated:asc', 'sort.updatedAsc'], ['created:desc', 'sort.createdDesc'], ['created:asc', 'sort.createdAsc'], ['title:asc', 'sort.titleAsc'], ['title:desc', 'sort.titleDesc'], ['status:asc', 'sort.status'], ...(row.manualOrder?.length || row.sort?.field === 'manual' ? [['manual:asc', 'sort.manual'] as const] : [])] as const).map(([value, label]) => ({ value, label: t(label) }))}
-                  />
-                </label>
-                {onEditOrder && !readOnly && (
-                  <Tooltip label={t('compilation.editOrder')}>
-                    <Button type='button' size='icon' className='screen-lane-order' disabled={disabled} aria-label={`${t('compilation.editOrder')}: ${row.name}`} onClick={onEditOrder}>
-                      <ListOrdered size={16} aria-hidden='true' />
-                    </Button>
-                  </Tooltip>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-        {!readOnly && !hideArrangement && <Select className='screen-view-select' aria-label={`${t('screen.view')}: ${row.name}`} value={shownView(row.view)} disabled={disabled} onValueChange={value => onView?.(value as CompilationRow['view'])} options={COMPILATION_SWITCH_VIEWS.map(value => ({ value, label: t(`screen.${value}`) }))} />}
-        {!readOnly && !hideArrangement && (
-          <div className='screen-view-tabs' role='group' aria-label={`${t('screen.view')}: ${row.name}`}>
-            {compilationViewTabs.map(({ value, icon: Icon }) => (
-              <Tooltip key={value} label={t(`screen.${value}`)}>
-                <Button
-                  type='button'
-                  disabled={disabled}
-                  size='icon'
-                  aria-label={t(`screen.${value}`)}
-                  aria-pressed={shownView(row.view) === value}
-                  onClick={() => onView?.(value)}
-                >
-                  <Icon size={16} />
-                </Button>
-              </Tooltip>
-            ))}
-          </div>
-        )}
-        {!readOnly && (
-          <Tooltip label={t('study.start')}>
-            <Button type='button' size='icon' className='screen-start-study' aria-label={`${t('study.start')}: ${row.name}`} onClick={onStudy}>
-              <Brain size={18} />
-            </Button>
-          </Tooltip>
-        )}
-        {!readOnly && onArrange && row.kind === 'custom' && (
-          <Tooltip label={t('compilation.arrange')}>
-            <Button type='button' size='icon' className='screen-lane-arrange' disabled={disabled} aria-label={`${t('compilation.arrange')}: ${row.name}`} onClick={onArrange}>
-              <TableOfContents size={16} aria-hidden='true' />
-            </Button>
-          </Tooltip>
-        )}
-        {!readOnly && (row.kind === 'custom'
-          ? (
-            <Button type='button' size='icon' disabled={disabled} onClick={onAdd} aria-label={`${t('screen.addItem')}: ${row.name}`}>
-              <Plus size={16} />
-            </Button>
-          )
-          : (
-            <Tooltip label={t('screen.createNoteInLane')}>
-              <Button type='button' size='icon' disabled={disabled} onClick={onCreateInSource} aria-label={`${t('screen.createNoteInLane')}: ${row.name}`}>
-                <Plus size={16} />
+        <div className='screen-lane-properties'>
+          {!readOnly && !hideArrangement && <Select className='screen-view-select' aria-label={`${t('screen.display')}: ${row.name}`} value={shownView(row.view)} disabled={disabled} onValueChange={value => onView?.(value as CompilationRow['view'])} options={COMPILATION_SWITCH_VIEWS.map(value => ({ value, label: displayLabel(value, t) }))} />}
+          {/* A lane that scrolls sideways goes with the display: after its switch. */}
+          {scrollButton && (
+            <>
+              <Button type='button' size='icon' className='screen-lane-scroll' aria-label={`${t('screen.scrollLeft')}: ${row.name}`} {...scrollButton(-1)}>
+                <ChevronLeft size={16} />
               </Button>
-            </Tooltip>
-          ))}
-        {scrollButton && (
-          <>
-            <Button type='button' size='icon' className='screen-lane-scroll' aria-label={`${t('screen.scrollLeft')}: ${row.name}`} {...scrollButton(-1)}>
-              <ChevronLeft size={16} />
-            </Button>
-            <Button type='button' size='icon' className='screen-lane-scroll' aria-label={`${t('screen.scrollRight')}: ${row.name}`} {...scrollButton(1)}>
-              <ChevronRight size={16} />
-            </Button>
-          </>
-        )}
-        {extra}
+              <Button type='button' size='icon' className='screen-lane-scroll' aria-label={`${t('screen.scrollRight')}: ${row.name}`} {...scrollButton(1)}>
+                <ChevronRight size={16} />
+              </Button>
+            </>
+          )}
+          {menu}
+          {!toolbarRow && trailing}
+        </div>
       </div>
-      {row.description && <p className='screen-lane-description'>{row.description}</p>}
+      {toolbarRow && <div className='screen-lane-actions'>{noteActions} {trailing}</div>}
     </header>
   );
 }

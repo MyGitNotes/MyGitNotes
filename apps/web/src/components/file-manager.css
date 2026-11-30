@@ -54,7 +54,6 @@
 .file-destination { font-size: 12px; }
 @media (max-width: 700px) { .file-tree-toggle { display: inline-flex !important; } .file-tree { display: none; width: 100%; max-height: 180px; border-bottom: 1px solid var(--color-line); } .file-tree.is-open { display: block; } .file-manager-body { flex-direction: column; } .file-content { padding: 12px; } .file-manager-toolbar { padding: 10px; gap: 8px; } .file-hidden-toggle { font-size: 12px; } .file-markdown-toggle { font-size: 12px; } .workspace-dialog.file-manager-dialog { height: 94dvh; width: 98vw; max-width: 98vw; max-height: 94dvh; } .file-source-editor { height: 280px; } .file-row-name small { font-size: 10px; } .file-operation { padding: 12px; } }
 
-.assets-main > .file-manager { width: 100%; flex: 1; }
 .file-affected { max-height: 160px; overflow: auto; padding-left: 20px; list-style: disc; font-size: 12px; }
 .r2-hidden-unchecked { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--color-warning); border-radius: var(--radius-control); background: var(--color-warning-soft); font-size: 12px; }
 .file-operation .r2-hidden-unchecked label { flex-direction: row; align-items: center; gap: 8px; font-weight: 600; }
@@ -62,7 +61,15 @@
 .file-detail-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .file-detail-title strong { min-width: 0; overflow-wrap: anywhere; }
 .file-detail-title button { flex-shrink: 0; }
-@media (min-width: 1100px) { .file-content.has-selection { display: grid; grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.7fr); grid-template-rows: auto auto minmax(0, 1fr); column-gap: 20px; align-content: start; } .file-content.has-selection > .file-actions, .file-content.has-selection > .file-storage-hint { grid-column: 1/-1; } .file-content.has-selection > .file-list { grid-column: 1; grid-row: 3; overflow: auto; align-self: start; max-height: 100%; } .file-content.has-selection > .file-detail { grid-column: 2; grid-row: 3; margin-top: 0; overflow: auto; } .file-content.has-selection > .file-operation { grid-column: 1/-1; } }
+/*
+ * The manager lays itself out by its own width: Settings → 檔案 shares the row with the settings nav, the dialog nearly fills the window.
+ * Beside an open file the list keeps the room (360px at least) and the detail pane stays narrow; below 1100px the folder tree
+ * folds behind its toolbar toggle and opens over the list, as the Files page's tree did in the sidebar drawer.
+ */
+.file-manager:not([data-layout='panel']) { container: file-manager / inline-size; }
+.file-manager-body { position: relative; }
+@media (min-width: 701px) { .file-entry-name > span { white-space: nowrap; } .file-list-columns > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } @container file-manager (max-width: 1099px) { .file-tree-toggle { display: inline-flex !important; } .file-tree { display: none; } .file-tree.is-open { display: block; position: absolute; inset: 0 auto 0 0; z-index: 6; width: min(var(--workspace-sidebar-width, 256px), 85%); border-right: 1px solid var(--workspace-divider, var(--color-line)); box-shadow: 8px 0 24px color-mix(in srgb, var(--color-scrim) 13%, transparent); } } @container file-manager (max-width: 1399px) { .file-info-panel { position: absolute; inset: 0 0 0 auto; z-index: 6; width: min(300px, 85%); box-shadow: -8px 0 24px color-mix(in srgb, var(--color-scrim) 13%, transparent); } } }
+@container file-manager (min-width: 728px) { .file-content.has-selection { display: grid; grid-template-columns: minmax(360px, 1fr) clamp(300px, 36%, 420px); grid-template-rows: auto auto minmax(0, 1fr); column-gap: 20px; align-content: start; } .file-content.has-selection > .file-actions, .file-content.has-selection > .file-storage-hint { grid-column: 1/-1; } .file-content.has-selection > .file-list { grid-column: 1; grid-row: 3; overflow: auto; align-self: start; max-height: 100%; } .file-content.has-selection > .file-detail { grid-column: 2; grid-row: 3; margin-top: 0; overflow: auto; } .file-content.has-selection > .file-operation { grid-column: 1/-1; } }
 
 @media (max-width: 700px) { .file-manager-toolbar { flex-shrink: 0; } .file-manager-toolbar > .file-breadcrumbs { order: 1; flex: 1 1 100%; line-height: 1.6; } .file-toolbar-actions .ui-icon-button, .file-toolbar-view .ui-icon-button, .file-manager-toolbar > .file-tree-toggle { width: 44px; min-width: 44px; height: 44px; padding: 8px; } .file-toolbar-actions { padding-right: 4px; } }
 
@@ -71,8 +78,6 @@
 .file-metadata dt { color: var(--color-muted); margin-top: 12px; }
 .file-metadata dd { margin: 2px 0 0; }
 .file-metadata code { white-space: normal; }
-.file-metadata-panel { padding: 18px; }
-.file-metadata-panel h2 { font-size: 14px; font-weight: 600; }
 .file-metadata-disclosure { font-size: 12px; margin-bottom: 12px; color: var(--color-muted); }
 .file-metadata-disclosure summary { cursor: pointer; }
 .file-detail > .file-actions:empty { display: none; }
@@ -80,7 +85,6 @@
 .file-manager-toolbar .file-breadcrumbs { margin: 0; padding: 0; font-size: 12px; line-height: 1.35; }
 .file-manager-toolbar .file-breadcrumbs button { min-height: 0; min-width: 0; padding: 0; border: 0; line-height: inherit; }
 .file-edit-metadata { margin-top: 12px; }
-.file-metadata-panel .file-operation { padding: 12px; }
 @media (max-width: 700px) { .file-manager-toolbar { padding: 6px 10px; gap: 3px 4px; } .file-manager-toolbar .file-breadcrumbs { padding: 2px 0; } }
 
 @media (min-width: 701px) { .file-navigation-row { display: none; } }
@@ -138,7 +142,3 @@
 .file-manager[data-layout='panel'] .file-source-editor { height: 260px; }
 .file-manager[data-layout='panel'] .file-empty { padding: 20px 8px; font-size: 12px; }
 @media (max-width: 767px) { .file-manager[data-layout='panel'] .file-tree-toggle, .file-manager[data-layout='panel'] .file-row-name { min-height: 44px; } }
-
-/* Assets sidebar styles when rendered via WorkspaceSidebarPortal */
-.assets-sidebar .file-tree { width: 100%; flex: 1 1 auto; border-right: none; background: transparent; padding: 0 4px; overflow: visible; }
-.assets-sidebar .nav-tree-row { width: 100%; }

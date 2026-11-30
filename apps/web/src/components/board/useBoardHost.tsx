@@ -1,7 +1,7 @@
 import { type ReactNode, useMemo } from 'react';
 import { type NoteRef, noteRefKey } from '@mygitnotes/core/note-query';
 import { useLocation, useNavigate } from 'react-router-dom';
-import type { CompilationRow } from '@mygitnotes/core/compilation';
+import { type CompilationRow, isCompilationItem } from '@mygitnotes/core/compilation';
 import { boardsQuery, boardsRoute, noteRoute } from '../../lib/routes.js';
 import type { NotebookConfig } from '../../lib/types.js';
 import { usePhone } from '../../lib/use-phone.js';
@@ -64,7 +64,8 @@ export function useBoardHost({ frame, notebookId, path, row, notebooks, sidePane
    * lane, once the panel's note is saved, since a folder or a note in zoom leaves the board.
    */
   const openCard = (open: CompilationContentProps['onOpen']): CompilationContentProps['onOpen'] => (item, note) => {
-    if (item.kind === 'note' && note && enabled) return void panel.open(note);
+    // A compilation card opens the compilation where the host opens it, never as a note in the side panel.
+    if (item.kind === 'note' && note && enabled && !isCompilationItem(item)) return void panel.open(note);
     if (!panel.note) return open(item, note);
     void panel.saved().then(saved => saved && open(item, note));
   };

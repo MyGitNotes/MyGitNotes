@@ -1,4 +1,6 @@
+import { isCompilationItem } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
+import { nestedCompilation } from '../../lib/nested-compilation.js';
 import { boardMathText } from '../../lib/board/math-text.js';
 import { noteExcerpt } from '../../lib/note-excerpt.js';
 import { itemSection } from '../../lib/compilation-content.js';
@@ -37,7 +39,7 @@ const lastSegment = (path: string) => path.split('/').pop() || path;
 
 /**
  * What a card shows, as a lane card reads it: a note its status, title and excerpt; a heading-anchored item its note's
- * title and the heading; a folder its title (the count is read by the card); an asset or video its name. A path in no
+ * title and the heading; a folder its title (the count is read by the card); a compilation its title and file; an asset or video its name. A path in no
  * notebook, a note that is gone and a folder outside its notebook show as missing.
  */
 export function cardView(card: PlacedCard, sources: CardSources): CardView {
@@ -57,6 +59,8 @@ export function cardView(card: PlacedCard, sources: CardSources): CardView {
   const note = sources.noteAt(item.notebookId, item.path);
   if (!note) return { ...base, title: lastSegment(item.path).replace(/\.md$/, ''), loading: sources.loading, missing: !sources.loading };
   const dot = note.status ? sources.dotClass(note.status) : undefined;
+  // A compilation item names the compilation, its display and its count; its YAML is no excerpt.
+  if (isCompilationItem(item)) return { ...base, note, title: boardMathText(note.title) || lastSegment(item.path), nested: { parsed: nestedCompilation(note, sources.notebooks) }, loading: typeof note.content !== 'string' };
   const { title, excerpt } = preview(note);
   if (item.anchor) return { ...base, note, ...(dot ? { dot } : {}), title, excerpt: boardMathText(itemSection(item, note)?.heading ?? item.anchor) };
   return { ...base, note, ...(dot ? { dot } : {}), title: title || lastSegment(item.path), excerpt, loading: typeof note.content !== 'string' };

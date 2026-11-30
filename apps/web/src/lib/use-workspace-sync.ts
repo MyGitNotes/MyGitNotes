@@ -26,6 +26,7 @@ import { registerDemoRepositories } from './demo-storage.js';
 import { useDemo } from './demo.js';
 import { noteRefKey } from '@mygitnotes/core/note-query';
 import { strandedDrafts } from './file-change-scope.js';
+import { publishMdxComponents } from './mdx-components/availability.js';
 
 export interface UseWorkspaceSyncOptions {
   routeNotebook?: string;
@@ -40,6 +41,9 @@ function membershipEvent(event: Event): boolean {
     return false;
   }
 }
+
+/** The revision component sources are read at on a remote workspace: every repository's. */
+const componentRevision = (repositories: readonly Pick<WorkspaceRepository, 'id' | 'revision'>[]) => repositories.map(repository => `${repository.id}@${repository.revision ?? ''}`).join(',');
 
 export function useWorkspaceSync(options: UseWorkspaceSyncOptions) {
   const { routeNotebook, onStageNote } = options;
@@ -70,6 +74,9 @@ export function useWorkspaceSync(options: UseWorkspaceSyncOptions) {
   const [repositoryChoice, setRepositoryChoice] = useState(false);
   /** Settings offers Core updates: for a local Core checkout, or a remote deployment's product repository. */
   const [coreUpdate, setCoreUpdate] = useState(false);
+  /** The deployment runs the owner's components in `.mdx` notes (`mdxComponents`), and how many times a local workspace was refreshed. */
+  const mdxComponents = useRef(false);
+  const localRefreshes = useRef(0);
   /** The workspace configuration as routes and the app name it: every notebook by its key. */
   const [config, setConfig] = useState<WorkspaceConfig | null>(null);
   useEffect(() => {
@@ -107,6 +114,10 @@ export function useWorkspaceSync(options: UseWorkspaceSyncOptions) {
   /** Whether the server will change the notebook's files (moves, renames, assets): a demo repository never. */
   const canChangeFiles = (notebookId: string) => Boolean(repositoryFor(notebookId)?.write);
   const revisionFor = (notebookId: string) => repositoryFor(notebookId)?.revision ?? '';
+  // A commit sets its repository's revision without a refresh; components read at the old one are read again.
+  useEffect(() => {
+    if (remote) publishMdxComponents({ on: mdxComponents.current, revision: componentRevision(repositories) });
+  }, [remote, repositories]);
   const setRepositoryRevision = (id: RepositoryId, revision: string) => setRepositories(previous => previous.map(repository => repository.id === id ? { ...repository, revision } : repository));
   /** Keeps the revision a manifest save answered, since a refetch may still answer from the snapshot before it. */
   const setManifestRevision = (id: RepositoryId, configRevision: string) => setRepositories(previous => previous.map(repository => repository.id === id ? { ...repository, configRevision } : repository));
@@ -247,6 +258,9 @@ export function useWorkspaceSync(options: UseWorkspaceSyncOptions) {
       setRepoRoot(ws.repoRoot ?? '');
       setRepositoryChoice(ws.repositoryChoice === true);
       setCoreUpdate(ws.coreUpdate === true);
+      // Component sources are read again at each revision: a remote repository's, or every refresh of a local workspace, which follows its edits.
+      mdxComponents.current = ws.mdxComponents === true;
+      publishMdxComponents({ on: mdxComponents.current, revision: ws.local ? `local:${++localRefreshes.current}` : componentRevision(ws.repositories) });
       setConfig((previous) => (sameValue(previous, ws.keyedConfig) ? previous : ws.keyedConfig));
       // Demo repositories register first: a scope made on another head of the demo is cleared before its drafts are read.
       registerDemoRepositories(ws.local ? [] : ws.repositories);

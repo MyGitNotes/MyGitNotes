@@ -2,6 +2,8 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
+import { createRef } from 'react';
+import type { FileManagerHandle } from './types.js';
 import { FileManager } from './FileManagerView.js';
 import { useFileManager } from './useFileManager.js';
 import { FileManagerDialog } from './FileManagerDialog.js';
@@ -37,6 +39,29 @@ const select = async (name: string) => {
   await waitFor(() => expect(button).toHaveAttribute('aria-pressed', 'true'));
 };
 const operation = (name: string) => within(screen.getByRole('dialog', { name }));
+
+it.each(['Save', 'Discard changes'])('guards a metadata edit in the inline manager: keep editing, then %s', async choice => {
+  const manager = createRef<FileManagerHandle>();
+  render(<FileManager ref={manager} notebookId='a' writable layout='inline' initialPath='notes/a/one' />);
+  await screen.findByRole('button', { name: 'Select file: nested' });
+  fireEvent.click(screen.getByRole('button', { name: 'Folder information' }));
+  const title = await screen.findByRole('textbox', { name: 'Display name' });
+  fireEvent.change(title, { target: { value: 'New title' } });
+  const leave = async (answer: string) => {
+    let leaving!: Promise<boolean>;
+    act(() => {
+      leaving = manager.current!.prepareLeave();
+    });
+    const prompt = await screen.findByRole('dialog', { name: 'Unsaved changes' });
+    fireEvent.click(within(prompt).getByRole('button', { name: answer }));
+    return leaving;
+  };
+  expect(await leave('Keep editing')).toBe(false);
+  expect(title).toHaveValue('New title');
+  expect(await leave(choice)).toBe(true);
+  if (choice === 'Save') expect(mutateFile).toHaveBeenCalledWith(expect.objectContaining({ kind: 'metadata', path: 'notes/a/one', title: 'New title' }), 'r1');
+  else expect(mutateFile).not.toHaveBeenCalled();
+});
 
 it('shows documents only for folder-context browsing, retaining asset and image-picker defaults', async () => {
   const first = mount({ showDocuments: true });

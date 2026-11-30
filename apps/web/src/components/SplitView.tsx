@@ -156,7 +156,7 @@ export function SplitView({ source, sourceScroller, content, path, notebookId, s
         </Tooltip>
       </div>
       <div ref={preview} className='note-split-preview' data-split-part='preview' data-split-preview onScroll={() => onScrollRef.current('preview')}>
-        <NoteHtml className='prose-custom screen-markdown' html={html} notebookId={notebookId} />
+        <NoteHtml className='prose-custom screen-markdown' html={html} notebookId={notebookId} components />
       </div>
     </div>
   );

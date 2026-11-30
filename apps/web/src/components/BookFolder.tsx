@@ -4,9 +4,11 @@ import { ExternalLink, Image as ImageIcon } from 'lucide-react';
 import type { CompilationItem } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { type BookEntry, sectionAnchor } from '../lib/book-chapters.js';
+import { BOOK_SCOPE_ALL, BookScopeProvider, isScopePage, scopeShows, useBookScope } from '../lib/book-scope-context.js';
 import { useHeldOrder } from '../lib/compilation-editing.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { useNoteList } from '../lib/use-note-queries.js';
+import type { BookLevel } from './BookChapter.js';
 import { BookSection } from './BookSection.js';
 import type { CompilationAsset } from './CompilationCard.js';
 import { LoadingStatus } from './LoadingStatus.js';
@@ -16,8 +18,8 @@ export interface BookFolderProps {
   item: Extract<CompilationItem, { kind: 'folder'; }>;
   anchor: string;
   title: string;
-  /** The folder's own heading level: 2 for a chapter, 3 under a chapter heading; its notes sit one level down. */
-  level?: 2 | 3;
+  /** The folder's own heading level: 2 for a chapter, 3 under a chapter heading, 4 as a subsection; its notes sit one level down, a subsection's beside it. */
+  level?: BookLevel;
   assets: CompilationAsset[];
   writable: boolean;
   onOpen: (item: CompilationItem, note?: NoteListItem) => void;
@@ -26,9 +28,13 @@ export interface BookFolderProps {
   onEntries: (chapterId: string, entries: BookEntry[], leaving?: boolean) => void;
 }
 
-/** A folder chapter: its notes as sub-sections in title order, a page of 200 at a time, then its assets as a compact list. */
+/**
+ * A folder chapter: its notes as sub-sections in title order, a page of 200 at a time, then its assets as a compact list. Outside
+ * the scope it draws only a paged book's page among its notes, or nothing, and still lists its notes for the contents.
+ */
 export function BookFolder({ item, anchor, title, level = 2, assets, writable, onOpen, onLiveTitle, onEntries }: BookFolderProps) {
   const { t } = useTranslation();
+  const scope = useBookScope();
   const list = useNoteList({ notebookId: item.notebookId, folders: [item.path], descendants: true, sort: 'title', order: 'asc' }, { limit: 200, content: true });
   // While a section edits, its autosaves must not move it, so the folder holds its order like the book does.
   const members = useHeldOrder([...list.uncommitted, ...list.notes].map(note => ({ id: note.path, note }))).map(member => member.note);
@@ -41,8 +47,12 @@ export function BookFolder({ item, anchor, title, level = 2, assets, writable, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.id, signature, onEntries]);
   const memberItem = (note: NoteListItem): CompilationItem => ({ id: item.id, kind: 'note', notebookId: note.notebookId, path: note.path });
-  const Heading = level === 2 ? 'h2' : 'h3';
-  return (
+  const Heading = (['h2', 'h3', 'h4'] as const)[level - 2];
+  // The contents never go deeper than a subsection, so the notes of a folder that is one sit at its level.
+  const noteLevel = Math.min(level + 1, 4) as 3 | 4;
+  const section = (note: NoteListItem, page = false) => <BookSection key={note.path} anchor={sectionAnchor(item, note.path)} slot={`${item.id}:${note.path}`} level={noteLevel} page={page} note={note} writable={writable} onOpenZoom={() => onOpen(memberItem(note), note)} onLiveTitle={onLiveTitle} />;
+  if (!scopeShows(scope, anchor)) return <>{members.flatMap(note => isScopePage(scope, sectionAnchor(item, note.path)) ? [section(note, true)] : [])}</>;
+  const folder = (
     <>
       <div className='compilation-book-heading-row'>
         <Heading className='compilation-book-heading' data-book-anchor={anchor} tabIndex={-1}>
@@ -57,7 +67,7 @@ export function BookFolder({ item, anchor, title, level = 2, assets, writable, o
       <div className='compilation-book-content'>
         {list.error && <p role='alert' className='screen-missing'>{list.error}</p>}
         {list.loading && <LoadingStatus className='screen-summary'>{t('notes.loading')}</LoadingStatus>}
-        {members.map(note => <BookSection key={note.path} anchor={sectionAnchor(item, note.path)} slot={`${item.id}:${note.path}`} level={level === 2 ? 3 : 4} note={note} writable={writable} onOpenZoom={() => onOpen(memberItem(note), note)} onLiveTitle={onLiveTitle} />)}
+        {members.map(note => section(note))}
         <NoteListSentinel hasMore={list.hasMore} loading={list.loadingMore} error={list.error} onLoadMore={list.loadMore} />
         {memberAssets.length > 0 && (
           <ul className='compilation-book-assets'>
@@ -78,4 +88,6 @@ export function BookFolder({ item, anchor, title, level = 2, assets, writable, o
       </div>
     </>
   );
+  // A folder that is the page itself (its notes not known yet, or none) shows all it has.
+  return isScopePage(scope, anchor) ? <BookScopeProvider value={BOOK_SCOPE_ALL}>{folder}</BookScopeProvider> : folder;
 }

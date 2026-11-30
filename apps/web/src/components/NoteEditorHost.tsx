@@ -26,6 +26,8 @@ export interface HostedNoteEditorProps {
   notebookId: string;
   path: string;
   frame: 'pane' | 'inline';
+  /** An inline editor reads as one continuous text (a Book section, a card) unless this is false: a paged book's page reads as a pane's note. */
+  continuous?: boolean;
   active: boolean;
   documentPanel?: NoteEditorProps['documentPanel'];
   /** Where a pane's tab bar takes the editor's actions. */
@@ -35,6 +37,7 @@ export interface HostedNoteEditorProps {
   editorRef?: React.Ref<NoteEditorHandle>;
   onSession?: NoteEditorProps['onSession'];
   onCaret?: NoteEditorProps['onCaret'];
+  agentSection?: NoteEditorProps['agentSection'];
   /** Mounted because the person asked to edit here: the host takes the note's editor from its owner instead of showing the preview. */
   claim?: boolean;
 }
@@ -46,7 +49,7 @@ export interface HostedNoteEditorProps {
  * control that moves editing there. A host whose note the page followed to where it moved (another person moved or
  * renamed it, §20.4) keeps its editor and its place among the note's hosts; another note shown in its place is another editor.
  */
-export const HostedNoteEditor: React.FC<HostedNoteEditorProps> = ({ notebookId, path, frame, active, documentPanel, actionsSlot, paneControls, editorRef, onSession, onCaret, claim = false }) => {
+export const HostedNoteEditor: React.FC<HostedNoteEditorProps> = ({ notebookId, path, frame, continuous, active, documentPanel, actionsSlot, paneControls, editorRef, onSession, onCaret, agentSection, claim = false }) => {
   const { t } = useTranslation();
   const editing = useNoteEditing();
   const { hosts } = editing;
@@ -140,6 +143,7 @@ export const HostedNoteEditor: React.FC<HostedNoteEditorProps> = ({ notebookId, 
             return saved;
           }}
           frame={lending ? 'zoom' : frame}
+          continuous={lending ? undefined : continuous}
           active={lending || (active && !editing.zoom)}
           documentPanel={lending ? undefined : documentPanel}
           onClose={lending ? editing.closeZoom : undefined}
@@ -152,6 +156,7 @@ export const HostedNoteEditor: React.FC<HostedNoteEditorProps> = ({ notebookId, 
             onSession?.(session);
           }}
           onCaret={onCaret}
+          agentSection={agentSection}
         />,
         host,
       )}
@@ -176,7 +181,7 @@ const NotePreview: React.FC<{ note: NoteItem; onClaim: () => void; }> = ({ note,
         </button>
       </div>
       <div className='note-preview-body'>
-        <NoteHtml className='prose-custom screen-markdown' html={html} notebookId={note.notebookId} />
+        <NoteHtml className='prose-custom screen-markdown' html={html} notebookId={note.notebookId} components />
       </div>
     </div>
   );

@@ -8,13 +8,11 @@ export function FileToolbar({ model }: { model: ReturnType<typeof useFileManager
   return (
     <>
       <header className='file-manager-toolbar'>
-        {layout !== 'page' && (
-          <Tooltip label={t('folder.folders')}>
-            <button type='button' className='ui-button file-tree-toggle' aria-label={t('folder.folders')} aria-expanded={treeOpen} onClick={() => setTreeOpen(!treeOpen)}>
-              <Folder size={16} />
-            </button>
-          </Tooltip>
-        )}
+        <Tooltip label={t('folder.folders')}>
+          <button type='button' className='ui-button file-tree-toggle' aria-label={t('folder.folders')} aria-expanded={treeOpen} onClick={() => setTreeOpen(!treeOpen)}>
+            <Folder size={16} />
+          </button>
+        </Tooltip>
         {r2Directory === undefined && listing && (
           <Tooltip label={t('files.up')}>
             <button type='button' className='ui-icon-button' aria-label={t('files.up')} disabled={busy || directory === listing.root} onClick={() => void navigate(parentPath(directory))}>

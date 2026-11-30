@@ -350,7 +350,7 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
     );
     // At the note's top left while the list is folded away: the list back, and a dot per note it holds (or per section of the book that holds it).
     // The notebooks column has its own toggle, left of the logo.
-    const bookContents = bookColumn.book?.showing === 'contents';
+    const bookContents = Boolean(bookColumn.book);
     const restoreLabel = t(bookContents ? 'book.showContents' : 'browse.expandList');
     const restoreColumns = (
       <>

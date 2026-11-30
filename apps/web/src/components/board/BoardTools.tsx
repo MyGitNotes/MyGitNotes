@@ -24,7 +24,7 @@ export function BoardTools({ editor, dynamic }: { editor: BoardEditor; dynamic: 
         {TOOLS.filter(({ tool }) => tool !== 'card' || editor.card).map(({ tool, label, icon }) => {
           const reason = tool === 'section' && dynamic ? t('board.dynamicSections') : tool === 'card' ? editor.card?.off : undefined;
           const off = Boolean(reason);
-          const hint = reason ?? (editor.tool === tool && editor.sticky ? t('board.toolSticky', { tool: t(label) }) : t('board.toolHint', { tool: t(label) }));
+          const hint = reason ?? (tool === 'select' ? t('board.selectHint') : editor.tool === tool && editor.sticky ? t('board.toolSticky', { tool: t(label) }) : t('board.toolHint', { tool: t(label) }));
           return (
             <Tooltip key={tool} label={hint}>
               <button type='button' className='ui-icon-button board-tool' aria-label={t(label)} aria-pressed={editor.tool === tool} aria-disabled={off || undefined} data-sticky={editor.tool === tool && editor.sticky || undefined} onClick={() => reason ? editor.setNotice(reason) : editor.setTool(tool)} onDoubleClick={() => !off && editor.setTool(tool, tool !== 'select')}>{icon}</button>

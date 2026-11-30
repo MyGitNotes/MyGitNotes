@@ -46,28 +46,30 @@ function column(props: Partial<Omit<NoteListColumnProps, 'children'>> = {}) {
 }
 
 describe('the list header', () => {
-  // Boss: while a book is open the column shows its contents, with a 目錄｜筆記 switch back to the note list, and folds as the list does.
-  it("shows the book's contents under its title in place of the list, and switches back to the list beside the same fold toggle", () => {
-    const onShow = vi.fn();
+  // Owner report (0.51.0): 「目錄和筆記清單的切換也還在，這樣問題就也還沒解決」. Spec, list column: no switch to be caught in; ✕ always gets
+  // back to the notebook's list.
+  it("shows the book's contents under its title in place of the list, with ✕ back to the note list and no contents or list switch", () => {
+    const onClose = vi.fn();
     const bookContentsRef = vi.fn();
-    const view = column({ book: { title: 'Reading', showing: 'contents', onShow }, bookContentsRef });
+    const view = column({ book: { title: 'Reading', onClose }, bookContentsRef });
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Reading› Contents');
     expect(screen.queryByText('rows')).not.toBeInTheDocument();
     expect(screen.queryByText('chips')).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'View' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Note list' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Contents' })).not.toBeInTheDocument();
     expect(bookContentsRef).toHaveBeenCalledWith(expect.any(HTMLDivElement));
     expect(screen.getByRole('button', { name: 'Hide contents' })).toHaveAttribute('aria-controls', 'browse-list');
-    const choice = screen.getByRole('group', { name: 'Contents or note list' });
-    expect(within(choice).getByRole('button', { name: 'Contents' })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(within(choice).getByRole('button', { name: 'Note list' }));
-    expect(onShow).toHaveBeenCalledWith('notes');
+    fireEvent.click(screen.getByRole('button', { name: 'Close contents, back to the note list' }));
+    expect(onClose).toHaveBeenCalledOnce();
     view.unmount();
 
-    column({ book: { title: 'Reading', showing: 'notes', onShow } });
+    // Back on the list, the header is the list's own: nothing of the book, no switch.
+    column({ book: null });
     expect(screen.getByText('rows')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Hide note list' })).toBeInTheDocument();
-    fireEvent.click(within(screen.getByRole('group', { name: 'Contents or note list' })).getByRole('button', { name: 'Contents' }));
-    expect(onShow).toHaveBeenCalledWith('contents');
+    expect(screen.queryByRole('button', { name: 'Contents' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /back to the note list/ })).not.toBeInTheDocument();
   });
   it('names where the list is, how many notes it holds, and switches between only the list and the board', () => {
     const onPresentationChange = vi.fn();

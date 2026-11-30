@@ -1,13 +1,12 @@
 import { Tooltip } from './Tooltip.js';
-import { Fragment, type HTMLAttributes, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, type HTMLAttributes, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { horizontalListSortingStrategy, SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Plus, X } from 'lucide-react';
-import { type CompilationHeadingItem, type CompilationItem, type CompilationRow, type CompilationSort, contentItems } from '@mygitnotes/core/compilation';
-import type { NotebookFacets } from '@mygitnotes/core/note-query';
+import { type CompilationHeadingItem, type CompilationItem, type CompilationRow, contentItems } from '@mygitnotes/core/compilation';
+import { type NotebookFacets, noteRefKey } from '@mygitnotes/core/note-query';
 import type { FolderItem, NotebookConfig } from '../lib/types.js';
-import { useCompilationEditingContext, useHeldNotes, useHeldOrder } from '../lib/compilation-editing.js';
 import { useLaneNotes } from '../lib/compilation-queries.js';
 import type { StudyController } from '../lib/use-study-workspace.js';
 import { compilationRowItems, studyRowItems } from '../lib/compilation-content.js';
@@ -16,15 +15,18 @@ import { type Movable, type MoveAxis, moveShortcuts, moveStep, moveTarget, useCo
 import { useTranslation } from '../lib/i18n/index.js';
 import { Button } from './Button.js';
 import { CompilationHeader, shownView } from './CompilationHeader.js';
-import { CompilationCard, type CompilationContentProps, compilationItemTitle } from './CompilationCard.js';
+import { type CompilationListActions, CompilationListControls } from './CompilationListControls.js';
+import { BookDrawer, ListButton } from './BookDrawer.js';
+import { listEntries } from '../lib/compilation-list-entries.js';
+import { CompilationCard, type CompilationContentProps, compilationItemTitle, noteCardHtml } from './CompilationCard.js';
+import { useIdleWork } from '../lib/idle-work.js';
+import { RENDERED_NOTE_LIMIT } from '../lib/rendered-note-cache.js';
 import { NoteListSentinel } from './NoteListSentinel.js';
 import { useAltWheelHorizontalScroll } from '../lib/use-alt-wheel-horizontal-scroll.js';
 import { useHoldScroll } from '../lib/use-hold-scroll.js';
 import { useLaneOrientation } from '../lib/use-lane-orientation.js';
 import { LoadingStatus } from './LoadingStatus.js';
 import { InsertEnd, InsertGap } from './CompilationInsert.js';
-
-export { compilationViewTabs } from './CompilationHeader.js';
 
 export function createLaneNoteContext(row: CompilationRow, notebooks: NotebookConfig[]): { notebookId?: string; folder?: string; tag?: string; } | null {
   if (row.kind !== 'dynamic') return null;
@@ -65,11 +67,9 @@ function useMoveByKey(id: string, title: string, lane: LaneMove, enabled: boolea
   };
 }
 
-function MovableCard({ item, row, dragDisabled, chapterId, editable, remove, lane, ...content }: CompilationContentProps & { item: CompilationItem; row: CompilationRow; dragDisabled: boolean; chapterId?: string; /** Whether its note can edit in place. */ editable: boolean; remove?: () => void; lane: LaneMove; }) {
+function MovableCard({ item, row, dragDisabled, chapterId, remove, lane, loading, ...content }: CompilationContentProps & { item: CompilationItem; row: CompilationRow; dragDisabled: boolean; chapterId?: string; remove?: () => void; lane: LaneMove; loading: boolean; }) {
   const { t } = useTranslation();
-  // A card that edits stays out of the sortable list, so a drag cannot start from inside its editor (E12).
-  const editing = useCompilationEditingContext().editing?.slot === item.id;
-  const canDrag = !dragDisabled && !editing;
+  const canDrag = !dragDisabled;
   const title = compilationItemTitle(item, content.notes, content.assets);
   const sort = useSortable({ id: item.id, disabled: { draggable: !canDrag, droppable: !canDrag }, data: { chapterId, title } });
   const keys = useMoveByKey(item.id, title, lane, canDrag);
@@ -80,7 +80,7 @@ function MovableCard({ item, row, dragDisabled, chapterId, editable, remove, lan
         {...content}
         item={item}
         view={row.view}
-        writable={editable}
+        loading={loading}
         drag={canDrag ? { ref: sort.setActivatorNodeRef, listeners: sort.listeners, ...keys } : undefined}
         controls={remove && (
           <Button type='button' size='icon' className='screen-remove' aria-label={`${t('screen.unpin')}: ${title}`} onClick={remove}>
@@ -131,9 +131,9 @@ function MovableDivider({ item, dragDisabled, remove, lane }: { item: Compilatio
   /* eslint-enable react/refs */
 }
 
-export function CompilationLane({ row, dragDisabled, disabled, study, facets, notebooks, assets, folders = [], onOpen, onStudy, onStudyChange, onView, onSort, onEditOrder, onRename, onAdd, onRemove, onCreateNote, onArrange, readOnly, extra }: Omit<CompilationContentProps, 'notes'> & { extra?: ReactNode; facets?: Record<string, NotebookFacets>; /** Names and orders the chapters of a dynamic compilation grouped by folder. */ folders?: FolderItem[]; row: CompilationRow; dragDisabled?: boolean; disabled: boolean; study: StudyController; readOnly?: boolean; onStudy?: () => void; onView?: (view: CompilationRow['view']) => void; onAdd?: () => void; onRemove?: (id: string) => void; onSort?: (sort: CompilationSort) => void; onEditOrder?: () => void; onArrange?: () => void; onRename?: () => void; onStudyChange?: (study: NonNullable<CompilationRow['study']>) => void; onCreateNote?: (context?: { notebookId?: string; folder?: string; tag?: string; }) => void; }) {
+export function CompilationLane({ row, dragDisabled, disabled, study, facets, notebooks, assets, folders = [], onOpen, onStudyChange, onView, onSort, onEditOrder, onRename, onAdd, onRemove, onCreateNote, onArrange, readOnly, menu, trailing }: Omit<CompilationContentProps, 'notes'> & Omit<CompilationListActions, 'onCreateInSource'> & { /** The compilation's ⋯, and the lone pane's controls for the header. */ menu?: ReactNode; trailing?: ReactNode; facets?: Record<string, NotebookFacets>; /** Names and orders the chapters of a dynamic compilation grouped by folder. */ folders?: FolderItem[]; row: CompilationRow; dragDisabled?: boolean; disabled: boolean; study: StudyController; readOnly?: boolean; onView?: (view: CompilationRow['view']) => void; onRemove?: (id: string) => void; onRename?: () => void; onCreateNote?: (context?: { notebookId?: string; folder?: string; tag?: string; }) => void; }) {
   const { t } = useTranslation();
-  const host = useRef<HTMLElement>(null), strip = useRef<HTMLDivElement>(null);
+  const host = useRef<HTMLElement>(null), strip = useRef<HTMLDivElement | null>(null);
   const [clock, setClock] = useState(() => new Date());
   useEffect(() => {
     const timer = setInterval(() => setClock(new Date()), 30000);
@@ -142,11 +142,19 @@ export function CompilationLane({ row, dragDisabled, disabled, study, facets, no
   const view = shownView(row.view);
   // Cards show a body, so the lane's page is read with content.
   const laneNotes = useLaneNotes(row, { content: true });
-  // While a card edits, its autosaves must not move or drop anything: the notes keep the copies they had (a note that leaves the loaded page stays a note card), the items their order (E11).
-  const notes = useHeldNotes(laneNotes.notes);
-  const content: CompilationContentProps = { notebooks, assets, onOpen, notes };
+  const content: CompilationContentProps = { notebooks, assets, onOpen, notes: laneNotes.notes };
   const ordinaryRow = { ...row, study: { ...row.study, filter: 'all' as const, dueFirst: false } };
-  const items = useHeldOrder(studyRowItems(compilationRowItems(row, content.notes, content.assets, content.notebooks, folders), ordinaryRow, content.notes, study.study, clock));
+  const items = studyRowItems(compilationRowItems(row, content.notes, content.assets, content.notebooks, folders), ordinaryRow, content.notes, study.study, clock);
+  // Past the cards near the view, the lane makes the renderings of the rest of its notes while the browser is idle, a few at a time,
+  // so a card that comes near shows its note at once. Only as many as the kept renderings hold, so the first cards' are not pushed out
+  // by the last; thumbnails show excerpts and need none.
+  const notesByKey = new Map(content.notes.map(note => [noteRefKey(note), note]));
+  const noteOf = (item: CompilationItem) => item.kind === 'note' ? notesByKey.get(noteRefKey(item)) : undefined;
+  const ahead = row.view === 'thumbnail' ? [] : items.filter(item => typeof noteOf(item)?.content === 'string').slice(0, RENDERED_NOTE_LIMIT / 2).map(item => item.id);
+  useIdleWork(ahead, id => {
+    const item = items.find(candidate => candidate.id === id);
+    if (item) noteCardHtml(item, noteOf(item), row.view, t);
+  });
   const editable = !readOnly && !disabled;
   const canDrag = editable && !row.study?.status && !dragDisabled;
   const custom = row.kind === 'custom';
@@ -156,17 +164,8 @@ export function CompilationLane({ row, dragDisabled, disabled, study, facets, no
   // A narrow compilation lists its cards top to bottom: nothing scrolls sideways, and cards sort along the column.
   const vertical = useLaneOrientation(host) === 'vertical';
   useAltWheelHorizontalScroll(host, strip, undefined, !vertical);
-  // Crossing the width threshold only changes CSS and the sorting strategy, so a card that edits keeps its editor and unsaved text; it is scrolled back into view (L7).
-  const editingSlot = useCompilationEditingContext().editing?.slot;
-  const seenVertical = useRef(vertical);
-  useLayoutEffect(() => {
-    if (seenVertical.current === vertical) return;
-    seenVertical.current = vertical;
-    const card = [...strip.current?.querySelectorAll<HTMLElement>('[data-screen-item]') ?? []].find(element => element.dataset.screenItem === editingSlot);
-    card?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-  }, [vertical, editingSlot]);
-  // A keyboard move goes one place along the movable items: a dynamic lane's folder headings stay put, and an editing card is out of the order (E12).
-  const order: Movable[] = canDrag ? items.filter(item => item.id !== editingSlot && (custom || item.kind !== 'heading')).map(item => ({ id: item.id, chapterId: chapters.get(item.id) })) : [];
+  // A keyboard move goes one place along the movable items: a dynamic lane's folder headings stay put.
+  const order: Movable[] = canDrag ? items.filter(item => custom || item.kind !== 'heading').map(item => ({ id: item.id, chapterId: chapters.get(item.id) })) : [];
   const keep = useKeptFocus(items.map(item => item.id).join('\n'));
   const laneMove: LaneMove = { axis: vertical ? 'vertical' : 'horizontal', order, titles: new Map(items.map(item => [item.id, compilationItemTitle(item, content.notes, content.assets)])), keep };
   const scrollButton = useHoldScroll(strip);
@@ -174,9 +173,25 @@ export function CompilationLane({ row, dragDisabled, disabled, study, facets, no
     const context = createLaneNoteContext(row, content.notebooks);
     if (context) onCreateNote?.(context);
   };
+  // The lane's list is a drawer over it, with the list's controls, as a book's contents are in a Focus tab: a row brings its card into view.
+  const [drawer, setDrawer] = useState<HTMLElement | null>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const closeDrawer = () => {
+    setDrawer(null);
+    opener.current?.focus();
+  };
+  const reveal = (id: string) => {
+    setDrawer(null);
+    const element = [...host.current?.querySelectorAll<HTMLElement>('[data-screen-item]') ?? []].find(candidate => candidate.dataset.screenItem === id) ?? [...host.current?.querySelectorAll<HTMLElement>('[data-screen-heading]') ?? []].find(candidate => candidate.dataset.screenHeading === id);
+    if (!element) return;
+    const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    element.scrollIntoView?.({ behavior: reduced ? 'auto' : 'smooth', block: 'nearest', inline: 'start' });
+    (element.querySelector<HTMLElement>('.screen-card-title') ?? element).focus({ preventScroll: true });
+  };
+  const count = contentItems(items).length;
   return (
     <section id={`screen-lane-${row.id}`} ref={host} data-orientation={vertical ? 'vertical' : 'horizontal'} className={`screen-lane screen-view-${view} ${row.kind === 'dynamic' ? 'screen-lane-dynamic' : ''}`} aria-label={row.name}>
-      <CompilationHeader row={row} count={contentItems(items).length} disabled={disabled} readOnly={readOnly} notebooks={content.notebooks} facets={facets} extra={extra} onStudy={onStudy} onView={onView} onAdd={onAdd} onSort={onSort} onEditOrder={onEditOrder} onArrange={onArrange} onRename={onRename} onStudyChange={onStudyChange} onCreateInSource={handleCreateInLane} scrollButton={vertical ? undefined : scrollButton} />
+      <CompilationHeader row={row} count={count} disabled={disabled} readOnly={readOnly} onView={onView} onRename={onRename} menu={menu} trailing={trailing} listButton={<ListButton kind='list' compact buttonRef={opener} expanded={Boolean(drawer)} onClick={() => setDrawer(host.current)} />} scrollButton={vertical ? undefined : scrollButton} />
       <div ref={readOnly ? undefined : drop.setNodeRef} className={!readOnly && drop.isOver ? 'screen-drop-target' : ''}>
         <div ref={strip} className='screen-lane-strip' tabIndex={0} aria-label={`${row.name} · ${t('screen.items')}`}>
           <SortableContext items={items.map(item => item.id)} strategy={vertical ? verticalListSortingStrategy : horizontalListSortingStrategy}>
@@ -190,14 +205,14 @@ export function CompilationLane({ row, dragDisabled, disabled, study, facets, no
                       <ChapterDivider item={item} />
                     </div>
                   )
-                  : <MovableCard {...content} item={item} row={row} editable={editable} dragDisabled={!canDrag} chapterId={chapters.get(item.id)} remove={remove(item.id)} lane={laneMove} />}
+                  : <MovableCard {...content} item={item} row={row} dragDisabled={!canDrag} chapterId={chapters.get(item.id)} remove={remove(item.id)} lane={laneMove} loading={laneNotes.loading} />}
               </Fragment>
             ))}
           </SortableContext>
           {items.length > 0 && !laneNotes.loading && <InsertEnd place='lane' />}
           {laneNotes.error && <p role='alert' className='screen-error'>{laneNotes.error}</p>}
           {laneNotes.loading && <LoadingStatus className='screen-lane-empty'>{t('notes.loading')}</LoadingStatus>}
-          <NoteListSentinel hasMore={laneNotes.hasMore} loading={laneNotes.loadingMore} error={laneNotes.error} onLoadMore={laneNotes.loadMore} className='screen-lane-sentinel' />
+          <NoteListSentinel hasMore={laneNotes.hasMore} loading={laneNotes.loadingMore} error={laneNotes.error} onLoadMore={laneNotes.loadMore} className='screen-lane-sentinel' ahead />
           {!contentItems(items).length && !laneNotes.loading && (
             <div className='screen-lane-empty'>
               {t(row.kind === 'custom' ? 'screen.emptyCustom' : 'screen.emptyDynamic')}
@@ -211,6 +226,7 @@ export function CompilationLane({ row, dragDisabled, disabled, study, facets, no
           )}
         </div>
       </div>
+      {drawer && <BookDrawer kind='list' container={drawer} title={row.name} count={count} controls={<CompilationListControls row={row} disabled={disabled} readOnly={readOnly} notebooks={content.notebooks} facets={facets} onAction={() => setDrawer(null)} onStudyChange={onStudyChange} onSort={onSort} onEditOrder={onEditOrder} onArrange={onArrange} onAdd={onAdd} onCreateInSource={handleCreateInLane} />} entries={listEntries(items, content.notes, content.assets)} active={null} hasMore={laneNotes.hasMore} loadingMore={laneNotes.loadingMore} onLoadMore={laneNotes.loadMore} onJump={reveal} onClose={closeDrawer} />}
     </section>
   );
 }

@@ -6,7 +6,10 @@ import { isOutlinePath } from '@mygitnotes/core/outline';
 import { parseR2Reference, r2AssetUrl, r2PreviewType } from '@mygitnotes/core/r2-references';
 import { newTabRel } from './same-origin.js';
 import { headingSlug, resolveWorkspaceHref } from './workspace-links.js';
-import { directiveBlockSpans, escapeHtml, type NoteLanguage, stringsFor, stripMdxImports, transformDirectives, transformMdxComponents } from './directives.js';
+import { directiveBlockSpans, escapeHtml, importedComponentChip, type NoteLanguage, stringsFor, stripMdxImports, transformDirectives, transformMdxComponents } from './directives.js';
+import { componentBlocks } from './mdx-components/blocks.js';
+import { encodeOpenTag } from './mdx-components/placeholder.js';
+import { type ComponentImportEntry, componentImports } from './mdx-components/imports.js';
 import type { SlideRendering } from './slides/directives.js';
 import { labelSlidePreview } from './slides/structure.js';
 import { isMermaidInfo, MERMAID_BLOCK_SELECTOR } from './mermaid.js';
@@ -42,7 +45,7 @@ function newMarked(math: MarkedExtension): Marked {
 
 const md = newMarked(createMarkedMath('html'));
 
-export const DOMPURIFY_DIRECTIVE_CONFIG = { ADD_TAGS: ['iframe', 'details', 'summary', 'aside', 'section', 'article', 'header', 'footer', 'figure', 'figcaption', 'abbr', 'svg', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'ellipse', 'cite'], ADD_ATTR: ['allow', 'allowfullscreen', 'loading', 'data-video-id', 'data-start', 'data-youtube-mode', 'data-youtube-mode-option', 'data-youtube-session', 'data-youtube-source-url', 'data-youtube-copy', 'data-copy-label', 'data-copied-label', 'data-copy-failed-label', 'controls', 'preload', 'data-type', 'data-variant', 'data-stat', 'data-cols', 'data-col-span', 'data-direction', 'data-arrow', 'data-icon', 'data-qrcode', 'data-size', 'data-ct-background', 'data-ct-credit', 'data-video', 'data-end', 'data-youtube', 'decoding', 'data-component-name', 'data-lucide', 'data-slide-index', 'data-vertical', 'data-label', 'data-card-type', 'open', 'aria-label', 'aria-hidden', 'style', 'viewBox', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin'] };
+export const DOMPURIFY_DIRECTIVE_CONFIG = { ADD_TAGS: ['iframe', 'details', 'summary', 'aside', 'section', 'article', 'header', 'footer', 'figure', 'figcaption', 'abbr', 'svg', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'ellipse', 'cite'], ADD_ATTR: ['allow', 'allowfullscreen', 'loading', 'data-video-id', 'data-start', 'data-youtube-mode', 'data-youtube-mode-option', 'data-youtube-session', 'data-youtube-source-url', 'data-youtube-copy', 'data-copy-label', 'data-copied-label', 'data-copy-failed-label', 'controls', 'preload', 'data-type', 'data-variant', 'data-stat', 'data-cols', 'data-col-span', 'data-direction', 'data-arrow', 'data-icon', 'data-qrcode', 'data-size', 'data-ct-background', 'data-ct-credit', 'data-video', 'data-end', 'data-youtube', 'decoding', 'data-component-name', 'data-mdx-name', 'data-mdx-file', 'data-mdx-export', 'data-mdx-tag', 'data-mdx-error', 'data-lucide', 'data-slide-index', 'data-vertical', 'data-label', 'data-card-type', 'open', 'aria-label', 'aria-hidden', 'style', 'viewBox', 'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin'] };
 
 /** Where a chat reply's links resolve from: the folder Pi runs in, repository-relative and on disk. */
 export interface ChatLinkBase {
@@ -198,14 +201,21 @@ const SOURCE_MARKER = 'data-source-marker';
  * directive block written at the start of a line; a marker and the blank line after it are an HTML block of their own, which
  * may interrupt a paragraph, so the text around them reads as before.
  */
-function markSourceLines(content: string, marked: Marked, slides: boolean): { text: string; lineOf: (index: number) => number; } {
+function markSourceLines(content: string, marked: Marked, slides: boolean, components: ReadonlyMap<string, ComponentImportEntry>): { text: string; lineOf: (index: number) => number; } {
   const lines = content.split('\n');
-  const spans = directiveBlockSpans(content, slides);
+  const lineAt = (offset: number) => content.slice(0, offset).split('\n').length - 1;
+  const blocks = componentBlocks(content, components.keys()).map(block => ({ start: lineAt(block.from), end: lineAt(block.to) }));
+  const spans = [...directiveBlockSpans(content, slides), ...blocks];
   const inside = new Set<number>();
   const starts = new Set<number>();
   for (const { start, end } of spans) {
     for (let line = start + 1; line <= end; line++) inside.add(line);
     if (/^:{3,}/.test(lines[start])) starts.add(start);
+  }
+  // A component block is a block of its own, and so is the text right after it, which Markdown would read as part of its HTML.
+  for (const { start, end } of blocks) {
+    if (!inside.has(start)) starts.add(start);
+    if (!inside.has(end + 1) && lines[end + 1]?.trim()) starts.add(end + 1);
   }
   let line = 0;
   for (const token of marked.lexer(content, { gfm: true, breaks: true })) {
@@ -258,23 +268,88 @@ export function renderNote(content: string, notePath: string, tableLabel?: strin
   return renderNoteIn({ marked: md, parser: new DOMParser(), purify: DOMPurify, origin: typeof window !== 'undefined' ? window.location.origin : undefined }, content, notePath, tableLabel, youtubeLabels, notebookId, options);
 }
 
+const NO_COMPONENTS: ReadonlyMap<string, ComponentImportEntry> = new Map();
+
+/** The components a `.mdx` note imports, by the name its JSX uses; a lower-case name is an HTML element in JSX, so it names none. */
+function noteComponents(content: string, notePath: string): ReadonlyMap<string, ComponentImportEntry> {
+  const components = new Map<string, ComponentImportEntry>();
+  for (const entry of componentImports(content, notePath)) if (/^[A-Z]/.test(entry.local) && !components.has(entry.local)) components.set(entry.local, entry);
+  return components.size ? components : NO_COMPONENTS;
+}
+
+/** `text` with the indent its non-blank lines share removed, and the line breaks that open and close it, so children read as Markdown. */
+function childrenMarkdown(text: string): string {
+  const lines = text.replace(/^[ \t]*\r?\n/, '').replace(/\r?\n[ \t]*$/, '').split('\n');
+  const indent = Math.min(...lines.filter(line => line.trim()).map(line => /^[ \t]*/.exec(line)![0].length));
+  return Number.isFinite(indent) && indent > 0 ? lines.map(line => line.slice(Math.min(indent, /^[ \t]*/.exec(line)![0].length))).join('\n') : lines.join('\n');
+}
+
+/**
+ * `source` with each component block replaced by an empty slot on the block's first line, padded so the lines after it keep their
+ * numbers, and `fill`, which puts each block's HTML into the slot of the rendered Markdown. A slot is an HTML block of its own, so
+ * Markdown leaves it as written: a `<pre>` one, which ends on the line of its close tag, so text on the next line is a paragraph of its
+ * own and no line is added. `inert` blocks, those inside a component's children, are the chip and the children only: nothing
+ * runs them. `renderChildren` renders the children with the note's pipeline.
+ */
+function placeComponentBlocks(source: string, components: ReadonlyMap<string, ComponentImportEntry>, renderChildren: (markdown: string) => string, inert: boolean): { text: string; fill: (html: string) => string; } {
+  const blocks = componentBlocks(source, components.keys());
+  if (blocks.length === 0) return { text: source, fill: html => html };
+  let salt = 0;
+  while (source.includes(`mdx-slot-${salt}-`)) salt++;
+  const slot = (index: number) => `<pre data-mdx-slot="mdx-slot-${salt}-${index}"></pre>`;
+  const html: string[] = [];
+  let text = '', at = 0;
+  blocks.forEach((block, index) => {
+    const entry = components.get(block.name)!;
+    const chip = importedComponentChip(block.name, block.openTag.slice(block.name.length + 1).replace(/\/?>$/, ''));
+    const children = block.children === null ? '' : `<div class="mdx-component-children">${renderChildren(childrenMarkdown(block.children))}</div>`;
+    if (inert) html.push(`<div class="mdx-component-inert">${chip}${children}</div>`);
+    else {
+      const target = 'file' in entry ? ` data-mdx-file="${escapeHtml(entry.file)}"` : '';
+      const error = 'error' in entry ? ` data-mdx-error="${escapeHtml(entry.error)}"` : '';
+      html.push(`<div class="mdx-component" data-mdx-name="${escapeHtml(block.name)}"${target} data-mdx-export="${escapeHtml(entry.exported)}"${error} data-mdx-tag="${encodeOpenTag(block.openTag)}">${chip}${children}</div>`);
+    }
+    const lines = source.slice(block.from, block.to).split('\n').length;
+    text += source.slice(at, block.from) + slot(index) + '\n'.repeat(lines - 1);
+    at = block.to;
+  });
+  text += source.slice(at);
+  const filled = new RegExp(`<pre data-mdx-slot="mdx-slot-${salt}-(\\d+)"></pre>`, 'g');
+  return { text, fill: rendered => rendered.replace(filled, (_, index: string) => html[Number(index)]) };
+}
+
 function renderNoteIn({ marked, parser, purify, origin, language }: RenderContext, content: string, notePath: string, tableLabel = 'Horizontally scrollable table (Alt + wheel)', youtubeLabels: YouTubeLabels = DEFAULT_YOUTUBE_LABELS, notebookId?: string, { slides, sourceLines, noteLang }: NoteRenderOptions = {}): string {
   const isMdx = /\.mdx$/i.test(notePath);
+  const components = isMdx ? noteComponents(content, notePath) : NO_COMPONENTS;
+  const imported = new Set(components.keys());
   let preprocessed = content;
   let lineOf = (index: number) => index + 1;
   // Lines are counted as the source editor shows them, where a CR or CRLF ends a line as LF does.
-  if (sourceLines) ({ text: preprocessed, lineOf } = markSourceLines(content.replace(/\r\n?/g, '\n'), marked, Boolean(slides)));
+  if (sourceLines) ({ text: preprocessed, lineOf } = markSourceLines(content.replace(/\r\n?/g, '\n'), marked, Boolean(slides), components));
   if (isMdx) {
     preprocessed = stripMdxImports(preprocessed);
   }
 
-  preprocessed = transformDirectives(preprocessed, source => marked.parse(source, { gfm: true, breaks: true }) as string, source => marked.parseInline(source, { gfm: true, breaks: true }) as string, language, html => parser.parseFromString(html, 'text/html').body.innerHTML, slides && { rendering: slides, lineOf }, noteLang);
+  const renderMarkdown = (source: string) => marked.parse(source, { gfm: true, breaks: true }) as string;
+  const renderInline = (source: string) => marked.parseInline(source, { gfm: true, breaks: true }) as string;
+  const balance = (html: string) => parser.parseFromString(html, 'text/html').body.innerHTML;
+  // A component's children are Markdown of the note, drawn by the same pipeline; a component block inside them is not run there.
+  const renderChildren = (source: string): string => {
+    const placed = placeComponentBlocks(source, components, renderChildren, true);
+    const transformed = transformMdxComponents(transformDirectives(placed.text, renderMarkdown, renderInline, language, balance, undefined, noteLang), language, imported);
+    return placed.fill(renderMarkdown(transformed));
+  };
+  const placed = components.size ? placeComponentBlocks(preprocessed, components, renderChildren, false) : undefined;
+  if (placed) preprocessed = placed.text;
+
+  preprocessed = transformDirectives(preprocessed, renderMarkdown, renderInline, language, balance, slides && { rendering: slides, lineOf }, noteLang);
 
   if (isMdx || /<(?:YouTubeEmbed|YouTube|ProtectedContent|Card|Tag|Badge|[A-Z][a-zA-Z0-9_-]*)\b/.test(preprocessed)) {
-    preprocessed = transformMdxComponents(preprocessed, language);
+    preprocessed = transformMdxComponents(preprocessed, language, imported);
   }
 
-  const rawHtml = marked.parse(preprocessed, { gfm: true, breaks: true }) as string;
+  let rawHtml = renderMarkdown(preprocessed);
+  if (placed) rawHtml = placed.fill(rawHtml);
   // Only a note with an annotation figure pays for the figure checks below.
   const annotated = rawHtml.includes('ann-figure');
   // So do the checks of a slide's `::background`.

@@ -1,7 +1,7 @@
 import { Tooltip } from '../Tooltip.js';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Check, ChevronDown, FileText, FolderCog, FolderGit2, Maximize2, MessageSquarePlus, Minimize2, Paperclip, Power, Send, Square, SquareTerminal, X } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Button } from '../Button.js';
 import { LoadingStatus } from '../LoadingStatus.js';
 import { WorkspaceDialog } from '../WorkspaceDialog.js';
@@ -292,17 +292,32 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
     setAttachProblems([]);
   };
 
-  const targetPath = target?.path, targetNotebook = target?.notebookId;
+  const targetPath = target?.path, targetNotebook = target?.notebookId, targetCompilation = target?.compilation;
+  // Each file found is kept by notebook and path, so a target that comes back (a book's sections taking turns in view while
+  // they lay out) is named at once, not dropped until another request answers.
+  const [found, setFound] = useState<Readonly<Record<string, string>>>({});
+  const foundKey = (notebookId: string, path: string) => `${notebookId}\0${path}`;
+  const known = (notebookId: string | undefined, path: string | undefined) => notebookId === undefined || path === undefined ? undefined : found[foundKey(notebookId, path)];
+  const keep = useCallback((notebookId: string, path: string, absolute: string) => setFound(current => current[foundKey(notebookId, path)] === absolute ? current : { ...current, [foundKey(notebookId, path)]: absolute }), []);
+  const compilationKnown = targetNotebook !== undefined && targetCompilation !== undefined && foundKey(targetNotebook, targetCompilation) in found;
+  // The compilation a section is read in is named apart from it, located the same way.
+  useEffect(() => {
+    if (targetCompilation === undefined || targetNotebook === undefined || noteTools || compilationKnown) return;
+    locate(targetCompilation, targetNotebook).then(absolute => keep(targetNotebook, targetCompilation, absolute), () => {});
+  }, [locate, noteTools, targetCompilation, targetNotebook, compilationKnown, keep]);
   useEffect(() => {
     // Pi's note tools take the repository-relative path and notebook as they are, so there is no file to locate.
     if (targetPath === undefined || targetNotebook === undefined || noteTools) return;
     let current = true;
     // One request per note: a refusal is shown, not asked again, until another note is in focus.
-    locate(targetPath, targetNotebook).then(absolute => current && setFile({ path: targetPath, notebookId: targetNotebook, absolute }), (reason: Error) => current && setFile({ path: targetPath, notebookId: targetNotebook, error: reason.message }));
+    locate(targetPath, targetNotebook).then(absolute => {
+      keep(targetNotebook, targetPath, absolute);
+      if (current) setFile({ path: targetPath, notebookId: targetNotebook, absolute });
+    }, (reason: Error) => current && setFile({ path: targetPath, notebookId: targetNotebook, error: reason.message }));
     return () => {
       current = false;
     };
-  }, [locate, noteTools, targetPath, targetNotebook]);
+  }, [locate, noteTools, targetPath, targetNotebook, keep]);
 
   const chooseMode = (next: ContextMode) => {
     setMode(next);
@@ -332,9 +347,11 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
   // Pi answered with no model at all: no key, no login and no model the edition provides.
   const noModel = ready && model.loaded === true && model.models.length === 0;
   const fileIsTarget = Boolean(target && file?.path === target.path && file.notebookId === target.notebookId);
-  const absolute = fileIsTarget ? file?.absolute : undefined;
+  const absolute = (fileIsTarget ? file?.absolute : undefined) ?? known(target?.notebookId, target?.path);
   const located = noteTools ? target?.path : absolute && fromCwd(absolute, session?.cwd);
-  const noteFile = noteTools && target ? { file: located!, notebookId: target.notebookId } : { file: located! };
+  const compilationAbsolute = target?.compilation === target?.path ? absolute : known(target?.notebookId, target?.compilation);
+  const compilation = !target?.compilation ? undefined : noteTools ? target.compilation : compilationAbsolute && fromCwd(compilationAbsolute, session?.cwd);
+  const noteFile: AgentFocus = { ...(noteTools && target ? { file: located!, notebookId: target.notebookId } : { file: located! }), ...(compilation ? { compilation } : {}) };
   // Without a caret (a compilation pane), a line request sends the path alone, and the switch says so.
   const effectiveMode: ContextMode = mode === 'line' && !position ? 'path' : mode;
   const focus: AgentFocus | undefined = !located || effectiveMode === 'none' ? undefined : effectiveMode === 'line' && position ? { ...noteFile, ...position } : noteFile;
@@ -398,6 +415,8 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
     const opened = target ? [{ notebookId: target.notebookId, path: target.path, open: true, kept: agent.editable.some(note => note.notebookId === target.notebookId && note.path === target.path) }] : [];
     return [...opened, ...kept.filter(note => !opened.some(item => item.notebookId === note.notebookId && item.path === note.path))];
   }, [noteTools, agent.editable, target]);
+  // A book's section names the compilation it is read in, in the chip's tooltip and menu.
+  const compilationName = target?.compilation && target.compilation !== target.path ? t('piAgent.context.compilation', { name: target.compilation.slice(target.compilation.lastIndexOf('/') + 1) }) : undefined;
   const chipText = focus ? focusLabel(focus) : effectiveMode === 'none' ? t('piAgent.context.noFile') : target ? target.path.slice(target.path.lastIndexOf('/') + 1) : '';
 
   return (
@@ -489,7 +508,7 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
             <div className='pi-agent-context'>
               {target && (
                 <DropdownMenu.Root>
-                  <Tooltip label={absolute ?? (fileIsTarget ? file?.error : undefined)}>
+                  <Tooltip label={[absolute ?? (fileIsTarget ? file?.error : undefined), compilationName].filter(Boolean).join('\n') || undefined}>
                     <DropdownMenu.Trigger className='pi-agent-context-chip' aria-label={`${t('piAgent.context')}: ${chipText}`}>
                       <FileText aria-hidden='true' />
                       <span>{chipText}</span>
@@ -514,6 +533,14 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
                           </DropdownMenu.RadioItem>
                         ))}
                       </DropdownMenu.RadioGroup>
+                      {compilationName && (
+                        <>
+                          <DropdownMenu.Separator />
+                          <Tooltip label={target.compilation}>
+                            <DropdownMenu.Label className='pi-agent-scope-label'>{compilationName}</DropdownMenu.Label>
+                          </Tooltip>
+                        </>
+                      )}
                       {noteTools && (
                         <>
                           <DropdownMenu.Separator />

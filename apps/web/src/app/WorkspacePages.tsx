@@ -15,10 +15,11 @@ const CompilationStudy = React.lazy(() => import('../components/CompilationStudy
 const BoardsPage = React.lazy(() => import('../components/boards/BoardsPage.js').then(module => ({ default: module.BoardsPage })));
 
 /** The notebook views of a notebook whose repository cannot serve it: why, in its place. */
-export function NotebookUnavailableRoute({ notebookTitle, unavailable }: { notebookTitle: string; unavailable: NonNullable<ReturnType<typeof useWorkspaceOverview>['notebookUnavailable']>; }) {
+export function NotebookUnavailableRoute({ notebookTitle, unavailable, inline = false }: { notebookTitle: string; unavailable: NonNullable<ReturnType<typeof useWorkspaceOverview>['notebookUnavailable']>; /** Drawn inside a page (Settings → 檔案) rather than as one. */ inline?: boolean; }) {
   const { t } = useTranslation();
+  const Route = inline ? 'div' : 'main';
   return (
-    <main className='workspace-route notebook-unavailable'>
+    <Route className='workspace-route notebook-unavailable'>
       <section role='alert' className='notebook-unavailable-card'>
         <AlertCircle aria-hidden='true' />
         <div>
@@ -27,7 +28,7 @@ export function NotebookUnavailableRoute({ notebookTitle, unavailable }: { noteb
           <p className='notebook-unavailable-detail'>{unavailable.message}</p>
         </div>
       </section>
-    </main>
+    </Route>
   );
 }
 

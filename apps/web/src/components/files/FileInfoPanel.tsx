@@ -3,11 +3,11 @@ import { X } from 'lucide-react';
 import type { useFileManager } from './useFileManager.js';
 import { FileMetadata } from './FileMetadata.js';
 export function FileInfoPanel({ model }: { model: ReturnType<typeof useFileManager>; }) {
-  const { onShowMetadata, t, busy, operation, setOperation, infoOpen, setInfoOpen, setInfoContainer, mutable, currentEntry, openOperation } = model;
+  const { t, busy, operation, setOperation, infoOpen, setInfoOpen, setInfoContainer, mutable, currentEntry, openOperation } = model;
 
   return (
     <>
-      {infoOpen && !onShowMetadata && (
+      {infoOpen && (
         <aside className='file-info-panel' aria-label={t('files.metadataLabel')}>
           <div className='file-info-heading'>
             <h2>{t('files.metadataLabel')}</h2>

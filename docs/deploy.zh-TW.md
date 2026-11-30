@@ -293,6 +293,18 @@ GitHub OAuth 需要 `repo workflow gist` scope；`gist` 讓筆記的「資訊」
 
 GitHub App 安裝需在 App 設定開啟 **Contents**、**Workflows**、**Actions** 與 **Secrets** 的寫入權限；App 登入不會要求 OAuth scope。GitLab 目前不支援 Core 更新，GitLab 登入維持既有的 `api` scope。
 
+## `.mdx` 筆記裡的 React 元件
+
+`MYGITNOTES_MDX_COMPONENTS` 決定 `.mdx` 筆記是否執行工作區擁有者自己寫的 React 元件（筆記本裡的 `.tsx` 或 `.jsx` 檔，以相對路徑匯入），每個元件在沙箱框架裡執行。
+
+| 值 | 意思 |
+| --- | --- |
+| 未設定或空白 | 本機 app 開啟；線上部署和讀者自備儲存庫的部署關閉。 |
+| `on` | 執行元件。 |
+| `off` | 跟以前一樣，每個元件顯示成佔位標籤和它的子內容。 |
+
+其他值會讓伺服器在啟動時停止。只有在架站的人就是寫元件的人時才開啟，例如自架你自己的筆記：元件會在每位讀者的瀏覽器裡執行擁有者的程式碼。讀者自備儲存庫的部署（訪客自選儲存庫，或 Pro 這類版本）啟動時會拒絕 `on`。儲存庫裡的任何設定（manifest、frontmatter、筆記本）都不會開啟它。
+
 ## 更新與遷移
 
 在乾淨的 `core` checkout 執行 `pnpm update-core`，將產品分支從 `upstream/core`（沒有 `upstream` remote 時改用 `origin/core`）fast-forward，並遷移已設定的工作區；接著執行 `pnpm install && pnpm dev`，以更新後的 Core 重新啟動。若要單獨遷移工作區，請在該 checkout 執行 `pnpm migrate-workspace`。若 `schema_version` 不相容，local server 會停止，並在錯誤訊息指出 `pnpm migrate-workspace`；若工作區需要較新的 Core，錯誤訊息會指出 `pnpm update-core`。

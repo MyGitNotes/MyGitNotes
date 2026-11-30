@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import type { CompilationRow } from '@mygitnotes/core/compilation';
+import { type CompilationRow, sourceNoteQuery } from '@mygitnotes/core/compilation';
 import type { NoteListItem, NoteQuery } from '@mygitnotes/core/note-query';
 import { overlayDraftLookup, overlayDraftPaths } from './draft-overlay.js';
 import { noteDrafts } from './note-templates.js';
@@ -10,11 +10,20 @@ function isManual(row: CompilationRow | undefined): boolean {
   return row?.kind === 'dynamic' && row.sort?.field === 'manual';
 }
 
-/** The server query a dynamic lane's membership comes from; its filter mirrors `compilationNotes`. With chapters by folder the server pages in chapter order, so a later page never lands before a chapter already shown. */
+/**
+ * The server query a dynamic lane's membership comes from, for any source: the source's own filter (`sourceNoteQuery`,
+ * which `compilationNotes` reads too), narrowed by the study's status. With chapters by folder the server pages in
+ * chapter order, so a later page never lands before a chapter already shown.
+ */
 export function laneNoteQuery(row: CompilationRow): Partial<NoteQuery> | null {
   if (row.kind !== 'dynamic') return null;
-  const source = row.source;
-  return { notebookId: source.notebookId, tags: source.kind === 'tag' ? [source.tag] : [], folders: source.kind === 'folder' ? [source.path] : [], descendants: source.kind === 'folder' ? source.recursive : true, status: row.study?.status || null, showHidden: false, sort: !row.sort || row.sort.field === 'manual' ? 'title' : row.sort.field, order: row.sort?.order || 'asc', ...(row.group ? { group: row.group } : {}) };
+  const filter = sourceNoteQuery(row.source);
+  const study = row.study?.status;
+  // A study status other than the filter's leaves no member: no note both has that status and none.
+  const status = study && filter.status && study !== filter.status ? { status: study, withoutStatus: true } : { status: study || filter.status };
+  // A filter that takes compilations takes the compilation's own file, which is never its member (`compilationNotes`).
+  const self = (filter.kind === 'compilation' || filter.kind === 'all') && row.path ? { exclude: [row.path] } : {};
+  return { ...filter, ...status, ...self, sort: !row.sort || row.sort.field === 'manual' ? 'title' : row.sort.field, order: row.sort?.order || 'asc', ...(row.group ? { group: row.group } : {}) };
 }
 
 /** Reads the full, unfiltered membership on demand, with the same paths → lookup and draft overlay as the order dialog. */

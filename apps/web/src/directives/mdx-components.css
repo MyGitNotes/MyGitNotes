@@ -20,3 +20,38 @@
 .prose-custom .mdx-component-name { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-weight: 600; }
 
 .prose-custom .mdx-component-attrs { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.7rem; color: var(--color-muted); }
+
+/* A component block where no frame runs it: the chip, and its children below it as Markdown. */
+.prose-custom .mdx-component, .prose-custom .mdx-component-inert { margin: 1rem 0; }
+
+.prose-custom .mdx-component > .mdx-component-tag, .prose-custom .mdx-component-inert > .mdx-component-tag { margin-inline: 0; }
+
+.prose-custom .mdx-component-children { margin-top: 0.5rem; padding-inline-start: 0.85rem; border-inline-start: 2px solid var(--color-border); }
+
+.prose-custom .mdx-component-children > :first-child { margin-top: 0; }
+
+.prose-custom .mdx-component-children > :last-child { margin-bottom: 0; }
+
+/* A component block a frame runs (lib/mdx-components/frame.ts): the chip and children show until the frame first measures itself. The
+   frame sets the iframe's color-scheme to the frame document's own, so the frame stays transparent in both themes. */
+.prose-custom .mdx-component[data-mdx-state='ready'] > .mdx-component-tag, .prose-custom .mdx-component[data-mdx-state='ready'] > .mdx-component-children, .prose-custom .mdx-component[data-mdx-state='error'] > .mdx-component-tag, .prose-custom .mdx-component[data-mdx-state='error'] > .mdx-component-children { display: none; }
+
+.prose-custom .mdx-component-frame { display: block; width: 100%; height: 0; border: 0; background: transparent; }
+
+.prose-custom .mdx-component[data-mdx-state='error'] .mdx-component-frame { display: none; }
+
+.prose-custom .mdx-component-error { padding: 0.75rem 1rem; border: 1px solid color-mix(in srgb, var(--color-danger) 40%, var(--color-border)); border-radius: 8px; background: color-mix(in srgb, var(--color-danger) 6%, var(--color-surface)); color: var(--color-text); font-size: 0.85rem; }
+
+.prose-custom .mdx-component-error-title { display: flex; align-items: center; gap: 0.35rem; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-weight: 600; }
+
+.prose-custom .mdx-component-error-message { margin: 0.4rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.prose-custom .mdx-component-error-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+.prose-custom .mdx-component-error-actions button { padding: 0.2rem 0.6rem; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface); color: var(--color-text); font-size: 0.8rem; cursor: pointer; }
+
+.prose-custom .mdx-component-error-actions button:hover { border-color: var(--color-primary); color: var(--color-primary); }
+
+.prose-custom .mdx-component-error details { margin-top: 0.5rem; }
+
+.prose-custom .mdx-component-error pre { max-height: 16rem; margin: 0.4rem 0 0; overflow: auto; font-size: 0.75rem; white-space: pre-wrap; }

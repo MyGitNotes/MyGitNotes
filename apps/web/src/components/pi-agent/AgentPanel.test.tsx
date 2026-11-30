@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { tooltipText } from '../tooltip-test-helpers.js';
 import { createElement } from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { type AgentDockControls, AgentPanel } from './AgentPanel.js';
 import { createCaretStore } from '../../lib/pi-agent/caret-store.js';
@@ -84,6 +84,62 @@ it("names the note by its path and notebook, without locating a file, when Pi re
   fireEvent.keyDown(screen.getByRole('textbox', { name: 'Message to Pi' }), { key: 'Enter' });
   expect(value.locate).not.toHaveBeenCalled();
   expect(value.send).toHaveBeenCalledWith('Explain this', { file: 'notes/plan.md', notebookId: 'nb', line: 5, column: 5 });
+});
+
+// Owner report (0.53.0): in a book the context named only the .compilation.yml, so "line 28" was read as the YAML's line.
+it("names the book's section being read as the file, with its caret in the note's lines, and the compilation apart, in the chip's tooltip and menu too", async () => {
+  const target = { ...noteTarget(), compilation: 'notes/reading.compilation.yml', rank: 'section' as const };
+  const value = agent({ target });
+  panel(value);
+  await waitFor(() => expect(value.locate).toHaveBeenCalledWith('notes/reading.compilation.yml', 'nb'));
+  act(() => target.caret!.set(8));
+  const chip = (await screen.findByText('plan.md:5:5')).closest('button');
+  await waitFor(() => expect(tooltipText(chip)).toBe('/home/me/workspace/notes/plan.md\nRead in the compilation reading.compilation.yml'));
+  contextChip().focus();
+  await act(async () => {
+    fireEvent.keyDown(contextChip(), { key: 'Enter' });
+  });
+  expect(within(screen.getByRole('menu')).getByText('Read in the compilation reading.compilation.yml')).toBeTruthy();
+  await act(async () => {
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+  });
+  write('Fix line 5');
+  fireEvent.keyDown(screen.getByRole('textbox', { name: 'Message to Pi' }), { key: 'Enter' });
+  expect(value.send).toHaveBeenCalledWith('Fix line 5', { file: 'notes/plan.md', compilation: 'notes/reading.compilation.yml', line: 5, column: 5 });
+  cleanup();
+
+  const tools = agent({ target, noteTools: true });
+  panel(tools);
+  await waitFor(() => expect(screen.getByText('plan.md:5:5')).toBeTruthy());
+  write('Fix');
+  fireEvent.keyDown(screen.getByRole('textbox', { name: 'Message to Pi' }), { key: 'Enter' });
+  expect(tools.send).toHaveBeenCalledWith('Fix', { file: 'notes/plan.md', notebookId: 'nb', compilation: 'notes/reading.compilation.yml', line: 5, column: 5 });
+});
+
+// A book's sections can take turns in view while they lay out; a note found once must not wait for another answer each time it comes back.
+it('names a note it found before at once when it comes back, without waiting for the server again', async () => {
+  let answer = true;
+  const locate = vi.fn((path: string) => answer ? Promise.resolve(`/home/me/workspace/${path}`) : new Promise<string>(() => {}));
+  const at = (path: string) => ({ notebookId: 'nb', path, compilation: 'notes/book.compilation.yml', rank: 'section' as const });
+  const view = render(createElement(PiAgentContext.Provider, { value: agent({ target: at('notes/a.md'), locate }) }, createElement(AgentPanel)));
+  await waitFor(() => expect(tooltipText(contextChip())).toContain('/home/me/workspace/notes/a.md'));
+  view.rerender(createElement(PiAgentContext.Provider, { value: agent({ target: at('notes/b.md'), locate }) }, createElement(AgentPanel)));
+  await waitFor(() => expect(tooltipText(contextChip())).toContain('/home/me/workspace/notes/b.md'));
+  answer = false;
+  const value = agent({ target: at('notes/a.md'), locate });
+  view.rerender(createElement(PiAgentContext.Provider, { value }, createElement(AgentPanel)));
+  write('Fix');
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  expect(value.send).toHaveBeenCalledWith('Fix', { file: 'notes/a.md', compilation: 'notes/book.compilation.yml' });
+});
+
+it('names a lane or board as both the file and the compilation, while no note is open', async () => {
+  const value = agent({ target: { notebookId: 'nb', path: 'notes/reading.compilation.yml', compilation: 'notes/reading.compilation.yml', rank: 'container' }, noteTools: true });
+  panel(value);
+  await waitFor(() => expect(screen.getByText('reading.compilation.yml')).toBeTruthy());
+  write('Summarize');
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  expect(value.send).toHaveBeenCalledWith('Summarize', { file: 'notes/reading.compilation.yml', notebookId: 'nb', compilation: 'notes/reading.compilation.yml' });
 });
 
 it('lists, in the context menu, the open note and the notes kept editable, and keeps or drops a note on a click', async () => {
