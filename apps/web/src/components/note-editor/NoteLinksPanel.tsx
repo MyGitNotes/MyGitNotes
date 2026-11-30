@@ -56,8 +56,8 @@ export function NoteLinksPanel({ note, title, notebooks, onOpen, onLinkMention }
   const mentionList = () => {
     if (mentions.short) return <p>{t('editor.mentionsShort')}</p>;
     if (mentions.error) return <p role='alert'>{mentions.error}</p>;
-    // The notes linking here are left out, so the list waits for the graph as well.
-    if (mentions.loading || (!graph && loading)) return <LoadingStatus>{t('editor.mentionsLoading')}</LoadingStatus>;
+    // The confirmed mentions show before the graph arrives; the notes it finds linking here then leave the list.
+    if (mentions.loading) return <LoadingStatus>{t('editor.mentionsLoading')}</LoadingStatus>;
     if (!mentions.notes.length) return <p>{t('editor.mentionsEmpty')}</p>;
     return <nav aria-labelledby={mentionHeading}>{mentions.notes.map(entry => <div key={noteRefKey(entry)} className='note-mention'>{row(entry)}{onLinkMention && <button type='button' className='note-mention-link' aria-label={t('editor.mentionLinkIn', { title: entry.title })} onClick={() => onLinkMention({ notebookId: entry.notebookId, path: entry.path })}>{t('editor.mentionLink')}</button>}</div>)}</nav>;
   };

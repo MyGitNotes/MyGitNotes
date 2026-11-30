@@ -110,6 +110,22 @@ it("lists under 提到但沒連 the notes of the note's repository whose text ho
   expect(searched.map(({ query, limit }) => [query.notebookId, query.q, limit]).sort()).toEqual([['life', '卡片盒筆記法', 50], ['work', '卡片盒筆記法', 50]]);
 });
 
+// The confirmed mentions do not wait for the note graph, which a large repository is slow to build (zk-F004).
+it('shows the confirmed mentions while the graph loads, then drops the notes it finds already linking here', async () => {
+  const linking = node('life', 'notes/life/linking.md', 'Linking');
+  state.loading = true;
+  files.set('notes/life/plain.md', { notebookId: 'life', title: '讀書', content: '今天讀了卡片盒筆記法。' });
+  files.set(linking.path, { notebookId: 'life', title: 'Linking', content: '[卡片盒筆記法](card.md) 與卡片盒筆記法' });
+  const panel = () => shown(<NoteLinksPanel note={{ notebookId: 'life', path: card.path }} title='卡片盒筆記法' notebooks={notebooks} onOpen={vi.fn()} />);
+  const { rerender } = render(panel());
+  await waitFor(() => expect(within(mentionsOf()).getAllByRole('button').map(row => row.textContent)).toEqual(['Linking生活', '讀書生活']));
+  expect(within(screen.getByRole('region', { name: '連到這裡' })).getByRole('status')).toBeInTheDocument();
+  state.loading = false;
+  state.graph = { nodes: [card, linking], links: [{ source: linking.id, target: card.id }] };
+  rerender(panel());
+  expect(within(mentionsOf()).getAllByRole('button').map(row => row.textContent)).toEqual(['讀書生活']);
+});
+
 it('searches nothing for a title shorter than 2 characters', async () => {
   state.graph = { nodes: [], links: [] };
   files.set('notes/life/one.md', { notebookId: 'life', title: 'One', content: '卡' });
