@@ -1,6 +1,6 @@
-import { type CompilationFile, type CompilationFileItem, parseCompilation, serializeCompilation } from './compilation.js';
+import { type CompilationFile, type CompilationFileItem, editCompilationText, parseCompilation, serializeCompilation } from './compilation.js';
 import type { BoardArrow, BoardCard, BoardSection, BoardText, CompilationBoard } from './compilation-board.js';
-import { compilationExtensions, type CompilationYamlExtensions, extensionEntries, extensionsFromPairs, extensionsShape } from './compilation-yaml.js';
+import { compilationExtensions, type CompilationYamlExtensions, extensionEntries, extensionsFromPairs, extensionsShape, sameYamlValue } from './compilation-yaml.js';
 import { CONFLICT, type Merged, mergeWhole, plain, sameCompilationValue, winner } from './compilation-merge-values.js';
 import { mergeFocus } from './compilation-focus.js';
 
@@ -206,9 +206,10 @@ const writtenItem = (item: CompilationFileItem): CompilationFileItem => item.kin
 
 /**
  * Merges two edits of one compilation file made from `base` by entry (`mergeCompilationFiles`), so two people moving
- * cards on neighbouring lines both keep their move. The merged file is written in the normal order, with the board's
- * one-line entries, and must read as a valid compilation, else the edits conflict; a result equal to one side keeps
- * that side's text. Undefined when a side is not a valid compilation: the caller merges lines then.
+ * cards on neighbouring lines both keep their move. The merged file is written over the remote text, only the fields
+ * that differ from it rewritten (`editCompilationText`), or, when that cannot be done, in the normal order, with the
+ * board's one-line entries; it must read as a valid compilation, else the edits conflict. A result equal to one side
+ * keeps that side's text. Undefined when a side is not a valid compilation: the caller merges lines then.
  */
 export function mergeCompilationText(base: string, local: string, remote: string): { conflict: true; } | { conflict: false; text: string; } | undefined {
   let files: CompilationFile[];
@@ -223,7 +224,10 @@ export function mergeCompilationText(base: string, local: string, remote: string
   if (equal(files[1])) return { conflict: false, text: local };
   if (equal(files[2])) return { conflict: false, text: remote };
   const { items } = merged.file;
-  const text = serializeCompilation({ ...merged.file, ...(items ? { items: items.map(writtenItem) } : {}) });
+  const file = { ...merged.file, ...(items ? { items: items.map(writtenItem) } : {}) };
+  // Written over the remote text, which the merge is committed on, when it keeps that text's external fields: only the fields the local side changed are written there.
+  const sameExtensions = sameYamlValue(extensionsShape(merged.file[compilationExtensions]), extensionsShape(files[2][compilationExtensions]));
+  const text = (sameExtensions ? editCompilationText(remote, file) : undefined) ?? serializeCompilation(file);
   try {
     parseCompilation(text);
   } catch {

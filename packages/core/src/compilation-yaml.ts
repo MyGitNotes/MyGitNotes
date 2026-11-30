@@ -202,6 +202,116 @@ export function spliceTopLevelField(raw: string, key: string, value: string | re
   return raw.slice(0, at) + (at && raw[at - 1] !== '\n' ? eol : '') + ' '.repeat(anchor.column) + key + ':' + source + eol + raw.slice(at);
 }
 
+/** The document of `raw` when it is a block mapping of at least one field without errors, as the in-place edits need. */
+function blockMapping(raw: string): { document: Document; map: YAMLMap; } | undefined {
+  const document = YAML.parseDocument(raw);
+  const map = document.contents;
+  if (document.errors.length || !YAML.isMap(map) || map.flow || !map.items.length) return;
+  return { document, map };
+}
+
+const namedPair = (name: string) => (pair: Pair) => YAML.isScalar(pair.key) && pair.key.value === name;
+const lineBreak = (raw: string) => raw.includes('\r\n') ? '\r\n' : '\n';
+
+/** Where a top-level field's source lies: from its key's line to the end of its value's last line; undefined unless its key is plain and starts the line at column 0. */
+function fieldSpan(raw: string, pair: Pair): { start: number; colon: number; end: number; } | undefined {
+  const at = plainKey(raw, pair);
+  if (!at || at.column) return;
+  const value = YAML.isNode(pair.value) ? pair.value : undefined;
+  return { start: at.start, colon: at.colon, end: lineEnd(raw, value?.range?.[2] ?? at.colon) };
+}
+
+/** The source of top-level field `key` of `raw`, its key line through its value's last line; undefined when the field is missing or not shaped as `fieldSpan` needs. */
+export function topLevelFieldSource(raw: string, key: string): string | undefined {
+  const pair = blockMapping(raw)?.map.items.find(namedPair(key));
+  const span = pair && fieldSpan(raw, pair);
+  return span && raw.slice(span.start, span.end);
+}
+
+/**
+ * Writes `source`, a whole top-level field as written on its own (its key at column 0, ending with a line break), in
+ * place of field `key` of `raw`, or, when `raw` lacks it, after the last of the `after` fields it holds; every other
+ * byte stays. Undefined when the text is not shaped for that: no block mapping, or a field whose key is not plain at
+ * column 0.
+ */
+export function replaceTopLevelField(raw: string, key: string, source: string, after: readonly string[]): string | undefined {
+  const shaped = blockMapping(raw);
+  if (!shaped) return;
+  const eol = lineBreak(raw);
+  const text = source.replace(/\r?\n/g, eol);
+  const pair = shaped.map.items.find(namedPair(key));
+  if (pair) {
+    const span = fieldSpan(raw, pair);
+    return span && raw.slice(0, span.start) + text + raw.slice(span.end);
+  }
+  const previous = shaped.map.items.filter(item => after.some(name => namedPair(name)(item))).at(-1);
+  const at = previous ? fieldSpan(raw, previous)?.end : fieldSpan(raw, shaped.map.items[0])?.start;
+  if (at === undefined) return;
+  return raw.slice(0, at) + (at && raw[at - 1] !== '\n' ? eol : '') + text + raw.slice(at);
+}
+
+/** An entry of a top-level block sequence: the comment lines above it, its own lines, and how it is written. */
+export interface BlockSequenceEntry {
+  /** The comment and blank lines between the entry before (or the field's key line) and this one. */
+  lead: string;
+  /** The entry's lines, from its dash's line to its last line. */
+  own: string;
+  /** A flow mapping on the dash's line (`- { id: a }`), and whether its braces are padded. */
+  flow: boolean;
+  padded: boolean;
+}
+
+/** The entries of a top-level block sequence and the span they fill, all dashes at one column. */
+export interface BlockSequence {
+  start: number;
+  end: number;
+  column: number;
+  eol: string;
+  /** The YAML version the text is written in, for entries written into it. */
+  version: YAML.DocumentOptions['version'];
+  entries: BlockSequenceEntry[];
+}
+
+/**
+ * The entries of top-level field `key` of `raw` when it holds a non-empty block sequence whose entries each start
+ * on their dash's line at one column; undefined for any other value.
+ */
+export function blockSequence(raw: string, key: string): BlockSequence | undefined {
+  const shaped = blockMapping(raw);
+  const pair = shaped?.map.items.find(namedPair(key));
+  const span = pair && fieldSpan(raw, pair);
+  const seq = pair?.value;
+  if (!shaped || !span || !YAML.isSeq(seq) || seq.flow || !seq.items.length) return;
+  const start = lineEnd(raw, span.colon);
+  const entries: BlockSequenceEntry[] = [];
+  let column = -1;
+  let from = start;
+  for (const item of seq.items) {
+    if (!YAML.isNode(item) || !item.range) return;
+    const line = lineStart(raw, item.range[0]);
+    const dash = /^( *)- +$/.exec(raw.slice(line, item.range[0]));
+    if (!dash || line < from || (column >= 0 && dash[1].length !== column)) return;
+    column = dash[1].length;
+    const to = lineEnd(raw, item.range[2]);
+    const flow = YAML.isMap(item) && item.flow === true && !raw.slice(item.range[0], item.range[1]).includes('\n');
+    entries.push({ lead: raw.slice(from, line), own: raw.slice(line, to), flow, padded: flow && raw[item.range[0] + 1] === ' ' });
+    from = to;
+  }
+  return { start, end: from, column, eol: lineBreak(raw), version: shaped.document.directives?.yaml.version, entries };
+}
+
+/** One block sequence entry written as a flow mapping on its dash's line at `column`, `{ a: 1 }` or, unpadded, `{a: 1}`. */
+export function flowEntrySource(value: unknown, column: number, padded: boolean, sequence: Pick<BlockSequence, 'eol' | 'version'>): string {
+  const document = new YAML.Document(null, { version: sequence.version });
+  return `${' '.repeat(column)}- ${nodeSource(document, document.createNode(value, { flow: true }), padded)}${sequence.eol}`;
+}
+
+/** `raw` with the entries of `sequence`, read from it, replaced by `sources`, each a whole entry ending with a line break but the last, which may end the text. */
+export function replaceBlockSequence(raw: string, sequence: BlockSequence, sources: readonly string[]): string {
+  const ended = sources.map((source, index) => index < sources.length - 1 && !source.endsWith('\n') ? source + sequence.eol : source);
+  return raw.slice(0, sequence.start) + ended.join('') + raw.slice(sequence.end);
+}
+
 /** Writes the known fields first, then the external fields in source order. */
 export function stringifyCompilationYaml(document: Document, extensions?: CompilationYamlExtensions): string {
   if (extensions && YAML.isMap(document.contents)) document.contents.items.push(...extensions.entries);

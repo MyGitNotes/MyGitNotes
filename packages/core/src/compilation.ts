@@ -7,7 +7,8 @@ import { type CompilationFocus, fitFocus, remapFocusItems } from './compilation-
 import { type CompilationSource, sourceFile, sourceRow, sourceTakes } from './compilation-source.js';
 import type { BuiltinSortField, MetadataSortField } from './note-sort.js';
 import { COMPILATION_MAX_HEADINGS, COMPILATION_MAX_ORDER } from './compilation-primitives.js';
-import { COMPILATION_MAX_ITEMS, COMPILATION_SUFFIX, type CompilationExtraFields, type CompilationFile, compilationFileStem, type CompilationItem, type GraphLayout, isHeadingItem } from './compilation-format.js';
+import { COMPILATION_MAX_ITEMS, COMPILATION_SUFFIX, type CompilationExtraFields, type CompilationFile, compilationFileStem, type CompilationItem, type GraphLayout, isHeadingItem, serializeCompilation } from './compilation-format.js';
+import { editCompilationText } from './compilation-text-edits.js';
 
 export * from './compilation-board.js';
 export * from './compilation-focus.js';
@@ -125,6 +126,16 @@ export function compilationFile(row: CompilationRow): CompilationFile {
   const focus = row.focus && fitFocus(row.focus, row.kind === 'custom' ? { items: row.items } : {});
   if (row.kind === 'custom') return { ...common, ...(board ? { board } : {}), ...(focus ? { focus } : {}), items: row.items.map(item => item.kind === 'youtube' || item.kind === 'heading' ? item : { id: item.id, kind: item.kind, path: item.path, ...(item.kind === 'note' && item.anchor ? { anchor: item.anchor } : {}) }) };
   return { ...common, ...(board ? { board } : {}), ...(focus ? { focus } : {}), source: sourceFile(row.source), ...(row.sort ? { sort: row.sort } : {}), ...(row.group ? { group: row.group } : {}), ...(row.manualOrder?.length ? { manualOrder: row.manualOrder } : {}) };
+}
+
+/**
+ * The text `row` is stored as, written over `raw`, the file's stored text: only the fields the row changes are written
+ * there, every other byte kept (`editCompilationText`). Without stored text, or when it does not open or the edit
+ * cannot be made in place, the whole file is written (`serializeCompilation`).
+ */
+export function updateCompilationText(raw: string | undefined, row: CompilationRow): string {
+  const file = compilationFile(row);
+  return (raw === undefined ? undefined : editCompilationText(raw, file)) ?? serializeCompilation(file);
 }
 
 /** A file name stem from a title: letters and digits of any script, dashes between words. */
