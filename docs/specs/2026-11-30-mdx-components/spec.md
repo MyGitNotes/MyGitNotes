@@ -1,6 +1,6 @@
 Status: proposed
 Proposed at: 2026-11-30
-Implemented: 2026-11-30 on branch feat/mdx, slices 1–6 (not yet released)
+Implemented: 2026-11-30 on branch feat/mdx, slices 1–6 (not yet released); npm packages and CSS imports on branch feat/mdx-npm
 Design: the code map of base `3ffa4b9a` (0.54.0) and the owner's three decisions below.
 
 # The owner's own React components in `.mdx` notes
@@ -26,6 +26,7 @@ Fixed decisions, not reopened here:
 1. Enabled only where the workspace owner is the site owner: the local app (`apps/local-server`), self-hosted deployments (knowledge-base-core on the VPS, notes.wayneh.tw; docs.moldplan on Nomad). Not on Pro (app.mygitnotes.com, multi-tenant), which keeps today's behaviour.
 2. Components run in a sandboxed iframe, not in the app's page: theme colours passed in, height measured automatically, and a crashing component cannot break the app.
 3. Components live in a `components/` folder of the workspace, one `.tsx` per component, imported from `.mdx` as `import Chart from '../components/Chart.tsx'`. Only React itself and URL imports (for example esm.sh); no npm install.
+4. Later the same day, the choice 「npm 自動走 esm.sh＋改 .tsx」: a component file may import an npm package by name; it loads from esm.sh at the version its package.json gives, still with no npm install. See [Import check](#compile-and-cache).
 
 ## Today
 
@@ -104,7 +105,10 @@ New `apps/web/src/lib/mdx-components/`, pure and shared by the renderer and the 
 
 - **Where:** in the browser, in the parent page, with `sucrase` (`transforms: ['typescript', 'jsx']`, `['jsx']` for a `.jsx` file, `jsxRuntime: 'automatic'`, `production: true`). It is a parser and emits text; nothing runs in the app. Both the component file and the instance module are compiled this way. `sucrase` and `es-module-lexer` are already in the lockfile (via Tailwind and Vite) and become direct dependencies of `apps/web`, in a lazy chunk loaded with the first component.
 - **Not on a server:** the same path then works for local, remote and offline, and the server stays free of a compiler. esbuild-wasm (about 10 MB) buys nothing sucrase lacks here.
-- **Import check:** `es-module-lexer` lists the compiled module's imports. Allowed: `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client`, and `https://` URLs. Anything else (a relative path, a bare npm name, `http:`) is an error in place: 「元件只能匯入 react 和 https:// 網址」. The frame's CSP enforces the same for dynamic imports.
+- **Import check:** `es-module-lexer` lists the compiled module's imports. Allowed: `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client`, `https://` URLs, and npm packages. Anything else (a relative path, `http:`, `node:`) is an error in place: 「元件只能匯入 react、https:// 網址和 package.json 列出的套件」. The frame's CSP enforces the same for dynamic imports.
+- **npm packages** (`lib/mdx-components/npm.ts`, run after the compile, before a frame is made): a bare specifier such as `recharts`, `logic-atlas/ground` or `@scope/pkg/sub` becomes `https://esm.sh/<name>@<version><subpath>?external=react,react-dom`. `<version>` is the package's entry in the nearest package.json, found by walking up from the component file's folder toward the repository root: `dependencies`, then `peerDependencies`, then `devDependencies`. A range or tag passes through as written (`^0.27.0`, `latest`); an `npm:` alias names the real package; a `workspace:`, `file:`, `link:` or git spec is an error. The nearest package.json decides even when it lacks the package, and that is an error naming the package and the package.json. React's four entries never go to esm.sh; they stay the frame's React.
+- **Where package.json is read:** through the same notebook-scoped route as the component file (`/api/files/read`, `source.ts` `packageJsonSource`), kept by revision. That route refuses a path outside the note's notebook, and the walk stops at the first refusal: a package.json above the notebook root (a blog's `package.json` beside `src/content/posts`) is not read, and the error says so and asks for a package.json inside the notebook. Reading package.json files outside the notebook would widen what a notebook's reader can read, which this change does not decide.
+- **CSS imports:** a side-effect import of a `.css` file, bare (`import 'logic-atlas/ground/style.css'`, resolved as above but without `?external`; esm.sh serves the raw file, following the package's `exports`) or by `https://` URL, leaves the module and is sent to the frame as `stylesheets`. The runtime links each one before it imports the instance and reports one that does not load as an import error naming its URL. The CSP's `style-src https:` already allows these sheets, so it is unchanged. A CSS import with bindings (`import styles from 'x.css'`) is an import error.
 - **Source:** `lib/mdx-components/source.ts` reads the file with `readFile(notebookId, file)` (notebook-scoped; a file outside the note's notebook is the error 「元件檔不在這本筆記本」). Source and compiled output are kept in memory by `notebookId:file@hash`, refetched when the workspace revision changes (remote) or on the workspace refresh that already runs for local edits.
 - **Runtime:** `apps/web/src/mdx-frame/runtime.ts` (React 18.3 and ReactDOM client from the app's own dependencies, the error boundary, the resize and theme code) is built by a Vite plugin modelled on `pwa/service-worker-plugin.ts` into one classic IIFE `assets/mdx-frame-<hash>.js`, its URL given to the app as a define. The parent fetches it same-origin once (the service worker keeps it for offline) and holds the text in memory.
 
@@ -126,7 +130,7 @@ default-src 'none'; script-src 'nonce-<n>' blob: https:; style-src 'unsafe-inlin
 ```
 
 - The bootstrap waits for `init`, turns the runtime text, the compiled component and the instance module into blob URLs of its own origin, runs the runtime as a classic script, adds an import map (same nonce) mapping `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client` to blob shims over the runtime's React and `@mgn/component` to the component, then `import()`s the instance. Nothing is loaded from the app's origin.
-- URL imports load straight from their host. A package that imports React must be built against the frame's React, for example `https://esm.sh/recharts@2?external=react,react-dom`; the error box suggests this on React's "Invalid hook call".
+- URL imports load straight from their host. A package that imports React must be built against the frame's React, for example `https://esm.sh/recharts@2?external=react,react-dom`; the error box suggests this on React's "Invalid hook call". npm packages get that `?external` from the link step.
 
 ### Messages
 
@@ -134,7 +138,7 @@ All messages are `{ mgn: 'mdx', v: 1, frame: <id>, type, … }`. The parent acce
 
 | From | `type` | Body |
 | --- | --- | --- |
-| parent | `init` | `runtime`, `component` (compiled), `instance` (compiled), `exported`, `children` (HTML), `theme`, `lang` |
+| parent | `init` | `runtime`, `component` (compiled and linked), `instance` (compiled), `exported`, `children` (HTML), `stylesheets`, `theme`, `lang` |
 | parent | `theme` | `theme` |
 | frame | `ready` | — |
 | frame | `size` | `height` |
@@ -166,7 +170,7 @@ All messages are `{ mgn: 'mdx', v: 1, frame: <id>, type, … }`. The parent acce
 
 - Local app: the runtime comes from the app bundle, the component file from disk, so a component without URL imports works offline.
 - Self-host as a PWA: the runtime asset is kept by the service worker after its first fetch; the component source follows the app's offline reads.
-- URL imports use the browser's HTTP cache only (esm.sh serves pinned versions as immutable). A cold offline URL import is the error 「無法載入 https://…」. The opaque-origin frame is not controlled by the app's service worker, and a local proxy would have to rewrite esm.sh's root-relative imports, so a URL-import cache is out of scope.
+- URL and npm imports use the browser's HTTP cache only (esm.sh serves pinned versions as immutable). A cold offline URL import is the error 「無法載入 https://…」. The opaque-origin frame is not controlled by the app's service worker, and a local proxy would have to rewrite esm.sh's root-relative imports, so a URL-import cache is out of scope.
 
 ## Security
 
@@ -177,7 +181,7 @@ What the frame **cannot** reach:
 - Top-level navigation, forms, modal dialogs, downloads, device permissions, nested frames.
 - The parent's message handling beyond the five message types, accepted from its own frame only; the parent never evaluates a frame message and only sets a height or shows text.
 
-What it **can** do: run the owner's code and URL imports; reach any `https:` host (load scripts, images and fonts, `fetch`, beacons, which reveal the reader's IP and when the note was read); draw anything inside its box, including a convincing fake sign-in form; open a new tab; spend CPU. A busy loop blocks the app's tab where the browser runs a sandboxed frame in the page's process (Safari, Firefox; Chrome desktop isolates sandboxed frames in their own process). The 10 s watchdog only catches a frame that never became ready.
+What it **can** do: run the owner's code, its URL imports, and the npm packages its package.json names, which the frame fetches from esm.sh without the note or the component naming that host; reach any `https:` host (load scripts, images and fonts, `fetch`, beacons, which reveal the reader's IP and when the note was read); draw anything inside its box, including a convincing fake sign-in form; open a new tab; spend CPU. A busy loop blocks the app's tab where the browser runs a sandboxed frame in the page's process (Safari, Firefox; Chrome desktop isolates sandboxed frames in their own process). The 10 s watchdog only catches a frame that never became ready.
 
 Why the site owner and nobody else: on the local app and a self-host, the only author of component code is the person who runs the site, and readers trust that site anyway. On Pro, a repository's code would run in every member's and every published page reader's browser, under app.mygitnotes.com's name: phishing UI inside a trusted page, tracking of readers, mining, and the tab hang above, with Pro answerable for content it did not write. Hence the start-time refusal, not a per-workspace setting.
 
@@ -189,7 +193,8 @@ Each names tests red on base `3ffa4b9a` and green after.
 - `apps/web/src/lib/mdx-components/imports.test.ts`: default, named, `as`; `.astro`, bare and `.ts` ignored; `../` resolution; escaping the root is an error.
 - `apps/web/src/lib/mdx-components/blocks.test.ts`: self-closing and with children; attributes over several lines; `>` and `=>` inside `{}` and quotes; nested same-name elements; fenced code and inline tags skipped; only imported names; an imported `Card` shadows the built-in.
 - `apps/web/src/lib/markdown.test.ts` cases: the placeholder's attributes and children HTML; a non-imported capitalised tag and the five built-ins render byte for byte as today; a `.md` note is unchanged.
-- `apps/web/src/lib/mdx-components/compile.test.ts`: TSX compiles to a module with `react/jsx-runtime`; each forbidden import listed in the error; the instance module from an open tag; a second compile of the same hash is a cache hit.
+- `apps/web/src/lib/mdx-components/compile.test.ts`: TSX compiles to a module with `react/jsx-runtime`; each forbidden import listed in the error, an npm package left for the link step; the instance module from an open tag; a second compile of the same hash is a cache hit.
+- `apps/web/src/lib/mdx-components/npm.test.ts`: subpath and scoped specifiers; the nearest package.json wins, even without the entry; `dependencies` before `peerDependencies` before `devDependencies`; a range, tag and `npm:` alias pass through; an unloadable spec, a missing entry, and no package.json up to the notebook are errors naming what was searched; a CSS import becomes a stylesheet; relative, `http:` and `node:` imports stay errors.
 - `apps/web/src/lib/mdx-components/frame.test.ts`: the iframe's `sandbox` is exactly the three tokens and never contains `allow-same-origin`; `srcdoc` carries the exact CSP and a fresh nonce; a message from another source is ignored; height is clamped; `error` and the 10 s timeout show the error box; `theme` is resent on a theme attribute change.
 - `apps/web/pwa/mdx-frame-plugin.test.ts`: the build emits one hashed classic script without top-level `import` or `export`.
 - `apps/web/src/components/NoteHtml.test.tsx` cases: hydrates only with `components` and the switch on. `CompilationLane.test.tsx` and a `board/BoardCard` case: a card renders the chip and no iframe with the switch on. `CompilationBook.test.tsx`: a book section mounts its frame only once in view.
@@ -252,7 +257,8 @@ Each has a default the slices implement unless the owner answers otherwise.
 ## Out of scope
 
 - Pro, and any deployment where readers bring their own repositories.
-- npm packages, imports between component files, `.ts` helpers, CSS imports.
+- npm install, a bundler, or any registry but esm.sh; imports between component files; `.ts` helpers; CSS modules (a CSS import with bindings).
+- Reading a package.json outside the note's notebook.
 - MDX `export` statements and `{expressions}` in body text; inline (mid-paragraph) components; components nested in a component's children.
 - Frames in cards, boards, lanes, the overview rail, slides and print.
 - Bundling component files into the zip export; a cache or proxy for URL imports.
