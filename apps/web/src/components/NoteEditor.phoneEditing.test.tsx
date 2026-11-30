@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { createElement, forwardRef, Fragment, useEffect, useImperativeHandle } from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import type { LiveCheckoutView, LiveNoteEditing } from '../lib/live-api.js';
 import { PanelProvider } from '../lib/panel-context.js';
+import { MentionLinksScope, useMentionLinks } from '../lib/mention-links.js';
 import type { NoteItem } from '../lib/types.js';
 import { NoteEditor, type NoteEditorHandle, type NoteEditorProps } from './NoteEditor.js';
 import type { RenderLiveToolbar } from './live/LiveToolbarControls.js';
@@ -16,7 +17,7 @@ let dispatching = false;
 vi.mock('./MarkdownEditor.js', () => ({
   MarkdownEditor: forwardRef<unknown, { content: string; readOnly: boolean; }>(({ content, readOnly }, ref) => {
     // The real editor drops an insert while it is read-only.
-    useImperativeHandle(ref, () => ({ insert: (text: string) => !readOnly && inserted.push(text), editAt: (x: number, y: number) => editedAt.push({ x, y, inGesture: dispatching }) }), [readOnly]);
+    useImperativeHandle(ref, () => ({ ready: () => true, insert: (text: string) => !readOnly && inserted.push(text), editAt: (x: number, y: number) => editedAt.push({ x, y, inGesture: dispatching }) }), [readOnly]);
     return createElement('div', { 'data-markdown-editor': '' }, createElement('textarea', { 'aria-label': 'Note content', value: content, readOnly, onChange: () => {} }), createElement('div', { className: 'cm-content' }, createElement('a', { href: '#beta' }, 'Beta'), createElement('span', null, 'words')));
   }),
 }));
@@ -194,4 +195,23 @@ it('switches to editing for an insert made while reading, instead of dropping it
   });
   expect(content().readOnly).toBe(false);
   expect(inserted).toEqual(['[[Beta]]']);
+});
+
+it('links the mention 加連結 asked for in a note opened for reading, switching to editing instead of dropping the edit', async () => {
+  function Ask() {
+    // The request function stays one; the context value changes with the pending request.
+    const request = useMentionLinks()?.request;
+    useEffect(() => request?.({ notebookId: 'a', path: 'notes/a.md' }, { notebookId: 'a', path: 'notes/target.md', title: 'Target' }), [request]);
+    return null;
+  }
+  const errors: string[] = [];
+  render(
+    <MentionLinksScope open={async () => true} onError={message => errors.push(message)}>
+      <Ask />
+      {editor({ note: { ...note, content: '# Alpha\n\nSee Target here.\n' } })}
+    </MentionLinksScope>,
+  );
+  await waitFor(() => expect(inserted).toEqual(['[Target](target.md)']));
+  expect(content().readOnly).toBe(false);
+  expect(errors).toEqual([]);
 });

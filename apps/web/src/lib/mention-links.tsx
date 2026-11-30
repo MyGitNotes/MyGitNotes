@@ -64,7 +64,7 @@ export function MentionLinksScope({ open, onError, children }: { open: (note: No
  * The mounted editor of `note` links its first unlinked mention of a pending request's title, as 加入大綱 inserts into the
  * outline it opens (`useOutlineInsertion`): an edit in the editor, so the change is the note's own draft and undoes there.
  */
-export function useMentionLinking(note: NoteRef, session: Pick<NoteEditorSessionState, 'ready' | 'recoveredDraft' | 'locked' | 'content'>, editor: RefObject<MarkdownEditorHandle | null>, readOnly: boolean) {
+export function useMentionLinking(note: NoteRef, session: Pick<NoteEditorSessionState, 'ready' | 'recoveredDraft' | 'locked' | 'content'>, editor: RefObject<Pick<MarkdownEditorHandle, 'ready' | 'insert'> | null>, readOnly: boolean) {
   const links = useMentionLinks();
   const { t } = useTranslation();
   const pending = links?.pending;

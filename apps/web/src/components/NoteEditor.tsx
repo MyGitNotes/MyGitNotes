@@ -226,7 +226,6 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
   const outlines = useOutlineActions();
   const awaitingRecovery = useOutlineInsertion(note, session, editorRef);
   const mentionLinks = useMentionLinks();
-  useMentionLinking(note, session, editorRef, readOnly);
   const addToOutline = !template && outlines?.canAdd(note.notebookId) && !session.locked ? () => outlines.add({ ...note, title: session.title, content: session.content }) : undefined;
   // An inline note has no footer to show the counts in.
   const { t } = useTranslation();
@@ -322,15 +321,22 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
   // An insert made while reading switches to editing first; the editor drops inserts while it is read-only,
   // so the text waits until the editor has become writable.
   const pendingInserts = useRef<(() => void)[]>([]);
-  const insert = (text: string, at?: number) => {
+  const insert = (text: string, at?: number, to?: number) => {
     if (session.locked) return;
-    if (!reading) return editorRef.current?.insert(text, at);
-    pendingInserts.current.push(() => editorRef.current?.insert(text, at));
+    if (!reading) return editorRef.current?.insert(text, at, to);
+    pendingInserts.current.push(() => editorRef.current?.insert(text, at, to));
     setEditing(true);
   };
   useEffect(() => {
     if (!reading) { for (const flush of pendingInserts.current.splice(0)) flush(); }
   }, [reading]);
+  // 加連結 edits through `insert`, so a phone's note opened for reading turns to editing first.
+  const insertRef = useRef(insert);
+  useEffect(() => {
+    insertRef.current = insert;
+  });
+  const mentionEditor = useRef({ ready: () => Boolean(editorRef.current?.ready()), insert: (text: string, at?: number, to?: number) => insertRef.current(text, at, to) });
+  useMentionLinking(note, session, mentionEditor, readOnly);
   // The toolbar's Edit on a phone, or for a live note that is not checked out, its 編輯.
   const phoneEditing = phone && directShown && !session.locked ? { editing, onEdit: () => setEditing(true), onDone: finishEditing } : liveEdit.edit ? { editing: false, onEdit: liveEdit.edit, onDone: liveEdit.edit } : undefined;
   // On a phone a double tap on the text does what Edit does. The direct editor turns writable with the caret where the
