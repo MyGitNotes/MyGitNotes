@@ -54,7 +54,7 @@ function ChapterDivider({ item, controls }: { item: CompilationHeadingItem; cont
 function CardRemove({ title, remove }: { title: string; remove: () => void; }) {
   const { t } = useTranslation();
   return (
-    <Button type='button' size='icon' className='screen-remove' aria-label={`${t('screen.unpin')}: ${title}`} onClick={remove}>
+    <Button type='button' size='icon' className='screen-remove' aria-label={`${t('compilation.removeItem')}: ${title}`} onClick={remove}>
       <X size={12} />
     </Button>
   );

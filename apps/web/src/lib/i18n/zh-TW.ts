@@ -766,7 +766,6 @@ export const zhTW: Record<TranslationKey, string> = {
   'screen.play': '播放影片',
   'screen.missing': '找不到此項目，可能已移動或刪除。',
   'screen.moveItem': '移動項目',
-  'screen.unpin': '取消釘選',
   'screen.dynamicHint': '自動更新內容，無法拖入或拖出項目。',
   'screen.view': '顯示大小',
   'screen.display': '顯示方式',

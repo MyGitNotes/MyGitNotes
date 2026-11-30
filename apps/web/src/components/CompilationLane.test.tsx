@@ -118,7 +118,7 @@ it('read-only: renders cards and scroll buttons but no editing controls', async 
   expect(screen.queryByRole('group', { name: /^List controls/ })).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Add item: Pinned')).not.toBeInTheDocument();
   expect(document.querySelector('.screen-card-header[data-drag]')).toBeNull();
-  expect(screen.queryByLabelText('Unpin: Note A')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Remove from compilation: Note A')).not.toBeInTheDocument();
 });
 
 it('read-only: clicking a card calls onOpen', async () => {
@@ -406,7 +406,7 @@ it('is a display only: no insertion line, end row, drag handle or keyboard move,
   expect(move).not.toHaveBeenCalled();
   expect(choose).not.toHaveBeenCalled();
   // A card and a divider keep their remove from the compilation.
-  fireEvent.click(screen.getByRole('button', { name: 'Unpin: Note A' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove from compilation: Note A' }));
   expect(onRemove).toHaveBeenCalledWith('item-1');
   fireEvent.click(screen.getByRole('button', { name: 'Remove chapter heading (items stay): Internal meetings' }));
   expect(onRemove).toHaveBeenCalledWith('h1');

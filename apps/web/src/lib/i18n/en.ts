@@ -764,7 +764,6 @@ export const en = {
   'screen.play': 'Play video',
   'screen.missing': 'This item may have moved or been deleted.',
   'screen.moveItem': 'Move item',
-  'screen.unpin': 'Unpin',
   'screen.dynamicHint': 'Contents update automatically; items cannot be dragged in or out.',
   'screen.view': 'View size',
   'screen.display': 'Display',

@@ -415,7 +415,7 @@ it('is read-only: no Edit control, no drag handle or unpin control, and a body c
   await waitFor(() => expect(screen.getByText('The body of note A.')).toBeInTheDocument());
   expect(screen.queryByRole('button', { name: /^Edit / })).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Move item: Note A')).not.toBeInTheDocument();
-  expect(screen.queryByLabelText('Unpin: Note A')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('Remove from compilation: Note A')).not.toBeInTheDocument();
   fireEvent.pointerDown(screen.getByText('The body of note A.'), { pointerType: 'mouse' });
   fireEvent.click(screen.getByText('The body of note A.'), { pointerType: 'mouse' });
   expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 'item-1' }), expect.objectContaining({ path: 'notes/nb1/a.md' }));
