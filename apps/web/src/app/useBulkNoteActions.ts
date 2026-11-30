@@ -11,6 +11,9 @@ import { baseName } from '../lib/paths.js';
 import { retargetLive } from '../lib/live-api.js';
 import type { FileChangeScope } from '../lib/file-change-scope.js';
 
+/** What a tag or move reads of a note: where it is, its tags, and whether it is a pending live note. */
+type FiledNote = Pick<NoteListItem, 'notebookId' | 'path' | 'tags' | 'live'>;
+
 interface Params {
   selectedNotes: NoteListItem[];
   clearSelection: () => void;
@@ -49,13 +52,17 @@ export function useBulkNoteActions({ selectedNotes, clearSelection, onUpdateNote
     }
   };
 
-  const runBulkTag = async (kind: 'add' | 'remove', tag: string) => {
-    if (!canWrite || bulkBusy || selectedNotes.length === 0 || !tag.trim()) return;
+  /**
+   * Adds or removes `tag` on `notes` through `/api/tags/apply`, one commit per repository, recorded for undo: `empty`
+   * when no note changes, `failed` when refused or the write failed (the page says why).
+   */
+  const tagNotes = async (notes: FiledNote[], kind: 'add' | 'remove', tag: string): Promise<'done' | 'empty' | 'failed'> => {
+    if (!canWrite || bulkBusy || notes.length === 0 || !tag.trim()) return 'failed';
     setActionError('');
     setBulkBusy(true);
     try {
-      const plan = kind === 'add' ? planTagAdd(selectedNotes, tag) : planTagDelete(selectedNotes, tag);
-      if (plan.affected.length === 0) return;
+      const plan = kind === 'add' ? planTagAdd(notes, tag) : planTagDelete(notes, tag);
+      if (plan.affected.length === 0) return 'empty';
       const entries = plan.affected.map(({ path, notebookId, nextTags }) => ({ path, notebookId, tags: nextTags }));
       const label = { key: kind === 'add' ? 'bulk.tagAddedLabel' as const : 'bulk.tagRemovedLabel' as const, params: { tag, count: plan.affected.length } };
       let skipped: Awaited<ReturnType<typeof applyTagEntries>>;
@@ -74,25 +81,34 @@ export function useBulkNoteActions({ selectedNotes, clearSelection, onUpdateNote
       const written = plan.affected.filter(entry => !wasSkipped(skipped, entry));
       if (written.length) tagOperations.record(kind, label, { ...plan, affected: written });
       if (skipped.length) setActionError(skippedTagNotice(t, skipped));
-      clearSelection();
+      return 'done';
     } catch (error) {
       setActionError([(error as Error).message, error instanceof PartialTagChangeError ? skippedTagNotice(t, error.skipped) : ''].filter(Boolean).join(' '));
+      return 'failed';
     } finally {
       setBulkBusy(false);
     }
   };
 
-  const runBulkMove = async (notebookId: string, destinationFolder: string | null) => {
-    if (!canWrite || bulkBusy || selectedNotes.length === 0) return;
+  const runBulkTag = async (kind: 'add' | 'remove', tag: string) => {
+    if (await tagNotes(selectedNotes, kind, tag) === 'done') clearSelection();
+  };
+
+  /**
+   * Moves `notes` into `destinationFolder` of `notebookId` (null for its root): a pending live note (未歸檔) is
+   * retargeted, the rest moved as files. False when refused or a move failed (the page says why).
+   */
+  const moveNotes = async (notes: FiledNote[], notebookId: string, destinationFolder: string | null): Promise<boolean> => {
+    if (!canWrite || bulkBusy || notes.length === 0) return false;
     const notebook = config?.notebooks.find(nb => nb.id === notebookId);
-    if (!notebook) return;
+    if (!notebook) return false;
     setActionError('');
     setBulkBusy(true);
     let changed: FileResult | undefined;
     let operationError: Error | undefined;
     // A pending live note (未歸檔) has no file yet: its move sets where its check-in files it, and the rest move as files.
-    const drafts = selectedNotes.filter(note => note.live?.pending);
-    const moved = selectedNotes.filter(note => !note.live?.pending);
+    const drafts = notes.filter(note => note.live?.pending);
+    const moved = notes.filter(note => !note.live?.pending);
     let retargeted = false;
     try {
       for (const draft of drafts) {
@@ -122,8 +138,12 @@ export function useBulkNoteActions({ selectedNotes, clearSelection, onUpdateNote
       setBulkBusy(false);
     }
     if (operationError) setActionError(operationError.message);
-    else clearSelection();
+    return !operationError;
   };
 
-  return { bulkBusy, runBulkStatus, runBulkTag, runBulkMove };
+  const runBulkMove = async (notebookId: string, destinationFolder: string | null) => {
+    if (await moveNotes(selectedNotes, notebookId, destinationFolder)) clearSelection();
+  };
+
+  return { bulkBusy, runBulkStatus, runBulkTag, runBulkMove, tagNotes, moveNotes };
 }
