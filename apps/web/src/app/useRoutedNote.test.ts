@@ -14,6 +14,19 @@ const { useRoutedNote } = await import('./useRoutedNote.js');
 const config = { notebooks: [{ id: 'nb', root: 'notes', name: 'Notes' }] } as unknown as Parameters<typeof useRoutedNote>[0]['config'];
 const open = (onFiled?: (notebookId: string, path: string) => void) => renderHook(() => useRoutedNote({ config, editorRoute: parseWorkspaceRoute('/notebooks/nb/notes/idea.md', ''), editorNotebookId: 'nb', editingNote: null, loading: false, sourceId: 'src', setEditingNote: vi.fn(), onFiled }));
 
+// Spec 2026-11-29-focus-compilation, Addresses: `/notebooks/<nb>?note=<repository path>` names a note of another notebook the Focus shows.
+describe('useRoutedNote and a note of another notebook named by its repository path', () => {
+  it('reads that note in its own notebook', () => {
+    const two = { notebooks: [{ id: 'nb', root: 'notes', name: 'Notes' }, { id: 'work', root: 'work', name: 'Work' }] } as unknown as Parameters<typeof useRoutedNote>[0]['config'];
+    lookup.current = { notes: [{ notebookId: 'work', path: 'work/far.md', title: 'Far', content: 'x' }], committed: [], loading: false, paused: false, error: '', updatedAt: 1 };
+    const hook = renderHook(() => useRoutedNote({ config: two, editorRoute: parseWorkspaceRoute('/notebooks/nb', '?note=work%2Ffar.md'), editorNotebookId: 'nb', editingNote: null, loading: false, sourceId: 'src', setEditingNote: vi.fn() }));
+    expect(hook.result.current.routedPath).toBe('work/far.md');
+    expect(hook.result.current.routedNotebook?.id).toBe('work');
+    expect(hook.result.current.routedNote).toMatchObject({ notebookId: 'work', path: 'work/far.md' });
+    expect(hook.result.current.routeError).toBe('');
+  });
+});
+
 describe('useRoutedNote and a note read that waits for the connection', () => {
   it('says the note cannot be read offline instead of loading for ever, and loads once the read runs again', () => {
     lookup.current = { notes: [], committed: [], loading: true, paused: true, error: '', updatedAt: 0 };

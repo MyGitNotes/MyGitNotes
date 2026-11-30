@@ -74,11 +74,15 @@ export function parseWorkspaceRoute(pathname: string, search: string) {
   // `focus` selects a Focus (or `current`); it is not a filter, so it is read separately from readFilterQuery.
   const queryFocus = query.get('focus');
   const focus = queryFocus && /^[a-zA-Z0-9_-]{1,64}$/.test(queryFocus) ? queryFocus : null;
+  // A note of another notebook of the repository the Focus shows, by its repository path (`focusNoteSearch`): the Notes page's only.
+  const queryNote = tab === 'notes' && note === null ? query.get('note') : null;
+  const noteRef = queryNote || null;
+  if (noteRef !== null && !safeRelative(noteRef)) valid = false;
   // A study session names its compilation by path, in the query.
   const studyPath = study ? query.get('path') : null;
   if (study && (!studyPath || !safeRelative(studyPath))) valid = false;
   const files = tab === 'settings' && (legacyFiles || query.get('section') === 'files');
-  return { valid, tab, files, capture, legacyFiles, legacyScreen, legacyLane, legacyGraph, legacyBoards, study: study && studyPath ? studyPath : null, notebook, folder, note, ...filters, allNotebooks, legacyAllNotebooks, tag: filters.tag[0] || null, tags: filters.tag, focus };
+  return { valid, tab, files, capture, legacyFiles, legacyScreen, legacyLane, legacyGraph, legacyBoards, study: study && studyPath ? studyPath : null, notebook, folder, note, ...filters, allNotebooks, legacyAllNotebooks, tag: filters.tag[0] || null, tags: filters.tag, focus, noteRef: valid ? noteRef : null };
 }
 /**
  * What the capture address (`/capture`, the home screen shortcut's and a share's) puts in the quick card: `title` in its title line, and
@@ -166,6 +170,8 @@ export function noteReturnRoute(search: string, notebook: string, folder: string
   // `zoom` asked a note link to open in zoom, and `edit` to edit its note live; the browse view behind it has no use for either.
   query.delete('zoom');
   query.delete(LIVE_EDIT_PARAM);
+  // Nor does it name a note of another notebook the Focus showed (`?note=`).
+  query.delete('note');
   return notebookRoute(notebook, folder) + (query.size ? '?' + query.toString() : '');
 }
 
@@ -293,6 +299,32 @@ export function legacyGraphRoute(search: string, notebook: { id: string; root: s
 export function focusCompilationRoute(notebook: string, focus: string | null, compilationAt: (id: string) => string | undefined): string | null {
   const path = focus ? compilationAt(focus) : undefined;
   return path ? compilationsRoute(notebook, path) : null;
+}
+
+/**
+ * Where the 合輯 page's address of a named Focus goes instead, replacing it: the Notes page showing it (`?focus=<id>`),
+ * since a named Focus shows there only. `listed` are the notebook's compilations as listed; null when `compilation` is
+ * none of its named Focuses, or one whose file has no id.
+ */
+export function namedFocusRoute(notebook: string, compilation: string | null, listed: readonly { id?: string; path: string; namedFocus: boolean; }[]): string | null {
+  const entry = compilation ? listed.find(candidate => candidate.path === compilation && candidate.namedFocus) : undefined;
+  return entry?.id ? `${notebookRoute(notebook)}?${new URLSearchParams({ focus: entry.id })}` : null;
+}
+
+/** The Notes page's query without `focus=current`, which the default Focus needs no parameter for; null when it has none. */
+export function withoutDefaultFocus(search: string): string | null {
+  const query = new URLSearchParams(search);
+  if (query.get('focus') !== 'current') return null;
+  query.delete('focus');
+  return query.size ? `?${query}` : '';
+}
+
+/** The notebook route's query naming `path`, a note of another notebook the Focus shows (`?note=`), or none (null). */
+export function focusNoteSearch(search: string, path: string | null): string {
+  const query = new URLSearchParams(search);
+  query.delete('note');
+  if (path) query.set('note', path);
+  return query.size ? `?${query}` : '';
 }
 
 /** The study session of one compilation. */

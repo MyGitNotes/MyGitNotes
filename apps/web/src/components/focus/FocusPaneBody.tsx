@@ -33,8 +33,8 @@ export function FocusPaneBody({ pane, zones, phone, actionsSlot, loneControls, d
           ? isCompilationPath(shown.tab.path)
             ? (
               <React.Fragment key={shown.tab.path}>
-                <CompilationAgentTarget notebookId={focus.notebookId} path={shown.tab.path} active={active} />
-                <CompilationPaneActions.Provider value={actionsSlot ?? null}>{renderCompilation(shown.tab.path, displayed.pane, loneControls, active)}</CompilationPaneActions.Provider>
+                <CompilationAgentTarget notebookId={focus.notebookOf(shown.tab.path)} path={shown.tab.path} active={active} />
+                <CompilationPaneActions.Provider value={actionsSlot ?? null}>{renderCompilation(shown.tab.path, focus.notebookOf(shown.tab.path), displayed.pane, loneControls, active)}</CompilationPaneActions.Provider>
               </React.Fragment>
             )
             : <PaneNoteEditor key={editorKey} notebookId={focus.notebookOf(shown.tab.path)} path={shown.tab.path} active={active} documentPanel={active ? documentPanel : undefined} actionsSlot={actionsSlot} paneControls={loneControls} />

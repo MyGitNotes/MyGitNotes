@@ -82,7 +82,9 @@ function linkIn(pane: string) {
   return anchor;
 }
 
-const existing = new Set([at('a.md'), at('b.md'), at('c.md'), at('renamed.md'), at('.templates/reading.md'), LANE]);
+/** A note of the `work` notebook, of the same repository: the Focus of `life` opens it too. */
+const FAR = 'notes/work/far.md';
+const existing = new Set([at('a.md'), at('b.md'), at('c.md'), at('renamed.md'), at('.templates/reading.md'), LANE, FAR]);
 
 /**
  * `onCommit` runs as each render of the page is committed, before the effects of that render: what the person does in a
@@ -95,8 +97,8 @@ function Page({ report, focus: initial, options }: { report: (harness: Harness) 
   const focus = useFakeFocus(initial, options);
   const [narrow, setNarrow] = useState<'focus' | 'browse'>(options.narrow ?? 'focus');
   const returnTo = noteReturnRoute(location.search, editorRoute.notebook ?? 'life', editorRoute.folder);
-  const routedPath = editorRoute.note ? at(editorRoute.note) : null;
-  const routedNote = routedPath && existing.has(routedPath) ? { notebookId: options.notebookId ?? 'life', path: routedPath, title: routedPath, content: '' } as never : null;
+  const routedPath = editorRoute.note ? at(editorRoute.note) : editorRoute.noteRef;
+  const routedNote = routedPath && existing.has(routedPath) ? { notebookId: routedPath.startsWith('notes/work/') ? 'work' : options.notebookId ?? 'life', path: routedPath, title: routedPath, content: '' } as never : null;
   // A note the server says lies elsewhere now (a live note's earlier target) is loading until the page follows it there, as the app's routed note does.
   const movedTo = routedPath ? options.moved?.[routedPath] : undefined;
   const routeError = routedPath && !existing.has(routedPath) && !movedTo ? 'route.noteNotFound' : '';
@@ -107,7 +109,7 @@ function Page({ report, focus: initial, options }: { report: (harness: Harness) 
   const { handleSortChange } = useNoteSort('life', undefined, link.inFocus);
   const [setEditingNote] = useState(() => vi.fn()), [setAssets] = useState(() => vi.fn());
   const { handleOpenNote: openZoom, closeZoom } = useNoteActions({ activeTab: 'notes', editorRegistry: {} as never, setEditingNote, config: { notebooks: [{ id: 'life', root: ROOT }] } as never, location, editorRoute, focusNoteRoute: link.inFocus, returnTo, selectedFolder: null, selectedNotebookId: 'life', navigate, setAssets });
-  const { trackOpen, returnToFocus } = useOpenNoteLinkInFocus({ link, location, navigate, editorRoute, routedNote, routedPath, routeError, noteFocus: focus.noteFocus, activeNotePath: focus.activeNotePath, focusNarrowView: narrow, selectedNotebookId: 'life', notebookRoot: ROOT, returnTo, browsing: editorRoute.tab === 'notes', setFocusNarrowView: setNarrow, isTemplate: note => note.path.includes('/.templates/') });
+  const { trackOpen, returnToFocus } = useOpenNoteLinkInFocus({ link, location, navigate, editorRoute, routedNote, routedPath, routeError, noteFocus: focus.noteFocus, activeNotePath: focus.activeNotePath, focusNarrowView: narrow, selectedNotebookId: 'life', sameRepository: id => id === 'work', notebookRoot: ROOT, returnTo, browsing: editorRoute.tab === 'notes', setFocusNarrowView: setNarrow, isTemplate: note => note.path.includes('/.templates/') });
   const { openFromBrowse, openLink } = useFocusNoteNavigation({ noteFocus: focus.noteFocus, selectedNotebookId: 'life', sameRepository: () => true, setFocusNarrowView: setNarrow, handleOpenNote: handleOpenNote as never, setAddingToFocus: vi.fn(), isTemplate: note => note.path.includes('/.templates/'), trackOpen });
   const harness: Harness = { url: location.pathname + location.search + location.hash, state: location.state, zoomed: Boolean(routedNote) && !routeError && !link.inFocus, linkPending: link.pending, focus, navigate, browse: path => openFromBrowse({ notebookId: 'life', path, title: path } as never), link: (path, pane) => openLink({ notebookId: 'life', path, title: path } as never, undefined, linkIn(pane)), setNarrow, narrow, handleOpenNote, sortByTitle: () => handleSortChange('title', 'asc'), returnToFocus, closeZoom, zoomInMode: (path, mode) => openZoom({ notebookId: 'life', path, title: path } as never, '', { mode }) };
   useLayoutEffect(() => {
@@ -259,11 +261,11 @@ describe('a note link loaded as the page', () => {
     );
     await waitFor(() => expect(api.current.focus.activeNotePath).toBe(at('a.md')));
   });
-  it('stays in zoom when the Focus cannot take the note or it belongs to another notebook', async () => {
+  it('stays in zoom when the Focus cannot take the note or it belongs to a notebook of another repository', async () => {
     const full = open(['/notebooks/life/notes/a.md'], empty(), { result: 'full' });
     await waitFor(() => expect(full.api.current.zoomed).toBe(true));
     expect(full.api.current.url).toBe('/notebooks/life/notes/a.md');
-    const other = open(['/notebooks/life/notes/a.md'], empty(), { notebookId: 'work' });
+    const other = open(['/notebooks/life/notes/a.md'], empty(), { notebookId: 'elsewhere' });
     await waitFor(() => expect(other.api.current.zoomed).toBe(true));
     expect(other.api.current.focus.openNote).not.toHaveBeenCalled();
   });
@@ -635,5 +637,32 @@ describe('switching between a Focus pane and zoom', () => {
     await waitFor(() => expect(isFocusNoteState(api.current.state)).toBe(true));
     await act(() => show(api, 'p1', at('b.md')));
     await waitFor(() => expect(api.current.url).toBe('/notebooks/life/notes/b.md?mode=source'));
+  });
+});
+
+// Spec 2026-11-29-focus-compilation, Addresses: a note of another notebook of the repository in the Focus.
+describe('a note of another notebook the Focus shows', () => {
+  const farUrl = `/notebooks/life?note=${encodeURIComponent(FAR)}`;
+  it('is named by its repository path in the notebook’s address, in a new history entry', async () => {
+    const { api } = open(['/notebooks/life']);
+    await act(() => api.current.browse(FAR));
+    await waitFor(() => expect(api.current.url).toBe(farUrl));
+    expect(isFocusNoteState(api.current.state)).toBe(true);
+    expect(api.current.zoomed).toBe(false);
+    await back(api);
+    await waitFor(() => expect(api.current.url).toBe('/notebooks/life'));
+  });
+  it('opens in the Focus, not zoom, when the page is loaded on that address', async () => {
+    const { api } = open([farUrl]);
+    await waitFor(() => expect(api.current.focus.activeNotePath).toBe(FAR));
+    expect(api.current.focus.openNote).toHaveBeenCalledWith(FAR);
+    expect(api.current.zoomed).toBe(false);
+    expect(api.current.url).toBe(farUrl);
+  });
+  it('gives way to the note route when a note of this notebook is shown, dropping `note=`', async () => {
+    const { api } = open([farUrl], showing({ p1: [at('a.md'), FAR] }));
+    await waitFor(() => expect(api.current.focus.activeNotePath).toBe(FAR));
+    await act(() => show(api, 'p1', at('a.md')));
+    await waitFor(() => expect(api.current.url).toBe('/notebooks/life/notes/a.md'));
   });
 });

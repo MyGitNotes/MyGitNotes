@@ -4,6 +4,7 @@ import type { NotebookConfig, NoteItem } from '../lib/types.js';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { useNoteLookup } from '../lib/use-note-queries.js';
 import { followsNote } from '../lib/note-follows.js';
+import { notebookAt } from '../lib/named-focus-host.js';
 import { useNoteWhereabouts, whereaboutsIn } from '../lib/note-whereabouts.js';
 import type { parseWorkspaceRoute } from '../lib/routes.js';
 
@@ -22,8 +23,10 @@ interface UseRoutedNoteParams {
 /** Opening a note reads that one note, with its body, instead of holding every note in memory. */
 export function useRoutedNote({ config, editorRoute, editorNotebookId, editingNote, loading, sourceId, setEditingNote, onFiled }: UseRoutedNoteParams) {
   const [routeError, setRouteError] = useState('');
-  const routedNotebook = config?.notebooks.find(nb => nb.id === editorNotebookId) || (!editorRoute.notebook ? config?.notebooks[0] : undefined);
-  const routedPath = editorRoute.note && routedNotebook ? `${routedNotebook.root}/${editorRoute.note}` : null;
+  // A note of another notebook the Focus shows is named by its repository path (`?note=`), and read in the notebook holding it.
+  const refNotebook = editorRoute.noteRef ? config?.notebooks.find(nb => nb.id === notebookAt(config.notebooks, editorRoute.noteRef!, '')) : undefined;
+  const routedNotebook = editorRoute.noteRef ? refNotebook : config?.notebooks.find(nb => nb.id === editorNotebookId) || (!editorRoute.notebook ? config?.notebooks[0] : undefined);
+  const routedPath = editorRoute.noteRef && routedNotebook ? editorRoute.noteRef : editorRoute.note && routedNotebook ? `${routedNotebook.root}/${editorRoute.note}` : null;
   const routedLookup = useNoteLookup(routedPath && routedNotebook ? [{ notebookId: routedNotebook.id, path: routedPath }] : [], true);
   const routedCommitted = routedLookup.committed[0];
   const listedNote = useMemo<NoteItem | null>(() => {
@@ -66,7 +69,7 @@ export function useRoutedNote({ config, editorRoute, editorNotebookId, editingNo
       setRouteError('route.notebookNotFound');
       return;
     }
-    if (!editorRoute.note) {
+    if (!editorRoute.note && !editorRoute.noteRef) {
       setRouteError('');
       setEditingNote(null);
       return;

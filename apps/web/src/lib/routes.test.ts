@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APP_ROOT_SEGMENTS, APP_ROUTE_PATHS, compilationsQuery, compilationsRedirect, compilationsRoute, compilationStudyRoute, filesRoute, focusCompilationRoute, legacyAllNotebooksRoute, legacyFilesRoute, legacyGraphRoute, notebookRoute, noteReturnRoute, noteRoute, pageOf, parseCaptureRoute, parseWorkspaceRoute } from './routes.js';
+import { APP_ROOT_SEGMENTS, APP_ROUTE_PATHS, compilationsQuery, compilationsRedirect, compilationsRoute, compilationStudyRoute, filesRoute, focusCompilationRoute, focusNoteSearch, legacyAllNotebooksRoute, legacyFilesRoute, legacyGraphRoute, namedFocusRoute, notebookRoute, noteReturnRoute, noteRoute, pageOf, parseCaptureRoute, parseWorkspaceRoute, withoutDefaultFocus } from './routes.js';
 describe('workspace URLs', () => {
   it('returns editors to their original workspace and preserves filters', () => {
     for (const origin of ['/boards?notebook=example', '/screen?notebook=work', '/notebooks/example/folders/projects?view=graph&tag=demo&q=hello']) {
@@ -95,6 +95,28 @@ describe('focus parameter', () => {
     expect(focusCompilationRoute('work', 'shelf', at)).toBe('/compilations?notebook=work&compilation=notes%2Fwork%2Fshelf.compilation.yml');
     // A named Focus, an unknown id, the default Focus and no parameter stay on the Notes page.
     for (const focus of ['desk', 'unknown', 'current', null]) expect(focusCompilationRoute('work', focus, at)).toBeNull();
+  });
+  // Spec 2026-11-29-focus-compilation slice 24 and Addresses: a named Focus shows on the Notes page only.
+  it('sends the 合輯 page’s address of a named Focus to the Notes page showing it, and a compilation note route of one through it', () => {
+    const listed = [{ id: 'desk', path: 'notes/work/desk.compilation.yml', namedFocus: true }, { id: 'shelf', path: 'notes/work/shelf.compilation.yml', namedFocus: false }, { path: 'notes/work/noid.compilation.yml', namedFocus: true }];
+    expect(namedFocusRoute('work', 'notes/work/desk.compilation.yml', listed)).toBe('/notebooks/work?focus=desk');
+    for (const path of ['notes/work/shelf.compilation.yml', 'notes/work/noid.compilation.yml', 'notes/work/missing.compilation.yml', null]) expect(namedFocusRoute('work', path, listed)).toBeNull();
+    expect(compilationsRedirect('/notebooks/work/notes/desk.compilation.yml', '', [{ id: 'work', root: 'notes/work' }], 'work')).toBe(compilationsRoute('work', 'notes/work/desk.compilation.yml'));
+  });
+  it('drops `?focus=current`, the default Focus needing no parameter, and keeps the rest of the query', () => {
+    expect(withoutDefaultFocus('?focus=current&view=list')).toBe('?view=list');
+    expect(withoutDefaultFocus('?focus=current')).toBe('');
+    for (const search of ['?focus=desk', '?view=list', '']) expect(withoutDefaultFocus(search)).toBeNull();
+  });
+  // Addresses: a note of another notebook of the repository shown in the Focus.
+  it('names a note of another notebook the Focus shows by its repository path, `?note=`, on the Notes page only', () => {
+    expect(parseWorkspaceRoute('/notebooks/life', '?note=notes%2Fwork%2Ffar.md&focus=desk')).toMatchObject({ valid: true, notebook: 'life', note: null, noteRef: 'notes/work/far.md', focus: 'desk' });
+    expect(parseWorkspaceRoute('/notebooks/life', '')).toMatchObject({ noteRef: null });
+    expect(parseWorkspaceRoute('/notebooks/life', '?note=..%2Fsecret.md')).toMatchObject({ valid: false });
+    // The 合輯 page's `note=` is its note panel's, not this.
+    expect(parseWorkspaceRoute('/compilations', '?notebook=life&compilation=a.compilation.yml&note=notes%2Flife%2Fa.md')).toMatchObject({ noteRef: null });
+    expect(focusNoteSearch('?focus=desk&view=list', 'notes/work/far.md')).toBe('?focus=desk&view=list&note=notes%2Fwork%2Ffar.md');
+    expect(focusNoteSearch('?note=notes%2Fwork%2Ffar.md&view=list', null)).toBe('?view=list');
   });
   it('round-trips through noteReturnRoute alongside the rest of the query', () => {
     for (const origin of ['/notebooks/example/folders/projects?focus=current', '/notebooks/example?focus=focus-1&view=list']) {

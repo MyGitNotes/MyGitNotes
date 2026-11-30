@@ -48,9 +48,9 @@ function listedDisplay(metadata: Metadata): CompilationDisplay {
   return arrangement === 'board' || arrangement === 'graph' || arrangement === 'book' || arrangement === 'focus' ? nestedDisplay(arrangement) as CompilationDisplay : 'book';
 }
 
-/** Every compilation of a notebook that opens, as a tile, newest edit first. */
+/** Every compilation of a notebook that opens, as a tile, newest edit first; named Focuses are the Focus menu's, not the 合輯 page's. */
 export function compilationTiles(entries: readonly NoteListItem[]): CompilationTile[] {
-  const tiles = entries.filter(entry => entry.kind === 'compilation' && !entry.invalid).map((entry): CompilationTile => {
+  const tiles = entries.filter(entry => entry.kind === 'compilation' && !entry.invalid && !isListedNamedFocus(entry.metadata)).map((entry): CompilationTile => {
     const metadata = entry.metadata;
     const description = typeof metadata.description === 'string' && metadata.description.trim() ? metadata.description : undefined;
     const dynamic = metadata.sourceKind === 'tag' || metadata.sourceKind === 'folder' || metadata.sourceKind === 'filter' ? metadata.sourceKind : undefined;

@@ -81,11 +81,11 @@ export function useCompilations({ config, remote, folders, canWriteNotebook, rep
     setSelectedFolder(item.path === folderRoot ? null : item.path.slice(folderRoot.length + 1));
     return true;
   };
-  /** The compilation at `path` of the selected notebook, in a Focus pane (`pane`, the active one when `active`), nesting level 1. */
-  const renderCompilation = (path: string, pane: string, trailing?: ReactNode, active = false) => (
+  /** The compilation at `path` of `notebookId` (the selected one, or another of its repository), in a Focus pane (`pane`, the active one when `active`), nesting level 1. */
+  const renderCompilation = (path: string, notebookId: string, pane: string, trailing?: ReactNode, active = false) => (
     <CompilationView
-      key={`${selectedNotebookId}:${path}`}
-      notebookId={selectedNotebookId}
+      key={`${notebookId}:${path}`}
+      notebookId={notebookId}
       path={path}
       notebooks={config?.notebooks || []}
       folders={folders}

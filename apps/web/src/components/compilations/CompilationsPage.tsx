@@ -7,7 +7,8 @@ import { ContentsColumnContext, type ContentsColumnValue } from '../../lib/conte
 import { useNotebookBoards } from '../../lib/board/use-notebook-boards.js';
 import { useTranslation } from '../../lib/i18n/index.js';
 import { useNoteEditing } from '../../lib/note-editing.js';
-import { compilationsQuery, compilationsRoute, legacyGraphRoute, parseWorkspaceRoute } from '../../lib/routes.js';
+import { compilationsQuery, compilationsRoute, legacyGraphRoute, namedFocusRoute, parseWorkspaceRoute } from '../../lib/routes.js';
+import { listedCompilations } from '../../lib/use-named-focus-files.js';
 import type { FolderItem, NotebookConfig } from '../../lib/types.js';
 import { usePhone, useViewportMatch } from '../../lib/use-phone.js';
 import type { BoardPanelActions } from '../board/useBoardPanel.js';
@@ -69,7 +70,8 @@ export function CompilationsPage({ notebookId, notebooks, folders, writable, sid
 
   // A former graph address (`/graph`) waits for the notebook's compilations when it names one, then is replaced.
   const { legacyGraph } = parseWorkspaceRoute(location.pathname, location.search);
-  const redirect = legacyGraph && notebook ? legacyGraphRoute(location.search, notebook, entries ? compilationIndex(entries) : null) : null;
+  // A named Focus shows on the Notes page only: its address here (a link, a nested reference, its note route) goes there.
+  const redirect = legacyGraph && notebook ? legacyGraphRoute(location.search, notebook, entries ? compilationIndex(entries) : null) : entries ? namedFocusRoute(notebookId, compilation, listedCompilations(entries)) : null;
   useEffect(() => {
     if (redirect) navigate(redirect, { replace: true });
   }, [redirect, navigate]);
@@ -104,6 +106,8 @@ export function CompilationsPage({ notebookId, notebooks, folders, writable, sid
       )
       : null;
   }
+  // A named Focus is not drawn here on its way to the Notes page.
+  if (redirect) return null;
   if (compilation) {
     const close = (
       <Tooltip label={t('compilations.back')}>

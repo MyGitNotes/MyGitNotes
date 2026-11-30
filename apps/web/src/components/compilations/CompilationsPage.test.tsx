@@ -192,3 +192,21 @@ it.each([['/graph?notebook=thesis', compilationsRoute('thesis', null, { show: 'b
   page(url);
   await waitFor(() => expect(address()).toBe(target));
 });
+
+it('leaves named Focuses out of the list: the Focus menu lists them (slice 24)', async () => {
+  const desk = file('desk', '工作桌', 'focus', '2026-11-24T13:00:00Z');
+  const dynamic = { ...file('tagged', '標籤合輯', 'focus', '2026-11-24T08:00:00Z'), metadata: { ...file('tagged', '標籤合輯', 'focus', '2026-11-24T08:00:00Z').metadata, sourceKind: 'tag' } };
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => Response.json(new URL(input, 'http://localhost').searchParams.get('kind') === 'compilation' ? { notes: [desk, ...listing, dynamic], total: listing.length + 2, nextCursor: null } : { notes: [] })));
+  page(compilationsRoute('thesis'));
+  await screen.findByRole('list', { name: 'Compilations of this notebook' });
+  // A dynamic compilation arranged as Focus (only by hand) is no named Focus: it stays, shown as a book.
+  expect(titles()).toEqual(['第三章', '曾是白板', '閱讀清單', '論文大綱', '標籤合輯']);
+});
+
+it('replaces the address of a named Focus opened here with the Notes page showing it (`?focus=<id>`)', async () => {
+  const desk = file('desk', '工作桌', 'focus', '2026-11-24T13:00:00Z');
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => Response.json(new URL(input, 'http://localhost').searchParams.get('kind') === 'compilation' ? { notes: [desk, ...listing], total: listing.length + 1, nextCursor: null } : { notes: [] })));
+  page(compilationsRoute('thesis', 'notes/thesis/desk.compilation.yml'));
+  await waitFor(() => expect(address()).toBe('/notebooks/thesis?focus=desk'));
+  expect(at.type).toBe('REPLACE');
+});

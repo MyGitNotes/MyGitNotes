@@ -280,7 +280,7 @@ describe('pane buttons', () => {
     expect(close).toHaveBeenCalledWith('note:notes/a.md', 'p1');
     cleanup();
     const board: FocusLayout = { root: { kind: 'pane', id: 'p1', tabs: [{ kind: 'note', path: 'notes/b.compilation.yml' }] } };
-    render(createElement(I18nProvider, null, createElement(FocusPane, { focus: editable({ layout: board, close }), notebookRoot: 'notes', folders: [], renderCompilation: (_path: string, _pane: string, controls?: ReactNode) => createElement('div', { 'data-testid': 'compilation-header' }, controls), onZoomNote: () => {}, searchMatches: null, displayed: { panes: ['p1'], pane: 'p1', key: 'note:notes/b.compilation.yml' } })));
+    render(createElement(I18nProvider, null, createElement(FocusPane, { focus: editable({ layout: board, close }), notebookRoot: 'notes', folders: [], renderCompilation: (_path: string, _notebookId: string, _pane: string, controls?: ReactNode) => createElement('div', { 'data-testid': 'compilation-header' }, controls), onZoomNote: () => {}, searchMatches: null, displayed: { panes: ['p1'], pane: 'p1', key: 'note:notes/b.compilation.yml' } })));
     expect(within(screen.getByTestId('compilation-header')).getByRole('button', { name: 'Pane actions' })).toBeInTheDocument();
     cleanup();
     mount({ focus: editable({ layout: { root: { kind: 'pane', id: 'p1', tabs: [{ kind: 'note', path: 'notes/a.md' }, { kind: 'note', path: 'notes/c.md' }] } } }) });

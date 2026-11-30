@@ -20,8 +20,8 @@ const note = (notebookId: string, path: string) => ({ id: path, path, notebookId
 const openInFocus = vi.fn<(note: NoteListItem, pane?: string, placement?: string) => Promise<boolean>>();
 const handleOpenNote = vi.fn();
 const compilations = () => renderHook(() => useCompilations({ config: { notebooks: [{ id: 'thesis', title: 'Thesis', root: 'notes/thesis' }] }, folders: [], selectedNotebookId: 'thesis', openInFocus, handleOpenNote, flushEditors: async () => true, boardNotes: { createBoardNote: vi.fn(), newNotesLive: () => false }, t: (key: string) => key } as never)).result.current;
-const shown = (path: string, pane: string) => {
-  render(compilations().renderCompilation(path, pane));
+const shown = (path: string, pane: string, notebookId = 'thesis') => {
+  render(compilations().renderCompilation(path, notebookId, pane));
   return views.mock.lastCall![0];
 };
 
@@ -56,4 +56,11 @@ it('opens a compilation item of a compilation in a pane where compilations open,
   props.onOpenNote(nested);
   await waitFor(() => expect(handleOpenNote).toHaveBeenCalledWith(nested, undefined));
   expect(openInFocus).not.toHaveBeenCalled();
+});
+
+// Spec 2026-11-29-focus-compilation slice 23: the Focus opens notes of every notebook of its repository, compilations too.
+it('renders a compilation tab of another notebook of the repository with its own notebook', () => {
+  const props = shown('notes/reading/shelf.compilation.yml', 'pane-1', 'reading');
+  expect(props.notebookId).toBe('reading');
+  expect(props.path).toBe('notes/reading/shelf.compilation.yml');
 });

@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from 'react-router-dom';
-import { FOCUS_NOTE_STATE, focusCompilationRoute, parseWorkspaceRoute, WorkspaceTab } from '../lib/routes.js';
+import { FOCUS_NOTE_STATE, focusCompilationRoute, parseWorkspaceRoute, withoutDefaultFocus, WorkspaceTab } from '../lib/routes.js';
 import { useEffect, useState } from 'react';
 import { useNoteEditorRegistry } from '../lib/note-editing.js';
 import type { CompilationActions } from '../lib/compilation-actions.js';
@@ -7,7 +7,7 @@ import { useNamedFocusFiles } from '../lib/use-named-focus-files.js';
 import type { NotebookConfig } from '../lib/types.js';
 import { type FocusTab } from '@mygitnotes/core/focus-page';
 import { useNoteFocus } from '../lib/use-note-focus.js';
-import { displayedPanes } from '../lib/focus-view.js';
+import { CURRENT_FOCUS, displayedPanes } from '../lib/focus-view.js';
 import { parseNotebookKey } from '@mygitnotes/core/notebook-key';
 import { usePaneCapacity } from '../components/FocusArea.js';
 import { isDocumentTool, usePanelContext } from '../lib/panel-context.js';
@@ -61,6 +61,12 @@ export function useFocusPanes({ selectedNotebookId, notebookRepository, focusPag
   useEffect(() => {
     if (elsewhere) navigate(elsewhere, { replace: true });
   }, [elsewhere, navigate]);
+  // `?focus=current` names the default Focus, which needs no parameter: once it is the one this device shows last (so the
+  // address without it still shows it), the parameter is dropped, the entry and its Focus note mark kept.
+  const plain = activeTab === 'notes' && noteFocus.shown === CURRENT_FOCUS && noteFocus.view.last === CURRENT_FOCUS ? withoutDefaultFocus(location.search) : null;
+  useEffect(() => {
+    if (plain !== null) navigate({ pathname: location.pathname, search: plain, hash: location.hash }, { replace: true, state: location.state });
+  }, [plain, navigate, location.pathname, location.hash, location.state]);
   const focusDisplay = noteFocus.layout && noteFocus.entry ? displayedPanes(noteFocus.entry, noteFocus.layout, focusCapacity) : undefined;
   /** On phones the browse region and the Focus take turns filling the screen; a phone starts on the list. */
   const [focusNarrowView, setFocusNarrowView] = useState<'focus' | 'browse'>(() => isPhoneViewport() ? 'browse' : 'focus');

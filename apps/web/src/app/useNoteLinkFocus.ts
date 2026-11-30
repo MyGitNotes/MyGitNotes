@@ -7,20 +7,28 @@ import { noteRefKey } from '@mygitnotes/core/note-query';
 import type { FrameSelection, FrameSelectionStore } from '../components/note-editor/types.js';
 import { type EditorMode, searchWithEditorMode } from '../lib/editor-mode-url.js';
 import { isCompilationPath } from '@mygitnotes/core/compilation';
-import { FOCUS_NOTE_STATE, isFocusNoteState, noteRoute, type parseWorkspaceRoute } from '../lib/routes.js';
+import { FOCUS_NOTE_STATE, focusNoteSearch, isFocusNoteState, noteRoute, type parseWorkspaceRoute } from '../lib/routes.js';
 import type { NoteItem } from '../lib/types.js';
 import type { OpenResult } from '../lib/use-note-focus.js';
 import { usePhone } from '../lib/use-phone.js';
 import type { useFocusPanes } from './useFocusPanes.js';
 
 /**
- * The note a note route names when it is no zoom: zoom carries `returnTo` (the app opened it) or `?zoom` (a link asked
- * for it). Such a route is a note's own link (typed, pasted or opened in a new tab) or the address the Focus gave its note.
- * A compilation's note route names none: it is replaced by the 合輯 page holding the compilation open.
+ * The note the address names on the Notes page: a note route's (relative to its notebook), or the repository path of a
+ * note of another notebook the Focus shows (`?note=`); null for none.
+ */
+const namedNote = (editorRoute: ReturnType<typeof parseWorkspaceRoute>) => editorRoute.note ?? editorRoute.noteRef;
+
+/**
+ * The note an address names when it is no zoom: zoom carries `returnTo` (the app opened it) or `?zoom` (a link asked
+ * for it). Such an address is a note's own link (typed, pasted or opened in a new tab) or the address the Focus gave its
+ * note, a note route or, for a note of another notebook, `?note=`. A compilation's note route names none: it is replaced
+ * by the 合輯 page holding the compilation open.
  */
 function routeNoteOf(location: ReturnType<typeof useLocation>, editorRoute: ReturnType<typeof parseWorkspaceRoute>): string | null {
   const query = new URLSearchParams(location.search);
-  return editorRoute.tab === 'notes' && editorRoute.note && !isCompilationPath(editorRoute.note) && !query.has('returnTo') && !query.has('zoom') ? editorRoute.note : null;
+  const note = namedNote(editorRoute);
+  return editorRoute.tab === 'notes' && note && !isCompilationPath(note) && !query.has('returnTo') && !query.has('zoom') ? note : null;
 }
 
 /**
@@ -32,7 +40,7 @@ export function useNoteLinkLoad(location: ReturnType<typeof useLocation>, editor
   // `from`: the name the link was loaded on, when the note was found to lie elsewhere; the address is on its way to `note`.
   const [linked, setLinked] = useState<{ note: string; from?: string; } | null>(() => routeNote === null ? null : { note: routeNote });
   // Leaving the note before it opened (or a redirect to another note) drops the request; a redirect that only rewrites the notebook keeps it.
-  const pending = linked !== null && (editorRoute.note === linked.note || (linked.from !== undefined && editorRoute.note === linked.from));
+  const pending = linked !== null && (namedNote(editorRoute) === linked.note || (linked.from !== undefined && namedNote(editorRoute) === linked.from));
   /** Whether the Focus took the note of the history entry `key`; one it could not take is shown in zoom. */
   const [outcome, setOutcome] = useState<{ key: string; inFocus: boolean; } | null>(null);
   const settle = useCallback((key: string, inFocus: boolean) => {
@@ -63,6 +71,8 @@ interface Params {
   activeNotePath: string | undefined;
   focusNarrowView: ReturnType<typeof useFocusPanes>['focusNarrowView'];
   selectedNotebookId: string;
+  /** Whether a notebook lies in the repository of the selected one, whose Focus shows its notes too. */
+  sameRepository: (notebookId: string) => boolean;
   /** The folder of the selected notebook, which the paths of its Focus tabs start with. */
   notebookRoot: string | undefined;
   /** The browse view behind the note, where the Focus is shown. */
@@ -82,8 +92,10 @@ interface Params {
  * rename replaces it. A note link the page was loaded on, and an address Back or Forward returns to, opens that note in
  * the Focus (its tab where one is open, else a new one); when the Focus cannot take it, the note stays in zoom.
  */
-export function useOpenNoteLinkInFocus({ link, location, navigate, editorRoute, routedNote, routedPath, routeError, noteFocus, activeNotePath, focusNarrowView, selectedNotebookId, notebookRoot, returnTo, browsing, flushZoom, setFocusNarrowView, isTemplate }: Params) {
+export function useOpenNoteLinkInFocus({ link, location, navigate, editorRoute, routedNote, routedPath, routeError, noteFocus, activeNotePath, focusNarrowView, selectedNotebookId, sameRepository, notebookRoot, returnTo, browsing, flushZoom, setFocusNarrowView, isTemplate }: Params) {
   const { pending, inFocus, settle } = link;
+  /** Whether the Focus takes a note: one of any notebook of its repository, never a template. */
+  const focusable = (note: Pick<NoteItem, 'notebookId' | 'path'>) => (note.notebookId === selectedNotebookId || sameRepository(note.notebookId)) && !isTemplate?.(note);
   const navigationType = useNavigationType();
   const isCurrent = useCurrentEntry();
   const phone = usePhone();
@@ -116,8 +128,8 @@ export function useOpenNoteLinkInFocus({ link, location, navigate, editorRoute, 
     // A missing note keeps its not-found page. A notebook named by its bare local id is not found until the route is redirected to its key, so that error waits.
     if (routeError && routeError !== 'route.notebookNotFound') return done(false);
     if (!focusReady || !routedPath || !noteFocus.layout) return;
-    // A note of another notebook has no place in this notebook's Focus, so it stays in zoom.
-    if (routedNote && (routedNote.notebookId !== selectedNotebookId || isTemplate?.(routedNote))) return done(false);
+    // A note of a notebook of another repository has no place in this notebook's Focus, nor has a template: they stay in zoom.
+    if (routedNote && !focusable(routedNote)) return done(false);
     if (activeNotePath === routedPath) return done(true);
     // Its tab, where one is open, is shown again rather than a second one opened: the active pane's first.
     const tabKey = `note:${routedPath}`;
@@ -143,19 +155,22 @@ export function useOpenNoteLinkInFocus({ link, location, navigate, editorRoute, 
   }, [location.key, phone, browsing, editorRoute.note, navigationType, setFocusNarrowView]);
 
   /** The note the address should name, null for the notebook, undefined while the Focus does not decide the address (zoom, loading, another page). */
-  const managed = browsing && focusReady && !resolving && (!editorRoute.note || inFocus);
+  const managed = browsing && focusReady && !resolving && (!namedNote(editorRoute) || inFocus);
   const target = !managed ? undefined : activeNotePath && !isCompilationPath(activeNotePath) && !(phone && focusNarrowView !== 'focus') ? activeNotePath : null;
   /** The note the address names now. */
-  const named = editorRoute.note && inFocus ? routedPath : null;
+  const named = namedNote(editorRoute) && inFocus ? routedPath : null;
   /** Just visiting the board keeps its notebook address until the person picks a note. */
   const onBoard = !editorRoute.note && new URLSearchParams(location.search).get('view') === 'kanban';
   const urlFor = (path: string | null) => {
-    const browse = editorRoute.note ? returnTo : location.pathname + location.search;
-    if (!path || !notebookRoot || !path.startsWith(`${notebookRoot}/`)) return browse + location.hash;
+    const browse = namedNote(editorRoute) ? returnTo : location.pathname + location.search;
+    if (!path || !notebookRoot) return browse + location.hash;
     const url = new URL(browse, 'https://workspace.invalid');
+    // A note of another notebook of the repository is named by its repository path on the notebook's address.
+    if (!path.startsWith(`${notebookRoot}/`)) return url.pathname + focusNoteSearch(url.search, path) + location.hash;
     // A folder the notebook route names travels in the query, as zoom's does, so leaving the note returns to it.
     const folder = matchPath('/notebooks/:notebook/folders/*', url.pathname)?.params['*'];
     if (folder) url.searchParams.set('folder', decodeURIComponent(folder));
+    url.searchParams.delete('note');
     // The note route names its notebook in the path, as zoom's does; a `?notebook=` the notebook route carries (the way back from Settings sets one) is not kept.
     url.searchParams.delete('notebook');
     // Desktop keeps the board alongside the note; the phone keeps its separate note screen.
@@ -213,7 +228,7 @@ export function useOpenNoteLinkInFocus({ link, location, navigate, editorRoute, 
     return result;
   };
   // A toggle is not a Back: it explicitly chooses this note, even if the browse entry had another tab showing.
-  const returnToFocus = !inFocus && routedNote && focusReady && noteFocus.layout && noteFocus.entry && routedNote.notebookId === selectedNotebookId && !isTemplate?.(routedNote)
+  const returnToFocus = !inFocus && routedNote && focusReady && noteFocus.layout && noteFocus.entry && focusable(routedNote)
     ? async (mode: EditorMode) => {
       const path = routedNote.path;
       const active = noteFocus.entry!.activePane;
