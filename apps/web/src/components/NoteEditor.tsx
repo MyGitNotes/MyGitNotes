@@ -7,6 +7,7 @@ import { NoteQuickActions } from './note-editor/NoteQuickActions.js';
 import { forwardRef, type ReactNode, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { parseNoteFile } from '@mygitnotes/core/note-file';
 import type { NoteMetadata } from '@mygitnotes/core';
+import type { NoteRef } from '@mygitnotes/core/note-query';
 import { currentNoteFile } from '../lib/current-note-file.js';
 import { noteLanguageTag } from '../lib/note-language.js';
 import type { LiveEditorCarry, LiveMarkdownHandle } from './LiveMarkdownEditor.js';
@@ -49,6 +50,7 @@ import { LiveRestoreDialog } from './live/LiveRestoreDialog.js';
 import { useLiveEdit, useLiveTheme } from './live/useLiveEdit.js';
 import { useZoomToggle } from './note-editor/useZoomToggle.js';
 import { useOverviewRail } from './overview-rail/useOverviewRail.js';
+import { useWorkspaceLinks } from './WorkspaceLinks.js';
 
 export interface NoteEditorHandle {
   /** Inserts `text` at `at`, or at the caret; no-op while the session is locked. */
@@ -417,7 +419,10 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
   // A file whose block cannot be read is all body here, block included: its metadata, title and status are not written
   // (a block put in front would leave two) until the block is fixed in the text.
   const unreadable = Boolean(session.baseNote.frontmatterInvalid);
-  const directPanel = { ...docPanel, isMarkdown, history, onRename: readOnly || template || unreadable ? undefined : onRename, notePath: note.path, content: session.content, lineNumberOffset: session.baseNote.lineNumberOffset || 0, metadata: session.metadata, setMetadata: session.setMetadata, statuses, metadataFields, availableTags, locked: session.locked || unreadable, notebookId: note.notebookId, readOnly, ...(unreadable ? { frontmatterInvalid: '' } : {}) };
+  // 連到這裡 opens a note where a link followed in this note would: this pane, the 合輯 page's note panel, or zoom.
+  const { notebooks, openNote } = useWorkspaceLinks();
+  const links = openNote ? { notebooks: notebooks ?? [], onOpen: (ref: NoteRef) => openNote(ref, rootElement ?? undefined) } : undefined;
+  const directPanel = { ...docPanel, isMarkdown, history, links, onRename: readOnly || template || unreadable ? undefined : onRename, notePath: note.path, content: session.content, lineNumberOffset: session.baseNote.lineNumberOffset || 0, metadata: session.metadata, setMetadata: session.setMetadata, statuses, metadataFields, availableTags, locked: session.locked || unreadable, notebookId: note.notebookId, readOnly, ...(unreadable ? { frontmatterInvalid: '' } : {}) };
   // In the collab editor: the live text's history (read against the live text, restored into it after a confirm), the
   // title per Q3 (a filed note renames after checking in, a pending one writes `title:`), the Gist read-only (Q4).
   // The YAML view stays writable while the block does not parse, so it can be fixed there; the form is disabled by `frontmatterInvalid`.

@@ -2,7 +2,7 @@ import { Button } from './Button.js';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import type { NoteListItem } from '@mygitnotes/core/note-query';
+import type { NoteListItem, NoteRef } from '@mygitnotes/core/note-query';
 import type { AssetItem, FolderItem, NotebookConfig } from '../lib/types.js';
 import { ApiError, fetchAssets } from '../lib/api.js';
 import { rawFileUrl, readFile } from '../lib/files-api.js';
@@ -25,6 +25,10 @@ interface WorkspaceLinksValue {
   registerBeforeNavigate: (handler: BeforeNavigate) => () => void;
   /** Opens a component file (repository-relative) of a notebook in Files once the open editors have saved; outside the workspace, none. */
   openComponentFile?: (notebookId: string, file: string) => void;
+  /** The workspace's notebooks; outside the workspace, none. */
+  notebooks?: readonly NotebookConfig[];
+  /** Opens a note as a link to it followed at `source` would (in that Focus pane, that note panel, or zoom); outside the workspace, none. */
+  openNote?: (note: NoteRef, source?: HTMLElement) => void;
 }
 const Context = createContext<WorkspaceLinksValue>({ registerBeforeNavigate: () => () => {} });
 export const useWorkspaceLinks = () => useContext(Context);
@@ -71,7 +75,28 @@ export function WorkspaceLinks({ notebooks, folders, children, onOpenNote }: {
       latestNavigate.current(filesRoute(notebookId, { asset: file }));
     })();
   }, []);
-  const value = useMemo(() => ({ registerBeforeNavigate, openComponentFile }), [registerBeforeNavigate, openComponentFile]);
+  // The opener the context hands out stays one function, so the editors reading it do not render again with every query scope.
+  const latest = useRef({ onOpenNote, scope, t });
+  useEffect(() => {
+    latest.current = { onOpenNote, scope, t };
+  });
+  const openNote = useCallback((ref: NoteRef, source?: HTMLElement) => {
+    void (async () => {
+      setError('');
+      let note: NoteListItem | undefined;
+      try {
+        note = (await queryClient.fetchQuery(noteLookupOptions(latest.current.scope, [ref], true))).notes[0];
+      } catch (error) {
+        setError((error as Error).message);
+        return;
+      }
+      if (!note) return setError(latest.current.t('links.missing'));
+      for (const handler of before.current) if (!await handler()) return;
+      // As a followed link: the destination reads the body from the shared cache and overlays its latest local draft.
+      latest.current.onOpenNote({ ...note, content: undefined }, undefined, source);
+    })();
+  }, [queryClient]);
+  const value = useMemo(() => ({ registerBeforeNavigate, openComponentFile, notebooks, openNote }), [registerBeforeNavigate, openComponentFile, notebooks, openNote]);
   const open = async (element: HTMLElement, newTab: boolean) => {
     const href = element.dataset.workspaceLink || '';
     const sourcePath = element.dataset.sourcePath || '';

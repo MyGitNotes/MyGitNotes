@@ -218,7 +218,7 @@ function PhoneNoteSheet({ frame, note, session, docPanel, isMarkdown, readOnly, 
     onClose();
     if (id === 'find') docPanel.openFind();
     else if (id === 'outline') docPanel.openOutline();
-    else if (id === 'frontmatter' || id === 'view' || id === 'history') docPanel.setNotePanel(id);
+    else if (id === 'frontmatter' || id === 'view' || id === 'history' || id === 'links') docPanel.setNotePanel(id);
     else panel.openTool(id);
   };
   const act = (run: () => void) => () => {

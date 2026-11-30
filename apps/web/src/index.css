@@ -296,7 +296,7 @@ tr:hover .status-cell:not(:disabled) .select-chevron, .status-cell:not(:disabled
 .note-history-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 6px 6px; }
 .note-history-actions .ui-icon-button { margin-left: auto; }
 .note-history-panel svg { width: 14px; height: 14px; flex: none; }
-.note-history-panel h4 { padding: 12px 8px 4px; color: var(--color-muted); font-size: 11px; font-weight: 600; }
+.note-history-panel h4, .note-links h4 { padding: 12px 8px 4px; color: var(--color-muted); font-size: 11px; font-weight: 600; }
 .note-history-panel ul { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
 .note-history-row { display: flex; align-items: flex-start; gap: 2px; border-radius: var(--radius-control); }
 .note-history-row:hover, .note-history-row:focus-within { background: var(--color-sidebar); }

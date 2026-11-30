@@ -6,7 +6,7 @@ import type { AssetItem, NotebookMetadataField, NoteItem } from '../../lib/types
 import type { LiveNoteEditing } from '../../lib/live-api.js';
 
 // Types the editor's parts share with NoteEditor; kept apart so those parts need not import the editor itself.
-export type NotePanelMode = 'find' | 'outline' | 'frontmatter' | 'view' | 'history';
+export type NotePanelMode = 'find' | 'outline' | 'frontmatter' | 'view' | 'history' | 'links';
 
 export interface FrameSelection {
   key: string;
