@@ -44,4 +44,4 @@
 .compilations-contents-drawer[hidden] { display: none; }
 .compilations-contents-drawer > .compilations-contents { position: relative; flex-basis: auto; width: min(320px, 85%); padding-bottom: 8px; border: 1px solid var(--color-line); border-radius: 0 12px 12px 0; box-shadow: var(--shadow-md); }
 .compilations-page[data-contents='drawer'] .compilation-book-view .compilation-book-contents-button { display: inline-flex; }
-@media (max-width: 1160px) { .compilations-page[data-view='open'] .board-with-panel { position: relative; } .compilations-page[data-view='open'] .board-side-panel { position: absolute; z-index: 15; top: 0; right: 0; bottom: 0; } }
+@media (max-width: 1160px) { .compilations-page[data-view='open'] .board-with-panel { position: relative; } .compilations-page[data-view='open'] .board-side-panel { position: absolute; z-index: 15; top: var(--note-panel-top, 0); right: 0; bottom: 0; } }

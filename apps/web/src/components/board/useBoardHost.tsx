@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo } from 'react';
+import { type ReactNode, useLayoutEffect, useMemo, useRef } from 'react';
 import { type NoteListItem, type NoteRef, noteRefKey } from '@mygitnotes/core/note-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { type CompilationRow, isCompilationItem, nestedDisplay } from '@mygitnotes/core/compilation';
@@ -74,7 +74,29 @@ export function useBoardHost({ frame, row, notebooks, sidePanel }: Params) {
   // The display keeps its place whether the panel is open, so opening a card keeps a board's selection, undo and camera, and a book's place.
   const withPanel = (display: ReactNode, current: CompilationRow) => {
     if (!sidePanel) return display;
-    return <div className='board-with-panel'>{display} {panel.note && <BoardSidePanel key={panel.note.notebookId} note={panel.note} row={current} notebooks={notebooks} actions={sidePanel} leaving={panel.leaving} selectTitle={panel.selectTitle} onTitleSelected={panel.titleSelected} onClose={() => void panel.close()} />}</div>;
+    return <NotePanelFrame open={Boolean(panel.note)}>{display} {panel.note && <BoardSidePanel key={panel.note.notebookId} note={panel.note} row={current} notebooks={notebooks} actions={sidePanel} leaving={panel.leaving} selectTitle={panel.selectTitle} onTitleSelected={panel.titleSelected} onClose={() => void panel.close()} />}</NotePanelFrame>;
   };
   return { page, display, keepDisplay, visit, reveal, openCard, openCreated, openLink, links: enabled, withPanel, saved: panel.saved, panelNote: panel.note ? noteRefKey(panel.note) : undefined };
+}
+
+/**
+ * The display and its note panel side by side. Where the panel lies over the display (below desktop width) it starts below the display's
+ * header, so the header's Select, ⋯ and ✕ stay reachable: the frame names where that header ends (`--note-panel-top`) while the panel is open.
+ */
+function NotePanelFrame({ open, children }: { open: boolean; children: ReactNode; }) {
+  const frame = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = frame.current;
+    // The display's own header, the first in the frame: the display comes before the panel, and its header before its body.
+    const header = element?.querySelector<HTMLElement>('.screen-lane-header');
+    if (!open || !element || !header) return;
+    const place = () => element.style.setProperty('--note-panel-top', `${Math.max(0, Math.round(header.getBoundingClientRect().bottom - element.getBoundingClientRect().top))}px`);
+    place();
+    if (typeof ResizeObserver === 'undefined') return;
+    // The header wraps to two rows on a narrow display.
+    const observer = new ResizeObserver(place);
+    observer.observe(header);
+    return () => observer.disconnect();
+  });
+  return <div ref={frame} className='board-with-panel'>{children}</div>;
 }

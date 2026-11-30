@@ -400,4 +400,22 @@ describe('a tablet', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Contents of the compilation' })).toBeNull());
     await waitFor(() => expect(scrollTo).toHaveBeenCalled());
   });
+
+  it('lays the note panel over the display below its header, whose Select, ⋯ and ✕ stay reachable', async () => {
+    viewport(1024);
+    // The display frame starts 10px down the page; its header ends 70px down.
+    const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 1024, width: 1024, height: bottom - top, x: 0, y: top, toJSON: () => ({}) });
+    const original = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function(this: Element) {
+      if (this.classList.contains('board-with-panel')) return rect(10, 760);
+      if (this.classList.contains('screen-lane-header')) return rect(10, 70);
+      return original.call(this);
+    };
+    onTestFinished(() => void (Element.prototype.getBoundingClientRect = original));
+    openPage(compilationsRoute(notebookId, READING), { files: [{ ...book, view: 'board' }] });
+    await waitFor(() => expect(document.querySelector('[data-board-card="a"] .board-card-excerpt')).toHaveTextContent('Body: Note A'));
+    fireEvent.click(document.querySelector<HTMLElement>('[data-board-card="a"]')!);
+    await screen.findByRole('complementary', { name: 'Note panel' });
+    await waitFor(() => expect(document.querySelector<HTMLElement>('.board-with-panel')!.style.getPropertyValue('--note-panel-top')).toBe('60px'));
+  });
 });
