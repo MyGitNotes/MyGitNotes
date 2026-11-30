@@ -5,6 +5,7 @@
 .compilations-list-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 16px; }
 .compilations-list-header h2 { margin-right: auto; color: var(--color-text); font-size: 18px; font-weight: 650; }
 .compilations-search { width: 220px; max-width: 100%; }
+.select-trigger.compilations-show { width: auto; min-width: 7rem; }
 .compilations-empty { color: var(--color-muted); font-size: 14px; }
 .compilations-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
 .compilations-tile { display: flex; flex-direction: column; gap: 8px; width: 100%; min-height: 128px; padding: 14px 16px; border: 1px solid var(--color-line); border-radius: var(--radius-panel); background: var(--color-surface); box-shadow: var(--shadow-sm); color: var(--color-text); text-align: left; cursor: pointer; }
