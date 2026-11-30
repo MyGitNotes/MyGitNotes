@@ -1,4 +1,5 @@
 import { NewerVersionError } from './newer-version-error.js';
+import { FOCUS_DOCUMENT } from './focus-page.js';
 import { STUDY_FILE } from './study.js';
 import { BookmarkError } from './bookmark-error.js';
 import { managedNotebook } from './file-manager.js';
@@ -184,8 +185,8 @@ export abstract class RemoteSource extends NoteSource {
       const document = workspaceDocument(draft?.path);
       if (document?.retired) throw new SourceError('Legacy bookmark authoring is retired. Export or import the saved source into a new outline.', 410);
       if (!document?.scopes.includes('folders')) throw new SourceError('Path is not an allowed workspace resource.', 403);
-      // A `null` page deletes the file (the conversion of old named Focuses), only while it still reads as its base.
-      if (draft.page === null) {
+      // A `null` page deletes the Focus file (the conversion of old named Focuses), only while it still reads as its base; any other document's is invalid.
+      if (draft.page === null && document === FOCUS_DOCUMENT) {
         const base = document.schema.safeParse(draft.base);
         if (!base.success) throw new SourceError(`Invalid ${document.label} configuration.`);
         const exists = snapshot.entries.some(entry => entry.path === document.file);

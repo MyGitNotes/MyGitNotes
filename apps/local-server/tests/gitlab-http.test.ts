@@ -133,6 +133,14 @@ describe('GitLab HTTP and MCP integration', () => {
     const deleted = await commit([{ path: '.github-notes-focus.yaml', base: page, page: null }], revision);
     expect(deleted.status).toBe(200);
     expect(focusFile()).toBeUndefined();
+    // Review R-C006: only the Focus file is deleted so; another workspace document's null page is refused as invalid.
+    const study = { version: 1, notes: [], events: [] };
+    const studied = await commit([{ path: '.github-notes-study.yaml', base: study, page: study }], (await deleted.json()).revision);
+    expect(studied.status).toBe(200);
+    const studyFile = () => [...fixture.files.keys()].find(file => file.endsWith('.github-notes-study.yaml'));
+    expect(studyFile()).toBeDefined();
+    expect((await commit([{ path: '.github-notes-study.yaml', base: study, page: null }], (await studied.json()).revision)).status).toBe(400);
+    expect(studyFile()).toBeDefined();
     expect(await fetch(`${base}/api/focus-page`, { headers: { Cookie: cookie } }).then(r => r.json())).toMatchObject({ page: { version: 2, focuses: [] } });
   });
   it('answers note queries, facets and lookups over the remote source', async () => {
