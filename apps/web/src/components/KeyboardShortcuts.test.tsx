@@ -56,6 +56,7 @@ const Surface = ({ noteEditorOpen }: { noteEditorOpen: boolean; }) => {
     },
     noteEditorOpen,
     pageCommands: [],
+    quickCard: { available: true, open: () => {} },
   });
   return createElement(KeyboardShortcuts, {
     mode,
@@ -375,6 +376,18 @@ it('help lists every registry command, grouped, and its filter matches names and
   // Quick open and the note text search both answer the word people look for.
   fireEvent.change(filter, { target: { value: 'search' } });
   expect(rows()).toEqual(expect.arrayContaining(['palette.notes', 'note.searchList']));
+});
+
+it('help lists 快速卡片 with its key among the general commands', async () => {
+  render(createElement(Harness), { wrapper });
+  pressHelp(document.body);
+  const help = await waitFor(() => document.querySelector<HTMLElement>('.keyboard-shortcuts-panel[data-mode="help"]')!);
+  const filter = help.querySelector<HTMLInputElement>('input[type="search"]')!;
+  fireEvent.change(filter, { target: { value: 'quick card' } });
+  const row = help.querySelector<HTMLElement>('[data-shortcut-id="card.quick"]');
+  expect(row).toHaveTextContent('Quick card');
+  expect(row).toHaveTextContent('Shift+Alt+N');
+  expect(row?.closest('section')?.querySelector('h3')).toHaveTextContent('General');
 });
 
 it("lists Vim's keys as their own group only while Vim mode is on, all of them found by filtering for vim", async () => {

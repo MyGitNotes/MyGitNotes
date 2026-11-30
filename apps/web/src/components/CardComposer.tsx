@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, type ReactNode, useRef, useState } from 'react';
 import { type CardText, useCardComposer } from '../lib/card-composer.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { ariaKeyShortcuts, formatKeys, parseKeys } from '../lib/keyboard/keys.js';
@@ -14,13 +14,17 @@ export interface CardComposerProps {
   /** Writes the card; with `open`, opens it once written. Resolves whether it was written. */
   onSave: (card: CardText, open: boolean) => Promise<boolean>;
   onClose: () => void;
+  /** Fields of the card's place shown under its body (the quick card's 「放進」 and tags), inside the form, so its keys reach them. */
+  children?: ReactNode;
+  /** Says what Mod+Enter does when a save does not start the next card; `{keys}` is the shortcut. */
+  saveHint?: (keys: string) => string;
 }
 
 /**
  * The card composer (卡片盒筆記法): a title line and a body, 存檔 and 存檔並打開. Mod+Enter saves and clears it for the next card, so
  * cards can be captured in a burst; Escape closes it, asking first when typed text would be lost. A failed save keeps the text.
  */
-export function CardComposer({ onSave, onClose }: CardComposerProps) {
+export function CardComposer({ onSave, onClose, children, saveHint }: CardComposerProps) {
   const { t } = useTranslation();
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -85,6 +89,7 @@ export function CardComposer({ onSave, onClose }: CardComposerProps) {
         </Tooltip>
       </div>
       <textarea ref={bodyField} className='ui-control card-composer-body' aria-label={t('card.bodyLabel')} placeholder={t('card.bodyPlaceholder')} rows={4} value={body} onChange={event => setBody(event.target.value)} />
+      {children}
       {confirming
         ? (
           <div className='card-composer-confirm' role='alertdialog' aria-label={t('card.discardPrompt')}>
@@ -97,7 +102,7 @@ export function CardComposer({ onSave, onClose }: CardComposerProps) {
         )
         : (
           <div className='card-composer-actions'>
-            <small className='card-composer-hint'>{t('card.saveHint', { keys })}</small>
+            <small className='card-composer-hint'>{saveHint ? saveHint(keys) : t('card.saveHint', { keys })}</small>
             <Button type='button' size='small' disabled={!typed || saving} onClick={() => void save(true)}>{t('card.saveAndOpen')}</Button>
             <Button type='submit' size='small' variant='primary' disabled={!typed || saving} aria-keyshortcuts={ariaKeyShortcuts(SAVE_KEYS, keyEnvironment)}>{t('card.save')}</Button>
           </div>

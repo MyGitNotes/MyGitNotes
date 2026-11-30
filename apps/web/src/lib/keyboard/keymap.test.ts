@@ -17,6 +17,18 @@ describe('KEYMAP', () => {
     expect(bindingsFor(entry, { platform: 'other', browser: 'chrome' }).map(keys => chordsOf(keys))).toEqual([[expect.objectContaining({ code: 'Backquote', ctrl: true })]]);
   });
 
+  it('binds 快速卡片 once, before the editors on every page: Cmd+Option+N on macOS and Alt+Shift+N elsewhere, where Ctrl+Alt is AltGr', () => {
+    const entry = keymapEntry('card.quick');
+    expect(entry).toMatchObject({ group: 'general', scopes: ['global'], handler: 'dispatcher', phase: 'capture' });
+    expect(bindingsFor(entry, { platform: 'mac', browser: 'chrome' }).map(keys => chordsOf(keys))).toEqual([[expect.objectContaining({ key: 'n', code: 'KeyN', mod: true, alt: true, shift: false, ctrl: false })]]);
+    expect(bindingsFor(entry, { platform: 'other', browser: 'chrome' }).map(keys => chordsOf(keys))).toEqual([[expect.objectContaining({ key: 'n', code: 'KeyN', mod: false, ctrl: false, alt: true, shift: true })]]);
+    for (const env of ENVIRONMENTS) {
+      const [keys] = bindingsFor(entry, env);
+      const taken = KEYMAP.filter(other => other.handler !== 'codemirror' && bindingsFor(other, env).some(binding => pressedId(binding, env.platform) === pressedId(keys, env.platform)));
+      expect(taken.map(other => other.id), `${env.platform}/${env.browser}`).toEqual(['card.quick']);
+    }
+  });
+
   it('has unique ids and parses every binding', () => {
     expect(new Set(KEYMAP.map(entry => entry.id)).size).toBe(KEYMAP.length);
     for (const entry of KEYMAP) {

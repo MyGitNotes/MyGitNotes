@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 import { useState } from 'react';
 import type { CompilationRow } from '@mygitnotes/core/compilation';
 import type { CompilationSuggestion } from '@mygitnotes/core/compilation-filing';
@@ -67,7 +68,8 @@ export function CompilationPicker({ notebooks, notebookId, onNotebook, entries, 
           {choice && (
             <li>
               <button type='button' role='radio' aria-checked={choice.chosen === null} className={rowClass(choice.chosen === null)} onClick={choice.onNone}>
-                <span className='filing-row-title font-medium'>{choice.none}</span>
+                <span className='filing-row-title font-medium flex-1'>{choice.none}</span>
+                {choice.chosen === null && <Chosen />}
               </button>
             </li>
           )}
@@ -85,6 +87,9 @@ export function CompilationPicker({ notebooks, notebookId, onNotebook, entries, 
     </>
   );
 }
+
+/** The mark of the chosen row in a choice of one. */
+const Chosen = () => <Check size={16} aria-hidden='true' className='shrink-0 mt-0.5 text-primary' />;
 
 const rowClass = (checked = false) => `filing-row w-full text-left px-3 py-2 flex items-start gap-2 hover:bg-fg/5 disabled:opacity-60 disabled:hover:bg-transparent${checked ? ' bg-primary-soft' : ''}`;
 
@@ -107,6 +112,7 @@ function PickerRow({ entry, checked, onChoose }: { entry: PickerEntry; checked: 
           {reasons.length > 0 && <span className='block text-xs text-muted'>{reasons.join(' · ')}</span>}
           {entry.note && <span className='block text-xs text-muted'>{entry.note}</span>}
         </span>
+        {checked && <Chosen />}
       </button>
     </li>
   );
