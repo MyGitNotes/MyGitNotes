@@ -211,3 +211,20 @@ focus:
     expect(focusToCompilation(compilationToFocus(asBook), 'book')).toEqual(asBook);
   });
 });
+
+describe('note items that share a path', () => {
+  it('survive a Focus write and the round trip back while a tab names their path', () => {
+    const intro = { ...note('n1', 'notes/nb/a.md'), anchor: 'Intro' };
+    const method = { ...note('n2', 'notes/nb/a.md'), anchor: 'Method' };
+    const plain = note('n4', 'notes/nb/a.md');
+    const book: Custom = { ...base, kind: 'custom', view: 'book', items: [intro, method, note('n3'), plain] };
+    const focus = compilationToFocus(book);
+    const written = withFocusPanes(focus, namedFocusPanes(focus), () => nb);
+    expect(compilationFile(written).items?.map(item => item.id)).toEqual(['n1', 'n2', 'n3', 'n4']);
+    const back = compilationFile(focusToCompilation(written, 'book'));
+    expect(back.items?.map(item => item.id)).toEqual(['n1', 'n2', 'n3', 'n4']);
+    // Closing the note's last tab drops all of them.
+    const closed = withFocusPanes(written, { root: { kind: 'pane', id: 'p1', tabs: [{ path: 'notes/nb/n3.md' }] } }, () => nb);
+    expect(compilationFile(closed).items?.map(item => item.id)).toEqual(['n3']);
+  });
+});

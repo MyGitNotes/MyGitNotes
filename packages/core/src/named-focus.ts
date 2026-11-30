@@ -27,20 +27,28 @@ export const isNamedFocus = (row: CompilationRow): boolean => row.kind === 'cust
 
 const LANES: readonly CompilationView[] = ['thumbnail', 'small', 'medium'];
 
-/** The ids of the note items a tab names: an `{ item }` tab by id, a `{ path }` tab the note items at its path. */
+/**
+ * The ids of the note items a tab names: an `{ item }` tab names its item's path, a `{ path }` tab its path, and every
+ * note item at a named path counts. So items sharing a path (`a.md#Intro`, `a.md#Method`) stay together while the
+ * Notes page, which tabs notes by path, shows that note.
+ */
 function tabbedItems(focus: CompilationFocus, items: readonly { id: string; kind: string; path?: string; }[]): Set<string> {
+  const pathOf = new Map(items.flatMap(item => item.kind === 'note' && item.path !== undefined ? [[item.id, item.path] as const] : []));
   const ids = new Set<string>(), paths = new Set<string>();
   for (const pane of focusPanes(focus)) {
     for (const tab of pane.tabs) {
-      if ('item' in tab) ids.add(tab.item);
-      else paths.add(tab.path);
+      if ('item' in tab) {
+        ids.add(tab.item);
+        const path = pathOf.get(tab.item);
+        if (path !== undefined) paths.add(path);
+      } else paths.add(tab.path);
     }
   }
   return new Set(items.filter(item => item.kind === 'note' && (ids.has(item.id) || (item.path !== undefined && paths.has(item.path)))).map(item => item.id));
 }
 
 /**
- * A named Focus's items as its tabs leave them: a note item (a compilation item too) that no tab names is dropped,
+ * A named Focus's items as its tabs leave them: a note item (a compilation item too) whose path no tab names is dropped,
  * every other item kept. Without a `focus` block nothing is dropped, so a hand-written file keeps its notes until a
  * Focus is stored. Same reference when nothing is dropped.
  */
