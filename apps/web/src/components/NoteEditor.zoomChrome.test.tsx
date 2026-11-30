@@ -26,7 +26,9 @@ it('separates the pressed zoom toggle from the close icon at the right end', asy
   fireEvent.click(toggle);
   expect(toggleFrame).toHaveBeenCalledWith('live');
   expect(onClose).not.toHaveBeenCalled();
-  await act(async () => { fireEvent.click(close); });
+  await act(async () => {
+    fireEvent.click(close);
+  });
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 

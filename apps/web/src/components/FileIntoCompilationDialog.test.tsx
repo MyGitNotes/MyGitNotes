@@ -55,6 +55,18 @@ it('lists every compilation of the notebook, those shown as 卡片盒 first and 
   expect(within(row('Book A')).queryByText('Cards')).toBeNull();
 });
 
+it('keeps the rows where they were shown when the note graph arrives later, adding only the reasons (zk-F004②)', () => {
+  fixture.links = [];
+  const props = { notes: [card], notebooks, canWrite: () => true, apply: { tag: vi.fn(async () => true), move: vi.fn(async () => true) }, onFiled: vi.fn(), onClose: () => {} };
+  const { rerender } = render(createElement(FileIntoCompilationDialog, props));
+  const before = ['Inbox box', 'Linked box', 'Book A', 'Tagged', 'Archive folder', 'Elsewhere', 'Filtered', 'Holding', 'Linked book'];
+  expect(titles()).toEqual(before);
+  fixture.links = [{ source: 'a:notes/a/linked.md', target: 'a:notes/a/card.md' }, { source: 'a:notes/a/card.md', target: 'a:notes/a/linked2.md' }];
+  rerender(createElement(FileIntoCompilationDialog, props));
+  expect(titles()).toEqual(before);
+  expect(row('Linked book')).toHaveTextContent('2 linked cards here');
+});
+
 it('gives a suggestion its reason: linked cards counted, a shared tag named', () => {
   dialog();
   expect(row('Linked book')).toHaveTextContent('2 linked cards here');

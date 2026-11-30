@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { type BrowseColumnsChange, type BrowseColumnsLayout, type BrowsePresentation, browseColumnsLayout, notebooksCramped, readBrowseColumns, saveBrowseColumns, toggleList, toggleNotebooks } from '../lib/browse-columns.js';
+import { type BrowseColumnsChange, type BrowseColumnsLayout, browseColumnsLayout, type BrowsePresentation, notebooksCramped, readBrowseColumns, saveBrowseColumns, toggleList, toggleNotebooks } from '../lib/browse-columns.js';
 import type { CommandSpec } from '../lib/commands/registry.js';
 import type { I18nContextValue } from '../lib/i18n/index.js';
 
