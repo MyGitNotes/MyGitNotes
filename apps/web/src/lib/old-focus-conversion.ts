@@ -5,7 +5,7 @@ import { responseError } from './api.js';
 import { storageOwner } from './demo-storage.js';
 import { listedCompilationMetadata } from './staged-note.js';
 import { focusDocumentClient } from './use-focus-page.js';
-import { deviceDocumentKey, type DocumentRepository, readDocumentDraft, type WorkspaceDocumentClient, writeDocumentDraft } from './use-workspace-document.js';
+import { deviceDocumentKey, discardDocumentDraft, type DocumentRepository, readDocumentDraft, type WorkspaceDocumentClient, writeDocumentDraft } from './use-workspace-document.js';
 
 /*
  * The one-time conversion of the old Focus file (`.github-notes-focus.yaml`) into named Focus files, spec
@@ -19,6 +19,37 @@ import { deviceDocumentKey, type DocumentRepository, readDocumentDraft, type Wor
  * copy, so Changes lists it, unlike the Focus layout itself (`focusDocumentClient`).
  */
 export const focusDeletionClient: WorkspaceDocumentClient<FocusPage | null> = { document: { file: FOCUS_PAGE_FILE, schema: FocusPageSchema.nullable(), empty: () => null, read: value => value === null ? null : FOCUS_DOCUMENT.read(value), mapNotebookIds: (page, map) => page === null ? null : FOCUS_DOCUMENT.mapNotebookIds(page, map) }, endpoint: '/api/focus-page', draftKey: 'focus-deletion', messages: focusDocumentClient.messages };
+
+/** The note drafts the online deletion of `repository`'s old Focus file goes with; none without that deletion (or for one drafted before groups). */
+export function conversionGroup(repository: DocumentRepository): NoteRef[] {
+  try {
+    return readDocumentDraft(focusDeletionClient, repository, null)?.group ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Why a Changes selection of one repository cannot be committed: it holds the old Focus file's deletion without every
+ * file the conversion drafted, or one of those files without the deletion. Answers the paths the selection lacks, or
+ * undefined when it can be committed. Committed apart, other devices would lose the named Focuses, or keep both.
+ */
+export function conversionSelectionRefusal(repository: DocumentRepository, selected: { deletion: boolean; paths: readonly string[]; }): string[] | undefined {
+  const group = conversionGroup(repository).map(ref => ref.path);
+  if (!group.length) return;
+  const picked = new Set(selected.paths);
+  if (!selected.deletion && !group.some(path => picked.has(path))) return;
+  const missing = [...(selected.deletion ? [] : [FOCUS_PAGE_FILE]), ...group.filter(path => !picked.has(path))];
+  return missing.length ? missing : undefined;
+}
+
+/** Discards the old Focus file's online deletion with every draft it goes with (`discardNote` drops one); answers those drafts. */
+export function discardConversionGroup(repository: DocumentRepository, discardNote: (ref: NoteRef) => void): NoteRef[] {
+  const group = conversionGroup(repository);
+  discardDocumentDraft(focusDeletionClient, repository.id);
+  for (const ref of group) discardNote(ref);
+  return group;
+}
 
 /** Whether this browser holds the online deletion of `repository`'s old Focus file: its named Focuses are converted then. */
 export function focusDeletionPending(repository: DocumentRepository): boolean {
@@ -105,7 +136,8 @@ export async function convertHosted({ repository, page, notebooks, listCompilati
     throw error;
   }
   // Focuses kept only on this device leave no file in the repository to delete (a deletion of nothing could never be committed).
-  if (file.page.focuses.length) writeDocumentDraft(focusDeletionClient, repository, { page: null, base: file.page, revision: file.revision, id: crypto.randomUUID(), ancestors: [] });
+  // The deletion names the drafts it goes with: Changes commits and discards them together (`conversionSelectionRefusal`).
+  if (file.page.focuses.length) writeDocumentDraft(focusDeletionClient, repository, { page: null, base: file.page, revision: file.revision, id: crypto.randomUUID(), ancestors: [], group: staged });
   localStorage.removeItem(deviceDocumentKey(focusDocumentClient, repository.id));
   return conversion.files.map(converted => ({ focusId: converted.focusId, id: converted.file.id, path: converted.path }));
 }

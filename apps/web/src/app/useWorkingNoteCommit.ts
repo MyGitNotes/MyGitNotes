@@ -12,6 +12,7 @@ import { draftScope, draftStore, type WorkspaceRepository } from '../lib/workspa
 import { appendLocalCommit, committedLayer, localCurrentRaw, localVersions, type NoteChangeInput, readLocalCommits } from '../lib/local-commits.js';
 import { readDocumentDraft, settleDocumentDraft, type WorkspaceDocumentClient } from '../lib/use-workspace-document.js';
 import { documentClientsOf } from '../lib/workspace-document-clients.js';
+import { conversionSelectionRefusal, focusDeletionClient } from '../lib/old-focus-conversion.js';
 import type { FileChange, NoteItem } from '../lib/types.js';
 import { announceHistoryChange, fetchHistoryContent, fetchServerVersions, type NewVersionRequest } from '../lib/history-api.js';
 import { useDemo } from '../lib/demo.js';
@@ -277,6 +278,11 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
       const entry = readWorkingNotes(draftStore(repository))[file.path];
       if (!entry) throw new Error('Pending files changed. Review the selection again.');
       group.entries.push(entry);
+    }
+    // The old Focus file's online deletion and the files its conversion drafted go in one commit, or neither does.
+    for (const group of groups.values()) {
+      const missing = conversionSelectionRefusal(group.repository, { deletion: group.documents.some(document => document.client === focusDeletionClient), paths: group.entries.map(entry => entry.note.path) });
+      if (missing) throw new Error(t('changes.focusConversionGroup', { files: missing.join(', ') }));
     }
     const committed: string[] = [];
     const failedGists: GistSync[] = [];

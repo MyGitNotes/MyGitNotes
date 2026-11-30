@@ -9,6 +9,7 @@ import { draftStore, repositoryOf, type WorkspaceRepository } from '../lib/works
 import type { FileChange, NoteItem } from '../lib/types.js';
 import { documentDraftKey } from '../lib/use-workspace-document.js';
 import { focusDocumentClient } from '../lib/use-focus-page.js';
+import { focusDeletionClient } from '../lib/old-focus-conversion.js';
 import { DEFAULT_WORKSPACE_PREFERENCES } from '@mygitnotes/core/workspace-preferences';
 import { rememberCreatedGist } from '../lib/created-gists.js';
 
@@ -127,6 +128,19 @@ it('commits a document draft with the group of the repository that holds it', as
   // A draft saved before notebook keys stores the local id; the commit names the notebook by key for the server to store locally again.
   expect(commits[0].documents[0].page.focuses[0].notebookId).toBe('campaign~trpg');
   expect(localStorage.getItem(documentDraftKey(focusDocumentClient, other.id))).toBeNull();
+});
+
+// Review R-C004: the old Focus file's online deletion and the files its conversion drafted are committed together.
+it('commits the old Focus file’s deletion only with every file its conversion drafted, and refuses a partial selection', async () => {
+  stubServer();
+  const oldPage = { version: 2, focuses: [{ id: 'desk', notebookId: 'trpg', name: 'Desk', root: { kind: 'pane', id: 'p1', tabs: [] } }] };
+  localStorage.setItem(documentDraftKey(focusDeletionClient, other.id), JSON.stringify({ page: null, base: oldPage, revision: other.revision, id: 'del', ancestors: [], group: [{ notebookId: 'campaign~trpg', path: 'trpg/b.md' }] }));
+  const { commitWorkingNotes } = commitHook();
+  await expect(commitWorkingNotes([change('.github-notes-focus.yaml', other)], 'docs: convert')).rejects.toThrow(/changes\.focusConversionGroup .*trpg\/b\.md/);
+  await expect(commitWorkingNotes([change('trpg/b.md', other)], 'docs: convert')).rejects.toThrow(/changes\.focusConversionGroup .*\.github-notes-focus\.yaml/);
+  expect(commits).toEqual([]);
+  await commitWorkingNotes([change('.github-notes-focus.yaml', other), change('trpg/b.md', other)], 'docs: convert');
+  expect(commits.map(commit => [commit.notes.map((item: any) => item.path), commit.documents.map((document: any) => [document.path, document.page])])).toEqual([[['trpg/b.md'], [['.github-notes-focus.yaml', null]]]]);
 });
 
 it('commits a deletion as a delete entry when the note is as it was deleted', async () => {

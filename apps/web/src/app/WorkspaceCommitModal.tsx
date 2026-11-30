@@ -1,10 +1,13 @@
 import { type NoteListItem, sameNote } from '@mygitnotes/core/note-query';
 import type React from 'react';
+import { useRef } from 'react';
+import { FOCUS_PAGE_FILE } from '@mygitnotes/core/focus-page';
 import type { AgentSystemHandle } from '../components/AgentSystemView.js';
 import { CommitModal } from '../components/CommitModal.js';
 import { readNote } from '../lib/api.js';
 import { discardDocumentDraft } from '../lib/use-workspace-document.js';
 import { documentClientOf } from '../lib/workspace-document-clients.js';
+import { conversionGroup, discardConversionGroup, focusDeletionClient } from '../lib/old-focus-conversion.js';
 import { editable } from '../lib/workspace-repositories.js';
 import type { useChangeDialog } from './useChangeDialog.js';
 import type { useDeletionUndo } from './useDeletionUndo.js';
@@ -35,6 +38,8 @@ interface Props {
 
 /** The Changes dialog: a remote workspace's drafts discarded and committed here, and the views read again after a commit. */
 export function WorkspaceCommitModal({ remote, repositories, documents, pendingDocuments, gitStatus, readDraft, readDraftIn, updateDraft, refreshWorkspace, refreshDocuments, changeDialog, commitWorkingNotes, repositoryHeading, agentSystemRef, editingNote, setEditingNote, setDeletedNotes, setUndoToast }: Props) {
+  // The drafts discarded with the old Focus file's deletion (`discardConversionGroup`), by repository and path.
+  const groupDiscarded = useRef(new Set<string>()).current;
   const { commitRequest, isCommitOpen, setIsCommitOpen, panelRemoteChanges, panelGetPreview, panelDescribeChanges } = changeDialog;
   return (
     <CommitModal
@@ -46,6 +51,16 @@ export function WorkspaceCommitModal({ remote, repositories, documents, pendingD
       restoreFile={remote
         ? async file => {
           const pendingDocument = pendingDocuments.find(document => document.repository === file.repository && document.file === file.path);
+          const repository = repositories.find(candidate => candidate.id === file.repository);
+          // The old Focus file's deletion and the files its conversion drafted are discarded together, whichever of them is picked.
+          const grouped = repository && (pendingDocument ? documentClientOf(file.path) === focusDeletionClient : conversionGroup(repository).some(ref => ref.path === file.path));
+          if (repository && grouped) {
+            if (pendingDocument && file.revision !== pendingDocument.diff) throw new Error('Draft changed. Review it again.');
+            for (const ref of discardConversionGroup(repository, ref => updateDraft(ref.notebookId, ref.path, null))) groupDiscarded.add(`${repository.id}\n${ref.path}`);
+            const live = documents.find(document => document.file === FOCUS_PAGE_FILE && document.repository === repository.id);
+            if (live) await live.reload();
+            return;
+          }
           if (pendingDocument) {
             if (file.revision !== pendingDocument.diff) throw new Error('Draft changed. Review it again.');
             discardDocumentDraft(documentClientOf(file.path)!, pendingDocument.repository);
@@ -54,6 +69,8 @@ export function WorkspaceCommitModal({ remote, repositories, documents, pendingD
             return;
           }
           const entry = file.repository ? readDraftIn(file.repository, file.path) : undefined;
+          // Already discarded with its group, earlier in the same selection.
+          if (!entry && groupDiscarded.has(`${file.repository}\n${file.path}`)) return;
           if (!entry || JSON.stringify(entry) !== file.revision) throw new Error('Draft changed. Review it again.');
           // The draft lives in this browser, so discarding it is a local delete. Reading the remote
           // only refreshes an open editor, and a draft is often blocked precisely because that read

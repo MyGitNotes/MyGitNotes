@@ -11,6 +11,7 @@ import { I18nProvider } from '../lib/i18n/index.js';
 import { focusDocumentClient, type FocusPageController } from '../lib/use-focus-page.js';
 import { deviceDocumentKey, pendingDocumentDrafts, type WorkspaceDocumentClient } from '../lib/use-workspace-document.js';
 import { WORKSPACE_DOCUMENT_CLIENTS } from '../lib/workspace-document-clients.js';
+import { conversionGroup } from '../lib/old-focus-conversion.js';
 
 /*
  * Spec 2026-11-29-focus-compilation slice 26, the conversion of the old Focus file in the app: a person who can write
@@ -158,6 +159,8 @@ describe('the prompt to convert old named Focuses', () => {
     const pending = pendingDocumentDrafts(WORKSPACE_DOCUMENT_CLIENTS, [OWNER]);
     expect(pending).toEqual([expect.objectContaining({ repository: REPOSITORY, file: FOCUS_PAGE_FILE, page: null, base: oldPage })]);
     expect(pending[0].diff).toContain('-version: 2');
+    // The deletion names the drafts it is committed and discarded with.
+    expect(conversionGroup(OWNER)).toEqual([{ notebookId: LIFE, path: 'notes/life/週報-2.compilation.yml' }, { notebookId: WORK, path: 'notes/work/desk.compilation.yml' }]);
     expect(window.localStorage.getItem(deviceDocumentKey(focusDocumentClient, REPOSITORY))).toBeNull();
     expect(requests.some(request => request.method === 'POST')).toBe(false);
     expect(screen.getByTestId('offer')).toHaveTextContent('none');

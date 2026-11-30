@@ -1830,6 +1830,7 @@ export const zhTW: Record<TranslationKey, string> = {
   'changes.noDiff': '選擇一項變更以檢視差異。',
   'changes.backup': '已保留可復原的副本：{path}',
   'changes.partialCommit': '已提交到 {repositories}，在下一個儲存庫停止：{error}',
+  'changes.focusConversionGroup': '舊 Focus 檔的刪除與轉換產生的檔案必須一起提交。請全部選取，或捨棄這筆刪除（它的檔案會一起捨棄）。缺少：{files}',
   'changes.reviewRequired': '遠端變更已併入本機草稿，請檢查更新後的差異，再重新提交。',
   'commit.branch': '分支：{branch}',
   'commit.close': '關閉提交',
