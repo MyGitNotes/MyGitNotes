@@ -583,46 +583,224 @@ describe('a refusal from the server', () => {
 });
 
 describe('a reconnect whose ticket fails', () => {
-  const failTickets = () => fetchMock.mockImplementation(async (url: string) => url === '/api/live/socket-ticket' ? json({ error: 'The server is restarting.' }, 503) : json({}));
+  /** The ticket request never reaches the server (a stalled or lost link), or the server fails to answer it (a restart, a proxy's 502). */
+  const misses = [['the server fails to answer', async () => json({ error: 'The server is restarting.' }, 503)], ['the request never reaches the server', async () => Promise.reject(new TypeError('Failed to fetch'))]] as const;
+  const failTickets = (miss: () => Promise<Response>) => fetchMock.mockImplementation(async (url: string) => url === '/api/live/socket-ticket' ? miss() : json({}));
+  const answerTickets = () => fetchMock.mockImplementation(async (url: string) => url === '/api/live/socket-ticket' ? ticket(++tickets) : json({}));
   /** The provider connects again: its ticket request fails, and it reports the authentication failed. */
   const reconnect = async () => {
     await act(async () => {
-      await expect(provider().configuration.token()).rejects.toThrow('The server is restarting.');
+      await expect(provider().configuration.token()).rejects.toThrow();
       provider().configuration.onAuthenticationFailed?.({ reason: 'Failed to get token' });
     });
   };
-
-  it('with nothing unsaved, says so and offers to go back to the editor', async () => {
-    await open();
-    sync();
-    await provider().configuration.token();
-    failTickets();
-    await reconnect();
-    expect(provider().destroyed).toBe(true);
-    expect(screen.getByRole('alert')).toHaveTextContent('The server is restarting.');
-    expect(screen.queryByRole('button', { name: 'Copy my version' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Back to the editor' })).toBeInTheDocument();
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
-  it('with unsaved changes, offers the tab’s text to copy or download before going back to the editor', async () => {
+  it('keeps the note in the editor, offline, and connects again once the server answers', async () => {
+    for (const [miss, answer] of misses) {
+      const view = await open();
+      sync('# A\nhello\n');
+      await provider().configuration.token();
+      vi.useFakeTimers();
+      failTickets(answer);
+      await reconnect();
+      // The provider let go of its socket; the session, its document and its editor stay.
+      emit(config => config.onStatus?.({ status: 'disconnected' }));
+      expect(provider().destroyed, miss).toBe(false);
+      expect(fake.order, miss).toContain('disconnect');
+      expect(screen.getByLabelText('Live note content'), miss).toHaveValue('# A\nhello\n');
+      expect(screen.queryByRole('alert'), miss).toBeNull();
+      expect(screen.getByText('Offline'), miss).toBeInTheDocument();
+      // Nothing comes back by itself: a timer tries again, with a fresh ticket.
+      answerTickets();
+      fake.order.length = 0;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(fake.order, miss).toContain('connect');
+      vi.useRealTimers();
+      await expect(provider().configuration.token()).resolves.toMatch(/^t\d+x+$/);
+      emit(config => {
+        config.onStatus?.({ status: 'connected' });
+        config.onSynced?.({ state: true });
+      });
+      expect(fake.providers, miss).toHaveLength(1);
+      expect(screen.getByLabelText('Live note content'), miss).toHaveValue('# A\nhello\n');
+      view.unmount();
+      fake.providers.length = 0;
+    }
+  });
+
+  it('keeps unsaved typing in the session, which syncs it once the browser is back online', async () => {
     await open();
     sync('# A\n');
     await provider().configuration.token();
     typeUnsaved('typed during the restart\n');
     emit(config => config.onStatus?.({ status: 'disconnected' }));
-    failTickets();
+    failTickets(misses[0][1]);
     await reconnect();
-    expect(provider().destroyed).toBe(true);
-    expect(screen.getByRole('alert')).toHaveTextContent('The server is restarting.');
-    expect(screen.getByRole('alert')).toHaveTextContent('were not saved');
-    await offersMine('# A\ntyped during the restart\n');
-    // Back to the editor starts a new session, from the server's text.
-    fetchMock.mockImplementation(async (url: string) => url === '/api/live/socket-ticket' ? ticket(++tickets) : json({}));
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Back to the editor' }));
-    });
-    expect(fake.providers).toHaveLength(2);
     expect(provider().destroyed).toBe(false);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(provider().configuration.document.getText('content').toString()).toBe('# A\ntyped during the restart\n');
+    answerTickets();
+    fake.order.length = 0;
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(fake.order).toContain('connect');
+    expect(fake.providers).toHaveLength(1);
+  });
+
+  /** The tab synced, then a reconnect's ticket went unanswered: the provider let go of its socket and the tab waits, on fake timers. */
+  const missed = async () => {
+    answerTickets();
+    const view = await open();
+    sync('# A\nhello\n');
+    await provider().configuration.token();
+    vi.useFakeTimers();
+    failTickets(misses[0][1]);
+    await reconnect();
+    emit(config => config.onStatus?.({ status: 'disconnected' }));
+    fake.order.length = 0;
+    return view;
+  };
+  const advance = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  const connects = () => fake.order.filter(step => step === 'connect').length;
+
+  it('tries again after 5 s, then 10 s after that, while the server still does not answer', async () => {
+    await missed();
+    await advance(5000);
+    expect(connects()).toBe(1);
+    emit(config => config.onStatus?.({ status: 'connecting' }));
+    await reconnect();
+    emit(config => config.onStatus?.({ status: 'disconnected' }));
+    await advance(9999);
+    expect(connects()).toBe(1);
+    await advance(1);
+    expect(connects()).toBe(2);
+    expect(provider().destroyed).toBe(false);
+  });
+
+  it('does not try again while the browser says it is offline', async () => {
+    await missed();
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await advance(5000);
+    expect(connects()).toBe(0);
+    onLine.mockReturnValue(true);
+    await advance(10_000);
+    expect(connects()).toBe(1);
+    onLine.mockRestore();
+  });
+
+  it('stops trying once the editor is gone, the ticket is refused, or it names another epoch’s document', async () => {
+    const view = await missed();
+    view.unmount();
+    await advance(60_000);
+    expect(connects(), 'unmounted').toBe(0);
+    fake.providers.length = 0;
+    vi.useRealTimers();
+    for (const [ending, answer] of [['refused', async () => json({ error: 'Sign in to edit.' }, 403)], ['another epoch', async () => ticket(9, 'live-1.2')]] as const) {
+      const other = await missed();
+      await advance(5000);
+      expect(connects(), ending).toBe(1);
+      emit(config => config.onStatus?.({ status: 'connecting' }));
+      fetchMock.mockImplementation(async (url: string) => url === '/api/live/socket-ticket' ? answer() : json({}));
+      await act(async () => {
+        const token = await provider().configuration.token().catch(() => null);
+        if (token === null) provider().configuration.onAuthenticationFailed?.({ reason: 'Failed to get token' });
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(provider().destroyed, ending).toBe(true);
+      await advance(60_000);
+      expect(connects(), ending).toBe(1);
+      other.unmount();
+      fake.providers.length = 0;
+      vi.useRealTimers();
+    }
+  });
+
+  it('before the first sync, says offline rather than connecting, and opens the editor once the server answers', async () => {
+    await open();
+    await provider().configuration.token();
+    vi.useFakeTimers();
+    failTickets(misses[0][1]);
+    await reconnect();
+    emit(config => config.onStatus?.({ status: 'disconnected' }));
+    expect(screen.getByText('Offline')).toBeInTheDocument();
+    expect(screen.queryByText('Connecting…')).toBeNull();
+    answerTickets();
+    await advance(5000);
+    expect(fake.order).toContain('connect');
+    vi.useRealTimers();
+    await provider().configuration.token();
+    sync('# A\nhello\n');
+    expect(screen.getByLabelText('Live note content')).toHaveValue('# A\nhello\n');
+    expect(screen.queryByText('Offline')).toBeNull();
+  });
+});
+
+describe('a socket ticket the server refuses', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('waits for the server when asking again finds it out of reach, or the server says it is unavailable', async () => {
+    for (const [why, refusal, again] of [['asking again fails', 'permission-denied', async () => json({ error: 'The server is restarting.' }, 502)], ['asking again never reaches it', 'permission-denied', async () => Promise.reject(new TypeError('Failed to fetch'))], ['the server is unavailable', 'unavailable', async () => ticket(9)]] as const) {
+      fetchMock.mockImplementation(async (url: string) => url === '/api/live/socket-ticket' ? ticket(++tickets) : json({}));
+      const view = await open();
+      sync('# A\nhello\n');
+      await provider().configuration.token();
+      await provider().configuration.token();
+      vi.useFakeTimers();
+      fake.order.length = 0;
+      fetchMock.mockImplementation(async (url: string) => url === '/api/live/socket-ticket' ? again() : json({}));
+      const asked = fetchMock.mock.calls.length;
+      await act(async () => {
+        provider().configuration.onAuthenticationFailed?.({ reason: refusal });
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      emit(config => config.onStatus?.({ status: 'disconnected' }));
+      expect(provider().destroyed, why).toBe(false);
+      expect(fake.order, why).toContain('disconnect');
+      expect(screen.queryByRole('alert'), why).toBeNull();
+      expect(screen.getByLabelText('Live note content'), why).toHaveValue('# A\nhello\n');
+      if (refusal === 'unavailable') expect(fetchMock.mock.calls.slice(asked).filter(([url]) => url === '/api/live/socket-ticket'), why).toHaveLength(0);
+      view.unmount();
+      fake.providers.length = 0;
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('a first ticket that fails', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('when the server fails to answer or is out of reach, waits offline and opens the note once a timed try gets a ticket', async () => {
+    for (const [miss, answer] of [['503', async () => json({ error: 'The server is restarting.' }, 503)], ['network', async () => Promise.reject(new TypeError('Failed to fetch'))]] as const) {
+      vi.useFakeTimers();
+      fetchMock.mockImplementation(async (url: string) => url === '/api/live/socket-ticket' ? answer() : json({}));
+      const view = await open();
+      expect(fake.providers, miss).toHaveLength(0);
+      expect(screen.queryByRole('alert'), miss).toBeNull();
+      expect(screen.getByText('Offline'), miss).toBeInTheDocument();
+      fetchMock.mockImplementation(async (url: string) => url === '/api/live/socket-ticket' ? ticket(++tickets) : json({}));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(fake.providers, miss).toHaveLength(1);
+      vi.useRealTimers();
+      sync('# A\nhello\n');
+      expect(screen.getByLabelText('Live note content'), miss).toHaveValue('# A\nhello\n');
+      view.unmount();
+      fake.providers.length = 0;
+    }
   });
 });
 
