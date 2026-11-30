@@ -42,7 +42,7 @@ it('offers no Agent tab in the right rail, even where the agent is offered', () 
 
 it('offers the document tools of a Focus beside the tools', () => {
   rail({ documentPanel: { enabled: true, onContainer: vi.fn() } });
-  expect(names('tab')).toEqual(['Calendar', 'Todo', 'Changes', 'Outline', 'Find in note', 'Frontmatter', 'View settings', 'History']);
+  expect(names('tab')).toEqual(['Calendar', 'Todo', 'Changes', 'Outline', 'Find in note', 'Frontmatter', 'View settings', 'History', 'Links']);
 });
 
 it('opens the dock, not an empty rail, for a right panel saved open on the agent', () => {

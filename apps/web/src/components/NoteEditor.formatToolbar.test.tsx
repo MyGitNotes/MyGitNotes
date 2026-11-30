@@ -86,6 +86,6 @@ it('inserts an image chosen from the toolbar, and the document panel no longer o
   fireEvent.click(screen.getByRole('button', { name: 'Insert image' }));
   const dialog = screen.getByRole('dialog', { name: 'Choose an image' });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Insert' }));
-  expect(inserted).toHaveBeenCalledWith('\n![a](/raw-assets/by-hash/1)\n', undefined);
+  expect(inserted).toHaveBeenCalledWith('\n![a](/raw-assets/by-hash/1)\n', undefined, undefined);
   expect(screen.queryByRole('dialog', { name: 'Choose an image' })).toBeNull();
 });
