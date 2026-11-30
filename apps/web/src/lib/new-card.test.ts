@@ -1,6 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import type { CompilationRow } from '@mygitnotes/core/compilation';
-import { cardCandidates, cardDirectory, cardStem, cardTarget, cardTitle } from './new-card.js';
+import { cardCandidates, cardDirectory, cardStem, cardTarget, cardTitle, isCardPath, titledPath } from './new-card.js';
+
+describe('isCardPath', () => {
+  it('is a Markdown note named by a card stamp, with or without its -N suffix', () => {
+    expect(isCardPath('notes/inbox/20261130153012.md')).toBe(true);
+    expect(isCardPath('notes/inbox/20261130153012-2.md')).toBe(true);
+    expect(isCardPath('20261130153012-12.md')).toBe(true);
+  });
+
+  it('is not an untitled note, another name, a stamp of another length or kind, or a -1 suffix', () => {
+    for (const path of ['notes/untitled.md', 'notes/untitled-2.md', 'notes/2026113015301.md', 'notes/202611301530120.md', 'notes/20261130153012.outline.md', 'notes/20261130153012.compilation.yml', 'notes/20261130153012-1.md', 'notes/20261130153012 idea.md']) {
+      expect(isCardPath(path), path).toBe(false);
+    }
+  });
+});
+
+describe('titledPath', () => {
+  it('keeps a card where it is, whatever its title', () => {
+    expect(titledPath('notes/inbox/20261130153012-2.md', 'Habits form slowly')).toBe('notes/inbox/20261130153012-2.md');
+  });
+
+  it('names any other note after its title', () => {
+    expect(titledPath('notes/untitled.md', 'Weekly plan')).toBe('notes/weekly-plan.md');
+  });
+});
 
 describe('cardStem', () => {
   it('is the local time to the second, digits only', () => {

@@ -1,5 +1,6 @@
 import { type CompilationRow, notebookRootOf } from '@mygitnotes/core/compilation';
 import { cardFolder, inboxFolder } from '@mygitnotes/core/compilation-filing';
+import { noteStem, renamedPath } from '@mygitnotes/core/note-title';
 import { repositoryNotebooks } from './compilation-rows.js';
 import type { NotebookConfig } from './types.js';
 
@@ -30,6 +31,24 @@ export function cardStem(date: Date): string {
 export function cardCandidates(directory: string, stem: string, tries = CARD_NAME_TRIES): string[] {
   const prefix = directory ? `${directory}/` : '';
   return Array.from({ length: tries }, (_, index) => `${prefix}${stem}${index === 0 ? '' : `-${index + 1}`}.md`);
+}
+
+/** A card's file name: its stamp (`cardStem`), then `-2`, `-3` … when that second was taken (`cardCandidates`), as Markdown. */
+const CARD_FILE = /^\d{14}(?:-(?:[2-9]|[1-9]\d+))?\.md$/;
+
+/** Whether the note at `path` is a card: its file name is a card stamp, which its title never changes (owner decision E3). */
+export function isCardPath(path: string): boolean {
+  return CARD_FILE.test(path.slice(path.lastIndexOf('/') + 1));
+}
+
+/** Where the note at `path` lies once retitled `title`: a card where it is, any other note under the file name its title gives. */
+export function titledPath(path: string, title: string): string {
+  return isCardPath(path) ? path : renamedPath(path, title);
+}
+
+/** Whether `title` may retitle the note at `path`: any text for a card, whose name stays, else a title that names a file. */
+export function titleAccepted(path: string, title: string): boolean {
+  return isCardPath(path) ? title.trim() !== '' : noteStem(title) !== '';
 }
 
 /**

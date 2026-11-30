@@ -1,7 +1,7 @@
 import { Tooltip } from '../Tooltip.js';
 import { useRef, useState } from 'react';
 import { useTranslation } from '../../lib/i18n/index.js';
-import { noteStem, renamedPath } from '../../lib/note-move.js';
+import { titleAccepted, titledPath } from '../../lib/new-card.js';
 
 interface NoteTitleEditProps {
   title: string;
@@ -13,7 +13,10 @@ interface NoteTitleEditProps {
   onRename?: (title: string) => Promise<void> | void;
 }
 
-/** The note's title: a click edits it in place, Enter or leaving the field renames the note (title and file name together), Escape cancels. */
+/**
+ * The note's title: a click edits it in place, Enter or leaving the field renames the note (title and file name together; a
+ * card keeps its timestamp name and only its title changes), Escape cancels.
+ */
 export function NoteTitleEdit({ title, path, locked, onRename }: NoteTitleEditProps) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<string | null>(null);
@@ -48,7 +51,7 @@ export function NoteTitleEdit({ title, path, locked, onRename }: NoteTitleEditPr
     );
   }
   const next = draft.trim();
-  const valid = Boolean(noteStem(next));
+  const valid = titleAccepted(path, next);
   const commit = (blurred: boolean) => {
     if (cancelled.current) return;
     if (next === shown || (blurred && !valid)) return setDraft(null);
@@ -82,7 +85,7 @@ export function NoteTitleEdit({ title, path, locked, onRename }: NoteTitleEditPr
           }
         }}
       />
-      <p className='note-title-hint' role='status' data-invalid={valid ? undefined : true}>{valid ? t('files.renameFile', { file: renamedPath(path, next).split('/').pop() ?? '' }) : t('files.renameInvalid')}</p>
+      <p className='note-title-hint' role='status' data-invalid={valid ? undefined : true}>{valid ? t('files.renameFile', { file: titledPath(path, next).split('/').pop() ?? '' }) : t('files.renameInvalid')}</p>
     </div>
   );
 }

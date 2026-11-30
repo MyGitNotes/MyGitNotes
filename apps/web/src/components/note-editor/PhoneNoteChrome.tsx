@@ -6,7 +6,7 @@ import '../phone-notes.css';
 import { useTranslation } from '../../lib/i18n/index.js';
 import { noteLanguageTag } from '../../lib/note-language.js';
 import { downloadTextFile, printNoteAsPdf } from '../../lib/note-export.js';
-import { noteStem } from '../../lib/note-move.js';
+import { titleAccepted } from '../../lib/new-card.js';
 import { type PanelToolId, usePanelContext } from '../../lib/panel-context.js';
 import { usePhoneNotes } from '../../lib/phone-notes.js';
 import type { NoteItem } from '../../lib/types.js';
@@ -151,14 +151,14 @@ function SheetItem({ icon, label, onClick, disabled, pressed }: { icon: ReactNod
   );
 }
 
-/** Renaming in the sheet: the title in a field, Enter or the button renames the note, its file name following. */
-function RenameRow({ title, onRename, onDone }: { title: string; onRename: (title: string) => Promise<void> | void; onDone: () => void; }) {
+/** Renaming in the sheet: the title in a field, Enter or the button renames the note, its file name following (a card's stays). */
+function RenameRow({ path, title, onRename, onDone }: { path: string; title: string; onRename: (title: string) => Promise<void> | void; onDone: () => void; }) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   if (draft === null) return <SheetItem icon={<PencilLine aria-hidden='true' />} label={t('files.rename')} onClick={() => setDraft(title)} />;
   const next = draft.trim();
-  const valid = Boolean(noteStem(next));
+  const valid = titleAccepted(path, next);
   const submit = async () => {
     if (!valid || busy) return;
     if (next === title) return onDone();
@@ -278,7 +278,7 @@ function PhoneNoteSheet({ frame, note, session, docPanel, isMarkdown, readOnly, 
             {liveToolbar.discard.disabled && liveToolbar.discard.reason && <p className='phone-sheet-meta'>{t(liveToolbar.discard.reason)}</p>}
           </div>
         )}
-        {onRename && <RenameRow title={session.title} onRename={onRename} onDone={onClose} />}
+        {onRename && <RenameRow path={note.path} title={session.title} onRename={onRename} onDone={onClose} />}
         {/* A live note's own rename, where the title cannot be renamed here: the title's rename runs it too, so one is offered. */}
         {liveDraft?.onRename && !onRename && <SheetItem icon={<Pencil aria-hidden='true' />} label={t('files.rename')} onClick={act(liveDraft.onRename)} />}
         {onMove && <SheetItem icon={<FolderInput aria-hidden='true' />} label={t('files.moveNote')} disabled={session.locked && !draftMovable && !liveDraft} onClick={act(onMove)} />}

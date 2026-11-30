@@ -9,7 +9,8 @@ import { liveActionLocked } from '../components/live/live-drafts.js';
 import { type FileResult, mutateFile } from '../lib/files-api.js';
 import { beginNoteMove } from '../lib/moving-notes.js';
 import type { I18nContextValue } from '../lib/i18n/index.js';
-import { noteStem, noteSuffix, planRelocation, renamedPath, retitle } from '../lib/note-move.js';
+import { noteSuffix, planRelocation, retitle } from '../lib/note-move.js';
+import { titleAccepted, titledPath } from '../lib/new-card.js';
 import { noteLookupOptions, type NoteQueryScope } from '../lib/use-note-queries.js';
 import type { NoteItem } from '../lib/types.js';
 import type { FileChangeScope } from '../lib/file-change-scope.js';
@@ -185,12 +186,13 @@ export function useNoteMove({ config, remote, canWriteNotebook, readDraft, updat
 
   const rename = async (note: MovedNote, name: string, applyTitle?: (title: string) => boolean | void) => {
     const title = name.trim();
-    if (!noteStem(title)) throw new Error(t('files.renameInvalid'));
+    if (!titleAccepted(note.path, title)) throw new Error(t('files.renameInvalid'));
     // A pending note's rename fixes the file name its check-in files it as; its title is the live text's.
     if (pendingDraft(note)) return retarget(note, { name: title });
     // A compilation that refused the title (its view says why) keeps its file where it is.
     if (applyTitle?.(title) === false) return;
-    await relocate(note, renamedPath(note.path, title), title);
+    // A card keeps its timestamp name: only its title changes (owner decision E3).
+    await relocate(note, titledPath(note.path, title), title);
   };
 
   const confirmRename = (name: string) => run(current => rename(current.note, name, current.mode === 'rename' ? current.applyTitle : undefined));

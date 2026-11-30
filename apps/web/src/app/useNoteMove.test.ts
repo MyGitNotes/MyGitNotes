@@ -299,6 +299,29 @@ describe('useNoteMove', () => {
     expect(params.saveNote).not.toHaveBeenCalled();
   });
 
+  // Owner decision E3: a card is named by its timestamp alone, so a new title never renames its file.
+  it('retitles a card where it lies, its timestamp file name kept, from the title field and the Rename dialog', async () => {
+    const card = { ...note, path: 'notes/inbox/20261130153012.md', title: '未命名', content: '# 未命名\n\nBody' };
+    const second = { ...card, path: 'notes/inbox/20261130153012-2.md' };
+    api.readNote.mockImplementation(async (path: string) => ({ ...card, path }));
+    const { params, renameTo, rename } = setup({ remote: false });
+    await renameTo('Habits form slowly', card);
+    await rename('習慣', second);
+    expect(files.mutateFile).not.toHaveBeenCalled();
+    expect(params.saveNote).toHaveBeenNthCalledWith(1, { path: 'notes/inbox/20261130153012.md', notebookId: 'nb', content: '# Habits form slowly\n\nBody', metadata: {} });
+    expect(params.saveNote).toHaveBeenNthCalledWith(2, expect.objectContaining({ path: 'notes/inbox/20261130153012-2.md', content: '# 習慣\n\nBody' }));
+    expect(params.setActionError).not.toHaveBeenCalledWith('files.renameInvalid');
+  });
+
+  it('keeps the file name of a card retitled with no letters or digits, which names no file', async () => {
+    const card = { ...note, path: 'notes/inbox/20261130153012.md', title: '未命名', content: '# 未命名' };
+    api.readNote.mockResolvedValue(card);
+    const { params, renameTo } = setup({ remote: false });
+    await renameTo('!!!', card);
+    expect(files.mutateFile).not.toHaveBeenCalled();
+    expect(params.saveNote).toHaveBeenCalledWith(expect.objectContaining({ path: 'notes/inbox/20261130153012.md', content: '# !!!' }));
+  });
+
   it('refuses a typed title with nothing to name a file after, and a notebook it cannot write', async () => {
     const { params, renameTo, hook } = setup({});
     await renameTo('!!!');

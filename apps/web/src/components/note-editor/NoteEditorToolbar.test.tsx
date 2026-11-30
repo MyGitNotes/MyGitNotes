@@ -47,6 +47,19 @@ it('renames in place: Enter commits the typed title, with the file name it gives
   expect(screen.getByRole('button', { name: 'Edit title: Weekly plan' })).toBeDisabled();
 });
 
+// Owner decision E3: a card is named by its timestamp alone, so its title changes and its file name stays.
+it('shows a card its own timestamp file name while its title is edited, since the title does not rename it', () => {
+  const onRename = vi.fn();
+  const card = { ...note, path: 'notes/inbox/20261130153012-2.md' };
+  render(createElement(NoteEditorToolbar, { ...toolbar(onRename).props, note: card }));
+  const input = startEditing();
+  expect(screen.getByRole('status')).toHaveTextContent('File name: 20261130153012-2.md');
+  fireEvent.change(input, { target: { value: '!!!' } });
+  expect(screen.getByRole('status')).toHaveTextContent('File name: 20261130153012-2.md');
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(onRename).toHaveBeenCalledExactlyOnceWith('!!!');
+});
+
 it('commits the rename when the title field loses focus, and cancels it on Escape without renaming', () => {
   const onRename = vi.fn();
   render(toolbar(onRename));
