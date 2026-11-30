@@ -11,7 +11,7 @@ import { I18nProvider } from '../lib/i18n/index.js';
 import { focusDocumentClient, type FocusPageController } from '../lib/use-focus-page.js';
 import { deviceDocumentKey, pendingDocumentDrafts, type WorkspaceDocumentClient } from '../lib/use-workspace-document.js';
 import { WORKSPACE_DOCUMENT_CLIENTS } from '../lib/workspace-document-clients.js';
-import { conversionGroup } from '../lib/old-focus-conversion.js';
+import { conversionGroup, conversionRecordKey } from '../lib/old-focus-conversion.js';
 
 /*
  * Spec 2026-11-29-focus-compilation slice 26, the conversion of the old Focus file in the app: a person who can write
@@ -178,6 +178,8 @@ describe('the prompt to convert old named Focuses', () => {
     await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(window.localStorage.getItem(deviceDocumentKey(focusDocumentClient, REPOSITORY))).toBeNull());
     expect(pendingDocumentDrafts(WORKSPACE_DOCUMENT_CLIENTS, [OWNER])).toEqual([]);
+    // The removed copy waits with the converted files, for a discard of them to put back.
+    expect(JSON.parse(window.localStorage.getItem(conversionRecordKey(REPOSITORY)) ?? '{}')).toEqual({ group: [{ notebookId: LIFE, path: 'notes/life/週報.compilation.yml' }, { notebookId: WORK, path: 'notes/work/desk.compilation.yml' }], device: JSON.stringify({ page: oldPage }) });
   });
 
   it('online, takes back the drafts it staged when one cannot be staged, and drafts no deletion', async () => {

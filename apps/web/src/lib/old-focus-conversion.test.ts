@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi } from 'vitest';
-import { conversionGroup, conversionSelectionRefusal, discardConversionGroup, focusDeletionClient, focusDeletionPending } from './old-focus-conversion.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { conversionGroup, conversionRecordKey, conversionSelectionRefusal, discardConversionGroup, focusDeletionClient, focusDeletionPending, settleConversionRecord } from './old-focus-conversion.js';
 import { deviceDocumentKey, documentDraftKey } from './use-workspace-document.js';
 import { focusDocumentClient } from './use-focus-page.js';
+import { discardRepositoryDrafts } from './repository-drafts.js';
 
 /* Review R-C004: the old Focus file's online deletion records the drafts its conversion staged; Changes commits and discards them as one group. */
 
@@ -51,4 +52,35 @@ it('asks only for the group’s files that still have drafts', () => {
   const drafted = (ref: { path: string; }) => ref.path === group[0].path;
   expect(conversionSelectionRefusal(repository, { deletion: true, paths: [group[0].path] }, drafted)).toBeUndefined();
   expect(conversionSelectionRefusal(repository, { deletion: true, paths: [] }, drafted)).toEqual([group[0].path]);
+});
+
+// Focuses kept only on this device (no deletion draft): a conversion record holds the group and the removed copy.
+describe('a conversion without the Focus file’s deletion', () => {
+  const recordIt = (device: string) => localStorage.setItem(conversionRecordKey(repository.id), JSON.stringify({ group, device }));
+  it('groups the converted files without asking for the deletion', () => {
+    recordIt('{}');
+    expect(conversionSelectionRefusal(repository, { deletion: false, paths: [group[0].path] }, all)).toEqual([group[1].path]);
+    expect(conversionSelectionRefusal(repository, { deletion: false, paths: group.map(ref => ref.path) }, all)).toBeUndefined();
+  });
+  it('restores this device’s copy when the group is discarded', () => {
+    const device = JSON.stringify({ page: oldPage });
+    recordIt(device);
+    const discardNote = vi.fn();
+    expect(discardConversionGroup(repository, discardNote)).toEqual(group);
+    expect(localStorage.getItem(deviceDocumentKey(focusDocumentClient, repository.id))).toBe(device);
+    expect(localStorage.getItem(conversionRecordKey(repository.id))).toBeNull();
+  });
+  it('restores this device’s copy when every draft of the repository is discarded', () => {
+    const device = JSON.stringify({ page: oldPage });
+    recordIt(device);
+    discardRepositoryDrafts({ ...repository, type: 'github', repository: 'me/notes', branch: 'main' } as never);
+    expect(localStorage.getItem(deviceDocumentKey(focusDocumentClient, repository.id))).toBe(device);
+  });
+  it('forgets the record once none of its files waits as a draft', () => {
+    recordIt('{}');
+    settleConversionRecord(repository, ref => ref.path === group[0].path);
+    expect(localStorage.getItem(conversionRecordKey(repository.id))).not.toBeNull();
+    settleConversionRecord(repository, () => false);
+    expect(localStorage.getItem(conversionRecordKey(repository.id))).toBeNull();
+  });
 });

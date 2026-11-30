@@ -23,10 +23,37 @@ export const focusDeletionClient: WorkspaceDocumentClient<FocusPage | null> = { 
 /** The note drafts the online deletion of `repository`'s old Focus file goes with; none without that deletion (or for one drafted before groups). */
 export function conversionGroup(repository: DocumentRepository): NoteRef[] {
   try {
-    return readDocumentDraft(focusDeletionClient, repository, null)?.group ?? [];
+    const deletion = readDocumentDraft(focusDeletionClient, repository, null);
+    if (deletion) return deletion.group ?? [];
   } catch {
     return [];
   }
+  return readRecord(repository)?.group ?? [];
+}
+
+/**
+ * Where a conversion that drafts no deletion (the Focuses lived only on this device) keeps its files and this device's
+ * removed copy, until the files are committed (`settleConversionRecord`) or discarded (`discardConversionGroup`).
+ */
+export const conversionRecordKey = (repository: string) => `github-notes:focus-conversion-record:${storageOwner(repository)}`;
+interface ConversionRecord {
+  group: NoteRef[];
+  device?: string;
+}
+function readRecord(repository: DocumentRepository): ConversionRecord | undefined {
+  try {
+    const value = JSON.parse(localStorage.getItem(conversionRecordKey(repository.id)) ?? 'null');
+    if (!value || !Array.isArray(value.group)) return;
+    return { group: value.group.filter((ref: Partial<NoteRef> | null) => typeof ref?.path === 'string' && typeof ref.notebookId === 'string'), ...(typeof value.device === 'string' ? { device: value.device } : {}) };
+  } catch {
+    return;
+  }
+}
+
+/** Forgets the conversion record once none of its files waits as a draft (`drafted`): they were committed. */
+export function settleConversionRecord(repository: DocumentRepository, drafted: (ref: NoteRef) => boolean): void {
+  const record = readRecord(repository);
+  if (record && !record.group.some(drafted)) localStorage.removeItem(conversionRecordKey(repository.id));
 }
 
 /**
@@ -40,7 +67,8 @@ export function conversionSelectionRefusal(repository: DocumentRepository, selec
   if (!group.length) return;
   const picked = new Set(selected.paths);
   if (!selected.deletion && !group.some(path => picked.has(path))) return;
-  const missing = [...(selected.deletion ? [] : [FOCUS_PAGE_FILE]), ...group.filter(path => !picked.has(path))];
+  const deletion = selected.deletion || !focusDeletionPending(repository);
+  const missing = [...(deletion ? [] : [FOCUS_PAGE_FILE]), ...group.filter(path => !picked.has(path))];
   return missing.length ? missing : undefined;
 }
 
@@ -50,13 +78,14 @@ export function conversionSelectionRefusal(repository: DocumentRepository, selec
  */
 export function discardConversionGroup(repository: DocumentRepository, discardNote: (ref: NoteRef) => void): NoteRef[] {
   const group = conversionGroup(repository);
-  let device: string | undefined;
+  let device = readRecord(repository)?.device;
   try {
-    device = readDocumentDraft(focusDeletionClient, repository, null)?.device;
+    device = readDocumentDraft(focusDeletionClient, repository, null)?.device ?? device;
   } catch {
-    device = undefined;
+    // An unreadable deletion keeps no copy.
   }
   discardDocumentDraft(focusDeletionClient, repository.id);
+  localStorage.removeItem(conversionRecordKey(repository.id));
   if (device !== undefined) localStorage.setItem(deviceDocumentKey(focusDocumentClient, repository.id), device);
   for (const ref of group) discardNote(ref);
   return group;
@@ -152,6 +181,8 @@ export async function convertHosted({ repository, page, notebooks, listCompilati
   const deviceKey = deviceDocumentKey(focusDocumentClient, repository.id);
   const device = localStorage.getItem(deviceKey);
   if (file.page.focuses.length) writeDocumentDraft(focusDeletionClient, repository, { page: null, base: file.page, revision: file.revision, id: crypto.randomUUID(), ancestors: [], group: staged, ...(device === null ? {} : { device }) });
+  // Without one, a record keeps them, so this device's copy is never lost while the files are uncommitted.
+  else localStorage.setItem(conversionRecordKey(repository.id), JSON.stringify({ group: staged, ...(device === null ? {} : { device }) }));
   localStorage.removeItem(deviceKey);
   return conversion.files.map(converted => ({ focusId: converted.focusId, id: converted.file.id, path: converted.path }));
 }

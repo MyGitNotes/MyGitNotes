@@ -12,7 +12,7 @@ import { draftScope, draftStore, type WorkspaceRepository } from '../lib/workspa
 import { appendLocalCommit, committedLayer, localCurrentRaw, localVersions, type NoteChangeInput, readLocalCommits } from '../lib/local-commits.js';
 import { readDocumentDraft, settleDocumentDraft, type WorkspaceDocumentClient } from '../lib/use-workspace-document.js';
 import { documentClientsOf } from '../lib/workspace-document-clients.js';
-import { conversionSelectionRefusal, focusDeletionClient } from '../lib/old-focus-conversion.js';
+import { conversionSelectionRefusal, focusDeletionClient, settleConversionRecord } from '../lib/old-focus-conversion.js';
 import type { FileChange, NoteItem } from '../lib/types.js';
 import { announceHistoryChange, fetchHistoryContent, fetchServerVersions, type NewVersionRequest } from '../lib/history-api.js';
 import { useDemo } from '../lib/demo.js';
@@ -108,6 +108,8 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
       documents.find(live => live.file === document.path && live.repository === repository.id)?.refresh();
     }
     clearCommittedDrafts(repository, sent);
+    // A conversion's record goes once its files are committed.
+    settleConversionRecord(repository, ref => Boolean(readWorkingNotes(draftStore(repository))[ref.path]));
     announceHistoryChange({ repositories: [repository.id], paths: [...Object.keys(changes), ...Object.keys(pages)] });
     return { gists: [], published: [] };
   };
@@ -194,6 +196,8 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
       documents.find(live => live.file === document.path && live.repository === repository.id)?.refresh();
     }
     clearCommittedDrafts(repository, sent);
+    // A conversion's record goes once its files are committed.
+    settleConversionRecord(repository, ref => Boolean(readWorkingNotes(draftStore(repository))[ref.path]));
     setRepositoryRevision(repository.id, result.revision);
     return { gists: (result.gists ?? []).filter(gist => gist.error), published: (result.published ?? []).filter(entry => entry.error || entry.notices?.length), ...(result.gistsNeedConfirm?.length ? { unconfirmed: { repository, revision: result.revision, entries: result.gistsNeedConfirm, notes: Object.values(sent).filter(entry => !entry.deleted).map(entry => ({ ...entry.note, revision: result.revision })) } } : {}) };
   };

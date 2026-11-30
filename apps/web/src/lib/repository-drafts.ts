@@ -1,4 +1,5 @@
 import type { RepositoryStatus } from '@mygitnotes/core/repository';
+import { discardConversionGroup } from './old-focus-conversion.js';
 import { clearLocalDraft, listLocalDrafts } from './storage.js';
 import { discardDocumentDraft, pendingDocumentDrafts } from './use-workspace-document.js';
 import { WORKSPACE_DOCUMENT_CLIENTS } from './workspace-document-clients.js';
@@ -37,5 +38,7 @@ export function discardRepositoryDrafts(repository: DraftRepository): void {
   const scope = draftScope(repository);
   for (const draft of listLocalDrafts(scope)) clearLocalDraft(scope, draft.path);
   localStorage.removeItem(workingNotesKey(scope));
+  // A conversion's files go with them, so this device gets back the Focus copy the conversion removed.
+  discardConversionGroup(repository, () => {});
   for (const client of WORKSPACE_DOCUMENT_CLIENTS) discardDocumentDraft(client, repository.id);
 }
