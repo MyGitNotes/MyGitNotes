@@ -287,3 +287,14 @@ it('says the workspace is read-only for a capture address a reader opens, and op
   fireEvent.click(within(screen.getByRole('status')).getByRole('button', { name: 'Close' }));
   expect(screen.queryByRole('status')).toBeNull();
 });
+
+// A compilation is full at 100 content items; its chapter headings are counted apart, as filing counts them (zk-F005).
+it('counts only content items toward a full compilation, not its chapter headings', () => {
+  const chaptered = (slug: string, title: string, notes: number) => compilation(slug, title, `arrangement: book\nitems:\n${['{ id: h1, kind: heading, title: One }', '{ id: h2, kind: heading, title: Two }', ...Array.from({ length: notes }, (_, index) => `{ id: n${index}, kind: note, path: notes/a/n${index}.md }`)].map(line => `  - ${line}`).join('\n')}\n`);
+  fixture.entries = [chaptered('room', 'With room', 99), chaptered('full', 'Full', 100)];
+  show({ page: 'notes' });
+  pressQuickCard();
+  expect(choice('With room')).toBeEnabled();
+  expect(choice('Full')).toBeDisabled();
+  expect(choice('Full').closest('li')).toHaveTextContent('100');
+});

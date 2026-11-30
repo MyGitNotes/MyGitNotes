@@ -151,3 +151,13 @@ it('takes the card back when its compilation cannot be saved, and opens nothing'
   expect(openCard).not.toHaveBeenCalled();
   expect(await screen.findByRole('alert')).toBeInTheDocument();
 });
+
+// A compilation is full at 100 content items; its chapter headings are counted apart, as filing counts them (zk-F005).
+it('counts only content items toward a full compilation, not its chapter headings', async () => {
+  const chaptered = (slug: string, title: string, notes: number) => compilation(slug, title, `arrangement: book\n${items('{ id: h1, kind: heading, title: One }', '{ id: h2, kind: heading, title: Two }', ...Array.from({ length: notes }, (_, index) => `{ id: n${index}, kind: note, path: notes/a/n${index}.md }`))}`);
+  fixture.entries = [chaptered('room', 'With room', 99), chaptered('full', 'Full', 100)];
+  await start(noteB);
+  const dialog = await screen.findByRole('dialog', { name: 'Continue this card' });
+  expect(within(dialog).getByRole('radio', { name: /With room/ })).toBeEnabled();
+  expect(within(dialog).getByRole('radio', { name: /Full/ })).toBeDisabled();
+});

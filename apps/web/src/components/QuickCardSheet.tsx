@@ -1,6 +1,6 @@
 import { FilePlus, X } from 'lucide-react';
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
-import { COMPILATION_MAX_ITEMS, type CompilationRow } from '@mygitnotes/core/compilation';
+import { COMPILATION_MAX_ITEMS, type CompilationRow, contentItems } from '@mygitnotes/core/compilation';
 import { suggestCompilations } from '@mygitnotes/core/compilation-filing';
 import { type QuickCardResult, saveQuickCard } from '../app/useQuickCard.js';
 import type { CardText } from '../lib/card-composer.js';
@@ -124,7 +124,8 @@ function QuickCardForm({ notebooks, notebookId: initialNotebook, first, canWrite
     if ('refusal' in where) return null;
     if (row.kind !== 'custom') return '';
     if (newNotesLive?.(where.notebookId)) return t('card.customLive');
-    return row.items.length >= COMPILATION_MAX_ITEMS ? t('filing.full', { count: String(COMPILATION_MAX_ITEMS) }) : '';
+    // Chapter headings are counted apart, as filingPlan counts them.
+    return contentItems(row.items).length >= COMPILATION_MAX_ITEMS ? t('filing.full', { count: String(COMPILATION_MAX_ITEMS) }) : '';
   };
   const ordered = suggestCompilations(NO_NOTE, rows, [], []);
   const opened = first ? ordered.filter(({ row }) => row.path === first) : [];

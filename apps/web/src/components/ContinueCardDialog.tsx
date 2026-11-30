@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { COMPILATION_MAX_ITEMS, type CompilationRow } from '@mygitnotes/core/compilation';
+import { COMPILATION_MAX_ITEMS, type CompilationRow, contentItems } from '@mygitnotes/core/compilation';
 import { filingPlan, suggestCompilations } from '@mygitnotes/core/compilation-filing';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { continuationBody, noteItemId } from '../app/useContinueCard.js';
@@ -50,7 +50,7 @@ export function ContinueCardDialog({ note, notebooks, canWrite, newNotesLive, cr
     if (!canWrite(row.notebookId)) return t('filing.readOnly');
     const target = cardTarget(row, notebooks);
     if (!('refusal' in target) && newNotesLive(target.notebookId)) return t('card.customLive');
-    if (row.kind === 'custom' && row.items.length >= COMPILATION_MAX_ITEMS) return t('filing.full', { count: String(COMPILATION_MAX_ITEMS) });
+    if (row.kind === 'custom' && contentItems(row.items).length >= COMPILATION_MAX_ITEMS) return t('filing.full', { count: String(COMPILATION_MAX_ITEMS) });
     return undefined;
   };
   const entries: PickerEntry[] = ordered.map(suggestion => {
