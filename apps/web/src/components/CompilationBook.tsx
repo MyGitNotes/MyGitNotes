@@ -19,6 +19,7 @@ import { contentsDragItems, contentsRemovable } from '../lib/book-contents.js';
 import { useLaneNotes } from '../lib/compilation-queries.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { useScrollSpy } from '../lib/scroll-spy.js';
+import { pinScroll } from '../lib/scroll-pin.js';
 import { useBookPageInput } from '../lib/use-book-page-input.js';
 import { useBookPlace } from '../lib/use-book-place.js';
 import type { StudyController } from '../lib/use-study-workspace.js';
@@ -170,13 +171,16 @@ export function CompilationBook({ row, nesting, notebooks, assets, folders = [],
     else heading.focus({ preventScroll: true });
   };
   // A jump puts the heading at the top of the body, smoothly unless the reader asked for less motion, and focuses it where it is unless `focus` is off.
-  // A jump from the contents (`editor`) focuses a note section's editor, as a click in it would.
+  // A jump from the contents (`editor`) focuses a note section's editor, as a click in it would. The heading stays pinned there while the
+  // sections it passes and those above it settle their height (each laid out once near the view), until the reader scrolls or acts.
+  const pin = useRef<(() => void) | null>(null);
+  useEffect(() => () => pin.current?.(), []);
   const jump = (anchor: string, behavior: 'smooth' | 'auto' = 'smooth', focus = true, editor = false) => {
     const heading = headings(body, anchor);
     if (!body || !heading) return;
-    const top = body.scrollTop + heading.getBoundingClientRect().top - body.getBoundingClientRect().top;
     const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    body.scrollTo({ top, behavior: reduced ? 'auto' : behavior });
+    pin.current?.();
+    pin.current = pinScroll(body, () => heading.isConnected ? heading : headings(body, anchor) ?? null, { behavior: reduced ? 'auto' : behavior });
     if (focus) focusEntry(heading, editor);
   };
   // A turn leaves the editors shown only once they are saved (P5); a failed save keeps the reader where they were with the editor's notice.
@@ -216,6 +220,8 @@ export function CompilationBook({ row, nesting, notebooks, assets, folders = [],
   };
   useEffect(() => {
     if (!body) return;
+    // A turn shows other sections: a heading pinned before it no longer says where the reader is.
+    pin.current?.();
     const modeChanged = shownBefore.current !== readingMode;
     shownBefore.current = readingMode;
     const pending = arrival.current;

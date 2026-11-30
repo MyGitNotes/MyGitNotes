@@ -278,6 +278,35 @@ describe('a row of the contents column goes to its item in the display', () => {
     expect(scrollTo.mock.contexts.at(-1)).toHaveClass('compilation-book');
   });
 
+  it('keeps the book section at the top while the sections above it settle their height, so the first jump lands', async () => {
+    const scrollTo = vi.fn<(options: ScrollToOptions) => void>();
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scrollTo });
+    onTestFinished(() => void delete (HTMLElement.prototype as Partial<HTMLElement>).scrollTo);
+    openPage(compilationsRoute(notebookId, READING));
+    await screen.findByText('Body: Note B');
+    // The resize observers the jump makes, to report the sections above settling.
+    const made: ResizeObserverCallback[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          made.push(callback);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const heading = document.querySelector<HTMLElement>('[data-book-anchor="chapter:b"]')!;
+    let at = 900;
+    heading.getBoundingClientRect = () => ({ top: at, bottom: at + 20, left: 0, right: 0, width: 0, height: 20, x: 0, y: at, toJSON: () => ({}) });
+    fireEvent.click(await row('Note B'));
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 900 })));
+    at = 550;
+    act(() => made.forEach(callback => callback([], {} as ResizeObserver)));
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ top: 550 }));
+  });
+
   it('centres and selects the card on a board', async () => {
     openPage(compilationsRoute(notebookId, READING), { files: [{ ...book, view: 'board' }] });
     await waitFor(() => expect(document.querySelector('[data-board-card="b"]')).not.toBeNull());
