@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { PanelsTopLeft } from 'lucide-react';
 import { CURRENT_FOCUS } from '../../lib/focus-view.js';
-import { focusMenu, type FocusMenuEntry, requestFocusClear } from '../../lib/focus-menu.js';
+import { focusMenu, type FocusMenuEntry, type OldFocusOffer, requestFocusClear } from '../../lib/focus-menu.js';
 import { useTranslation } from '../../lib/i18n/index.js';
 import type { NoteFocus } from '../../lib/use-note-focus.js';
 import { LoadingStatus } from '../LoadingStatus.js';
@@ -14,7 +14,7 @@ import type { FocusMenuDialog } from './FocusMenuDialogs.js';
  * Focuses (the default, the named ones, the old file's under their heading) and the same actions, the dialogs being the
  * page's `FocusMenuDialogs`.
  */
-export function PhoneFocusMenu({ focus, onShow, onDialog }: { focus: NoteFocus; onShow: (key: string) => void; onDialog: (dialog: FocusMenuDialog) => void; }) {
+export function PhoneFocusMenu({ focus, onShow, onDialog, oldFocuses }: { focus: NoteFocus; onShow: (key: string) => void; onDialog: (dialog: FocusMenuDialog) => void; oldFocuses?: OldFocusOffer; }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -48,7 +48,7 @@ export function PhoneFocusMenu({ focus, onShow, onDialog }: { focus: NoteFocus; 
           <div className='phone-sheet-section phone-sheet-list' role='radiogroup' aria-label={t('focus.switch')}>{radio(CURRENT_FOCUS, t('focus.current'))} {menu.named.map(entry => radio(entry.id, entry.name, entry))} {menu.legacy.length > 0 && <h3 className='phone-focus-heading'>{t('focus.legacyHeading')}</h3>} {menu.legacy.map(entry => radio(entry.id, entry.name, entry))} {menu.searchable && !menu.named.length && !menu.legacy.length && <p>{t('focus.noMatch')}</p>}</div>
           {focus.loading && <LoadingStatus>{t('focus.loading')}</LoadingStatus>}
           {focus.error && <p role='alert'>{focus.error}</p>}
-          <div className='phone-sheet-section phone-sheet-list'>{menu.actions.name && <button type='button' className='phone-sheet-item' onClick={pick(() => onDialog({ kind: 'name' }))}>{t('focus.name')}</button>} {rename && <button type='button' className='phone-sheet-item' onClick={pick(() => onDialog({ kind: 'rename', ...rename }))}>{t('focus.rename')}</button>} {rename && <button type='button' className='phone-sheet-item' onClick={pick(() => onDialog({ kind: 'delete', ...rename }))}>{t('focus.delete')}</button>} {menu.actions.convert && <button type='button' className='phone-sheet-item' onClick={pick(() => onDialog({ kind: 'convert' }))}>{t('convert.toCompilation')}</button>} {menu.actions.close && <button type='button' className='phone-sheet-item' onClick={pick(() => onShow(CURRENT_FOCUS))}>{t('focus.close')}</button>} {menu.actions.clear && <button type='button' className='phone-sheet-item' onClick={pick(() => requestFocusClear(focus, () => onDialog({ kind: 'clear' })))}>{t('focus.clear')}</button>}</div>
+          <div className='phone-sheet-section phone-sheet-list'>{menu.actions.name && <button type='button' className='phone-sheet-item' onClick={pick(() => onDialog({ kind: 'name' }))}>{t('focus.name')}</button>} {rename && <button type='button' className='phone-sheet-item' onClick={pick(() => onDialog({ kind: 'rename', ...rename }))}>{t('focus.rename')}</button>} {rename && <button type='button' className='phone-sheet-item' onClick={pick(() => onDialog({ kind: 'delete', ...rename }))}>{t('focus.delete')}</button>} {menu.actions.convert && <button type='button' className='phone-sheet-item' onClick={pick(() => onDialog({ kind: 'convert' }))}>{t('convert.toCompilation')}</button>} {menu.actions.close && <button type='button' className='phone-sheet-item' onClick={pick(() => onShow(CURRENT_FOCUS))}>{t('focus.close')}</button>} {menu.actions.clear && <button type='button' className='phone-sheet-item' onClick={pick(() => requestFocusClear(focus, () => onDialog({ kind: 'clear' })))}>{t('focus.clear')}</button>} {oldFocuses && <button type='button' className='phone-sheet-item' onClick={pick(oldFocuses.onConvert)}>{t('focus.convertOld', { count: oldFocuses.count })}</button>}</div>
         </PhoneSheet>
       )}
     </>

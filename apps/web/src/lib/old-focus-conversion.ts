@@ -1,0 +1,118 @@
+import { compilationFields } from '@mygitnotes/core/compilation';
+import { convertFocusPage, FocusConversionError } from '@mygitnotes/core/focus-conversion';
+import { FOCUS_DOCUMENT, FOCUS_PAGE_FILE, type FocusPage, FocusPageSchema } from '@mygitnotes/core/focus-page';
+import type { NoteListItem, NoteRef } from '@mygitnotes/core/note-query';
+import { responseError } from './api.js';
+import { storageOwner } from './demo-storage.js';
+import { focusDocumentClient } from './use-focus-page.js';
+import { deviceDocumentKey, type DocumentRepository, readDocumentDraft, type WorkspaceDocumentClient, writeDocumentDraft } from './use-workspace-document.js';
+
+/*
+ * The one-time conversion of the old Focus file (`.github-notes-focus.yaml`) into named Focus files, spec
+ * 2026-11-29-focus-compilation, Converting named Focuses. A local worktree converts through the local server; online the
+ * files become browser drafts and the Focus file's deletion a draft of its own, committed together from Changes.
+ */
+
+/**
+ * The online deletion of the old Focus file, waiting in Changes: a document draft whose page is `null` and whose base is
+ * the file as the repository held it, which the commit deletes only while the file still reads so. It has no device
+ * copy, so Changes lists it, unlike the Focus layout itself (`focusDocumentClient`).
+ */
+export const focusDeletionClient: WorkspaceDocumentClient<FocusPage | null> = { document: { file: FOCUS_PAGE_FILE, schema: FocusPageSchema.nullable(), empty: () => null, read: value => value === null ? null : FOCUS_DOCUMENT.read(value), mapNotebookIds: (page, map) => page === null ? null : FOCUS_DOCUMENT.mapNotebookIds(page, map) }, endpoint: '/api/focus-page', draftKey: 'focus-deletion', messages: focusDocumentClient.messages };
+
+/** Whether this browser holds the online deletion of `repository`'s old Focus file: its named Focuses are converted then. */
+export function focusDeletionPending(repository: DocumentRepository): boolean {
+  try {
+    return readDocumentDraft(focusDeletionClient, repository, null) !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+/** Where this device records that it asked about converting a repository's old named Focuses: it asks once, on the first load. */
+const askedKey = (repository: string) => `github-notes:focus-conversion-asked:${storageOwner(repository)}`;
+export const conversionAsked = (repository: string) => localStorage.getItem(askedKey(repository)) !== null;
+export const recordConversionAsked = (repository: string) => localStorage.setItem(askedKey(repository), new Date().toISOString());
+
+/** The old Focus file as the repository holds it now, its notebooks named by key, with its revision. */
+async function readFocusFile(repository: string): Promise<{ page: FocusPage; revision: string; }> {
+  const response = await fetch(`/api/focus-page?repository=${encodeURIComponent(repository)}`);
+  if (!response.ok) throw await responseError(response, 'The Focus configuration could not be read.');
+  const record = await response.json();
+  return { page: FocusPageSchema.parse(record.page), revision: String(record.revision) };
+}
+
+/** A converted file: the named Focus's file, where it was written or drafted. */
+export interface ConvertedFile {
+  focusId: string;
+  id: string;
+  path: string;
+}
+
+/** Local worktree: one call writes every file and deletes the Focus file, uncommitted, or writes nothing. */
+export async function convertLocally(repository: string): Promise<ConvertedFile[]> {
+  const { revision } = await readFocusFile(repository);
+  const response = await fetch('/api/focus-page/convert', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revision, repository }) });
+  if (!response.ok) throw await responseError(response, 'The named Focuses could not be converted.');
+  return (await response.json()).files;
+}
+
+export interface HostedConversion {
+  repository: DocumentRepository;
+  /** The old Focus file as this person sees it: this device's copy when it keeps one, else the repository's file. */
+  page: FocusPage;
+  /** The repository's notebooks, by key. */
+  notebooks: readonly { id: string; root: string; }[];
+  /** Every compilation of the workspace as listed: their paths and ids are taken. */
+  listCompilations: () => Promise<NoteListItem[]>;
+  /** Whether this browser holds a draft at `ref`, a new file included. */
+  hasDraft: (ref: NoteRef) => boolean;
+  /** Drafts a new file; a taken path fails. */
+  create: (notebookId: string, path: string, content: string, metadata: Record<string, unknown>) => Promise<unknown>;
+  /** Drops a draft this conversion staged. */
+  discard: (ref: NoteRef) => Promise<void> | void;
+}
+
+/**
+ * Online: every named Focus file staged as a draft, all or nothing (a draft that fails takes back the ones staged), then
+ * the Focus file's deletion drafted against the file as the repository holds it, and this device's copy dropped.
+ */
+export async function convertHosted({ repository, page, notebooks, listCompilations, hasDraft, create, discard }: HostedConversion): Promise<ConvertedFile[]> {
+  const ours = new Set(notebooks.map(notebook => notebook.id));
+  const listed = (await listCompilations()).filter(entry => ours.has(entry.notebookId));
+  const paths = new Set(listed.map(entry => entry.path));
+  const notebookOf = new Map(page.focuses.map(focus => [focus.id, focus.notebookId]));
+  const rootOf = new Map(notebooks.map(notebook => [notebook.id, notebook.root]));
+  const owner = (path: string) => [...rootOf].find(([, root]) => path.startsWith(`${root}/`))?.[0] ?? '';
+  let conversion;
+  try {
+    conversion = convertFocusPage({ page, notebooks, pathTaken: path => paths.has(path) || hasDraft({ notebookId: owner(path), path }), takenIds: listed.flatMap(entry => typeof entry.metadata.id === 'string' ? [entry.metadata.id] : []) });
+  } catch (error) {
+    throw error instanceof FocusConversionError ? new Error(error.message) : error;
+  }
+  const file = await readFocusFile(repository.id);
+  const staged: NoteRef[] = [];
+  try {
+    for (const converted of conversion.files) {
+      const notebookId = notebookOf.get(converted.focusId)!;
+      // The listing fields go with the draft, so the Focus menu lists it as a named Focus before it is committed.
+      await create(notebookId, converted.path, converted.text, { ...compilationFields(converted.text, converted.path).metadata, tags: [] });
+      staged.push({ notebookId, path: converted.path });
+    }
+  } catch (error) {
+    for (const ref of staged) await discard(ref);
+    throw error;
+  }
+  writeDocumentDraft(focusDeletionClient, repository, { page: null, base: file.page, revision: file.revision, id: crypto.randomUUID(), ancestors: [] });
+  localStorage.removeItem(deviceDocumentKey(focusDocumentClient, repository.id));
+  return conversion.files.map(converted => ({ focusId: converted.focusId, id: converted.file.id, path: converted.path }));
+}
+
+const CONVERTED_PAGE: FocusPage = Object.freeze({ version: 2, focuses: [] }) as FocusPage;
+/**
+ * The old Focus file as the app reads it once its online deletion waits in Changes: converted, so it lists no named
+ * Focus (their files do) and takes no write, until the commit deletes it or the deletion is discarded.
+ */
+export function convertedFocusFile<T extends { page: FocusPage; latest: () => FocusPage; writable: boolean; change: (...args: never[]) => boolean; }>(controller: T): T {
+  return { ...controller, page: CONVERTED_PAGE, latest: () => CONVERTED_PAGE, writable: false, change: () => false };
+}

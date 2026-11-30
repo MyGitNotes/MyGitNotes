@@ -4,6 +4,7 @@ import { announceWorkspaceFilesChanged } from './workspace-changes.js';
 import { useQueryClient } from '@tanstack/react-query';
 import type { RepositoryId } from '@mygitnotes/core/repository';
 import { useFocusPage } from './use-focus-page.js';
+import { convertedFocusFile, focusDeletionPending } from './old-focus-conversion.js';
 import { legacyBookmarkRecoveries } from './legacy-bookmark-recovery.js';
 import { useTranslation } from './i18n/index.js';
 import { adoptDeviceDrafts, pendingDocumentDrafts } from './use-workspace-document.js';
@@ -166,7 +167,9 @@ export function useWorkspaceSync(options: UseWorkspaceSyncOptions) {
   const refreshGitStatus = () => {
     void fetchGitStatus().then((result) => setGitStatus(result.status));
   };
-  const focus = useFocusPage(documentOwner, refreshGitStatus, remote, Boolean(config && sourceId));
+  const focusFile = useFocusPage(documentOwner, refreshGitStatus, remote, Boolean(config && sourceId));
+  // Online, once the old Focus file's deletion waits in Changes, its named Focuses are converted: their files list them.
+  const focus = remote && documentOwner && focusDeletionPending(documentOwner) ? convertedFocusFile(focusFile) : focusFile;
 
   const documents = [focus];
   /**

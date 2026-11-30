@@ -14,6 +14,12 @@ export interface FocusMenuEntry {
   readOnly: boolean;
 }
 
+/** 轉換舊的具名 Focus（N）: the repository's old named Focuses, converted in one click. */
+export interface OldFocusOffer {
+  count: number;
+  onConvert: () => void;
+}
+
 /** What the Focus menu offers for the Focus shown: each action, or nothing where it is not offered. */
 export interface FocusMenuActions {
   /** 命名…: the default Focus, where the notebook may be written. */

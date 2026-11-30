@@ -21,6 +21,9 @@ import { useWorkspaceNotes } from './app/useWorkspaceNotes.js';
 import { useBrowseRoute } from './app/useBrowseRoute.js';
 import { useBrowseFacets } from './app/useBrowseFacets.js';
 import { useFocusPanes } from './app/useFocusPanes.js';
+import { useOldFocusConversion } from './app/useOldFocusConversion.js';
+import { fetchGitStatus } from './lib/api.js';
+import { settleNoteQueries } from './lib/use-note-queries.js';
 import { useWorkspaceNavigation } from './app/useWorkspaceNavigation.js';
 import { useSourceReset } from './app/useSourceReset.js';
 import { useBrowseNotes } from './app/useBrowseNotes.js';
@@ -310,6 +313,24 @@ export const AppContent: React.FC = () => {
   const openQuickCard = (note: NoteListItem) => void (activeTab === 'notes' ? openFromBrowse(note) : handleOpenNote(note));
   // 轉換: 轉成合輯 from the Focus menu, 轉成 Focus from the 合輯 page's open compilation, each with 復原.
   const conversion = useWorkspaceConversion({ notebooks: config?.notebooks ?? NO_NOTEBOOKS, remote, actions: focusFileActions, readNoteForChange, updateDraft, invalidateNotes, setGitStatus, queryClient, flushEditors: () => editorRegistry.flushEditors(), navigate, noteFocus, query: browseNotes.baseQuery, facets: facetsQuery.facets, t });
+  // 轉換舊的具名 Focus: the open notebook's repository's old Focus file, asked about once per device and converted in one click.
+  const focusRepository = repositoryFor(selectedNotebookId);
+  const oldFocuses = useOldFocusConversion({
+    legacy: focusPage,
+    owner: focusRepository && !focusRepository.unavailable ? { id: focusRepository.id, alias: focusRepository.alias, ...(focusRepository.demo ? { demo: true } : {}) } : undefined,
+    remote,
+    notebooks: (config?.notebooks ?? NO_NOTEBOOKS).filter(notebook => sameRepository(notebook.id)),
+    actions: focusFileActions,
+    discard: ref => updateDraft(ref.notebookId, ref.path, null),
+    hasDraft: ref => Boolean(readDraft(ref.notebookId, ref.path)),
+    flushEditors: () => editorRegistry.flushEditors(),
+    notesPage: activeTab === 'notes',
+    after: async () => {
+      invalidateNotes();
+      await settleNoteQueries(queryClient);
+      if (!remote) setGitStatus((await fetchGitStatus()).status);
+    },
+  });
   const openCompilation = activeTab === 'compilations' ? compilationsQuery(location.search).compilation : null;
   const pageCommands = activeTab === 'compilations' ? [...focusCommands, toFocusCommand(conversion, openCompilation ? { notebookId: selectedNotebookId, path: openCompilation } : null, t)] : notesColumns ? [...focusCommands, ...browseColumnCommands(columns, t, board.placement === 'folded' ? 'list' : presentation)] : focusCommands;
   useAppCommands({ quickCard: { available: canWrite, open: quickCard.open }, t, setActiveTab: tab => void setActiveTab(tab), openFiles: () => void openFiles(), canCreateNote: canWrite, createNote: () => void createNote(), focusNoteSearch, noteEditorOpen, pageCommands });
@@ -318,7 +339,7 @@ export const AppContent: React.FC = () => {
   const focusMatches = useFocusSearch({ q: debouncedSearch, notebookId: selectedNotebookId, enabled: Boolean(noteFocus.layout) && !phone });
   const boardNotes = useBoardNoteCreation({ config, folders, foldersLoading, remote, canWriteNotebook, repositoryFor, readDraft, updateDraft, queryClient, queryScope, stageWorkingNote, revisionFor, invalidateNotes, setGitStatus, facets: facetsQuery.facets, t });
   const { compilationActions, createUntitled, createUntitledCompilation, renderCompilation } = useCompilations({ config, remote, folders, canWriteNotebook, repositoryFor, revisionFor, stageWorkingNote, setGitStatus, setActionError, invalidateNotes, facets: facetsQuery.facets, t, selectedNotebookId, folderRoot, setSelectedFolder, handleSaveNote, handleDeleteNote, createNote, handleOpenNote, openInFocus, flushEditors: () => editorRegistry.flushEditors(), boardNotes });
-  const { renderNotesPage, phoneFilterSheet } = useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, remote, loading, folders, foldersLoading, actionError, refreshWorkspace, refreshDocuments, staleNotice, readNoteForChange, notebookGroups, unavailableNotebooks, route, activeTab, selectedNotebookId, selectedNotebook, selectedFolder, folderRoot, showHidden, canWrite, canWriteFiles, filtersOpen, setFiltersOpen, navigation, facets: browseFacets, browse: browseNotes, sort, selection, tags: tagWorkspace, bulkToolbar, noteFocus, activeNotePath, columns, notesColumns, presentation, board, noteSearch, focusNoteSearch, notebookAppearance, handleOpenNote, openFromBrowse, handleDeleteNote, handleUpdateNoteStatus, noteMove, createNote, openFileManager, beforeFileChange, navigationDisabled: noteEditorOpen || isCommitOpen, setShortcutMode, phoneFocusMenu: phoneNotes && !notebookUnavailable ? <PhoneFocusMenu focus={noteFocus} onShow={key => void showFocus(key)} onDialog={setFocusDialog} /> : undefined, pullLatest: () => pullLatest({ remote, upstream: Boolean(gitStatus?.upstream), refreshWorkspace, invalidateNotes, refreshDocuments, onError: setActionError }) });
+  const { renderNotesPage, phoneFilterSheet } = useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, remote, loading, folders, foldersLoading, actionError, refreshWorkspace, refreshDocuments, staleNotice, readNoteForChange, notebookGroups, unavailableNotebooks, route, activeTab, selectedNotebookId, selectedNotebook, selectedFolder, folderRoot, showHidden, canWrite, canWriteFiles, filtersOpen, setFiltersOpen, navigation, facets: browseFacets, browse: browseNotes, sort, selection, tags: tagWorkspace, bulkToolbar, noteFocus, activeNotePath, columns, notesColumns, presentation, board, noteSearch, focusNoteSearch, notebookAppearance, handleOpenNote, openFromBrowse, handleDeleteNote, handleUpdateNoteStatus, noteMove, createNote, openFileManager, beforeFileChange, navigationDisabled: noteEditorOpen || isCommitOpen, setShortcutMode, phoneFocusMenu: phoneNotes && !notebookUnavailable ? <PhoneFocusMenu focus={noteFocus} onShow={key => void showFocus(key)} onDialog={setFocusDialog} oldFocuses={oldFocuses.offer} /> : undefined, pullLatest: () => pullLatest({ remote, upstream: Boolean(gitStatus?.upstream), refreshWorkspace, invalidateNotes, refreshDocuments, onError: setActionError }) });
 
   if (loading || loadError) return <ConnectionState loading={loading} error={loadError} onRetry={refreshWorkspace} />;
   if (route.legacyScreen) return <LegacyScreenRedirect laneId={route.legacyLane} notebooks={config?.notebooks || []} onMissing={setActionError} />;
@@ -326,7 +347,7 @@ export const AppContent: React.FC = () => {
   // The Notes page's Focus controls and New button sit in the header, which stays whatever the columns fold, so each is mounted once; the Focus
   // menu's dialogs are mounted beside the page's other dialogs.
   const notesActions = !notebookUnavailable && activeTab === 'notes' && !route.study && !phone;
-  const focusControls = notesActions ? <FocusControls splittable={focusCapacity === 'all'} focus={noteFocus} onShow={key => void showFocus(key)} onDialog={setFocusDialog} onReload={() => void focusPage.reload()} browseToggle={focusCapacity === 1 ? { showing: focusNarrowView === 'browse', onToggle: () => setFocusNarrowView(view => view === 'browse' ? 'focus' : 'browse') } : undefined} /> : undefined;
+  const focusControls = notesActions ? <FocusControls splittable={focusCapacity === 'all'} focus={noteFocus} oldFocuses={oldFocuses.offer} onShow={key => void showFocus(key)} onDialog={setFocusDialog} onReload={() => void focusPage.reload()} browseToggle={focusCapacity === 1 ? { showing: focusNarrowView === 'browse', onToggle: () => setFocusNarrowView(view => view === 'browse' ? 'focus' : 'browse') } : undefined} /> : undefined;
   // A read-only notebook shows neither the New button nor its menu.
   const newNote: NewNoteActions | undefined = notesActions && canWrite ? { onNewNote: () => void createNote(), onNewOutline: () => void createNote({ kind: 'outline' }), onNewCompilation: () => void createUntitledCompilation(), templates: [...notebookTemplates.templates.map(template => ({ id: template.id, title: template.name })), ...builtinNoteTemplates(t)], onManageTemplates: selectedNotebook ? templateManager.openTemplateManager : undefined, onNewFromTemplate: templateId => void createNote({ templateId }), onImportLegacy: legacyImportOffered(repositoryFor(selectedNotebookId)) ? legacyImport.openLegacyImport : undefined } : undefined;
   const refreshAfterSync = async () => {
@@ -397,6 +418,7 @@ export const AppContent: React.FC = () => {
         {phoneFilterSheet}
         {activeTab === 'notes' && <FocusMenuDialogs focus={noteFocus} dialog={focusDialog} onDialogChange={setFocusDialog} onShow={key => void showFocus(key)} convert={{ filter: conversion.filterAvailable, onSubmit: conversion.toCompilation }} />}
         {conversion.element}
+        {activeTab === 'notes' && oldFocuses.element}
         {addingToFocus && (
           <AddToFocusDialog
             focus={noteFocus}

@@ -11,7 +11,7 @@ import { LayoutIcon } from './FocusLayoutIcon.js';
 import { dropRefusal } from '../lib/focus-drop.js';
 import { SelectButtonGroup, SelectButtonPrimary, SelectButtonTrigger } from './SelectButton.js';
 import type { FocusMenuDialog } from './focus/FocusMenuDialogs.js';
-import { focusMenu, type FocusMenuEntry, requestFocusClear } from '../lib/focus-menu.js';
+import { focusMenu, type FocusMenuEntry, type OldFocusOffer, requestFocusClear } from '../lib/focus-menu.js';
 import type { FocusLayout } from '@mygitnotes/core/focus-page';
 
 /** The Notes page's Focus switcher and Layout menu (in the header, or in the toolbar left while the header is folded away), with naming, renaming, closing a named Focus, clearing and deleting (the dialogs are `FocusMenuDialogs`). */
@@ -26,7 +26,9 @@ export const FocusControls: React.FC<{
   browseToggle?: { showing: boolean; onToggle: () => void; };
   /** Whether the whole split tree is on screen (desktop), the only case a pane can be split. */
   splittable: boolean;
-}> = ({ focus, onShow, onDialog, onReload, browseToggle, splittable }) => {
+  /** 轉換舊的具名 Focus（N）: offered while the repository's old Focus file holds named Focuses and this person may convert them. */
+  oldFocuses?: OldFocusOffer;
+}> = ({ focus, onShow, onDialog, onReload, browseToggle, splittable, oldFocuses }) => {
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
   const menu = focusMenu(focus, query);
@@ -84,7 +86,7 @@ export const FocusControls: React.FC<{
                   <DropdownMenu.Item onSelect={onReload}>{t('focus.reload')}</DropdownMenu.Item>
                 </>
               )}
-              {focus.shown && <DropdownMenu.Separator />}
+              {(focus.shown || oldFocuses) && <DropdownMenu.Separator />}
               {menu.actions.name && <DropdownMenu.Item onSelect={() => onDialog({ kind: 'name' })}>{t('focus.name')}</DropdownMenu.Item>}
               {rename && (
                 <>
@@ -95,6 +97,7 @@ export const FocusControls: React.FC<{
               {menu.actions.convert && <DropdownMenu.Item onSelect={() => onDialog({ kind: 'convert' })}>{t('convert.toCompilation')}</DropdownMenu.Item>}
               {menu.actions.close && <DropdownMenu.Item onSelect={() => onShow(CURRENT_FOCUS)}>{t('focus.close')}</DropdownMenu.Item>}
               {menu.actions.clear && <DropdownMenu.Item onSelect={() => requestFocusClear(focus, () => onDialog({ kind: 'clear' }))}>{t('focus.clear')}</DropdownMenu.Item>}
+              {oldFocuses && <DropdownMenu.Item onSelect={oldFocuses.onConvert}>{t('focus.convertOld', { count: oldFocuses.count })}</DropdownMenu.Item>}
             </DropdownMenu.Content>
           </DropdownMenu.Portal>
         </DropdownMenu.Root>

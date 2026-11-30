@@ -133,7 +133,8 @@ export interface PendingDocument {
   /** Set when the stored draft cannot be read; such a draft can only be discarded. */
   error?: string;
 }
-const documentDiff = (file: string, base: unknown, page: unknown) => createUnifiedDiff(file, file, stringify(base), stringify(page));
+/** A draft's diff; a `null` page is the file's deletion (`focusDeletionClient`). */
+const documentDiff = (file: string, base: unknown, page: unknown) => createUnifiedDiff(file, file, stringify(base), page === null ? '' : stringify(page));
 
 /** Every stored document draft of the given repositories, whichever notebook is open. */
 export function pendingDocumentDrafts(clients: WorkspaceDocumentClient<unknown>[], repositories: DocumentRepository[]): PendingDocument[] {

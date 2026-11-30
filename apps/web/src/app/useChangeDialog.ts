@@ -37,7 +37,7 @@ export function useChangeDialog({ activeTab, agentSystemRef, remote, documents, 
     ? [
       ...Object.values(activeWorkingNotes).map(entry => ({ path: entry.note.path, repository: repositoryFor(entry.note.notebookId)?.id, kind: entry.blocked ? 'conflict' as const : entry.deleted ? 'deleted' as const : entry.base ? 'modified' as const : 'added' as const, tracked: Boolean(entry.base), revision: JSON.stringify(entry), available: canWriteNotebook(entry.note.notebookId) && !entry.blocked, staged: false, unstaged: true })),
       // Pending documents are listed only for repositories this requester may commit to.
-      ...pendingDocuments.map(document => ({ path: document.file, repository: document.repository, kind: 'modified' as const, tracked: true, revision: document.diff, available: !document.error && !documentError(document.repository, document.file), staged: false, unstaged: true })),
+      ...pendingDocuments.map(document => ({ path: document.file, repository: document.repository, kind: document.page === null ? 'deleted' as const : 'modified' as const, tracked: true, revision: document.diff, available: !document.error && !documentError(document.repository, document.file), staged: false, unstaged: true })),
     ]
     : undefined;
   /**
