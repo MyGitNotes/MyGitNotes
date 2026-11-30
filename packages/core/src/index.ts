@@ -6,6 +6,7 @@ export * from './screen-page.js';
 export * from './screen-migration.js';
 export * from './workspace-documents.js';
 export * from './focus-page.js';
+export * from './focus-conversion.js';
 export * from './bookmarks.js';
 export * from './bookmark-anchor.js';
 export * from './bookmark-query.js';
