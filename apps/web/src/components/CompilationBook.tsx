@@ -15,7 +15,7 @@ import { BookAgentContext, useSlotShown } from '../lib/pi-agent/book-target.js';
 import { useContentsColumn } from '../lib/contents-column.js';
 import { useCompilationEditingContext, useHeldNotes, useHeldOrder } from '../lib/compilation-editing.js';
 import { compilationRowItems, studyRowItems } from '../lib/compilation-content.js';
-import { dragChapters } from '../lib/compilation-drag.js';
+import { contentsDragItems } from '../lib/book-contents.js';
 import { useLaneNotes } from '../lib/compilation-queries.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { useScrollSpy } from '../lib/scroll-spy.js';
@@ -286,9 +286,7 @@ export function CompilationBook({ row, nesting, notebooks, assets, folders = [],
     observer.observe(book);
     return () => observer.disconnect();
   }, [drawer, book, ownContents]);
-  const grouped = row.kind === 'dynamic' && row.group === 'folder';
-  const dragChapter = dragChapters(items, grouped);
-  const dragItems = writable && !header.disabled && !dragDisabled && !row.study?.status ? new Map(itemChapters.flatMap(({ id, anchor, kind }) => (grouped && kind === 'heading') || editingEntry === anchor || editingEntry?.startsWith(`${anchor}/`) ? [] : [[anchor, { id, chapterId: dragChapter.get(id) }] as const])) : undefined;
+  const dragItems = contentsDragItems(row, items, chapters, writable && !header.disabled && !dragDisabled, editingEntry);
   const contents = { entries, dragItems, active, hasMore: laneNotes.hasMore, loadingMore: laneNotes.loadingMore, onLoadMore: laneNotes.loadMore };
   // The list's controls go with the contents: under the drawer's header, or over the contents beside the book.
   const listActions = { onStudyChange, onSort, onEditOrder, onEditFilter, onArrange, onAdd, onCreateInSource };

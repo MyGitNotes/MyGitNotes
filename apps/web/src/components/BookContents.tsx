@@ -4,6 +4,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities';
 import { AlertCircle } from 'lucide-react';
 import type { BookEntry } from '../lib/book-chapters.js';
+import type { ContentsDragItem } from '../lib/book-contents.js';
 import { moveShortcuts, moveStep, moveTarget, useCompilationMove, useKeptFocus } from '../lib/compilation-move.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { Button } from './Button.js';
@@ -21,11 +22,6 @@ export interface BookContentsProps {
   onJump: (anchor: string) => void;
   /** Whether the list ends with 「＋ 新增一節」; a whiteboard's list has no body to put a new section in. */
   addRow?: boolean;
-}
-
-interface ContentsDragItem {
-  id: string;
-  chapterId?: string;
 }
 
 /** A movable row and the plain rows it carries: a folder's note sections move with their folder. */
