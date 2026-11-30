@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { diff3Merge } from 'node-diff3';
 import { mergeCompilation, mergeNote } from './merge-note.js';
+
+vi.mock('node-diff3', async importOriginal => {
+  const actual = await importOriginal<typeof import('node-diff3')>();
+  return { ...actual, diff3Merge: vi.fn(actual.diff3Merge) };
+});
 const draft = (content: string, metadata: Record<string, unknown> = {}) => ({ content, metadata });
 describe('remote note reconciliation', () => {
   it('merges independent line and metadata edits, preserving CRLF', () => {
@@ -18,6 +24,17 @@ describe('remote note reconciliation', () => {
     expect(mergeNote(draft('base'), draft('same'), draft('same'))).toEqual({ conflict: false, draft: draft('same') });
     expect(mergeNote(draft('', { a: 1, b: 2 }), draft('', { b: 2 }), draft('', { a: 1, b: 3 }))).toEqual({ conflict: false, draft: draft('', { b: 3 }) });
     expect(mergeNote(draft('', { a: 1 }), draft('', {}), draft('', { a: 2 }))).toEqual({ conflict: true });
+  });
+  it('takes the side that changed without a line merge, which on a long note takes seconds', () => {
+    vi.mocked(diff3Merge).mockClear();
+    const long = 'a line\n'.repeat(5);
+    expect(mergeNote(draft(long), draft(long), draft(long, { title: 'remote' }))).toEqual({ conflict: false, draft: draft(long, { title: 'remote' }) });
+    expect(mergeNote(draft('base\n'), draft('local\n'), draft('base\n'))).toEqual({ conflict: false, draft: draft('local\n') });
+    expect(mergeNote(draft('base\n'), draft('base\n'), draft('remote\n'))).toEqual({ conflict: false, draft: draft('remote\n') });
+    expect(mergeNote(draft('base\n'), draft('same\n'), draft('same\n'))).toEqual({ conflict: false, draft: draft('same\n') });
+    expect(diff3Merge).not.toHaveBeenCalled();
+    expect(mergeNote(draft('one\ntwo\nthree\n'), draft('ONE\ntwo\nthree\n'), draft('one\ntwo\nTHREE\n'))).toEqual({ conflict: false, draft: draft('ONE\ntwo\nTHREE\n') });
+    expect(diff3Merge).toHaveBeenCalledTimes(1);
   });
 });
 

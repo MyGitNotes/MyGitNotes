@@ -8,6 +8,7 @@ import { clickSourceOffset } from '../lib/click-source.js';
 import { useCompilationEditingContext } from '../lib/compilation-editing.js';
 import { attachDoubleTap, DOUBLE_TAP_GAP_MS } from '../lib/double-tap.js';
 import { useInlineToolbar } from '../lib/inline-toolbar.js';
+import { useLaidOut } from '../lib/laid-out.js';
 import { scrollerOf, useNearViewport } from '../lib/near-viewport.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import type { NoteEditorSession } from './note-editor/types.js';
@@ -157,6 +158,7 @@ function EditorSlot({ slot, notebookId, path, title, layout, page = false, readi
   const key = noteRefKey({ notebookId, path });
   const [frame, setFrame] = useState<HTMLElement | null>(null);
   const [holder, setHolder] = useState<HTMLElement | null>(null);
+  const [readingView, setReadingView] = useState<HTMLElement | null>(null);
   const [session, setSession] = useState<NoteEditorSession | null>(null);
   const near = useNearViewport(frame);
   const asked = request?.slot === slot ? request : null;
@@ -200,11 +202,12 @@ function EditorSlot({ slot, notebookId, path, title, layout, page = false, readi
   }, [asked, ready, holder, frame, served, slot]);
   useFittedTextarea(holder, editor && layout === 'grow');
   useKeptScroll(frame, layout === 'grow');
+  useLaidOut(readingView, layout === 'grow');
 
   const actionsSlot = toolbar ? toolbar.bound === slot ? toolbar.target : null : undefined;
   const body = (
     <div className='compilation-inline-body' data-layout={layout}>
-      {!(editor && ready) && <div className='compilation-inline-reading'>{reading}</div>}
+      {!(editor && ready) && <div ref={setReadingView} className='compilation-inline-reading'>{reading}</div>}
       {editor && (
         <div ref={setHolder} className='compilation-inline-editor' role='group' aria-label={shown} data-layout={layout} data-pending={ready ? undefined : ''}>
           <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' continuous={!page} active={false} actionsSlot={actionsSlot} agentSection={agentSection} onSession={setSession} />
@@ -293,6 +296,7 @@ function ReadingSlot({ slot, notebookId, path, title, writable, layout, page = f
     return focusEditorWhenReady(frame, select === undefined ? { caret: caret.current } : { select });
   }, [editing, frame, select]);
   useFittedTextarea(frame, editing && layout === 'grow');
+  useLaidOut(readingView, layout === 'grow');
 
   // A touch reads: one tap opens zoom, a double tap edits where it landed, as a phone's note does (the first tap's zoom waits to see).
   useEffect(() => {

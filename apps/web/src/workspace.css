@@ -711,6 +711,9 @@
 .compilation-edit-done > svg { width: 13px; height: 13px; }
 .compilation-inline-body { position: relative; min-width: 0; }
 .compilation-inline-reading { min-width: 0; }
+/* A Book section's note as it reads, once laid out (`useLaidOut`), skips its layout and painting while far from view and keeps its height. */
+.compilation-inline-body[data-layout='grow'] > .compilation-inline-reading { contain-intrinsic-block-size: auto none; }
+.compilation-inline-body[data-layout='grow'] > .compilation-inline-reading[data-laid-out] { content-visibility: auto; }
 .compilation-inline-editor { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 /* An editor that is still building its note lies hidden over the note as it reads, which keeps the slot's height until it is ready. */
 .compilation-inline-body:has(> .compilation-inline-editor[data-pending]) { overflow: hidden; }
