@@ -28,6 +28,7 @@ import { type AssetStorage, envAssetStorage } from './asset-storage.js';
 import { createLocalR2AssetHandler, createR2AssetHandler, type NoteReader } from './r2-assets.js';
 import { createR2ManagerRouter } from './r2-manager.js';
 import { createFileManagerRouter } from './file-manager.js';
+import { createPackageDependenciesRouter } from './package-dependencies.js';
 import { createGistRouter, gistConfirmations, gistSite, gistToken, noteGist, publishCommittedGists, repositoryMarkers } from './gists.js';
 import { isLoopbackHttpOrigin, type PiAgent } from './pi-agent.js';
 import { externalPiAgent, externalPiEnvironment } from './pi-external-agent.js';
@@ -232,6 +233,7 @@ export function createApp(base: string, overrides: Partial<AppServices> = {}): e
   app.use('/api/workspace/members', createWorkspaceMembersRouter(configSource, assetStorage, identity, { repositoryChoice: visitorChoice, onChange: async (settings, request) => piAgent?.membershipChanged?.(visibleMembers(settings).map(member => member.ref.id), request), ...(services.defer ? { defer: services.defer } : {}) }));
   app.use(['/api', '/raw-assets', '/r2-assets', ...(liveNotes ? ['/live'] : [])], requestWorkspace(identity, configSource, cache, services.editionSources, liveNotes));
   app.use(createFileManagerRouter());
+  app.use(createPackageDependenciesRouter({ mdxComponents }));
   app.use(createR2ManagerRouter(assetStorage, local ? r2Cache(r2CacheRoot(base)) : undefined));
   app.use('/api/study', createStudyRouter());
   app.use('/api/focus-page', createWorkspaceDocumentRouter(FOCUS_DOCUMENT));

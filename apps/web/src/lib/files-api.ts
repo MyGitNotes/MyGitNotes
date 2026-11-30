@@ -59,6 +59,10 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 }
 export const fetchFiles = (notebookId: string) => request<FileListing>('/api/files?' + query(notebookId));
 export const readFile = (notebookId: string, path: string) => request<FileRead>('/api/files/read?' + query(notebookId, path));
+/** One package.json above a component file: its dependency maps, or why it gave none; the server answers no other field. */
+export type PackageJsonEntry = { path: string; dependencies?: Record<string, string>; peerDependencies?: Record<string, string>; devDependencies?: Record<string, string>; } | { path: string; error: string; };
+/** The package.json files from a component file's folder up to the repository root, nearest first; only where MDX components run. */
+export const readPackageDependencies = (notebookId: string, path: string) => request<{ packages: PackageJsonEntry[]; }>('/api/files/package-dependencies?' + query(notebookId, path));
 export const rawFileUrl = (notebookId: string, path: string) => '/api/files/raw?' + query(notebookId, path);
 /**
  * Runs `command`; a revision the caller read must still be current, and a move needs none, since it is planned from the

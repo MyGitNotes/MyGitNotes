@@ -268,16 +268,16 @@ describe('mountComponentFrame', () => {
     }
   });
 
-  it('links the compiled component against package.json through the notebook-scoped reader, and sends its stylesheets', async () => {
+  it("links the compiled component against the package versions the server reads for the component's file, and sends its stylesheets", async () => {
     const [placeholder] = placeholders();
-    const readPackageJson = vi.fn(async (): Promise<ComponentSource> => ({ content: '{}', hash: 'p' }));
-    const link = vi.fn(async (code: string, file: string, read: (path: string) => Promise<ComponentSource>) => {
-      await read('notes/package.json');
+    const readDependencies = vi.fn(async () => ({ packages: [] }));
+    const link = vi.fn(async (code: string, file: string, read: () => Promise<unknown>) => {
+      await read();
       return { code: `LINKED ${code} ${file}`, stylesheets: ['https://esm.sh/logic-atlas@0.27.0/ground/style.css'] };
     });
-    mount(placeholder, { readPackageJson, compile: async () => ({ ...(await compile!()), linkComponent: link }) });
+    mount(placeholder, { readDependencies, compile: async () => ({ ...(await compile!()), linkComponent: link }) });
     const iframe = await frameOf(placeholder);
-    expect(readPackageJson).toHaveBeenCalledWith('nb', 'notes/package.json', 'r1');
+    expect(readDependencies).toHaveBeenCalledWith('nb', 'notes/components/Chart.tsx', 'r1');
     const post = vi.spyOn(iframe.contentWindow!, 'postMessage');
     fromFrame(iframe, { type: 'ready' });
     expect(post.mock.calls[0][0]).toMatchObject({ type: 'init', component: 'LINKED COMPONENT notes/components/Chart.tsx', stylesheets: ['https://esm.sh/logic-atlas@0.27.0/ground/style.css'] });
@@ -285,7 +285,7 @@ describe('mountComponentFrame', () => {
 
   it('names the package and the package.json an npm import could not be found in, before any frame is made', async () => {
     const failing = (failure: Awaited<ReturnType<typeof linkComponent>> | Record<string, unknown>): Partial<ComponentFrameOptions> => ({ compile: async () => ({ ...(await compile!()), linkComponent: async () => failure as never }) });
-    const cases: [Partial<ComponentFrameOptions>, string][] = [[failing({ error: 'npm-missing', package: 'recharts', packageJson: 'notes/package.json' }), 'mdxComponent.error.npmMissing {"package":"recharts","packageJson":"notes/package.json"}'], [failing({ error: 'npm-none', package: 'recharts', searched: ['notes/components/package.json', 'notes/package.json'], outside: true }), 'mdxComponent.error.npmNone {"package":"recharts","searched":"notes/components/package.json, notes/package.json"}\nmdxComponent.error.npmOutside'], [failing({ error: 'npm-none', package: 'recharts', searched: ['package.json'], outside: false }), 'mdxComponent.error.npmNone {"package":"recharts","searched":"package.json"}'], [failing({ error: 'npm-spec', package: 'w', spec: 'workspace:*', packageJson: 'notes/package.json' }), 'mdxComponent.error.npmSpec {"package":"w","spec":"workspace:*","packageJson":"notes/package.json"}'], [failing({ error: 'package-json', packageJson: 'notes/package.json', message: 'Unexpected end' }), 'mdxComponent.error.packageJson {"packageJson":"notes/package.json","message":"Unexpected end"}'], [failing({ error: 'imports', specifiers: ['./a.tsx'] }), 'mdxComponent.error.imports {"specifiers":"./a.tsx"}']];
+    const cases: [Partial<ComponentFrameOptions>, string][] = [[failing({ error: 'npm-missing', package: 'recharts', packageJson: 'notes/package.json' }), 'mdxComponent.error.npmMissing {"package":"recharts","packageJson":"notes/package.json"}'], [failing({ error: 'npm-none', package: 'recharts', searched: ['notes/components/package.json', 'notes/package.json', 'package.json'] }), 'mdxComponent.error.npmNone {"package":"recharts","searched":"notes/components/package.json, notes/package.json, package.json"}'], [failing({ error: 'npm-spec', package: 'w', spec: 'workspace:*', packageJson: 'notes/package.json' }), 'mdxComponent.error.npmSpec {"package":"w","spec":"workspace:*","packageJson":"notes/package.json"}'], [failing({ error: 'package-json', packageJson: 'notes/package.json' }), 'mdxComponent.error.packageJson {"packageJson":"notes/package.json"}'], [failing({ error: 'npm-read', message: 'HTTP 500' }), 'mdxComponent.error.npmRead {"message":"HTTP 500"}'], [failing({ error: 'imports', specifiers: ['./a.tsx'] }), 'mdxComponent.error.imports {"specifiers":"./a.tsx"}']];
     for (const [options, message] of cases) {
       const [placeholder] = placeholders();
       mount(placeholder, options);

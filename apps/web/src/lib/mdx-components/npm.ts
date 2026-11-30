@@ -1,22 +1,26 @@
 /**
  * npm packages in a component file. A bare specifier (`recharts`, `logic-atlas/ground`, `@scope/pkg/sub`) loads from esm.sh at the
- * version the nearest package.json gives it, read through the notebook-scoped route; a CSS import becomes a stylesheet the frame links.
- * Loaded lazily with the compiler.
+ * version the nearest package.json gives it, from the component's folder up to the repository root, as the server reads it
+ * (`/api/files/package-dependencies`, dependency maps only); a CSS import becomes a stylesheet the frame links. Loaded lazily with the
+ * compiler.
  */
 import { init, parse } from 'es-module-lexer';
+import type { PackageJsonEntry } from '../files-api.js';
 import { FRAME_REACT_IMPORTS } from './protocol.js';
-import type { ComponentSource } from './source.js';
+import type { PackageDependencies } from './source.js';
+
+export type { PackageJsonEntry };
 
 /** Where esm.sh serves a package; React stays external, so the frame's one React serves the package too. */
 const ESM_SH = 'https://esm.sh/';
 const EXTERNAL = '?external=react,react-dom';
 const DEPENDENCY_FIELDS = ['dependencies', 'peerDependencies', 'devDependencies'] as const;
 
-/** Reads one package.json, by repository-relative path, through the notebook-scoped route. */
-export type ReadPackageJson = (path: string) => Promise<ComponentSource>;
+/** Reads the package versions of the component being linked: the server's answer for its file. */
+export type ReadDependencies = () => Promise<PackageDependencies>;
 
-/** Why an npm import has no URL: no entry in the nearest package.json, no package.json up to where reading stopped, a version esm.sh cannot load, or a package.json that is not JSON. */
-export type NpmFailure = { error: 'npm-missing'; package: string; packageJson: string; } | { error: 'npm-none'; package: string; searched: string[]; outside: boolean; } | { error: 'npm-spec'; package: string; spec: string; packageJson: string; } | { error: 'package-json'; packageJson: string; message: string; };
+/** Why an npm import has no URL: no entry in the nearest package.json, no package.json up to the repository root, a version esm.sh cannot load, a nearest package.json that gave no maps, or no answer from the server. */
+export type NpmFailure = { error: 'npm-missing'; package: string; packageJson: string; } | { error: 'npm-none'; package: string; searched: string[]; } | { error: 'npm-spec'; package: string; spec: string; packageJson: string; } | { error: 'package-json'; packageJson: string; } | { error: 'npm-read'; message: string; };
 
 /** A component module ready for a frame: every import React or an `https://` URL, and the stylesheets its CSS imports name. */
 export interface LinkedComponent {
@@ -59,64 +63,45 @@ function registrySpec(name: string, spec: string): { name: string; version: stri
   return { name, version: spec };
 }
 
-/** The dependency spec `json` gives `name`: `dependencies`, then `peerDependencies`, then `devDependencies`. */
-function dependencySpec(json: unknown, name: string): string | undefined {
+/** The dependency spec `entry` gives `name`: `dependencies`, then `peerDependencies`, then `devDependencies`. */
+function dependencySpec(entry: PackageJsonEntry, name: string): string | undefined {
   for (const field of DEPENDENCY_FIELDS) {
-    const map = (json as Record<string, unknown> | null)?.[field];
-    const spec = map && typeof map === 'object' ? (map as Record<string, unknown>)[name] : undefined;
+    const spec = (entry as Partial<Record<(typeof DEPENDENCY_FIELDS)[number], Record<string, unknown>>>)[field]?.[name];
     if (typeof spec === 'string') return spec;
   }
   return undefined;
 }
 
 /**
- * The esm.sh URL of the bare `specifier` imported by the component `file`: the version comes from the nearest package.json that `read`
- * can read, walking up from the file's folder; one the notebook-scoped route refuses ends the walk. A range or tag passes through as
- * written. A stylesheet's URL is the raw file; a module's keeps React external.
+ * The esm.sh URL of the bare `specifier` imported by the component `file`, from `packages`, the package.json files the server found
+ * above it: the nearest one decides, by its path, whatever order they come in. A range or tag passes through as written. A
+ * stylesheet's URL is the raw file; a module's keeps React external.
  */
-export async function resolveNpm(specifier: string, file: string, read: ReadPackageJson): Promise<{ url: string; } | NpmFailure> {
+export function resolveNpm(specifier: string, file: string, packages: readonly PackageJsonEntry[]): { url: string; } | NpmFailure {
+  const searched = packageJsonPaths(file);
   const parsed = npmSpecifier(specifier);
-  if (!parsed) return { error: 'npm-none', package: specifier, searched: [], outside: false };
-  const searched: string[] = [];
-  for (const packageJson of packageJsonPaths(file)) {
-    const source = await read(packageJson);
-    if ('error' in source) {
-      if (source.error === 'outside-notebook') return { error: 'npm-none', package: parsed.name, searched, outside: true };
-      searched.push(packageJson);
-      if (source.error === 'unreadable') return { error: 'package-json', packageJson, message: source.message };
-      continue;
-    }
-    let json: unknown;
-    try {
-      json = JSON.parse(source.content);
-    } catch (error) {
-      return { error: 'package-json', packageJson, message: error instanceof Error ? error.message : String(error) };
-    }
-    const spec = dependencySpec(json, parsed.name);
-    if (spec === undefined) return { error: 'npm-missing', package: parsed.name, packageJson };
-    const target = registrySpec(parsed.name, spec);
-    if (!target) return { error: 'npm-spec', package: parsed.name, spec, packageJson };
-    const version = encodeURIComponent(target.version).replace(/%5E/gi, '^');
-    return { url: `${ESM_SH}${target.name}@${version}${parsed.subpath}${isCss(parsed.subpath) ? '' : EXTERNAL}` };
-  }
-  return { error: 'npm-none', package: parsed.name, searched, outside: false };
+  if (!parsed) return { error: 'npm-none', package: specifier, searched };
+  const nearest = searched.map(path => packages.find(entry => entry.path === path)).find(entry => entry !== undefined);
+  if (!nearest) return { error: 'npm-none', package: parsed.name, searched };
+  if ('error' in nearest) return { error: 'package-json', packageJson: nearest.path };
+  const spec = dependencySpec(nearest, parsed.name);
+  if (spec === undefined) return { error: 'npm-missing', package: parsed.name, packageJson: nearest.path };
+  const target = registrySpec(parsed.name, spec);
+  if (!target) return { error: 'npm-spec', package: parsed.name, spec, packageJson: nearest.path };
+  const version = encodeURIComponent(target.version).replace(/%5E/gi, '^');
+  return { url: `${ESM_SH}${target.name}@${version}${parsed.subpath}${isCss(parsed.subpath) ? '' : EXTERNAL}` };
 }
 
 /**
  * `code`, a compiled component module of `file`, linked for a frame: each npm import points at its esm.sh URL, and each side-effect CSS
  * import, bare or by URL, leaves the module as a stylesheet. React's own imports and other `https://` URLs stay. A relative, `http:` or
  * `node:` import, or a CSS import with bindings, is the `imports` failure listing each; otherwise the first npm failure is the answer.
- * Each package.json is read once per link.
+ * The package versions are read once, and only when an npm package is imported.
  */
-export async function linkComponent(code: string, file: string, read: ReadPackageJson): Promise<LinkResult> {
+export async function linkComponent(code: string, file: string, read: ReadDependencies): Promise<LinkResult> {
   await init;
   const [imports] = parse(code);
-  const reads = new Map<string, Promise<ComponentSource>>();
-  const readOnce: ReadPackageJson = path => {
-    let source = reads.get(path);
-    if (!source) reads.set(path, source = read(path));
-    return source;
-  };
+  let answer: Promise<PackageDependencies> | undefined;
   const forbidden: string[] = [];
   const stylesheets: string[] = [];
   const edits: { from: number; to: number; text: string; }[] = [];
@@ -140,7 +125,8 @@ export async function linkComponent(code: string, file: string, read: ReadPackag
     }
     let target = specifier;
     if (!url) {
-      const resolved = await resolveNpm(specifier, file, readOnce);
+      const versions = await (answer ??= read());
+      const resolved: { url: string; } | NpmFailure = 'error' in versions ? { error: 'npm-read', message: versions.message } : resolveNpm(specifier, file, versions.packages);
       if ('error' in resolved) {
         failure ??= resolved;
         continue;

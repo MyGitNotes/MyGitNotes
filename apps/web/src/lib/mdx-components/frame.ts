@@ -8,10 +8,10 @@ import { translateNow } from '../i18n/context.js';
 import type { TranslationKey } from '../i18n/en.js';
 import { mdxComponentsOn, mdxComponentsRevision } from './availability.js';
 import type { CompileFailure, CompileResult } from './compile.js';
-import type { LinkResult, NpmFailure, ReadPackageJson } from './npm.js';
+import type { LinkResult, NpmFailure, ReadDependencies } from './npm.js';
 import { type ComponentPlaceholder, readPlaceholder } from './placeholder.js';
 import type { FrameMessage, FrameTheme, InitMessage, ParentMessage } from './protocol.js';
-import { type ComponentSource, componentSource, forgetComponentSource, forgetPackageJsonSources, packageJsonSource } from './source.js';
+import { type ComponentSource, componentSource, forgetComponentSource, forgetPackageDependencies, type PackageDependencies, packageDependencies } from './source.js';
 
 declare const __MDX_FRAME_RUNTIME__: string | undefined;
 
@@ -116,9 +116,9 @@ export interface ComponentFrameOptions {
   translate?: Translate;
   timeoutMs?: number;
   readSource?: (notebookId: string, file: string, revision: string) => Promise<ComponentSource>;
-  /** Reads a package.json for the component's npm imports, through the same notebook-scoped route as the component file. */
-  readPackageJson?: (notebookId: string, file: string, revision: string) => Promise<ComponentSource>;
-  compile?: () => Promise<{ compileComponent: (notebookId: string, file: string, source: { content: string; hash: string; }) => Promise<CompileResult>; compileInstance: (openTag: string, name: string, exported: string) => Promise<CompileResult>; linkComponent: (code: string, file: string, read: ReadPackageJson) => Promise<LinkResult>; }>;
+  /** Reads the package versions above the component file for its npm imports, for a reader of the notebook. */
+  readDependencies?: (notebookId: string, file: string, revision: string) => Promise<PackageDependencies>;
+  compile?: () => Promise<{ compileComponent: (notebookId: string, file: string, source: { content: string; hash: string; }) => Promise<CompileResult>; compileInstance: (openTag: string, name: string, exported: string) => Promise<CompileResult>; linkComponent: (code: string, file: string, read: ReadDependencies) => Promise<LinkResult>; }>;
   runtime?: () => Promise<string>;
 }
 
@@ -136,9 +136,10 @@ interface FrameError {
 
 function compileMessage(failure: CompileFailure | NpmFailure, translate: Translate): string {
   if (failure.error === 'npm-missing') return translate('mdxComponent.error.npmMissing', { package: failure.package, packageJson: failure.packageJson });
-  if (failure.error === 'npm-none') return [translate('mdxComponent.error.npmNone', { package: failure.package, searched: failure.searched.join(', ') }), failure.outside ? translate('mdxComponent.error.npmOutside') : ''].filter(Boolean).join('\n');
+  if (failure.error === 'npm-none') return translate('mdxComponent.error.npmNone', { package: failure.package, searched: failure.searched.join(', ') });
   if (failure.error === 'npm-spec') return translate('mdxComponent.error.npmSpec', { package: failure.package, spec: failure.spec, packageJson: failure.packageJson });
-  if (failure.error === 'package-json') return translate('mdxComponent.error.packageJson', { packageJson: failure.packageJson, message: failure.message });
+  if (failure.error === 'package-json') return translate('mdxComponent.error.packageJson', { packageJson: failure.packageJson });
+  if (failure.error === 'npm-read') return translate('mdxComponent.error.npmRead', { message: failure.message });
   if (failure.error === 'imports') return translate('mdxComponent.error.imports', { specifiers: failure.specifiers.join(', ') });
   if (failure.error === 'tag') return translate('mdxComponent.error.tag');
   return translate('mdxComponent.error.compile', { message: failure.message });
@@ -174,7 +175,7 @@ export function mountComponentFrame(placeholder: HTMLElement, options: Component
   if (!mdxComponentsOn()) return { reload() {}, destroy() {} };
   const translate = options.translate ?? translateNow;
   const readSource = options.readSource ?? componentSource;
-  const readPackageJson = options.readPackageJson ?? packageJsonSource;
+  const readDependencies = options.readDependencies ?? packageDependencies;
   const compile = options.compile ?? (() => Promise.all([import('./compile.js'), import('./npm.js')]).then(([compiler, npm]) => ({ ...compiler, linkComponent: npm.linkComponent })));
   const runtime = options.runtime ?? loadFrameRuntime;
   const timeoutMs = options.timeoutMs ?? FRAME_TIMEOUT_MS;
@@ -315,7 +316,7 @@ export function mountComponentFrame(placeholder: HTMLElement, options: Component
       if ('error' in component) return showError(block, { message: compileMessage(component, translate) });
       if ('error' in instance) return showError(block, { message: compileMessage(instance, translate) });
       const revision = mdxComponentsRevision();
-      const linked = await linkComponent(component.code, block.file, path => readPackageJson(options.notebookId, path, revision));
+      const linked = await linkComponent(component.code, block.file, () => readDependencies(options.notebookId, block.file, revision));
       if (stale()) return;
       if ('error' in linked) return showError(block, { message: compileMessage(linked, translate) });
       let runtimeCode: string;
@@ -335,8 +336,10 @@ export function mountComponentFrame(placeholder: HTMLElement, options: Component
   const frame: ComponentFrame = {
     reload() {
       const block = readPlaceholder(placeholder);
-      if (!('error' in block)) forgetComponentSource(options.notebookId, block.file);
-      forgetPackageJsonSources(options.notebookId);
+      if (!('error' in block)) {
+        forgetComponentSource(options.notebookId, block.file);
+        forgetPackageDependencies(options.notebookId, block.file);
+      }
       void run();
     },
     destroy() {

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api.js';
 import type { FileRead } from '../files-api.js';
-import { componentSource, forgetComponentSources, packageJsonSource, type ReadComponentFile } from './source.js';
+import { componentSource, forgetComponentSources, packageDependencies, type ReadComponentFile, type ReadPackageDependencies } from './source.js';
 
 const answer = (path: string, content: string | null, hash = 'h1'): FileRead => ({ path, content, hash, revision: 'r' });
 
@@ -38,15 +38,24 @@ describe('componentSource', () => {
   });
 });
 
-describe('packageJsonSource', () => {
-  it('reads only a package.json path without . or .. segments, through the notebook-scoped route, and keeps it until the revision changes', async () => {
-    const read = vi.fn<ReadComponentFile>(async (_notebook, path) => answer(path, '{}'));
-    for (const file of ['../package.json', 'notes/../package.json', '/package.json', 'notes/a.json', 'notes/package.json5', 'notes\\package.json']) expect(await packageJsonSource('nb', file, 'r', read)).toEqual({ error: 'outside-notebook' });
-    expect(read).not.toHaveBeenCalled();
-    expect(await packageJsonSource('nb', 'notes/package.json', 'r', read)).toEqual({ content: '{}', hash: 'h1' });
-    expect(await packageJsonSource('nb', 'package.json', 'r', read)).toEqual({ content: '{}', hash: 'h1' });
-    await packageJsonSource('nb', 'notes/package.json', 'r', read);
-    expect(read).toHaveBeenCalledTimes(2);
-    expect(await packageJsonSource('nb', 'notes/x/package.json', 'r', async () => Promise.reject(new ApiError('no', 403)))).toEqual({ error: 'outside-notebook' });
+describe('packageDependencies', () => {
+  it('asks the server for the dependency maps above a component file only, and keeps the answer until the revision changes', async () => {
+    const fetch = vi.fn<ReadPackageDependencies>(async () => ({ packages: [{ path: 'package.json', dependencies: { a: '1' } }] }));
+    for (const file of ['../a.tsx', 'notes/../a.tsx', 'notes/package.json', '']) expect(await packageDependencies('nb', file, 'r', fetch)).toMatchObject({ error: 'unreadable' });
+    expect(await packageDependencies('', 'notes/A.tsx', 'r', fetch)).toMatchObject({ error: 'unreadable' });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await packageDependencies('nb', 'notes/A.tsx', 'r', fetch)).toEqual({ packages: [{ path: 'package.json', dependencies: { a: '1' } }] });
+    await packageDependencies('nb', 'notes/A.tsx', 'r', fetch);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith('nb', 'notes/A.tsx');
+    await packageDependencies('nb', 'notes/A.tsx', 'r2', fetch);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('says a refused or failed answer, and asks again next time', async () => {
+    const refuse = vi.fn<ReadPackageDependencies>(async () => Promise.reject(new ApiError('Path is outside this notebook.', 403)));
+    expect(await packageDependencies('nb', 'notes/B.tsx', 'r', refuse)).toEqual({ error: 'unreadable', message: 'Path is outside this notebook.' });
+    await packageDependencies('nb', 'notes/B.tsx', 'r', refuse);
+    expect(refuse).toHaveBeenCalledTimes(2);
   });
 });
