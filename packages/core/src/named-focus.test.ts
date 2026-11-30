@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compilationFile, type CompilationRow, compilationRow, parseCompilation, serializeCompilation } from './compilation.js';
 import type { FocusLayout } from './focus-page.js';
-import { compilationToFocus, fitFocusItems, focusFromPanes, focusToCompilation, isNamedFocus, NamedFocusError, toFocusRefusal } from './named-focus.js';
+import { compilationToFocus, fitFocusItems, focusFromPanes, focusToCompilation, isNamedFocus, NamedFocusError, namedFocusPanes, toFocusRefusal, withFocusPanes } from './named-focus.js';
 
 type Custom = Extract<CompilationRow, { kind: 'custom'; }>;
 const nb = 'r~nb';
@@ -64,6 +64,44 @@ describe('focusFromPanes', () => {
     expect(raw).toContain('focus:\n  root: { kind: pane, id: p1, tabs: [{ item: n1 }] }\n');
     expect(parseCompilation(raw)).toMatchObject({ items, focus });
     expect(focusFromPanes({ root: { kind: 'pane', id: 'p1', tabs: [] } })).toEqual({ items: [], focus: { root: { kind: 'pane', id: 'p1', tabs: [] } } });
+  });
+});
+
+describe('the panes the Notes page edits', () => {
+  const tabs = (...paths: string[]) => paths.map(path => ({ kind: 'note' as const, path }));
+  const notebookOf = (path: string) => path.startsWith('notes/other/') ? 'r~other' : nb;
+
+  it('name each tab by its note’s path: an item tab its item’s, a hand-written path tab as written, node ids and sizes kept', () => {
+    const row = named([heading, note('n1'), note('n2')], { root: { kind: 'split', id: 's1', orientation: 'horizontal', children: [{ ...pane('p1', { item: 'n2' }, { path: 'notes/nb/loose.md' }), size: 40 }, { ...pane('p2', { item: 'n1' }), size: 60 }] } });
+    expect(namedFocusPanes(row)).toEqual({ root: { kind: 'split', id: 's1', orientation: 'horizontal', children: [{ kind: 'pane', id: 'p1', size: 40, tabs: tabs('notes/nb/n2.md', 'notes/nb/loose.md') }, { kind: 'pane', id: 'p2', size: 60, tabs: tabs('notes/nb/n1.md') }] } });
+  });
+  it('show a file without a stored tree as one pane of its note items, as 轉成 Focus would, so the first write keeps them', () => {
+    expect(namedFocusPanes(named([heading, note('n1'), inner, folder]))).toEqual({ root: { kind: 'pane', id: 'p1', tabs: tabs('notes/nb/n1.md', 'notes/nb/inner.compilation.yml') } });
+  });
+  it('turn a hand-written path tab into an item tab on the next write: the note item at its path, or a new one', () => {
+    const row = named([heading, note('n1'), note('n2')], { root: pane('p1', { item: 'n1' }, { path: 'notes/nb/n2.md' }, { path: 'notes/nb/loose.md' }) });
+    const next = withFocusPanes(row, namedFocusPanes(row), notebookOf);
+    expect(next.focus).toEqual({ root: pane('p1', { item: 'n1' }, { item: 'n2' }, { item: 'n3' }) });
+    expect(next.items).toEqual([heading, note('n1'), note('n2'), note('n3', 'notes/nb/loose.md')]);
+    expect(serializeCompilation(compilationFile(next))).toContain('tabs: [{ item: n1 }, { item: n2 }, { item: n3 }]');
+  });
+  it('add a note opened into it as its last item with an item tab, from any notebook, and drop the note item whose last tab closed', () => {
+    const row = named([note('n1'), heading, note('n2')], { root: pane('p1', { item: 'n1' }, { item: 'n2' }) });
+    const opened = withFocusPanes(row, { root: { kind: 'pane', id: 'p1', tabs: tabs('notes/nb/n1.md', 'notes/nb/n2.md', 'notes/other/far.md') } }, notebookOf);
+    expect(opened.items.at(-1)).toEqual({ id: 'n3', kind: 'note', notebookId: 'r~other', path: 'notes/other/far.md' });
+    expect(opened.focus).toEqual({ root: pane('p1', { item: 'n1' }, { item: 'n2' }, { item: 'n3' }) });
+    const closed = withFocusPanes(opened, { root: { kind: 'pane', id: 'p1', tabs: tabs('notes/nb/n2.md', 'notes/other/far.md') } }, notebookOf);
+    expect(compilationFile(closed).items?.map(item => item.id)).toEqual(['h1', 'n2', 'n3']);
+  });
+  it('give a note open in two panes one item, and a new item the first free n<k> id', () => {
+    const row = named([note('n1'), note('n3')], { root: pane('p1', { item: 'n1' }, { item: 'n3' }) });
+    const next = withFocusPanes(row, { root: { kind: 'split', id: 's1', orientation: 'vertical', children: [{ kind: 'pane', id: 'p1', tabs: tabs('notes/nb/new.md', 'notes/nb/n1.md') }, { kind: 'pane', id: 'p2', tabs: tabs('notes/nb/new.md', 'notes/nb/n3.md') }] } }, notebookOf);
+    expect(next.items.map(item => item.id)).toEqual(['n1', 'n3', 'n2']);
+    expect(next.focus).toEqual({ root: { kind: 'split', id: 's1', orientation: 'vertical', children: [pane('p1', { item: 'n2' }, { item: 'n1' }), pane('p2', { item: 'n2' }, { item: 'n3' })] } });
+  });
+  it('keep the same row when the panes name what the file names', () => {
+    const row = named([note('n1'), heading], { root: pane('p1', { item: 'n1' }) });
+    expect(withFocusPanes(row, namedFocusPanes(row), notebookOf)).toEqual(row);
   });
 });
 

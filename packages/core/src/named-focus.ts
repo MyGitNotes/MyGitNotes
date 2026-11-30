@@ -51,6 +51,58 @@ export function fitFocusItems<T extends { id: string; kind: string; path?: strin
   return kept.length === items.length ? items : kept;
 }
 
+/** A Focus tab of the Notes page: a note (a compilation too) by its repository path. */
+type NoteTab = { kind: 'note'; path: string; };
+
+/** The tree with each tab replaced by `tab`'s answer; node ids, sizes and orientations kept. */
+function retab<From, To>(node: FocusTreeNode<From>, tab: (value: From) => To): FocusTreeNode<To> {
+  const size = node.size === undefined ? {} : { size: node.size };
+  return node.kind === 'pane' ? { kind: 'pane', id: node.id, ...size, tabs: node.tabs.map(tab) } : { kind: 'split', id: node.id, ...size, orientation: node.orientation, children: node.children.map(child => retab(child, tab)) };
+}
+
+/**
+ * A named Focus's panes as the Notes page shows and edits them: each tab names its note by path, an `{ item }` tab its
+ * note item's, a hand-written `{ path }` tab as written. Without a stored tree it is one pane of its note items, as
+ * 轉成 Focus builds it (the first `FOCUS_MAX_TABS`), so the first write keeps the notes a hand-written file lists.
+ */
+export function namedFocusPanes(row: Custom): FocusTreeLayout<NoteTab> {
+  const paths = new Map(row.items.flatMap(item => item.kind === 'note' ? [[item.id, item.path] as const] : []));
+  const tree: CompilationFocus = row.focus ? fitFocus(row.focus, { items: row.items }) : { root: { kind: 'pane', id: 'p1', tabs: [...paths.keys()].slice(0, FOCUS_MAX_TABS).map(item => ({ item })) } };
+  return { root: retab(tree.root, tab => ({ kind: 'note' as const, path: 'item' in tab ? paths.get(tab.item)! : tab.path })) };
+}
+
+/**
+ * The named Focus with `tree` (tabs by path, as the Notes page edits them) as its panes. Each tab names the note item at
+ * its path, the one a stored tab names first, else the first in item order; a path no item holds gets a new note item
+ * (the first free id `n<k>`, its notebook `notebookOf(path)`), appended in tree order. So a hand-written `{ path }` tab
+ * becomes an `{ item }` tab, a note opened into it becomes its last item, and a note item no tab names any more is
+ * dropped (`fitFocusItems`); its other items stay.
+ */
+export function withFocusPanes(row: Custom, tree: FocusTreeLayout<{ path: string; }>, notebookOf: (path: string) => string): Custom {
+  const paths = new Map(row.items.flatMap(item => item.kind === 'note' ? [[item.id, item.path] as const] : []));
+  const byPath = new Map<string, string>();
+  for (const pane of row.focus ? focusPanes(fitFocus(row.focus, { items: row.items })) : []) {
+    for (const tab of pane.tabs) if ('item' in tab && !byPath.has(paths.get(tab.item)!)) byPath.set(paths.get(tab.item)!, tab.item);
+  }
+  for (const [id, path] of paths) if (!byPath.has(path)) byPath.set(path, id);
+  const used = new Set(row.items.map(item => item.id));
+  const added: Custom['items'] = [];
+  const itemAt = (path: string) => {
+    let id = byPath.get(path);
+    if (id === undefined) {
+      let k = 1;
+      while (used.has(`n${k}`)) k++;
+      id = `n${k}`;
+      used.add(id);
+      byPath.set(path, id);
+      added.push({ id, kind: 'note', notebookId: notebookOf(path), path });
+    }
+    return id;
+  };
+  const focus: CompilationFocus = { root: retab(tree.root, tab => ({ item: itemAt(tab.path) })) };
+  return { ...row, items: fitFocusItems(added.length ? [...row.items, ...added] : row.items, focus), focus };
+}
+
 /**
  * The items and `focus` of a new compilation made from a Focus that names notes by path (the default Focus): one note
  * item per distinct path, numbered `n1`, `n2`, … in tree order (panes depth first, tabs in order), and the same tree,
