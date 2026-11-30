@@ -41,6 +41,8 @@ export interface WorkspaceDocumentDraft<T> {
   ancestors?: string[];
   /** The note drafts this draft is committed and discarded with, as one group (the converted files of the old Focus file's deletion). */
   group?: { notebookId: string; path: string; }[];
+  /** This device's copy of the document as stored when the draft was made and the copy removed (the conversion's), put back when the draft is discarded. */
+  device?: string;
 }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -65,7 +67,7 @@ export function readDocumentDraft<T>(client: WorkspaceDocumentClient<T>, reposit
   const value = JSON.parse(raw);
   const { toKey } = notebookIdCodec(repository.alias);
   const keyed = (stored: unknown) => client.document.mapNotebookIds(client.document.read(stored), toKey);
-  return { page: keyed(value.page), base: value.base ? keyed(value.base) : fallbackBase, revision: String(value.revision), legacy: !value.base, id: typeof value.id === 'string' ? value.id : undefined, ancestors: Array.isArray(value.ancestors) && value.ancestors.every((id: unknown) => typeof id === 'string') ? value.ancestors : [], ...(Array.isArray(value.group) ? { group: value.group.filter((ref: unknown): ref is { notebookId: string; path: string; } => typeof (ref as { path?: unknown; })?.path === 'string' && typeof (ref as { notebookId?: unknown; }).notebookId === 'string') } : {}) };
+  return { page: keyed(value.page), base: value.base ? keyed(value.base) : fallbackBase, revision: String(value.revision), legacy: !value.base, id: typeof value.id === 'string' ? value.id : undefined, ancestors: Array.isArray(value.ancestors) && value.ancestors.every((id: unknown) => typeof id === 'string') ? value.ancestors : [], ...(Array.isArray(value.group) ? { group: value.group.filter((ref: unknown): ref is { notebookId: string; path: string; } => typeof (ref as { path?: unknown; })?.path === 'string' && typeof (ref as { notebookId?: unknown; }).notebookId === 'string') } : {}), ...(typeof value.device === 'string' ? { device: value.device } : {}) };
 }
 
 /** Stores a draft whose notebooks are named by key with the repository's local ids. */

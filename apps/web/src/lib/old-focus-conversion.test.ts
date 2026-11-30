@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
 import { conversionGroup, conversionSelectionRefusal, discardConversionGroup, focusDeletionClient, focusDeletionPending } from './old-focus-conversion.js';
-import { documentDraftKey } from './use-workspace-document.js';
+import { deviceDocumentKey, documentDraftKey } from './use-workspace-document.js';
+import { focusDocumentClient } from './use-focus-page.js';
 
 /* Review R-C004: the old Focus file's online deletion records the drafts its conversion staged; Changes commits and discards them as one group. */
 
@@ -32,4 +33,13 @@ it('discards the deletion with every draft it goes with', () => {
   expect(discardConversionGroup(repository, discardNote)).toEqual(group);
   expect(discardNote.mock.calls).toEqual(group.map(ref => [ref]));
   expect(focusDeletionPending(repository)).toBe(false);
+});
+
+// Review R-C011: the conversion removed this device's copy of the Focus file; a group discard puts it back.
+it('restores this device’s copy of the Focus file the deletion kept', () => {
+  const key = deviceDocumentKey(focusDocumentClient, repository.id);
+  const device = JSON.stringify({ page: oldPage });
+  stage({ group, device });
+  discardConversionGroup(repository, () => {});
+  expect(localStorage.getItem(key)).toBe(device);
 });

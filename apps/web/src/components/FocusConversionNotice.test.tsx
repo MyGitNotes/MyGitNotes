@@ -160,6 +160,7 @@ describe('the prompt to convert old named Focuses', () => {
     expect(pending).toEqual([expect.objectContaining({ repository: REPOSITORY, file: FOCUS_PAGE_FILE, page: null, base: oldPage })]);
     expect(pending[0].diff).toContain('-version: 2');
     // The deletion names the drafts it is committed and discarded with.
+    expect(JSON.parse(window.localStorage.getItem(`github-notes:focus-deletion:${REPOSITORY}`) ?? '{}').device).toBe(JSON.stringify({ page: { version: 2, focuses: [] } }));
     expect(conversionGroup(OWNER)).toEqual([{ notebookId: LIFE, path: 'notes/life/週報-2.compilation.yml' }, { notebookId: WORK, path: 'notes/work/desk.compilation.yml' }]);
     expect(window.localStorage.getItem(deviceDocumentKey(focusDocumentClient, REPOSITORY))).toBeNull();
     expect(requests.some(request => request.method === 'POST')).toBe(false);

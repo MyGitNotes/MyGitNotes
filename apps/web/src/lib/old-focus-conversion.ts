@@ -43,10 +43,20 @@ export function conversionSelectionRefusal(repository: DocumentRepository, selec
   return missing.length ? missing : undefined;
 }
 
-/** Discards the old Focus file's online deletion with every draft it goes with (`discardNote` drops one); answers those drafts. */
+/**
+ * Discards the old Focus file's online deletion with every draft it goes with (`discardNote` drops one), and puts back
+ * this device's copy of the Focus file the conversion removed; answers those drafts.
+ */
 export function discardConversionGroup(repository: DocumentRepository, discardNote: (ref: NoteRef) => void): NoteRef[] {
   const group = conversionGroup(repository);
+  let device: string | undefined;
+  try {
+    device = readDocumentDraft(focusDeletionClient, repository, null)?.device;
+  } catch {
+    device = undefined;
+  }
   discardDocumentDraft(focusDeletionClient, repository.id);
+  if (device !== undefined) localStorage.setItem(deviceDocumentKey(focusDocumentClient, repository.id), device);
   for (const ref of group) discardNote(ref);
   return group;
 }
@@ -137,8 +147,11 @@ export async function convertHosted({ repository, page, notebooks, listCompilati
   }
   // Focuses kept only on this device leave no file in the repository to delete (a deletion of nothing could never be committed).
   // The deletion names the drafts it goes with: Changes commits and discards them together (`conversionSelectionRefusal`).
-  if (file.page.focuses.length) writeDocumentDraft(focusDeletionClient, repository, { page: null, base: file.page, revision: file.revision, id: crypto.randomUUID(), ancestors: [], group: staged });
-  localStorage.removeItem(deviceDocumentKey(focusDocumentClient, repository.id));
+  // It keeps this device's copy, which the conversion removes, so discarding the group gives this device its Focuses back.
+  const deviceKey = deviceDocumentKey(focusDocumentClient, repository.id);
+  const device = localStorage.getItem(deviceKey);
+  if (file.page.focuses.length) writeDocumentDraft(focusDeletionClient, repository, { page: null, base: file.page, revision: file.revision, id: crypto.randomUUID(), ancestors: [], group: staged, ...(device === null ? {} : { device }) });
+  localStorage.removeItem(deviceKey);
   return conversion.files.map(converted => ({ focusId: converted.focusId, id: converted.file.id, path: converted.path }));
 }
 
