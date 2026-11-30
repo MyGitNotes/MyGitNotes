@@ -40,8 +40,8 @@ const LiveMarkdownEditor = React.lazy(() => import('./LiveMarkdownEditor.js').th
 /** `split` is the source editor beside the rendered note, for a Markdown note; any other file shows its source. */
 export type MarkdownEditorMode = EditorMode;
 export interface MarkdownEditorHandle {
-  /** Inserts `text` at `at`, or in place of the selection. */
-  insert: (text: string, at?: number) => void;
+  /** Inserts `text` at `at`, in place of `at` to `to` when given (offsets in `content`), or in place of the selection. */
+  insert: (text: string, at?: number, to?: number) => void;
   /** Puts an image (its `![alt](ref)` line) in as an annotate block of its own; in the live editor the block starts in annotate mode. */
   insertAnnotated: (imageLine: string) => void;
   revealRange: (from: number, to: number, focus?: boolean) => void;
@@ -612,14 +612,16 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, Props>(({ content
       }
       return source.current ? bookmarkOriginalRange(content, { from: source.current.selectionStart, to: source.current.selectionEnd }) : null;
     },
-    insert(text, at) {
+    insert(text, at, to) {
       if (readOnly) return;
       if (mode === 'live' && isMarkdown) {
-        live.current?.insert(text, at);
+        // A range is given in the body's offsets, mapped to the live document's as revealRange maps them (a CRLF is one character there).
+        const { offsets } = normalizeBookmarkBody(content);
+        live.current?.insert(text, to === undefined ? at : offsets.indexOf(at ?? to), to === undefined ? undefined : offsets.indexOf(to));
         return;
       }
       const start = at ?? source.current?.selectionStart ?? content.length;
-      const end = at ?? source.current?.selectionEnd ?? content.length;
+      const end = to ?? at ?? source.current?.selectionEnd ?? content.length;
       changeSource(content.slice(0, start) + text + content.slice(end));
       requestAnimationFrame(() => {
         source.current?.focus();
