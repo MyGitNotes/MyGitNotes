@@ -64,7 +64,7 @@ afterEach(() => {
 });
 
 /** Opens `row` in a Focus pane over a workspace holding `notes` (all of them listed by the dynamic query and the note search). */
-function open(row: CompilationRow, notes = [noteA, noteB, noteC], options: { readOnly?: boolean; assets?: { path: string; name: string; }[]; /** A Focus pane (its book's contents in a drawer), or zoom (its contents beside the book). */ frame?: 'pane' | 'zoom'; } = {}) {
+function open(row: CompilationRow, notes = [noteA, noteB, noteC], options: { readOnly?: boolean; assets?: { path: string; name: string; }[]; /** A Focus pane (its book's contents in a drawer), or the 合輯 page (its contents beside the book). */ frame?: 'pane' | 'page'; } = {}) {
   const files = [...notes];
   const stored = { id: row.id, path, notebookId, title: row.name, content: compilationText(row), metadata: {}, tags: [] };
   vi.stubGlobal(
@@ -100,7 +100,7 @@ function open(row: CompilationRow, notes = [noteA, noteB, noteC], options: { rea
       </QueryClientProvider>
     </MemoryRouter>
   );
-  render(createElement(CompilationView, { path, notebookId, notebooks, folders: [], frame: options.frame ?? 'pane', level: options.frame === 'zoom' ? 0 : 1, onOpenNote: () => {} }), { wrapper });
+  render(createElement(CompilationView, { path, notebookId, notebooks, folders: [], frame: options.frame ?? 'pane', level: options.frame === 'page' ? 0 : 1, onOpenNote: () => {} }), { wrapper });
   return { createBoardNote, actions };
 }
 
@@ -124,8 +124,8 @@ const lineBefore = (title: string) => {
 };
 
 it('shows an insertion line between the sections of a book, focusable, opening the one menu', async () => {
-  // Its contents stand beside the book in zoom.
-  open(custom, undefined, { frame: 'zoom' });
+  // Its contents stand beside the book on the 合輯 page.
+  open(custom, undefined, { frame: 'page' });
   await screen.findByText('Body: Note B');
   // Between the heading and its first section, and between the two sections; none above the first chapter.
   expect(lines()).toHaveLength(2);
@@ -216,8 +216,8 @@ it('shows nothing to insert with in a compilation that cannot be written', async
 });
 
 it('hides the insertion lines while a section is dragged', async () => {
-  // Its contents stand beside the book in zoom.
-  open(custom, undefined, { frame: 'zoom' });
+  // Its contents stand beside the book on the 合輯 page.
+  open(custom, undefined, { frame: 'page' });
   await screen.findByText('Body: Note B');
   expect(lines()).toHaveLength(2);
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function(this: HTMLElement) {

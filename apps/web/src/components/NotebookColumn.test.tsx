@@ -53,13 +53,15 @@ it('lists every notebook and switches with one click', () => {
   expect(onSelectNotebook).toHaveBeenCalledWith('thesis');
 });
 
-it("opens the current notebook into its folders, then its outlines and compilations, in the notebook's place", () => {
+// Compilations are listed on the 合輯 page, so the notebook has no 合輯 row.
+it("opens the current notebook into its folders, then its outlines, in the notebook's place", () => {
   const onChange = vi.fn();
   render(wrap(column({}, controls({}, onChange))));
   const rows = [...screen.getByRole('navigation', { name: 'Notebooks' }).querySelectorAll('.nav-tree-entry, .browse-notebook-row')].map(row => row.textContent?.replace(/\d+$/, '').trim());
-  expect(rows).toEqual(['Life notes', 'tech', 'trpg', 'Outlines', 'Compilations', 'Work', 'Thesis']);
-  fireEvent.click(screen.getByRole('button', { name: /Compilations/ }));
-  expect(onChange).toHaveBeenCalledWith({ kind: 'compilation', folders: [] });
+  expect(rows).toEqual(['Life notes', 'tech', 'trpg', 'Outlines', 'Work', 'Thesis']);
+  expect(screen.queryByRole('button', { name: /Compilations/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /Outlines/ }));
+  expect(onChange).toHaveBeenCalledWith({ kind: 'outline', folders: [] });
 });
 
 it("groups the notebooks under each repository's title when there are several", () => {
@@ -117,28 +119,26 @@ it('folds to a rail of notebook icons, each named in full, with the current one 
   expect(screen.getByRole('link', { name: 'Docs' })).toBeInTheDocument();
 });
 
-// Boss: on the rail, the outline and compilation buttons had no way back to the notes; each is a toggle now.
-it("turns the rail's outline and compilation buttons off again, back to the notes", () => {
+// Boss: on the rail, the outline button had no way back to the notes; it is a toggle now. The compilation toggle went with the 合輯 page.
+it("turns the rail's outline button off again, back to the notes, and has no compilation button", () => {
   const onSelectKind = vi.fn();
   const { rerender } = render(wrap(column({ mode: 'rail', kind: 'outline', onSelectKind }), true));
   const outlines = screen.getByRole('button', { name: 'Outlines' });
   expect(outlines).toHaveAttribute('aria-pressed', 'true');
   fireEvent.click(outlines);
   expect(onSelectKind).toHaveBeenLastCalledWith('note');
-  rerender(wrap(column({ mode: 'rail', kind: 'compilation', onSelectKind }), true));
-  fireEvent.click(screen.getByRole('button', { name: 'Compilations' }));
-  expect(onSelectKind).toHaveBeenLastCalledWith('note');
+  rerender(wrap(column({ mode: 'rail', kind: 'note', onSelectKind }), true));
+  expect(screen.queryByRole('button', { name: 'Compilations' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Outlines' }));
   expect(onSelectKind).toHaveBeenLastCalledWith('outline');
 });
 
-// Boss: on the rail the outline and compilation buttons sat under every notebook as if global; they belong to the open notebook.
-it("groups the rail's outline and compilation buttons with the open notebook, and moves them with it", () => {
+// Boss: on the rail the outline button sat under every notebook as if global; it belongs to the open notebook.
+it("groups the rail's outline button with the open notebook, and moves it with it", () => {
   const { rerender } = render(wrap(column({ mode: 'rail', selectedNotebookId: 'work' }), true));
   const group = () => screen.getByRole('button', { name: 'Work' }).closest('.browse-rail-current')!;
   expect(group()).not.toBeNull();
   expect(group()).toContainElement(screen.getByRole('button', { name: 'Outlines' }));
-  expect(group()).toContainElement(screen.getByRole('button', { name: 'Compilations' }));
   expect(screen.getByRole('button', { name: 'Life notes' }).closest('.browse-rail-current')).toBeNull();
   rerender(wrap(column({ mode: 'rail', selectedNotebookId: 'thesis' }), true));
   expect(screen.getByRole('button', { name: 'Thesis' }).closest('.browse-rail-current')).toContainElement(screen.getByRole('button', { name: 'Outlines' }));

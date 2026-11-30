@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 
 /** Radix's Select brings the chosen option into view as it opens, which jsdom cannot do. */
-function stubScrollIntoView() {
+export function stubScrollIntoView() {
   if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};
 }
 

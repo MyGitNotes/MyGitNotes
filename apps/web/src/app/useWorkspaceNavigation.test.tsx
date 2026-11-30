@@ -190,9 +190,9 @@ it('opens the target folder on notebook switch without adding a second history e
   expect(result.current.selectedFolder).toBe('journal');
 });
 
-it('does not restore or overwrite the notes folder on outline, compilation or 白板 pages', () => {
+it('does not restore or overwrite the notes folder on the outline list or the 合輯 page', () => {
   localStorage.setItem(folderKey('life'), 'journal');
-  for (const url of ['/notebooks/life?kind=outline&folders=notes%2Flife%2Farchive', '/notebooks/life?kind=compilation', '/boards?notebook=life']) {
+  for (const url of ['/notebooks/life?kind=outline&folders=notes%2Flife%2Farchive', '/compilations?notebook=life']) {
     const page = notesAt(url);
     expect(page.result.current.location.pathname + page.result.current.location.search).toBe(url);
     expect(localStorage.getItem(folderKey('life'))).toBe('journal');
@@ -200,20 +200,28 @@ it('does not restore or overwrite the notes folder on outline, compilation or �
   }
 });
 
-it("redirects the Notes page's former graph view to the notebook's 白板 page, replacing the address", async () => {
+it("redirects the Notes page's former graph view to the notebook's list of boards, replacing the address", async () => {
   const { result } = notesAt('/notebooks/thesis/folders/sources?view=graph&tag=demo&q=causal');
-  await waitFor(() => expect(result.current.location.pathname + result.current.location.search).toBe('/boards?notebook=thesis'));
+  await waitFor(() => expect(result.current.location.pathname + result.current.location.search).toBe('/compilations?notebook=thesis&show=board'));
   expect(result.current.navigationType).toBe('REPLACE');
-  expect(result.current.route.tab).toBe('boards');
+  expect(result.current.route.tab).toBe('compilations');
 });
 
-it('opens the 白板 page from the top bar on its list, and another notebook there on its own list', async () => {
+it('opens the 合輯 page from the top bar on its list, and another notebook there on its own list', async () => {
   const { result } = notesAt('/notebooks/life?q=causal');
-  await act(() => result.current.navigation.setActiveTab('boards'));
-  expect(result.current.location.pathname + result.current.location.search).toBe('/boards?notebook=life');
-  const board = notesAt('/boards?notebook=life&board=notes%2Flife%2Fa.compilation.yml&note=notes%2Flife%2Fn.md');
-  await act(() => board.result.current.navigation.setSelectedNotebookId('thesis'));
-  expect(board.result.current.location.pathname + board.result.current.location.search).toBe('/boards?notebook=thesis');
+  await act(() => result.current.navigation.setActiveTab('compilations'));
+  expect(result.current.location.pathname + result.current.location.search).toBe('/compilations?notebook=life');
+  const open = notesAt('/compilations?notebook=life&compilation=notes%2Flife%2Fa.compilation.yml&note=notes%2Flife%2Fn.md');
+  await act(() => open.result.current.navigation.setSelectedNotebookId('thesis'));
+  expect(open.result.current.location.pathname + open.result.current.location.search).toBe('/compilations?notebook=thesis');
+});
+
+// The addresses the 合輯 page took over are replaced on arrival.
+it.each([['/boards?notebook=thesis', '/compilations?notebook=thesis&show=board'], ['/boards?notebook=life&board=notes%2Flife%2Fa.compilation.yml&note=notes%2Flife%2Fn.md&card=n1', '/compilations?notebook=life&compilation=notes%2Flife%2Fa.compilation.yml&display=board&note=notes%2Flife%2Fn.md&card=n1'], ['/notebooks/life/notes/reading.compilation.yml', '/compilations?notebook=life&compilation=notes%2Flife%2Freading.compilation.yml'], ['/notebooks/life/notes/reading.compilation.yml?zoom', '/compilations?notebook=life&compilation=notes%2Flife%2Freading.compilation.yml'], ['/notebooks/thesis?kind=compilation', '/compilations?notebook=thesis']])('replaces %s with %s', async (url, target) => {
+  const { result } = notesAt(url);
+  await waitFor(() => expect(result.current.location.pathname + result.current.location.search).toBe(target));
+  expect(result.current.navigationType).toBe('REPLACE');
+  expect(result.current.route.tab).toBe('compilations');
 });
 
 it('does not restore the last folder of a same-named notebook in another repository', () => {

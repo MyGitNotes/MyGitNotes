@@ -2,44 +2,47 @@
 import { createElement, type ReactNode, useLayoutEffect } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { type Location, MemoryRouter, type NavigateFunction, useLocation, useNavigate } from 'react-router-dom';
+import { type Location, MemoryRouter, type NavigateFunction, type NavigationType, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { compilationFields } from '@mygitnotes/core/compilation';
-import { boardsRoute } from '../../lib/routes.js';
+import { compilationsRoute } from '../../lib/routes.js';
 import { setNoteQueryScope } from '../../lib/use-note-queries.js';
+import { stubScrollIntoView } from '../compilation-test-helpers.js';
 import type { CompilationViewProps } from '../CompilationView.js';
 import { CompilationsPage } from './CompilationsPage.js';
 
 const flushEditors = vi.fn<() => Promise<boolean>>();
 vi.mock('../../lib/note-editing.js', () => ({ useNoteEditing: () => ({ flushEditors }) }));
-const shownBoards = vi.fn<(props: CompilationViewProps) => void>();
+const shown = vi.fn<(props: CompilationViewProps) => void>();
 vi.mock('../CompilationView.js', () => ({
   CompilationView: (props: CompilationViewProps) => {
-    shownBoards(props);
-    return createElement('section', { 'aria-label': `Board ${props.path}` }, props.lead);
+    shown(props);
+    return createElement('section', { 'aria-label': `Compilation ${props.path}` }, props.trailing);
   },
 }));
 const phone = { current: false };
 vi.mock('../../lib/use-phone.js', () => ({ usePhone: () => phone.current }));
 
 const notebooks = [{ id: 'thesis', title: 'Thesis', root: 'notes/thesis' }];
-const items = 'items:\n  - id: n1\n    kind: note\n    path: notes/thesis/a.md\n';
-const file = (id: string, title: string, arrangement: string, extra = '') => {
-  const path = `notes/thesis/${id}.compilation.yml`, raw = `version: 1\nid: ${id}\ntitle: ${title}\narrangement: ${arrangement}\n${arrangement === 'lane' ? 'size: small\n' : ''}${items}${extra}`;
+const items = 'items:\n  - id: h1\n    kind: heading\n    title: 一、問題\n  - id: n1\n    kind: note\n    path: notes/thesis/a.md\n  - id: n2\n    kind: note\n    path: notes/thesis/b.md\n';
+const file = (id: string, title: string, arrangement: string, updated: string, extra = '') => {
+  const path = `notes/thesis/${id}.compilation.yml`, raw = `version: 1\nid: ${id}\ntitle: ${title}\n${extra}arrangement: ${arrangement}\n${arrangement === 'lane' ? 'size: small\n' : ''}${items}`;
   const fields = compilationFields(raw, path, ['notes/thesis']);
-  return { id: path, path, notebookId: 'thesis', title: fields.title, tags: [], kind: 'compilation', content: raw, metadata: { ...fields.metadata, updated: '2026-11-24T09:00:00Z' } };
+  return { id: path, path, notebookId: 'thesis', title: fields.title, tags: [], kind: 'compilation', content: raw, metadata: { ...fields.metadata, updated } };
 };
-const listing = [file('chapter', '第三章', 'board', 'board:\n  cards:\n    - { item: n1, x: 0, y: 0 }\n'), file('kept', '曾是白板', 'book', 'board: {}\n'), file('reading', '閱讀清單', 'lane')];
+// A board, a book that was a board (it keeps board data), a lane and a plain book with a description, newest edit first.
+const listing = [file('chapter', '第三章', 'board', '2026-11-24T12:00:00Z', ''), file('kept', '曾是白板', 'book', '2026-11-24T11:00:00Z', 'board: {}\n'), file('reading', '閱讀清單', 'lane', '2026-11-24T10:00:00Z'), file('essay', '論文大綱', 'book', '2026-11-24T09:00:00Z', 'description: 類屬立基與同一性\n')];
 const sidePanel = { focusNotebook: 'thesis', openInFocus: vi.fn(), fullscreen: vi.fn() };
-const onCreate = vi.fn<() => Promise<string | undefined>>();
-const at: { location?: Location; navigate?: NavigateFunction; } = {};
+const onCreate = vi.fn<(view: 'book' | 'board' | 'small') => Promise<string | undefined>>();
+const at: { location?: Location; navigate?: NavigateFunction; type?: NavigationType; } = {};
 function Probe() {
-  const location = useLocation(), navigate = useNavigate();
+  const location = useLocation(), navigate = useNavigate(), type = useNavigationType();
   useLayoutEffect(() => {
     at.location = location;
     at.navigate = navigate;
-  }, [location, navigate]);
+    at.type = type;
+  }, [location, navigate, type]);
   return null;
 }
 
@@ -54,11 +57,21 @@ function page(url: string, { writable = true } = {}) {
   return render(createElement(CompilationsPage, { notebookId: 'thesis', notebooks, folders: [], writable, sidePanel, onOpenNote: vi.fn(), onCreate }), { wrapper });
 }
 const address = () => at.location!.pathname + at.location!.search;
+const titles = () => within(screen.getByRole('list', { name: 'Compilations of this notebook' })).getAllByRole('button').map(tile => tile.querySelector('.compilations-tile-title')!.textContent);
+async function chooseShow(option: string) {
+  stubScrollIntoView();
+  const select = screen.getByRole('combobox', { name: 'Show' });
+  act(() => select.focus());
+  fireEvent.keyDown(select, { key: 'Enter' });
+  const choice = await screen.findByRole('option', { name: option });
+  act(() => choice.focus());
+  fireEvent.keyDown(choice, { key: 'Enter' });
+}
 
 beforeEach(() => {
   phone.current = false;
   flushEditors.mockReset().mockResolvedValue(true);
-  shownBoards.mockReset();
+  shown.mockReset();
   onCreate.mockReset();
   setNoteQueryScope({ sourceId: 'test', revisions: {}, repositories: {}, drafts: {} });
   vi.stubGlobal('fetch', vi.fn(async (input: string) => Response.json(new URL(input, 'http://localhost').searchParams.get('kind') === 'compilation' ? { notes: listing, total: listing.length, nextCursor: null } : { notes: [] })));
@@ -68,35 +81,101 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('lists the boards and the compilations holding board data as tiles, and opens one on the page with its breadcrumb', async () => {
-  page(boardsRoute('thesis'));
-  const tiles = await screen.findByRole('list', { name: 'Whiteboards of this notebook' });
-  expect(within(tiles).getAllByRole('button').map(tile => tile.querySelector('.boards-tile-title')!.textContent)).toEqual(['曾是白板', '第三章']);
-  expect(within(tiles).getAllByRole('button')[1]).toHaveTextContent('1 cards');
-  fireEvent.click(within(tiles).getByRole('button', { name: /第三章/ }));
-  expect(address()).toBe(boardsRoute('thesis', 'notes/thesis/chapter.compilation.yml'));
-  await screen.findByRole('region', { name: 'Board notes/thesis/chapter.compilation.yml' });
-  expect(shownBoards).toHaveBeenLastCalledWith(expect.objectContaining({ frame: 'page', notebookId: 'thesis', path: 'notes/thesis/chapter.compilation.yml', sidePanel }));
-  // The breadcrumb saves the side panel's note, then goes back to the list.
-  fireEvent.click(within(screen.getByRole('navigation', { name: 'Whiteboard path' })).getByRole('button', { name: 'Whiteboards' }));
-  await waitFor(() => expect(address()).toBe(boardsRoute('thesis')));
+it('lists every compilation of the notebook as a tile with its display icon and count, newest edit first', async () => {
+  page(compilationsRoute('thesis'));
+  await screen.findByRole('list', { name: 'Compilations of this notebook' });
+  expect(titles()).toEqual(['第三章', '曾是白板', '閱讀清單', '論文大綱']);
+  const tile = (name: RegExp) => screen.getByRole('button', { name });
+  expect(tile(/第三章/)).toHaveAttribute('data-display', 'board');
+  expect(tile(/第三章/)).toHaveTextContent('2 cards');
+  expect(tile(/曾是白板/)).toHaveAttribute('data-display', 'book');
+  expect(tile(/閱讀清單/)).toHaveAttribute('data-display', 'small');
+  expect(tile(/論文大綱/)).toHaveAttribute('data-display', 'book');
+  expect(tile(/論文大綱/)).toHaveTextContent('類屬立基與同一性');
+  expect(tile(/論文大綱/)).toHaveTextContent('1 chapters');
+  expect(tile(/論文大綱/)).toHaveTextContent('2 items');
+  for (const name of [/第三章/, /閱讀清單/, /論文大綱/]) expect(tile(name).querySelector('svg')).not.toBeNull();
+});
+
+it('narrows the list by its display filter, which the address keeps; show=board is the former 白板 list', async () => {
+  page(compilationsRoute('thesis', null, { show: 'board' }));
+  await screen.findByRole('list', { name: 'Compilations of this notebook' });
+  // The 白板 page's list: boards, and compilations holding board data.
+  expect(titles()).toEqual(['第三章', '曾是白板']);
+  await chooseShow('Book');
+  await waitFor(() => expect(address()).toBe(compilationsRoute('thesis', null, { show: 'book' })));
+  expect(titles()).toEqual(['曾是白板', '論文大綱']);
+  await chooseShow('Lane');
+  await waitFor(() => expect(address()).toBe(compilationsRoute('thesis', null, { show: 'lane' })));
+  expect(titles()).toEqual(['閱讀清單']);
+  await chooseShow('All');
+  await waitFor(() => expect(address()).toBe(compilationsRoute('thesis')));
+  expect(titles()).toHaveLength(4);
+});
+
+it('narrows the list by a search of titles and descriptions', async () => {
+  page(compilationsRoute('thesis'));
+  await screen.findByRole('list', { name: 'Compilations of this notebook' });
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search compilations' }), { target: { value: '同一性' } });
+  expect(titles()).toEqual(['論文大綱']);
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search compilations' }), { target: { value: '白板' } });
+  expect(titles()).toEqual(['曾是白板']);
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search compilations' }), { target: { value: 'nothing' } });
+  expect(screen.getByText('No compilation matches this search.')).toBeInTheDocument();
+});
+
+it('opens a tile as the open compilation in a new history entry, at nesting level 0, and ✕ goes back to the list', async () => {
+  page(compilationsRoute('thesis'));
+  fireEvent.click(await screen.findByRole('button', { name: /論文大綱/ }));
+  expect(address()).toBe(compilationsRoute('thesis', 'notes/thesis/essay.compilation.yml'));
+  expect(at.type).toBe('PUSH');
+  await screen.findByRole('region', { name: 'Compilation notes/thesis/essay.compilation.yml' });
+  expect(shown).toHaveBeenLastCalledWith(expect.objectContaining({ frame: 'page', level: 0, notebookId: 'thesis', path: 'notes/thesis/essay.compilation.yml', sidePanel }));
+  // ✕ saves the note panel's note, then pushes the list.
+  fireEvent.click(screen.getByRole('button', { name: 'Back to compilations' }));
+  await waitFor(() => expect(address()).toBe(compilationsRoute('thesis')));
+  expect(at.type).toBe('PUSH');
   expect(flushEditors).toHaveBeenCalled();
 });
 
-it('creates an untitled board and opens it; a read-only notebook or a phone has no 新增白板', async () => {
+it('creates an empty compilation of the chosen display with 新增合輯 and opens it; the book by default', async () => {
   onCreate.mockResolvedValue('notes/thesis/untitled.compilation.yml');
-  page(boardsRoute('thesis'));
-  await act(async () => fireEvent.click(await screen.findByRole('button', { name: 'New whiteboard' })));
-  await waitFor(() => expect(address()).toBe(boardsRoute('thesis', 'notes/thesis/untitled.compilation.yml')));
-  cleanup();
-  page(boardsRoute('thesis'), { writable: false });
-  await screen.findByRole('list', { name: 'Whiteboards of this notebook' });
-  expect(screen.queryByRole('button', { name: 'New whiteboard' })).toBeNull();
+  page(compilationsRoute('thesis'));
+  await act(async () => fireEvent.click(await screen.findByRole('button', { name: 'New compilation' })));
+  expect(onCreate).toHaveBeenLastCalledWith('book');
+  await waitFor(() => expect(address()).toBe(compilationsRoute('thesis', 'notes/thesis/untitled.compilation.yml')));
+  act(() => void at.navigate!(compilationsRoute('thesis')));
+  for (const [label, view] of [['Whiteboard', 'board'], ['Lane', 'small'], ['Book', 'book']] as const) {
+    const trigger = await screen.findByRole('button', { name: 'New compilation as…' });
+    act(() => trigger.focus());
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    await act(async () => fireEvent.click(await screen.findByRole('menuitem', { name: label })));
+    expect(onCreate).toHaveBeenLastCalledWith(view);
+    act(() => void at.navigate!(compilationsRoute('thesis')));
+  }
+});
+
+it('offers no 新增合輯 in a read-only notebook or on a phone', async () => {
+  page(compilationsRoute('thesis'), { writable: false });
+  await screen.findByRole('list', { name: 'Compilations of this notebook' });
+  expect(screen.queryByRole('button', { name: 'New compilation' })).toBeNull();
   cleanup();
   phone.current = true;
-  page(boardsRoute('thesis'));
-  await screen.findByRole('list', { name: 'Whiteboards of this notebook' });
-  expect(screen.queryByRole('button', { name: 'New whiteboard' })).toBeNull();
+  page(compilationsRoute('thesis'));
+  await screen.findByRole('list', { name: 'Compilations of this notebook' });
+  expect(screen.queryByRole('button', { name: 'New compilation' })).toBeNull();
+});
+
+it('counts dynamic cards and folder sections from the current members', async () => {
+  const content = 'version: 1\nid: dyn\ntitle: Dynamic\narrangement: board\nsource: { kind: tag, tag: t }\ngroup: folder\n';
+  const path = 'notes/thesis/dyn.compilation.yml';
+  const dynamic = { ...listing[0], path, content, ...compilationFields(content, path, ['notes/thesis']) };
+  const notes = ['a', 'sub/b'].map(key => ({ id: key, path: `notes/thesis/${key}.md`, notebookId: 'thesis', title: key, tags: ['t'], metadata: {} }));
+  vi.mocked(fetch).mockImplementation(async input => Response.json(String(input).includes('kind=compilation') ? { notes: [dynamic], total: 1, nextCursor: null } : { notes }));
+  page(compilationsRoute('thesis'));
+  const tile = await screen.findByRole('button', { name: /Dynamic/ });
+  await waitFor(() => expect(tile).toHaveTextContent('2 cards'));
+  expect(tile).toHaveTextContent('2 sections');
 });
 
 it('retains the legacy target until retry reads its compilation', async () => {
@@ -106,22 +185,10 @@ it('retains the legacy target until retry reads its compilation', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('offline');
   expect(address()).toBe(url);
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-  await waitFor(() => expect(address()).toBe(boardsRoute('thesis', listing[0]!.path)));
+  await waitFor(() => expect(address()).toBe(compilationsRoute('thesis', listing[0]!.path, { display: 'board' })));
 });
 
-it('counts dynamic cards and folder sections from the current members', async () => {
-  const content = 'version: 1\nid: dyn\ntitle: Dynamic\narrangement: board\nsource: { kind: tag, tag: t }\ngroup: folder\n';
-  const path = 'notes/thesis/dyn.compilation.yml';
-  const dynamic = { ...listing[0], path, content, ...compilationFields(content, path, ['notes/thesis']) };
-  const notes = ['a', 'sub/b'].map(key => ({ id: key, path: `notes/thesis/${key}.md`, notebookId: 'thesis', title: key, tags: ['t'], metadata: {} }));
-  vi.mocked(fetch).mockImplementation(async input => Response.json(String(input).includes('kind=compilation') ? { notes: [dynamic], total: 1, nextCursor: null } : { notes }));
-  page(boardsRoute('thesis'));
-  const tile = await screen.findByRole('button', { name: /Dynamic/ });
-  await waitFor(() => expect(tile).toHaveTextContent('2 cards'));
-  expect(tile).toHaveTextContent('2 sections');
-});
-
-it.each([['/graph?notebook=thesis', boardsRoute('thesis')], ['/graph?notebook=thesis&lanes=chapter', boardsRoute('thesis', 'notes/thesis/chapter.compilation.yml')], ['/graph?notebook=thesis&lanes=kept', boardsRoute('thesis', 'notes/thesis/kept.compilation.yml')], ['/graph?notebook=thesis&lanes=reading', '/notebooks/thesis/notes/reading.compilation.yml?zoom']])('replaces the former graph address %s with %s', async (url, target) => {
+it.each([['/graph?notebook=thesis', compilationsRoute('thesis', null, { show: 'board' })], ['/graph?notebook=thesis&lanes=chapter', compilationsRoute('thesis', 'notes/thesis/chapter.compilation.yml', { display: 'board' })], ['/graph?notebook=thesis&lanes=kept', compilationsRoute('thesis', 'notes/thesis/kept.compilation.yml', { display: 'board' })], ['/graph?notebook=thesis&lanes=reading', compilationsRoute('thesis', 'notes/thesis/reading.compilation.yml')]])('replaces the former graph address %s with %s', async (url, target) => {
   page(url);
   await waitFor(() => expect(address()).toBe(target));
 });

@@ -5,6 +5,8 @@ import type { NoteListItem } from '@mygitnotes/core/note-query';
 import type { CompilationViewProps } from '../components/CompilationView.js';
 import { useCompilations } from './useCompilations.js';
 
+vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }));
+
 const views = vi.fn<(props: CompilationViewProps) => void>();
 vi.mock('../components/CompilationView.js', () => ({
   CompilationView: (props: CompilationViewProps) => {
@@ -17,9 +19,8 @@ vi.mock('./useCompilationActionsValue.js', () => ({ useCompilationActionsValue: 
 const note = (notebookId: string, path: string) => ({ id: path, path, notebookId, title: path, tags: [], metadata: {} }) as NoteListItem;
 const openInFocus = vi.fn<(note: NoteListItem, pane?: string, placement?: string) => Promise<boolean>>();
 const handleOpenNote = vi.fn();
-const boardPanel = { focusNotebook: 'thesis', openInFocus: vi.fn(), fullscreen: vi.fn() };
-const compilations = () => renderHook(() => useCompilations({ config: { notebooks: [{ id: 'thesis', title: 'Thesis', root: 'notes/thesis' }] }, folders: [], selectedNotebookId: 'thesis', openInFocus, handleOpenNote, boardPanel, boardNotes: { createBoardNote: vi.fn(), newNotesLive: () => false }, t: (key: string) => key } as never)).result.current;
-const shown = (path: string, pane?: string) => {
+const compilations = () => renderHook(() => useCompilations({ config: { notebooks: [{ id: 'thesis', title: 'Thesis', root: 'notes/thesis' }] }, folders: [], selectedNotebookId: 'thesis', openInFocus, handleOpenNote, flushEditors: async () => true, boardNotes: { createBoardNote: vi.fn(), newNotesLive: () => false }, t: (key: string) => key } as never)).result.current;
+const shown = (path: string, pane: string) => {
   render(compilations().renderCompilation(path, pane));
   return views.mock.lastCall![0];
 };
@@ -32,6 +33,8 @@ afterEach(() => {
 it('opens a card of a board in a Focus pane in another pane, beside it, and a card the Focus cannot take in zoom', async () => {
   const props = shown('notes/thesis/chapter.compilation.yml', 'pane-1');
   expect(props.frame).toBe('pane');
+  // A compilation tab in a pane is nesting level 1.
+  expect(props.level).toBe(1);
   // A Focus pane has no side panel: its cards open in the Focus.
   expect(props.sidePanel).toBeUndefined();
   openInFocus.mockResolvedValueOnce(true);
@@ -46,8 +49,11 @@ it('opens a card of a board in a Focus pane in another pane, beside it, and a ca
   await waitFor(() => expect(handleOpenNote).toHaveBeenCalledWith(other, undefined));
 });
 
-it('gives a compilation in zoom the side panel its note cards open in', () => {
-  const props = shown('notes/thesis/chapter.compilation.yml');
-  expect(props.frame).toBe('zoom');
-  expect(props.sidePanel).toBe(boardPanel);
+// A compilation in a pane's compilation is a reference to it: it opens on the 合輯 page, not in another pane.
+it('opens a compilation item of a compilation in a pane where compilations open, never in another pane', async () => {
+  const props = shown('notes/thesis/chapter.compilation.yml', 'pane-1');
+  const nested = note('thesis', 'notes/thesis/music.compilation.yml');
+  props.onOpenNote(nested);
+  await waitFor(() => expect(handleOpenNote).toHaveBeenCalledWith(nested, undefined));
+  expect(openInFocus).not.toHaveBeenCalled();
 });

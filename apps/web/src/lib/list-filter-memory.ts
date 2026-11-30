@@ -6,7 +6,12 @@ import { filterParsers } from './filter-query.js';
 
 const { tag, tagMode, status, live, showHidden, groupByFolder, kind, descendants } = filterParsers;
 const parsers = { tag, tagMode, status, live, showHidden, groupByFolder, kind, descendants };
-const parse = createLoader(parsers);
+const load = createLoader(parsers);
+/** The list's filters in a query; the former list of compilations (`kind=compilation`) is the 合輯 page now, so it is never kept. */
+const parse = (query: URLSearchParams) => {
+  const filters = load(query);
+  return filters.kind === 'compilation' ? { ...filters, kind: 'note' as const } : filters;
+};
 const serialize = createSerializer(parsers);
 const keys = Object.keys(parsers);
 export const changesListFilters = (patch: object) => keys.some(key => Object.hasOwn(patch, key));
@@ -44,7 +49,7 @@ export function restoreListFilters(repository: string, notebook: string, search:
   const filters = parse(new URLSearchParams(saved));
   if (filters.tag.length || filters.status) {
     if (!facets) return null; // Wait for this notebook's full vocabulary, including hidden notes.
-    const vocab = filters.kind === 'outline' ? facets.outlines : filters.kind === 'compilation' ? facets.compilations : facets;
+    const vocab = filters.kind === 'outline' ? facets.outlines : facets;
     filters.tag = filters.tag.filter(name => Object.hasOwn(vocab.tags, name));
     if (filters.status && !noteQueryStatuses(notebooks, notebook, Object.keys(vocab.statuses)).includes(filters.status)) filters.status = null;
   }

@@ -6,7 +6,7 @@ import { filterParsers, type FilterQuery, writeFilterQuery } from '../lib/filter
 import { legacyFolderPaths } from '@mygitnotes/core/note-filters';
 import type { FilterControls } from '../lib/filter-controls.js';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { bareNotebookRoute, boardsRoute, filesRoute, isFocusNoteState, legacyAllNotebooksRoute, legacyFilesRoute, notebookRoute, parseWorkspaceRoute, WorkspaceTab } from '../lib/routes.js';
+import { bareNotebookRoute, compilationsRedirect, compilationsRoute, filesRoute, isFocusNoteState, legacyAllNotebooksRoute, legacyFilesRoute, notebookRoute, parseWorkspaceRoute, WorkspaceTab } from '../lib/routes.js';
 import React, { useEffect, useRef, useState } from 'react';
 import type { ViewMode } from '../lib/types.js';
 import { useNoteEditorRegistry } from '../lib/note-editing.js';
@@ -100,8 +100,8 @@ export function useWorkspaceNavigation({ repositoryId, filterVocabulary, locatio
   const leavePage = async () => {
     if (activeTab === 'agent' && !await agentSystemRef.current?.prepareLeave()) return false;
     if (!await leaveFiles()) return false;
-    // The Notes page and the 白板 page's side panel hold note editors, whose edits are saved before leaving.
-    return !((activeTab === 'notes' || activeTab === 'boards') && !await editorRegistry.flushEditors());
+    // The Notes page and the 合輯 page hold note editors, whose edits are saved before leaving.
+    return !((activeTab === 'notes' || activeTab === 'compilations') && !await editorRegistry.flushEditors());
   };
   const setActiveTab = async (tab: WorkspaceTab) => {
     if (resourceNavigationBusy || notebookSwitchBusy || activeTab === tab) return;
@@ -113,7 +113,7 @@ export function useWorkspaceNavigation({ repositoryId, filterVocabulary, locatio
         query.delete('focus');
         query.set('notebook', selectedNotebookId);
         await navigateFiltered(notebookRoute(selectedNotebookId), query);
-      } else if (tab === 'boards') navigate(boardsRoute(selectedNotebookId));
+      } else if (tab === 'compilations') navigate(compilationsRoute(selectedNotebookId));
       else navigate(`/${tab}?${new URLSearchParams({ notebook: selectedNotebookId })}`);
     } finally {
       setNotebookSwitchBusy(false);
@@ -150,9 +150,9 @@ export function useWorkspaceNavigation({ repositoryId, filterVocabulary, locatio
     try {
       if (activeTab === 'agent' && !await agentSystemRef.current?.prepareNotebookChange(id)) return;
       if (!await leaveFiles()) return;
-      if ((activeTab === 'notes' || activeTab === 'boards') && !await editorRegistry.flushEditors()) return;
-      // The 白板 page of another notebook opens on its list: a board belongs to its notebook.
-      if (activeTab === 'boards') return navigate(boardsRoute(id));
+      if ((activeTab === 'notes' || activeTab === 'compilations') && !await editorRegistry.flushEditors()) return;
+      // The 合輯 page of another notebook opens on its list: a compilation belongs to its notebook.
+      if (activeTab === 'compilations') return navigate(compilationsRoute(id));
       // 檔案 opens the other notebook at its root.
       if (route.files) return navigate(filesRoute(id));
       // Search travels with the person; the new Notes list restores its own filters and sort.
@@ -181,18 +181,21 @@ export function useWorkspaceNavigation({ repositoryId, filterVocabulary, locatio
   /* eslint-disable react-hooks/exhaustive-deps -- Canonicalization runs on config or URL arrival; changing the current notebook or navigation helper alone must not replay the redirect. */
   useEffect(() => {
     if (!config) return;
-    // An old URL naming a notebook by its bare local id moves to the notebook's key once, and the former Files page to Settings → 檔案, replacing history.
-    const canonical = legacyFilesRoute(location.pathname, location.search) ?? legacyAllNotebooksRoute(location.pathname, location.search, selectedNotebookId) ?? bareNotebookRoute(location.pathname, location.search, resolveBareNotebook);
-    if (canonical) navigate(canonical + location.hash, { replace: true });
+    // An old URL naming a notebook by its bare local id moves to the notebook's key once, the former Files page to Settings → 檔案, and the
+    // addresses the 合輯 page took over (the 白板 page, a compilation's note route, the Notes list of compilations) to it, replacing history.
+    const legacy = legacyFilesRoute(location.pathname, location.search) ?? legacyAllNotebooksRoute(location.pathname, location.search, selectedNotebookId) ?? bareNotebookRoute(location.pathname, location.search, resolveBareNotebook);
+    if (legacy) return void navigate(legacy + location.hash, { replace: true });
+    const compilations = compilationsRedirect(location.pathname, location.search, config.notebooks, selectedNotebookId);
+    if (compilations) navigate(compilations, { replace: true });
   }, [config, location.pathname, location.search]);
   /* eslint-enable react-hooks/exhaustive-deps */
   /* eslint-disable react-hooks/exhaustive-deps -- The legacy graph-view redirect consumes one route-arrival snapshot; query helpers can change while its asynchronous URL update is still pending. */
-  // The Notes page's former graph view (`view=graph`, as an old link or bookmark URL names it) is the notebook's 白板 page now.
+  // The Notes page's former graph view (`view=graph`, as an old link or bookmark URL names it) is the notebook's list of boards now.
   useEffect(() => {
     if (loading || !config || editorRoute.note || route.tab !== 'notes' || route.view !== 'graph') return;
     void (async () => {
       await setFilterQuery({});
-      navigate(boardsRoute(selectedNotebookId), { replace: true });
+      navigate(compilationsRoute(selectedNotebookId, null, { show: 'board' }), { replace: true });
     })();
   }, [loading, config, editorRoute.note, route.tab, route.view]);
   /* eslint-enable react-hooks/exhaustive-deps */

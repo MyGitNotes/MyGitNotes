@@ -57,3 +57,9 @@ it('drops the ?edit request of a note address from the zoom it opens and from wh
   await zoomedFrom.run();
   expect(zoomedFrom.navigate).toHaveBeenCalledWith(expect.not.stringContaining('edit'), { replace: false, state: { noteTrail: ['/notebooks/life/notes/one.md?zoom'] } });
 });
+
+it('opens a compilation on the 合輯 page in a new history entry, never in zoom', async () => {
+  const { navigate, run } = open('/notebooks/life/notes/one.md', '?returnTo=%2Fnotes%2Flife', null, { path: 'notes/life/reading.compilation.yml', notebookId: 'life' } as NoteListItem);
+  await expect(run()).resolves.toBe(true);
+  expect(navigate).toHaveBeenCalledWith('/compilations?notebook=life&compilation=notes%2Flife%2Freading.compilation.yml');
+});

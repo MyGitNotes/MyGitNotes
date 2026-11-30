@@ -2,11 +2,10 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { compilationFields, parseCompilation } from '@mygitnotes/core/compilation';
-import { isListedBoard } from '../../lib/board/listing.js';
+import { parseCompilation } from '@mygitnotes/core/compilation';
 import { cameraAt } from '../../lib/board/zoom.js';
 import { installPopGuard } from '../../lib/pop-guard.js';
-import { boardsQuery, boardsRoute } from '../../lib/routes.js';
+import { compilationsQuery, compilationsRoute } from '../../lib/routes.js';
 import { editing, example, note, openBoard, resetBoardTest, router, save, thesisNotes } from './board-test-helpers.js';
 import { chooseDisplay } from '../compilation-test-helpers.js';
 
@@ -35,6 +34,13 @@ const compilations = [note('thesis', BOARD, '第三章：德性與依據', examp
 const sidePanel = { focusNotebook: 'thesis', openInFocus: vi.fn(), fullscreen: vi.fn() };
 const flush = vi.spyOn(editing, 'flushEditors');
 
+/** A board on the 合輯 page, drawn as a board for the visit (`display=board`), as the side panel's jumps and the former 白板 page's addresses open it. */
+const boardsRoute = (notebook: string, board: string, open: { note?: string; card?: string; } = {}) => compilationsRoute(notebook, board, { display: 'board', ...open });
+/** What the address names: the open board, its panel's note and the card to centre. */
+const boardsQuery = (search: string) => {
+  const { compilation, note, card } = compilationsQuery(search);
+  return { board: compilation, note, card };
+};
 const open = (url = boardsRoute('thesis', BOARD)) => openBoard({ path: BOARD, notebookId: 'thesis', raw: example, notes: thesisNotes, compilations, view: { frame: 'page', sidePanel, url } });
 // The first board of a run reads its modules cold, so it may take longer than a waitFor's default second.
 const SLOW = { timeout: 5000 };
@@ -83,16 +89,6 @@ describe('the side panel of a board', () => {
     expect(shown()).toEqual({ board: BOARD, note: null, card: null });
   });
 
-  it('opens a note card of a board in zoom in the panel inside the zoom, keeping the zoom address', async () => {
-    const zoom = '/notebooks/thesis/notes/chapter-3.compilation.yml?returnTo=%2Fnotebooks%2Fthesis';
-    openBoard({ path: BOARD, notebookId: 'thesis', raw: example, notes: thesisNotes, compilations, view: { frame: 'zoom', sidePanel, url: zoom } });
-    fireEvent.click(await card('n2'));
-    await findPanel();
-    expect(router.location!.pathname).toBe('/notebooks/thesis/notes/chapter-3.compilation.yml');
-    expect(new URLSearchParams(router.location!.search).get('returnTo')).toBe('/notebooks/thesis');
-    expect(shown().note).toBe(CAUSAL);
-  });
-
   it('saves the shown editor before switching cards, keeps the card on a failed save, and replaces the entry', async () => {
     open();
     fireEvent.click(await card('n1'));
@@ -122,7 +118,7 @@ describe('the side panel of a board', () => {
     const boards = await within(aside).findByText(/On 2 whiteboards/);
     expect(within(boards).getAllByRole('button').map(button => button.textContent)).toEqual(['第三章：德性與依據', 'Other board']);
     fireEvent.click(within(boards).getByRole('button', { name: 'Open the whiteboard Other board at this card' }));
-    await waitFor(() => expect(router.location!.search).toBe(boardsRoute('thesis', OTHER, { note: CAUSAL, card: 'c1' }).slice('/boards'.length)));
+    await waitFor(() => expect(router.location!.search).toBe(boardsRoute('thesis', OTHER, { note: CAUSAL, card: 'c1' }).slice('/compilations'.length)));
     expect(flush).toHaveBeenCalledWith([`thesis:${CAUSAL}`]);
   });
 
@@ -182,26 +178,29 @@ describe('leaving a side panel', () => {
   });
 });
 
-describe('the 白板 page draws every compilation it lists as a board', () => {
-  it('draws a book holding board data as its board, with the panel', async () => {
+describe('a board visit on the 合輯 page (display=board) draws the compilation as a board', () => {
+  it('draws a book holding board data as its board, with the panel; without display=board it is the book', async () => {
     openBoard({ path: BOARD, notebookId: 'thesis', raw: example.replace('arrangement: board', 'arrangement: book'), notes: thesisNotes, compilations, view: { frame: 'page', sidePanel, url: boardsRoute('thesis', BOARD) } });
     await screen.findByRole('group', { name: '二、德性知識論' });
     expect(document.querySelector('.compilation-view')).toHaveAttribute('data-arrangement', 'board');
     expect(document.querySelector('.book-view, .compilation-book')).toBeNull();
     fireEvent.click(await card('n1'));
     await findPanel();
+    cleanup();
+    openBoard({ path: BOARD, notebookId: 'thesis', raw: example.replace('arrangement: board', 'arrangement: book'), notes: thesisNotes, compilations, view: { frame: 'page', sidePanel, url: compilationsRoute('thesis', BOARD) } });
+    await waitFor(() => expect(document.querySelector('.compilation-view')).toHaveAttribute('data-arrangement', 'book'));
   });
 
-  it('writes the book chosen there with a board section, so the compilation stays listed, and opens it in zoom', async () => {
+  it('writes the book chosen there as the default display and shows it, staying on the 合輯 page without the visit display', async () => {
     const fresh = 'version: 1\nid: fresh\ntitle: 未命名白板\narrangement: board\nitems: []\n';
     openBoard({ path: 'notes/thesis/untitled.compilation.yml', notebookId: 'thesis', raw: fresh, notes: [], view: { frame: 'page', sidePanel, url: boardsRoute('thesis', 'notes/thesis/untitled.compilation.yml') } });
     await screen.findByRole('combobox', { name: 'Display: 未命名白板' });
     await chooseDisplay('未命名白板', 'Book');
-    await waitFor(() => expect(router.location!.pathname).toBe('/notebooks/thesis/notes/untitled.compilation.yml'));
-    expect(new URLSearchParams(router.location!.search).get('returnTo')).toBe(boardsRoute('thesis'));
-    const written = save.mock.lastCall![1];
-    expect(parseCompilation(written)).toMatchObject({ arrangement: 'book', board: {} });
-    expect(isListedBoard(compilationFields(written, 'notes/thesis/untitled.compilation.yml').metadata)).toBe(true);
+    await waitFor(() => expect(document.querySelector('.compilation-view')).toHaveAttribute('data-arrangement', 'book'));
+    expect(router.location!.pathname).toBe('/compilations');
+    expect(compilationsQuery(router.location!.search)).toMatchObject({ compilation: 'notes/thesis/untitled.compilation.yml', display: null });
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(parseCompilation(save.mock.lastCall![1])).toMatchObject({ arrangement: 'book' });
   });
 });
 
@@ -222,11 +221,11 @@ describe('around the side panel', () => {
     const boards = await within(aside).findByText(/On 2 whiteboards/);
     expect(within(boards).getAllByRole('button').map(button => button.textContent)).toEqual(['第三章：德性與依據', 'Reading board']);
     fireEvent.click(within(boards).getByRole('button', { name: 'Open the whiteboard Reading board at this card' }));
-    await waitFor(() => expect(router.location!.search).toBe(boardsRoute('reading', 'notes/reading/board.compilation.yml', { note: SOSA, card: 's1' }).slice('/boards'.length)));
+    await waitFor(() => expect(router.location!.search).toBe(boardsRoute('reading', 'notes/reading/board.compilation.yml', { note: SOSA, card: 's1' }).slice('/compilations'.length)));
   });
 
-  it("saves the panel's note before a zoomed board changes arrangement, and changes nothing when it cannot", async () => {
-    openBoard({ path: BOARD, notebookId: 'thesis', raw: example, notes: thesisNotes, compilations, view: { frame: 'zoom', sidePanel, url: '/notebooks/thesis/notes/chapter-3.compilation.yml?returnTo=%2Fnotebooks%2Fthesis' } });
+  it("saves the panel's note before a board changes arrangement, and changes nothing when it cannot", async () => {
+    open();
     fireEvent.click(await card('n1'));
     await findPanel();
     flush.mockResolvedValueOnce(false);
@@ -239,13 +238,13 @@ describe('around the side panel', () => {
     await waitFor(() => expect(document.querySelector('.compilation-view')).toHaveAttribute('data-arrangement', 'book'));
   });
 
-  it('stays on the 白板 page with the error when the book chosen there cannot be written', async () => {
+  it('keeps the board with the error when the book chosen on the 合輯 page cannot be written', async () => {
     save.mockRejectedValueOnce(new Error('disk full'));
     open();
     await card('n1');
     await chooseDisplay('第三章：德性與依據', 'Book');
     await screen.findByText('disk full');
-    expect(router.location!.pathname).toBe('/boards');
+    expect(router.location!.pathname).toBe('/compilations');
   });
 });
 
@@ -299,7 +298,7 @@ describe("Back and Forward with the side panel open, in the browser's history", 
     expect(window.history.length).toBe(length);
     fireEvent.click(within(panel()!).getByRole('button', { name: 'Close the note' }));
     await waitFor(() => expect(panel()).toBeNull());
-    expect(window.location.pathname).toBe('/boards');
+    expect(window.location.pathname).toBe('/compilations');
     expect(address()).toEqual({ board: BOARD, note: null, card: null });
   });
 
@@ -315,13 +314,13 @@ describe("Back and Forward with the side panel open, in the browser's history", 
     flush.mockResolvedValueOnce(false);
     act(() => window.history.forward());
     await waitFor(() => expect(flush).toHaveBeenLastCalledWith([`thesis:${INTRO}`]));
-    await waitFor(() => expect(window.location.pathname).toBe('/boards'));
+    await waitFor(() => expect(window.location.pathname).toBe('/compilations'));
     await waitFor(() => expect(panel()).not.toHaveAttribute('inert'));
     expect(screen.queryByText('Elsewhere')).toBeNull();
     const finish = deferred();
     act(() => window.history.forward());
     await waitFor(() => expect(panel()).toHaveAttribute('inert'));
-    await waitFor(() => expect(window.location.pathname).toBe('/boards'));
+    await waitFor(() => expect(window.location.pathname).toBe('/compilations'));
     finish(true);
     await screen.findByText('Elsewhere');
     expect(panel()).toBeNull();
@@ -339,7 +338,7 @@ describe("Back and Forward with the side panel open, in the browser's history", 
     const finish = deferred();
     act(() => window.history.forward());
     await waitFor(() => expect(panel()).toHaveAttribute('inert'));
-    await waitFor(() => expect(window.location.pathname).toBe('/boards'));
+    await waitFor(() => expect(window.location.pathname).toBe('/compilations'));
     // The app opens another note on its own while the first is saved, which cuts the history's forward entries.
     act(() => void router.navigate!(boardsRoute('thesis', BOARD, { note: CAUSAL })));
     await waitFor(() => expect(hosted).toHaveBeenLastCalledWith(expect.objectContaining({ path: CAUSAL })));

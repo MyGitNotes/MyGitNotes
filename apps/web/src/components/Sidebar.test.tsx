@@ -99,16 +99,14 @@ it('remembers a collapsed section in localStorage for this browser', () => {
   expect(reopened.map(section => section.open)).toEqual([true, false, true]);
 });
 
-it('gives each notebook a Compilations entry with its count that lists compilations', () => {
-  const onChange = vi.fn();
-  sidebar(controls({}, onChange));
-  const entry = screen.getByRole('button', { name: /Compilations/ });
-  expect(within(entry.closest('.nav-tree-row') as HTMLElement).getByText('3')).toBeInTheDocument();
-  fireEvent.click(entry);
-  expect(onChange).toHaveBeenCalledWith({ kind: 'compilation', folders: [] });
+// Compilations are listed on the 合輯 page: the notebook keeps its Outlines entry and has no Compilations entry.
+it('gives a notebook no Compilations entry', () => {
+  sidebar(controls());
+  expect(screen.queryByRole('button', { name: /Compilations/ })).toBeNull();
+  expect(screen.getByRole('button', { name: /Outlines/ })).toBeInTheDocument();
 });
 
-it('lists outline documents beside compilations and scopes their status/tag counts', () => {
+it('lists outline documents and scopes their status/tag counts', () => {
   const onChange = vi.fn();
   const outlineFacets = { ...facets, life: { ...facets.life, outlines: { total: 2, statuses: { todo: 2 }, tags: { research: 2 } } } };
   render(
@@ -164,12 +162,6 @@ it('dismisses the folder dropdown on Escape and restores trigger focus without o
   await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
   await waitFor(() => expect(trigger).toHaveFocus());
   expect(onManageFiles).not.toHaveBeenCalled();
-});
-
-it('marks Compilations as the selected entry, not the notebook, while the list shows compilations', () => {
-  sidebar(controls({ kind: 'compilation' }));
-  const rows = [...document.querySelectorAll('.nav-tree-row')];
-  expect(rows.filter(row => row.classList.contains('is-selected')).map(row => row.textContent)).toEqual([expect.stringContaining('Compilations')]);
 });
 
 it('moves a note dropped on a folder or on its notebook, and ignores a note of another notebook', async () => {

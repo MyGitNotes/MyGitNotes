@@ -16,10 +16,11 @@ import type { useFocusPanes } from './useFocusPanes.js';
 /**
  * The note a note route names when it is no zoom: zoom carries `returnTo` (the app opened it) or `?zoom` (a link asked
  * for it). Such a route is a note's own link (typed, pasted or opened in a new tab) or the address the Focus gave its note.
+ * A compilation's note route names none: it is replaced by the 合輯 page holding the compilation open.
  */
 function routeNoteOf(location: ReturnType<typeof useLocation>, editorRoute: ReturnType<typeof parseWorkspaceRoute>): string | null {
   const query = new URLSearchParams(location.search);
-  return editorRoute.tab === 'notes' && editorRoute.note && !query.has('returnTo') && !query.has('zoom') ? editorRoute.note : null;
+  return editorRoute.tab === 'notes' && editorRoute.note && !isCompilationPath(editorRoute.note) && !query.has('returnTo') && !query.has('zoom') ? editorRoute.note : null;
 }
 
 /**
@@ -212,20 +213,22 @@ export function useOpenNoteLinkInFocus({ link, location, navigate, editorRoute, 
     return result;
   };
   // A toggle is not a Back: it explicitly chooses this note, even if the browse entry had another tab showing.
-  const returnToFocus = !inFocus && routedNote && focusReady && noteFocus.layout && noteFocus.entry && routedNote.notebookId === selectedNotebookId && !isTemplate?.(routedNote) ? async (mode: EditorMode) => {
-    const path = routedNote.path;
-    const active = noteFocus.entry!.activePane;
-    const key = focusTabKey({ kind: 'note', path });
-    const layout = noteFocus.layout!;
-    const pane = findFocusTabInPane(layout, active, key) !== -1 ? active : focusPanes(layout).find(pane => findFocusTabInPane(layout, pane.id, key) !== -1)?.id ?? active;
-    if (flushZoom && !await flushZoom([noteRefKey(routedNote)])) return false;
-    if (!isCurrent(location.key) || await noteFocus.openNote(path, pane, 'here') !== 'opened' || !isCurrent(location.key)) return false;
-    const url = new URL(urlFor(path), 'https://workspace.invalid');
-    setFocusNarrowView('focus');
-    // Replace the zoom entry so Back goes to the entry that opened it, rather than reopening zoom.
-    void navigate(url.pathname + searchWithEditorMode(url.search, mode) + url.hash, { replace: true, state: FOCUS_NOTE_STATE });
-    return true;
-  } : undefined;
+  const returnToFocus = !inFocus && routedNote && focusReady && noteFocus.layout && noteFocus.entry && routedNote.notebookId === selectedNotebookId && !isTemplate?.(routedNote)
+    ? async (mode: EditorMode) => {
+      const path = routedNote.path;
+      const active = noteFocus.entry!.activePane;
+      const key = focusTabKey({ kind: 'note', path });
+      const layout = noteFocus.layout!;
+      const pane = findFocusTabInPane(layout, active, key) !== -1 ? active : focusPanes(layout).find(pane => findFocusTabInPane(layout, pane.id, key) !== -1)?.id ?? active;
+      if (flushZoom && !await flushZoom([noteRefKey(routedNote)])) return false;
+      if (!isCurrent(location.key) || await noteFocus.openNote(path, pane, 'here') !== 'opened' || !isCurrent(location.key)) return false;
+      const url = new URL(urlFor(path), 'https://workspace.invalid');
+      setFocusNarrowView('focus');
+      // Replace the zoom entry so Back goes to the entry that opened it, rather than reopening zoom.
+      void navigate(url.pathname + searchWithEditorMode(url.search, mode) + url.hash, { replace: true, state: FOCUS_NOTE_STATE });
+      return true;
+    }
+    : undefined;
   const frameSelectionRef = useRef<FrameSelection | null>(null);
   const [frameSelection] = useState<FrameSelectionStore>(() => ({ get: () => frameSelectionRef.current, set: selection => void (frameSelectionRef.current = selection) }));
   return { trackOpen, returnToFocus, frameSelection };

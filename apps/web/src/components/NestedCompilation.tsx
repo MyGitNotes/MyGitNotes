@@ -7,10 +7,15 @@ import { LoadingStatus } from './LoadingStatus.js';
 
 const DISPLAY_ICONS: Record<ReturnType<typeof nestedCardDisplay>, LucideIcon> = { thumbnail: LayoutGrid, small: Columns3, medium: Columns2, book: BookOpen, board: Presentation };
 
+/** The icon of a display a compilation opens in: the book, the board or a lane size. */
+export function DisplayIcon({ display, size = 14 }: { display: ReturnType<typeof nestedCardDisplay>; size?: number; }) {
+  const Icon = DISPLAY_ICONS[display];
+  return <Icon size={size} aria-hidden='true' />;
+}
+
 /** The icon of the display a nested compilation opens in. */
 export function NestedDisplayIcon({ row, size = 14 }: { row: CompilationRow | undefined; size?: number; }) {
-  const Icon = DISPLAY_ICONS[row ? nestedCardDisplay(row) : 'book'];
-  return <Icon size={size} aria-hidden='true' />;
+  return <DisplayIcon display={row ? nestedCardDisplay(row) : 'book'} size={size} />;
 }
 
 /**

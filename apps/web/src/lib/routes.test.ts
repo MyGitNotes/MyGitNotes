@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boardsQuery, boardsRoute, compilationStudyRoute, filesRoute, legacyAllNotebooksRoute, legacyFilesRoute, legacyGraphRoute, notebookRoute, noteReturnRoute, noteRoute, pageOf, parseWorkspaceRoute, trailCompilation } from './routes.js';
+import { compilationsQuery, compilationsRedirect, compilationsRoute, compilationStudyRoute, filesRoute, legacyAllNotebooksRoute, legacyFilesRoute, legacyGraphRoute, notebookRoute, noteReturnRoute, noteRoute, pageOf, parseWorkspaceRoute } from './routes.js';
 describe('workspace URLs', () => {
   it('returns editors to their original workspace and preserves filters', () => {
     for (const origin of ['/boards?notebook=example', '/screen?notebook=work', '/notebooks/example/folders/projects?view=graph&tag=demo&q=hello']) {
@@ -7,8 +7,8 @@ describe('workspace URLs', () => {
       expect(noteReturnRoute(search, 'other')).toBe(origin);
     }
     expect(noteReturnRoute('?returnTo=screen', 'work')).toBe('/notebooks/work');
-    // The former graph page's own name returns to the 白板 page.
-    expect(noteReturnRoute('?returnTo=graph', 'work')).toBe('/boards?notebook=work');
+    // The former graph page's own name returns to the 合輯 page's list of boards.
+    expect(noteReturnRoute('?returnTo=graph', 'work')).toBe('/compilations?notebook=work&show=board');
     expect(noteReturnRoute('?folder=projects&view=card', 'work', 'projects')).toBe('/notebooks/work/folders/projects?view=card');
   });
   it('closes a note opened with ?zoom to its notebook without the zoom request', () => {
@@ -49,7 +49,7 @@ describe('workspace URLs', () => {
     expect(parseWorkspaceRoute('/notes', '?showHidden=true').showHidden).toBe(true);
     expect(parseWorkspaceRoute('/notes', '').showHidden).toBe(false);
     expect(parseWorkspaceRoute('/notes', '?folder=').valid).toBe(true);
-    for (const tab of ['settings', 'agent', 'boards']) for (const suffix of ['', '/']) expect(parseWorkspaceRoute('/' + tab + suffix, '?notebook=work').tab).toBe(tab);
+    for (const tab of ['settings', 'agent', 'compilations']) for (const suffix of ['', '/']) expect(parseWorkspaceRoute('/' + tab + suffix, '?notebook=work').tab).toBe(tab);
     expect(parseWorkspaceRoute(noteRoute('work', 'note.md'), '?folder=projects&q=hello&tag=demo')).toMatchObject({ notebook: 'work', folder: 'projects', q: 'hello', tag: 'demo' });
   });
   it('rejects unknown pages, traversal and malformed URLs', () => {
@@ -115,21 +115,6 @@ describe('all-notebooks scope', () => {
   });
 });
 
-describe('trailCompilation', () => {
-  const state = (...trail: string[]) => ({ noteTrail: trail });
-  it('names the compilation a note was opened from, as a path in the repository', () => {
-    expect(trailCompilation(state('/notebooks/a/notes/reading.compilation.yml?returnTo=%2Fnotes'), 'a', 'notes/a')).toBe('notes/a/reading.compilation.yml');
-    expect(trailCompilation(state('/notebooks/a/notes/other.md', '/notebooks/a/notes/deep/x.compilation.yml'), 'a', 'notes/a')).toBe('notes/a/deep/x.compilation.yml');
-  });
-  it('names nothing when the trail is empty, ends at an ordinary note, another notebook or a foreign route', () => {
-    expect(trailCompilation(null, 'a', 'notes/a')).toBeNull();
-    expect(trailCompilation(state('/notebooks/a/notes/plain.md'), 'a', 'notes/a')).toBeNull();
-    expect(trailCompilation(state('/notebooks/b/notes/reading.compilation.yml'), 'a', 'notes/a')).toBeNull();
-    expect(trailCompilation(state('/settings'), 'a', 'notes/a')).toBeNull();
-    expect(trailCompilation(state('/notebooks/a/notes/../x.compilation.yml'), 'a', 'notes/a')).toBeNull();
-  });
-});
-
 describe('pageOf', () => {
   it('names the notebook page for the address of a note in the Focus, and zoom or another page as it is', () => {
     expect(pageOf('/notebooks/life/notes/a.md', '?q=draft')).toBe('/notebooks/life');
@@ -140,35 +125,84 @@ describe('pageOf', () => {
   });
 });
 
-describe('the 白板 page', () => {
+describe('the 合輯 page', () => {
   const notebook = { id: 'thesis', root: 'notes/thesis' };
   const row = (id: string, board: boolean) => ({ id, path: `notes/thesis/${id}.compilation.yml`, board });
   // A board, a lane or book holding board data (listed as a board too), and a plain lane.
   const rows = [row('chapter', true), row('kept', true), row('reading', false)];
+  const notebooks = [notebook, { id: 'work', root: 'notes/work/' }];
+  const redirect = (url: string, defaultNotebook = 'thesis') => {
+    const [pathname, search = ''] = url.split('?');
+    return compilationsRedirect(pathname!, search ? `?${search}` : '', notebooks, defaultNotebook);
+  };
 
-  it('reads /boards and the former /graph as the 白板 tab, the latter marked for its redirect', () => {
-    expect(parseWorkspaceRoute('/boards', '?notebook=thesis')).toMatchObject({ valid: true, tab: 'boards', notebook: 'thesis', legacyGraph: false });
-    expect(parseWorkspaceRoute('/graph/', '?notebook=thesis&lanes=chapter')).toMatchObject({ valid: true, tab: 'boards', notebook: 'thesis', legacyGraph: true });
+  it('reads /compilations as the 合輯 tab, and the former /boards and /graph as it too, marked for their redirects', () => {
+    expect(parseWorkspaceRoute('/compilations', '?notebook=thesis')).toMatchObject({ valid: true, tab: 'compilations', notebook: 'thesis', legacyBoards: false, legacyGraph: false });
+    expect(parseWorkspaceRoute('/compilations/', '?notebook=thesis&compilation=notes%2Fthesis%2Fa.compilation.yml')).toMatchObject({ valid: true, tab: 'compilations', notebook: 'thesis' });
+    expect(parseWorkspaceRoute('/boards', '?notebook=thesis')).toMatchObject({ valid: true, tab: 'compilations', notebook: 'thesis', legacyBoards: true });
+    expect(parseWorkspaceRoute('/graph/', '?notebook=thesis&lanes=chapter')).toMatchObject({ valid: true, tab: 'compilations', notebook: 'thesis', legacyGraph: true });
   });
-  it('names a board, the note of its side panel and the card to centre, and reads back only plain paths', () => {
-    const url = boardsRoute('thesis', 'notes/thesis/第三章.compilation.yml', { note: 'notes/thesis/依據 #1.md', card: 'n2' });
-    expect(url.startsWith('/boards?')).toBe(true);
-    expect(boardsQuery(url.slice('/boards'.length))).toEqual({ board: 'notes/thesis/第三章.compilation.yml', note: 'notes/thesis/依據 #1.md', card: 'n2' });
-    expect(boardsRoute('thesis')).toBe('/boards?notebook=thesis');
-    // A note or card without a board means nothing.
-    expect(boardsRoute('thesis', null, { note: 'notes/thesis/a.md' })).toBe('/boards?notebook=thesis');
-    expect(boardsQuery('?board=../secret.compilation.yml&note=%2Fetc%2Fpasswd')).toEqual({ board: null, note: null, card: null });
+
+  it('builds and reads every address of the page: the list with its display filter, an open compilation, its display for the visit, the note panel and a centred card', () => {
+    expect(compilationsRoute('thesis')).toBe('/compilations?notebook=thesis');
+    expect(compilationsQuery('?notebook=thesis')).toEqual({ show: null, compilation: null, display: null, note: null, card: null });
+    for (const show of ['book', 'board', 'lane'] as const) {
+      const url = compilationsRoute('thesis', null, { show });
+      expect(url).toBe(`/compilations?notebook=thesis&show=${show}`);
+      expect(compilationsQuery(url.slice('/compilations'.length)).show).toBe(show);
+    }
+    const open = compilationsRoute('thesis', 'notes/thesis/第三章.compilation.yml');
+    expect(open).toBe('/compilations?notebook=thesis&compilation=notes%2Fthesis%2F%E7%AC%AC%E4%B8%89%E7%AB%A0.compilation.yml');
+    expect(compilationsQuery(open.slice('/compilations'.length))).toMatchObject({ compilation: 'notes/thesis/第三章.compilation.yml', display: null });
+    for (const display of ['book', 'board', 'thumbnail', 'small', 'medium'] as const) {
+      const url = compilationsRoute('thesis', 'notes/thesis/a.compilation.yml', { display });
+      expect(compilationsQuery(url.slice('/compilations'.length)).display).toBe(display);
+    }
+    const panel = compilationsRoute('thesis', 'notes/thesis/第三章.compilation.yml', { display: 'board', note: 'notes/thesis/依據 #1.md', card: 'n2' });
+    expect(compilationsQuery(panel.slice('/compilations'.length))).toEqual({ show: null, compilation: 'notes/thesis/第三章.compilation.yml', display: 'board', note: 'notes/thesis/依據 #1.md', card: 'n2' });
+    // A display, note or card without an open compilation means nothing, nor does a display filter beside one.
+    expect(compilationsRoute('thesis', null, { display: 'board', note: 'notes/thesis/a.md', card: 'n1' })).toBe('/compilations?notebook=thesis');
+    expect(compilationsRoute('thesis', 'notes/thesis/a.compilation.yml', { show: 'book' })).toBe('/compilations?notebook=thesis&compilation=notes%2Fthesis%2Fa.compilation.yml');
+    // Only plain relative paths and known values are read.
+    expect(compilationsQuery('?compilation=../secret.compilation.yml&note=%2Fetc%2Fpasswd&show=focus&display=graph')).toEqual({ show: null, compilation: null, display: null, note: null, card: null });
   });
-  it("redirects /graph to the notebook's 白板 page at once", () => {
-    expect(legacyGraphRoute('?notebook=thesis', notebook, null)).toBe('/boards?notebook=thesis');
-    expect(legacyGraphRoute('?notebook=thesis&tag=demo&allNotebooks=true', notebook, null)).toBe('/boards?notebook=thesis');
+
+  it('replaces /boards with the list of boards, and a board of it with that compilation drawn as a board, its panel and card kept', () => {
+    expect(redirect('/boards?notebook=thesis')).toBe('/compilations?notebook=thesis&show=board');
+    expect(redirect('/boards')).toBe('/compilations?notebook=thesis&show=board');
+    expect(redirect('/boards/?notebook=work')).toBe('/compilations?notebook=work&show=board');
+    expect(redirect('/boards?notebook=thesis&board=notes%2Fthesis%2Fchapter.compilation.yml')).toBe(compilationsRoute('thesis', 'notes/thesis/chapter.compilation.yml', { display: 'board' }));
+    expect(redirect('/boards?notebook=thesis&board=notes%2Fthesis%2Fchapter.compilation.yml&note=notes%2Fthesis%2Fn.md&card=n1')).toBe(compilationsRoute('thesis', 'notes/thesis/chapter.compilation.yml', { display: 'board', note: 'notes/thesis/n.md', card: 'n1' }));
   });
-  it("redirects /graph?lanes= to that compilation's board when it is one, else to the compilation in zoom, once the compilations are read", () => {
+
+  it('replaces a compilation note route, with or without ?zoom, with the 合輯 page holding it open', () => {
+    const target = compilationsRoute('thesis', 'notes/thesis/reading.compilation.yml');
+    expect(redirect('/notebooks/thesis/notes/reading.compilation.yml')).toBe(target);
+    expect(redirect('/notebooks/thesis/notes/reading.compilation.yml?zoom')).toBe(target);
+    expect(redirect('/notebooks/thesis/notes/reading.compilation.yml?returnTo=%2Fnotebooks%2Fthesis')).toBe(target);
+    expect(redirect('/notebooks/work/notes/deep/x.compilation.yml?zoom=1')).toBe(compilationsRoute('work', 'notes/work/deep/x.compilation.yml'));
+    // An ordinary note, a notebook the workspace does not hold, or the 合輯 page itself stays.
+    expect(redirect('/notebooks/thesis/notes/plain.md?zoom')).toBeNull();
+    expect(redirect('/notebooks/missing/notes/x.compilation.yml')).toBeNull();
+    expect(redirect(target)).toBeNull();
+  });
+
+  it('replaces the Notes list of compilations (kind=compilation) with the 合輯 list', () => {
+    expect(redirect('/notebooks/thesis?kind=compilation')).toBe('/compilations?notebook=thesis');
+    expect(redirect('/notebooks/work/folders/sources?kind=compilation&tag=demo')).toBe('/compilations?notebook=work');
+    expect(redirect('/notebooks/thesis?kind=outline')).toBeNull();
+    expect(redirect('/notebooks/thesis')).toBeNull();
+  });
+
+  it("redirects /graph to the notebook's list of boards at once", () => {
+    expect(legacyGraphRoute('?notebook=thesis', notebook, null)).toBe('/compilations?notebook=thesis&show=board');
+    expect(legacyGraphRoute('?notebook=thesis&tag=demo&allNotebooks=true', notebook, null)).toBe('/compilations?notebook=thesis&show=board');
+  });
+  it('redirects /graph?lanes= to that compilation on the 合輯 page, drawn as a board when it is one, once the compilations are read', () => {
     expect(legacyGraphRoute('?notebook=thesis&lanes=chapter', notebook, null)).toBeNull();
-    expect(legacyGraphRoute('?notebook=thesis&lanes=chapter', notebook, rows)).toBe('/boards?notebook=thesis&board=notes%2Fthesis%2Fchapter.compilation.yml');
-    expect(legacyGraphRoute('?notebook=thesis&lanes=kept', notebook, rows)).toBe('/boards?notebook=thesis&board=notes%2Fthesis%2Fkept.compilation.yml');
-    expect(legacyGraphRoute('?notebook=thesis&lanes=reading', notebook, rows)).toBe('/notebooks/thesis/notes/reading.compilation.yml?zoom');
-    expect(parseWorkspaceRoute('/notebooks/thesis/notes/reading.compilation.yml', '?zoom')).toMatchObject({ valid: true, tab: 'notes', note: 'reading.compilation.yml' });
-    expect(legacyGraphRoute('?notebook=thesis&lanes=missing', notebook, rows)).toBe('/boards?notebook=thesis');
+    expect(legacyGraphRoute('?notebook=thesis&lanes=chapter', notebook, rows)).toBe(compilationsRoute('thesis', 'notes/thesis/chapter.compilation.yml', { display: 'board' }));
+    expect(legacyGraphRoute('?notebook=thesis&lanes=kept', notebook, rows)).toBe(compilationsRoute('thesis', 'notes/thesis/kept.compilation.yml', { display: 'board' }));
+    expect(legacyGraphRoute('?notebook=thesis&lanes=reading', notebook, rows)).toBe(compilationsRoute('thesis', 'notes/thesis/reading.compilation.yml'));
+    expect(legacyGraphRoute('?notebook=thesis&lanes=missing', notebook, rows)).toBe('/compilations?notebook=thesis&show=board');
   });
 });

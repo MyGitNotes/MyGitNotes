@@ -1,8 +1,7 @@
 import { noteRefKey } from '@mygitnotes/core/note-query';
-import React, { type ReactNode, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { isCompilationPath } from '@mygitnotes/core/compilation';
 import { NoteItem } from '../lib/types.js';
-import type { NoteRef } from '@mygitnotes/core/note-query';
 import { useTranslation } from '../lib/i18n/index.js';
 import { useNoteEditing } from '../lib/note-editing.js';
 import { useFollowedKey } from '../lib/note-follows.js';
@@ -19,10 +18,6 @@ interface EditorModalProps {
   /** The note's body is still being read; the editor waits instead of opening an empty document. */
   loading?: boolean;
   isOpen: boolean;
-  /** The view of the compilation at `path`; a compilation opens here instead of an editor. */
-  renderCompilation: (path: string) => ReactNode;
-  /** The zoomed compilation this note was opened from, kept mounted and hidden behind the note's zoom. */
-  behind?: NoteRef | null;
   /**
    * The page's action error, such as a refused move or rename: the zoom covers the lists where the page says it, so it
    * is said inside the zoom too.
@@ -30,16 +25,12 @@ interface EditorModalProps {
   error?: string;
 }
 
-/** Zoom: the full-screen frame around a note's editor. */
-export const EditorModal: React.FC<EditorModalProps> = ({ note, committed, loading, isOpen, renderCompilation, behind, error }) => {
+/** Zoom: the full-screen frame around a note's editor. A compilation never opens here: it shows on the 合輯 page or as a Focus tab. */
+export const EditorModal: React.FC<EditorModalProps> = ({ note, committed, loading, isOpen, error }) => {
   // A note the address follows to where it moved (another person moved or renamed it, §20.4) keeps its zoom and editor.
   const zoomKey = useFollowedKey(note ? noteRefKey(note) : '');
-  if (!isOpen) return null;
-  const compilation = note && isCompilationPath(note.path) ? note : null;
-  // The compilation keeps one place and one key whether it is shown or waits behind a note, so opening a note from it
-  // does not unmount its view: editing state, scroll position and a section's editor survive, and zoom can borrow that editor.
-  const shown = compilation ?? behind ?? null;
-  return <>{shown && <CompilationFrame key={noteRefKey(shown)} hidden={!compilation} error={compilation ? error : undefined}>{renderCompilation(shown.path)}</CompilationFrame>}{!compilation && (note ? <ZoomFrame key={zoomKey} note={note} committed={committed} error={error} /> : loading ? <EditorModalLoading /> : null)}</>;
+  if (!isOpen || (note && isCompilationPath(note.path))) return null;
+  return note ? <ZoomFrame key={zoomKey} note={note} committed={committed} error={error} /> : loading ? <EditorModalLoading /> : null;
 };
 
 /** The action error above the zoom's content, where the person sees it. */
@@ -75,32 +66,6 @@ const EditorModalLoading: React.FC = () => {
       <div className='px-6 py-4 rounded-xl text-sm' style={{ backgroundColor: 'var(--color-surface)', color: 'var(--color-text)' }}>
         <ZoomCommitNotice />
         <LoadingStatus>{t('notes.loadingNote')}</LoadingStatus>
-      </div>
-    </div>
-  );
-};
-
-/** Zoom for a compilation: the same full-screen frame, around its view. */
-const CompilationFrame: React.FC<{ children: ReactNode; hidden?: boolean; error?: string; }> = ({ children, hidden = false, error }) => {
-  const frame = useRef<HTMLDivElement>(null);
-  const modal = useModalWithoutDock();
-  const opener = useRef<HTMLElement | null>(null);
-  // Behind a note the compilation cannot hold focus; the control that opened the note gets it back when the note closes.
-  useLayoutEffect(() => {
-    if (hidden) {
-      if (frame.current?.contains(document.activeElement)) opener.current = document.activeElement as HTMLElement;
-      return;
-    }
-    const element = opener.current;
-    opener.current = null;
-    if (element?.isConnected) element.focus({ preventScroll: true });
-  }, [hidden]);
-  return (
-    <div ref={frame} className='note-overlay viewport-overlay dock-edge fixed inset-0 z-50 bg-scrim/60 backdrop-blur-sm flex items-center justify-center p-3 animate-fadeIn' style={hidden ? { visibility: 'hidden' } : undefined} data-behind={hidden || undefined}>
-      <div role='dialog' aria-modal={modal} aria-label='Compilation' className='note-dialog ui-dialog shadow-2xl w-full max-w-none h-full flex flex-col overflow-hidden transition-colors'>
-        {!hidden && <ZoomCommitNotice />}
-        <ZoomError error={error} />
-        {children}
       </div>
     </div>
   );

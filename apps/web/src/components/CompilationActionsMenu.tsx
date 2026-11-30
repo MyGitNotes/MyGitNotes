@@ -1,6 +1,6 @@
 import { Tooltip } from './Tooltip.js';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Copy, FolderInput, GraduationCap, LayoutGrid, ListTree, MoreHorizontal, Pencil, TextCursorInput, Trash2 } from 'lucide-react';
+import { Copy, FolderInput, GalleryHorizontalEnd, GraduationCap, LayoutGrid, ListTree, MoreHorizontal, Pencil, TextCursorInput, Trash2 } from 'lucide-react';
 import { useTranslation } from '../lib/i18n/index.js';
 
 export interface CompilationActionsMenuProps {
@@ -14,6 +14,8 @@ export interface CompilationActionsMenuProps {
   /** Hangs the compilation in an outline; absent where no outline takes it. */
   onAddToOutline?: () => void;
   onAddToFocus?: () => void;
+  /** In a Focus pane: shows the compilation as the 合輯 page's open compilation (在合輯頁打開). */
+  onOpenOnPage?: () => void;
   /** Renames the compilation, as a click on its name does; absent when it cannot be renamed. */
   onRename?: () => void;
   onEdit: () => void;
@@ -24,11 +26,11 @@ export interface CompilationActionsMenuProps {
 
 /**
  * The compilation's ⋯ in its title row: what acts on the compilation itself rather than on its list or the note in view, the rarely used
- * among them too (study, the outline, Focus), then the file's own actions (rename, edit, copy, move, delete).
+ * among them too (the 合輯 page from a Focus pane, study, the outline, Focus), then the file's own actions (rename, edit, copy, move, delete).
  */
-export function CompilationActionsMenu({ name, disabled, writable, onStudy, onAddToOutline, onAddToFocus, onRename, onEdit, onCopy, onMove, onDelete }: CompilationActionsMenuProps) {
+export function CompilationActionsMenu({ name, disabled, writable, onStudy, onAddToOutline, onAddToFocus, onOpenOnPage, onRename, onEdit, onCopy, onMove, onDelete }: CompilationActionsMenuProps) {
   const { t } = useTranslation();
-  if (!writable && !onAddToFocus && !onStudy) return null;
+  if (!writable && !onAddToFocus && !onStudy && !onOpenOnPage) return null;
   return (
     // Secondary actions share one menu so the header stays on one line in a narrow Focus pane.
     <DropdownMenu.Root>
@@ -39,6 +41,12 @@ export function CompilationActionsMenu({ name, disabled, writable, onStudy, onAd
       </Tooltip>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className='focus-menu' align='end' sideOffset={4} collisionPadding={8} onEscapeKeyDown={event => event.stopPropagation()}>
+          {onOpenOnPage && (
+            <DropdownMenu.Item onSelect={onOpenOnPage}>
+              <GalleryHorizontalEnd size={14} aria-hidden='true' />
+              <span>{t('compilation.openOnPage')}</span>
+            </DropdownMenu.Item>
+          )}
           {onStudy && (
             <DropdownMenu.Item onSelect={onStudy}>
               <GraduationCap size={14} aria-hidden='true' />
@@ -59,7 +67,7 @@ export function CompilationActionsMenu({ name, disabled, writable, onStudy, onAd
           )}
           {writable && (
             <>
-              {(onStudy || onAddToOutline || onAddToFocus) && <DropdownMenu.Separator />}
+              {(onOpenOnPage || onStudy || onAddToOutline || onAddToFocus) && <DropdownMenu.Separator />}
               {onRename && (
                 <DropdownMenu.Item disabled={disabled} onSelect={onRename}>
                   <TextCursorInput size={14} aria-hidden='true' />

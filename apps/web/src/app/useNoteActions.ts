@@ -1,6 +1,7 @@
 import { type NoteListItem } from '@mygitnotes/core/note-query';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { noteRoute, noteTrail, parseWorkspaceRoute, WorkspaceTab } from '../lib/routes.js';
+import { isCompilationPath } from '@mygitnotes/core/compilation';
+import { compilationsRoute, noteRoute, noteTrail, parseWorkspaceRoute, WorkspaceTab } from '../lib/routes.js';
 import React from 'react';
 import { fetchAssets } from '../lib/api.js';
 import { type EditorMode, searchWithEditorMode } from '../lib/editor-mode-url.js';
@@ -28,6 +29,13 @@ export function useNoteActions({ activeTab, editorRegistry, setEditingNote, conf
   // Note Handlers
   /** `mode` names the editor mode zoom opens in; without one the zoom keeps the mode the page's URL names. */
   const handleOpenNote = async (note: NoteListItem, anchor = '', { mode }: { mode?: EditorMode; } = {}) => {
+    // A compilation opens on the 合輯 page, in a new history entry; the page left saves its editors first.
+    const compilationNotebook = isCompilationPath(note.path) ? config?.notebooks.find(nb => nb.id === note.notebookId) : undefined;
+    if (compilationNotebook) {
+      if (!await editorRegistry.flushEditors()) return false;
+      navigate(compilationsRoute(compilationNotebook.id, note.path));
+      return true;
+    }
     // Zoom is a Notes route: leaving another tab unmounts its inline editors, so their edits are saved first.
     if (activeTab !== 'notes' && !await editorRegistry.flushEditors()) return false;
     setEditingNote(note);
@@ -65,12 +73,5 @@ export function useNoteActions({ activeTab, editorRegistry, setEditingNote, conf
     setEditingNote(null);
     navigate(returnTo, { replace: true });
   };
-  const closeCompilationZoom = () => {
-    const trail = noteTrail(location.state);
-    const previous = trail.at(-1);
-    if (!previous) return closeZoom();
-    setEditingNote(null);
-    navigate(previous, { replace: true, state: trail.length > 1 ? { noteTrail: trail.slice(0, -1) } : null });
-  };
-  return { handleOpenNote, closeZoom, closeCompilationZoom };
+  return { handleOpenNote, closeZoom };
 }

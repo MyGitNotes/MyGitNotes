@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { createElement, type ReactNode } from 'react';
+import { createElement, type ReactNode, useLayoutEffect } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { type Location, MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { type CompilationRow, parseCompilation } from '@mygitnotes/core/compilation';
@@ -68,7 +68,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function open(row: CompilationRow, visible = [noteA, noteB], all = visible, options: { readOnly?: boolean; failPaths?: boolean; missingFromLookup?: string; assets?: { path: string; name: string; }[]; raw?: string; active?: boolean; /** Where it opens: a Focus pane (its book's contents in a drawer), or zoom (its contents beside the book). */ frame?: 'pane' | 'zoom'; } = {}) {
+/** Where the router is, read after every render. */
+const at: { location?: Location; } = {};
+function Probe() {
+  const location = useLocation();
+  useLayoutEffect(() => {
+    at.location = location;
+  }, [location]);
+  return null;
+}
+
+function open(row: CompilationRow, visible = [noteA, noteB], all = visible, options: { readOnly?: boolean; failPaths?: boolean; missingFromLookup?: string; assets?: { path: string; name: string; }[]; raw?: string; active?: boolean; /** Where it opens: a Focus pane (its book's contents in a drawer), or the 合輯 page (its contents beside the book). */ frame?: 'pane' | 'page'; } = {}) {
   const stored = { id: row.id, path, notebookId, title: row.name, content: options.raw ?? compilationText(row), metadata: {}, tags: [] };
   const requests = vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, 'http://localhost');
@@ -87,6 +97,7 @@ function open(row: CompilationRow, visible = [noteA, noteB], all = visible, opti
   const actions = { save, canWrite: () => !options.readOnly, remove: vi.fn(), create: vi.fn(), repository: () => undefined };
   const wrapper = ({ children }: { children: ReactNode; }) => (
     <MemoryRouter>
+      <Probe />
       <QueryClientProvider client={client}>
         <PanelProvider>
           <CompilationActionsProvider value={actions}>{children}</CompilationActionsProvider>
@@ -94,7 +105,7 @@ function open(row: CompilationRow, visible = [noteA, noteB], all = visible, opti
       </QueryClientProvider>
     </MemoryRouter>
   );
-  render(createElement(CompilationView, { path, notebookId, notebooks, folders, frame: options.frame ?? 'pane', level: options.frame === 'zoom' ? 0 : 1, onOpenNote: () => {}, ...(options.active ? { active: true } : {}) }), { wrapper });
+  render(createElement(CompilationView, { path, notebookId, notebooks, folders, frame: options.frame ?? 'pane', level: options.frame === 'page' ? 0 : 1, onOpenNote: () => {}, ...(options.active ? { active: true } : {}) }), { wrapper });
   const book = row.view === 'book';
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function(this: HTMLElement) {
     if (this.classList.contains('screen-drag-overlay-frame')) {
@@ -161,7 +172,7 @@ it("keeps the description out of the header, in the title's tooltip, and preserv
   fireEvent.blur(title);
   fireEvent.keyDown(screen.getByRole('button', { name: 'More compilation actions: Reading' }), { key: 'ArrowDown' });
   // Spec slice 4: the title row's ⋯ holds study and the file's own actions (the outline, Focus, rename and move where the host offers them).
-  expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toEqual(['Start studying', 'Edit compilation', 'Duplicate compilation', 'Delete compilation']);
+  expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toEqual(['Open on the Compilations page', 'Start studying', 'Edit compilation', 'Duplicate compilation', 'Delete compilation']);
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit compilation' }));
   const dialog = screen.getByRole('dialog', { name: 'Edit compilation' });
   fireEvent.change(within(dialog).getByRole('textbox', { name: 'Compilation name' }), { target: { value: 'Next readings' } });
@@ -183,7 +194,7 @@ it("keeps the title row's ⋯ there, and no list control in the header", async (
 });
 
 it('leaves the second row to the note toolbar, and puts the list controls with the contents: status, add and the list ⋯ holding Arrange contents', async () => {
-  open(custom, undefined, undefined, { frame: 'zoom' });
+  open(custom, undefined, undefined, { frame: 'page' });
   await screen.findByText('Body: Note A');
   const second = document.querySelector<HTMLElement>('.screen-lane-header .screen-lane-actions')!;
   expect(within(second).getByRole('group', { name: 'Reading mode' })).toBeInTheDocument();
@@ -284,7 +295,7 @@ it("keeps a dynamic compilation's Edit order in its list ⋯", async () => {
 });
 
 it.each([{ handle: 'Note A', expected: ['heading', 'b', 'a'] }, { handle: 'Chapter', expected: ['a', 'heading', 'b'] }])('saves a custom book contents move of $handle with Alt+Down, announcing it', async ({ handle, expected }) => {
-  open(custom, undefined, undefined, { frame: 'zoom' });
+  open(custom, undefined, undefined, { frame: 'page' });
   await screen.findByText('Body: Note A');
   const contents = screen.getByRole('navigation', { name: 'Contents' });
   expect(within(contents).queryByRole('button', { name: /^Move (item|chapter heading):/ })).not.toBeInTheDocument();
@@ -297,7 +308,7 @@ it.each([{ handle: 'Note A', expected: ['heading', 'b', 'a'] }, { handle: 'Chapt
 });
 
 it('does not move the first contents row up, nor on a plain arrow', async () => {
-  open(custom, undefined, undefined, { frame: 'zoom' });
+  open(custom, undefined, undefined, { frame: 'page' });
   await screen.findByText('Body: Note A');
   const contents = screen.getByRole('navigation', { name: 'Contents' });
   await drag('Chapter', 'ArrowUp', contents);
@@ -311,7 +322,7 @@ const pointer = (target: HTMLElement | Document, type: string, y: number, pointe
 };
 
 it('drags a contents row by the row itself, and a click without movement still jumps', async () => {
-  open(custom, undefined, undefined, { frame: 'zoom' });
+  open(custom, undefined, undefined, { frame: 'page' });
   await screen.findByText('Body: Note A');
   const contents = screen.getByRole('navigation', { name: 'Contents' });
   const row = within(contents).getByRole('button', { name: 'Note A' });
@@ -336,7 +347,7 @@ it('drags a contents row by the row itself, and a click without movement still j
 });
 
 it('drags a contents row on touch after a long press, and a touch swipe starts no drag', async () => {
-  open(custom, undefined, undefined, { frame: 'zoom' });
+  open(custom, undefined, undefined, { frame: 'page' });
   await screen.findByText('Body: Note A');
   const row = within(screen.getByRole('navigation', { name: 'Contents' })).getByRole('button', { name: 'Note A' });
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y: number) => fireEvent[type](row, { touches: type === 'touchEnd' ? [] : [{ clientX: 10, clientY: y }], changedTouches: [{ clientX: 10, clientY: y }] });
@@ -372,7 +383,7 @@ it('keeps the contents drawer open after moving a row', async () => {
 });
 
 it('leaves a pinned folder’s note sections as plain jump rows that travel with the folder row', async () => {
-  open({ ...custom, items: [{ id: 'folder', kind: 'folder', notebookId, path: `${root}/alpha` }] }, [noteA], undefined, { frame: 'zoom' });
+  open({ ...custom, items: [{ id: 'folder', kind: 'folder', notebookId, path: `${root}/alpha` }] }, [noteA], undefined, { frame: 'page' });
   const contents = await screen.findByRole('navigation', { name: 'Contents' });
   expect(await within(contents).findByRole('button', { name: 'Note A' })).not.toHaveAttribute('aria-keyshortcuts');
   expect(within(contents).getByRole('button', { name: 'alpha' })).toHaveAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
@@ -402,8 +413,8 @@ it('moves a lane card from its title with Alt+Right, with no grip or toggle in t
 });
 
 it.each(['small', 'book'] as const)('saves every dynamic member in manual order from %s, including the unloaded members', async view => {
-  // A book's contents stand beside it in zoom, where the drag is.
-  const requests = open({ ...dynamic, view }, [noteA, noteC], [noteA, noteB, noteC, noteD], { frame: 'zoom' });
+  // A book's contents stand beside it on the 合輯 page, where the drag is.
+  const requests = open({ ...dynamic, view }, [noteA, noteC], [noteA, noteB, noteC, noteD], { frame: 'page' });
   await screen.findByText('Body: Note A');
   expect(screen.queryByText('Body: Note B')).not.toBeInTheDocument();
   await drag('Note A', view === 'book' ? 'ArrowDown' : 'ArrowRight');
@@ -413,7 +424,7 @@ it.each(['small', 'book'] as const)('saves every dynamic member in manual order 
 });
 
 it.each(['small', 'book'] as const)('refuses a %s drag from one folder chapter to another', async view => {
-  const requests = open({ ...dynamic, view, group: 'folder' }, [noteA, noteC], undefined, { frame: 'zoom' });
+  const requests = open({ ...dynamic, view, group: 'folder' }, [noteA, noteC], undefined, { frame: 'page' });
   await screen.findByText('Body: Note A');
   expect(screen.queryByRole('group', { name: /^Move chapter heading:/ })).not.toBeInTheDocument();
   await drag('Note A', view === 'book' ? 'ArrowDown' : 'ArrowRight');
@@ -452,4 +463,17 @@ it('reads a compilation arranged as Focus in a Focus pane as a book, Focus being
   await waitFor(() => expect(document.querySelector('.compilation-book-view')).toBeInTheDocument());
   expect(await screen.findByRole('heading', { level: 3, name: 'Note A' })).toBeInTheDocument();
   expect(document.querySelector('.screen-card, .focus-pane')).toBeNull();
+});
+
+// Spec slice 18: a compilation tab in a Focus pane offers 在合輯頁打開, which shows it as the 合輯 page's open compilation; the page itself does not.
+it('opens a compilation in a Focus pane on the 合輯 page from its ⋯, a new history entry; the 合輯 page offers no such entry', async () => {
+  open(custom);
+  openMenu(await screen.findByRole('button', { name: 'More compilation actions: Reading' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Open on the Compilations page' }));
+  await waitFor(() => expect(at.location!.pathname + at.location!.search).toBe(`/compilations?${new URLSearchParams({ notebook: notebookId, compilation: path })}`));
+  cleanup();
+  open(custom, undefined, undefined, { frame: 'page' });
+  openMenu(await screen.findByRole('button', { name: 'More compilation actions: Reading' }));
+  await screen.findAllByRole('menuitem');
+  expect(screen.queryByRole('menuitem', { name: 'Open on the Compilations page' })).toBeNull();
 });

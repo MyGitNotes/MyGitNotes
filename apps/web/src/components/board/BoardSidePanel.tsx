@@ -9,7 +9,7 @@ import { useNotebookBoards } from '../../lib/board/use-notebook-boards.js';
 import { repositoryNotebooks } from '../../lib/compilation-rows.js';
 import { useTranslation } from '../../lib/i18n/index.js';
 import { useNoteEditing } from '../../lib/note-editing.js';
-import { boardsRoute } from '../../lib/routes.js';
+import { compilationsRoute } from '../../lib/routes.js';
 import type { NotebookConfig } from '../../lib/types.js';
 import { useNoteLookup } from '../../lib/use-note-queries.js';
 import { Button } from '../Button.js';
@@ -78,7 +78,7 @@ export function BoardSidePanel({ note, row, notebooks, actions, leaving = false,
   };
   const jump = async (board: CompilationRow) => {
     if (!await editing.flushEditors([noteRefKey(note)])) return;
-    navigate(boardsRoute(board.notebookId, board.path, { note: note.path, card: boardCardKey(board, note) }));
+    navigate(compilationsRoute(board.notebookId, board.path, { display: 'board', note: note.path, card: boardCardKey(board, note) }));
   };
   const divider = {
     onPointerDown: (event: PointerEvent<HTMLDivElement>) => {

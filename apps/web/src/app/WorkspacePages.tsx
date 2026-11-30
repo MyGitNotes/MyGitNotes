@@ -5,7 +5,7 @@ import { LoadingStatus } from '../components/LoadingStatus.js';
 import type { CompilationsPageProps } from '../components/compilations/CompilationsPage.js';
 import { fetchGitStatus } from '../lib/api.js';
 import { useTranslation } from '../lib/i18n/index.js';
-import { noteRoute } from '../lib/routes.js';
+import { compilationsRoute } from '../lib/routes.js';
 import type { FolderItem, NotebookConfig } from '../lib/types.js';
 import type { useNoteActions } from './useNoteActions.js';
 import type { useWorkspaceOverview } from './useWorkspaceOverview.js';
@@ -48,7 +48,7 @@ interface StudyRouteProps {
   navigate: ReturnType<typeof useNavigate>;
 }
 
-/** A compilation studied on its own screen, which goes back to the compilation's note. */
+/** A compilation studied on its own screen, which goes back to the compilation on the 合輯 page. */
 export function StudyRoute({ notebooks, folders, notebookId, notebook, path, remote, refreshWorkspace, invalidateNotes, setGitStatus, setActionError, handleOpenNote, navigate }: StudyRouteProps) {
   const { t } = useTranslation();
   return (
@@ -66,19 +66,19 @@ export function StudyRoute({ notebooks, folders, notebookId, notebook, path, rem
         }}
         onOpenNote={handleOpenNote}
         onBack={() => {
-          navigate(notebook ? noteRoute(notebook.id, path.slice(notebook.root.length + 1)) : '/notes');
+          navigate(notebook ? compilationsRoute(notebook.id, path) : '/notes');
         }}
       />
     </React.Suspense>
   );
 }
 
-/** The 白板 page: the notebook's boards, or one board with its side panel, read again when the workspace's source changes (`sourceKey`). */
-export function BoardsRoute({ sourceKey, ...page }: CompilationsPageProps & { sourceKey: string; }) {
+/** The 合輯 page: the notebook's compilations, or one of them open, read again when the workspace's source changes (`sourceKey`). */
+export function CompilationsRoute({ sourceKey, ...page }: CompilationsPageProps & { sourceKey: string; }) {
   const { t } = useTranslation();
   return (
-    <main className='workspace-route boards-main flex-1 w-full h-full relative min-h-0'>
-      <React.Suspense fallback={<LoadingStatus className='p-8'>{t('boards.loading')}</LoadingStatus>}>
+    <main className='workspace-route compilations-main flex-1 w-full h-full relative min-h-0'>
+      <React.Suspense fallback={<LoadingStatus className='p-8'>{t('compilations.loading')}</LoadingStatus>}>
         <CompilationsPage key={`${sourceKey}:${page.notebookId}`} {...page} />
       </React.Suspense>
     </main>

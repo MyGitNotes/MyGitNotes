@@ -16,9 +16,9 @@ const header = ({ navOnly = false, onSearch, activeTab = 'notes' }: { navOnly?: 
 const navLabels = () => within(screen.getByRole('navigation', { name: 'Main navigation' })).getAllByRole('button').map(button => button.getAttribute('aria-label'));
 
 // Boss (0.53.x): with Files gone into Settings the bar had four slots and ＋新增 sat off-centre; 搜尋 takes the fourth so ＋新增 is the middle of five.
-it.each([true, false])("lays a phone's bar out as 筆記、白板、＋新增、搜尋、設定 (navOnly %s)", navOnly => {
+it.each([true, false])("lays a phone's bar out as 筆記、合輯、＋新增、搜尋、設定 (navOnly %s)", navOnly => {
   header({ navOnly, onSearch: vi.fn() });
-  expect(navLabels()).toEqual(['筆記', '白板', '新增筆記', '搜尋', '設定']);
+  expect(navLabels()).toEqual(['筆記', '合輯', '新增筆記', '搜尋', '設定']);
 });
 
 it('puts the cursor in the note search when Search is pressed, and never marks it the current page', () => {
@@ -34,5 +34,5 @@ it('puts the cursor in the note search when Search is pressed, and never marks i
 it('leaves Search out of a wider screen, which searches from the notebooks column', () => {
   header({});
   expect(screen.queryByRole('button', { name: '搜尋' })).toBeNull();
-  expect(navLabels()).toEqual(['筆記', '白板', '新增筆記', '設定']);
+  expect(navLabels()).toEqual(['筆記', '合輯', '新增筆記', '設定']);
 });

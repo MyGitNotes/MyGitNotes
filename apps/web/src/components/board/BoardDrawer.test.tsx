@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { compilationChapters, type CompilationFile, parseCompilation } from '@mygitnotes/core/compilation';
 import { BOARD_NOTE_TYPE, draggedNote } from '../../lib/board/drawer.js';
-import { boardsRoute } from '../../lib/routes.js';
+import { compilationsRoute } from '../../lib/routes.js';
 import { create, editing, example, note, openBoard, resetBoardTest, save, thesisNotes } from './board-test-helpers.js';
 
 vi.mock('../../lib/note-editing.js', async importOriginal => ({ ...await importOriginal<typeof import('../../lib/note-editing.js')>(), useEditorRegistry: () => () => () => {}, useNoteEditing: () => editing }));
@@ -38,7 +38,7 @@ function search(url: URL) {
   return Response.json({ notes: found.slice(start, start + limit), total: found.length, nextCursor: start + limit < found.length ? String(start + limit) : null });
 }
 const fullBoard = `version: 1\nid: full\ntitle: 第三章：德性與依據\narrangement: board\nitems:\n${Array.from({ length: 100 }, (_, index) => `  - id: i${index}\n    kind: note\n    path: notes/thesis/i${index}.md`).join('\n')}\n`;
-const open = ({ raw = example, actions = {} }: { raw?: string; actions?: Parameters<typeof openBoard>[0]['actions']; } = {}) => openBoard({ path: BOARD, notebookId: 'thesis', raw, notes: [...thesisNotes, ...library.slice(0, 2)], links, actions, respond: search, view: { frame: 'page', sidePanel, url: boardsRoute('thesis', BOARD) } });
+const open = ({ raw = example, actions = {} }: { raw?: string; actions?: Parameters<typeof openBoard>[0]['actions']; } = {}) => openBoard({ path: BOARD, notebookId: 'thesis', raw, notes: [...thesisNotes, ...library.slice(0, 2)], links, actions, respond: search, view: { frame: 'page', sidePanel, url: compilationsRoute('thesis', BOARD) } });
 const drawer = () => screen.getByRole('complementary', { name: 'Note library' });
 const rows = () => within(drawer()).queryAllByRole('listitem').map(row => row.querySelector('.board-drawer-title')!.textContent);
 const region = () => screen.getByRole('region', { name: '第三章：德性與依據' });
@@ -149,7 +149,7 @@ describe('the 筆記庫 drawer', () => {
   });
 
   it('on a dynamic board only finds: no drag, no 「加到白板」, and its foot says where the cards come from', async () => {
-    openBoard({ path: BOARD, notebookId: 'thesis', raw: 'version: 1\nid: tagged\ntitle: 第三章：德性與依據\narrangement: board\nsource: { kind: tag, tag: 論文 }\n', notes: library, respond: search, view: { frame: 'page', sidePanel, url: boardsRoute('thesis', BOARD) } });
+    openBoard({ path: BOARD, notebookId: 'thesis', raw: 'version: 1\nid: tagged\ntitle: 第三章：德性與依據\narrangement: board\nsource: { kind: tag, tag: 論文 }\n', notes: library, respond: search, view: { frame: 'page', sidePanel, url: compilationsRoute('thesis', BOARD) } });
     await waitFor(() => expect(rows()).toContain('名詞對照表'), SLOW);
     expect(within(drawer()).queryByRole('button', { name: /Add to the whiteboard/ })).toBeNull();
     expect(within(drawer()).getAllByRole('listitem').every(row => row.getAttribute('draggable') === 'false')).toBe(true);
@@ -201,7 +201,7 @@ describe('「＋N 相連」', () => {
   });
 
   it('shows no badge on a dynamic board', async () => {
-    openBoard({ path: BOARD, notebookId: 'thesis', raw: 'version: 1\nid: tagged\ntitle: 第三章：德性與依據\narrangement: board\nsource: { kind: tag, tag: t }\n', notes: [{ ...thesisNotes[1], tags: ['t'] }, ...library.slice(0, 2)], members: [{ notebookId: 'thesis', path: CAUSAL }], links, respond: search, view: { frame: 'page', sidePanel, url: boardsRoute('thesis', BOARD) } });
+    openBoard({ path: BOARD, notebookId: 'thesis', raw: 'version: 1\nid: tagged\ntitle: 第三章：德性與依據\narrangement: board\nsource: { kind: tag, tag: t }\n', notes: [{ ...thesisNotes[1], tags: ['t'] }, ...library.slice(0, 2)], members: [{ notebookId: 'thesis', path: CAUSAL }], links, respond: search, view: { frame: 'page', sidePanel, url: compilationsRoute('thesis', BOARD) } });
     const card = await waitFor(() => {
       const found = document.querySelector<HTMLElement>('.board-card');
       expect(found).not.toBeNull();
@@ -240,7 +240,7 @@ describe('the 卡片 tool', () => {
     const created = note('reading', 'notes/reading/untitled.md', 'Untitled', '# Untitled');
     const rollback = vi.fn(async () => {});
     const createBoardNote = vi.fn(async () => ({ note: created, rollback }));
-    openBoard({ path: BOARD, notebookId: 'thesis', raw: 'version: 1\nid: elsewhere\ntitle: 第三章：德性與依據\narrangement: board\nsource: { kind: folder, path: notes/reading }\n', notes: library, respond: search, actions: { createBoardNote, newNotesLive: () => false }, view: { frame: 'page', sidePanel, url: boardsRoute('thesis', BOARD) } });
+    openBoard({ path: BOARD, notebookId: 'thesis', raw: 'version: 1\nid: elsewhere\ntitle: 第三章：德性與依據\narrangement: board\nsource: { kind: folder, path: notes/reading }\n', notes: library, respond: search, actions: { createBoardNote, newNotesLive: () => false }, view: { frame: 'page', sidePanel, url: compilationsRoute('thesis', BOARD) } });
     fireEvent.click(await screen.findByRole('button', { name: 'Card' }, SLOW));
     press(region(), 800, 300);
     await waitFor(() => expect(createBoardNote).toHaveBeenCalledWith({ notebookId: 'reading', folder: '' }));

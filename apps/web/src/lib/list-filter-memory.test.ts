@@ -41,3 +41,11 @@ it('still browses when storage throws', () => {
   save('groupByFolder=true');
   expect(restore()).toBeNull();
 });
+
+// The Notes list no longer lists compilations (kind=compilation goes to the 合輯 page), so a remembered one would send every visit there.
+it('neither remembers nor restores the former list of compilations', () => {
+  localStorage.setItem('github-notes:list-filters:repo:book', '?kind=compilation&showHidden=true');
+  expect(restore()).toBe('showHidden=true');
+  save('kind=compilation&groupByFolder=true');
+  expect(restore()).toBe('groupByFolder=true');
+});

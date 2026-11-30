@@ -1,6 +1,6 @@
 import { Button } from './Button.js';
 import React, { useEffect } from 'react';
-import { BookOpen, Bot, Keyboard, PanelLeft, Plus, Presentation, Search, Settings } from 'lucide-react';
+import { BookOpen, Bot, GalleryHorizontalEnd, Keyboard, PanelLeft, Plus, Search, Settings } from 'lucide-react';
 import { useTranslation } from '../lib/i18n/index.js';
 import type { WorkspaceTab } from '../lib/routes.js';
 import type { NotebookConfig } from '../lib/types.js';
@@ -77,8 +77,8 @@ export function Header({ workspaceTitle, notebookGroups, unavailableNotebooks = 
   useEffect(() => {
     document.title = `${t(`nav.${activeTab}`)} · MyGitNotes`;
   }, [activeTab, t]);
-  // A phone's bar: Notes, Whiteboards, New, Search, Settings, New in the middle. Search is an action, not a page, so it is never current, and wider screens search from the notebooks column instead.
-  const items = [{ id: 'notes', label: t('nav.notes'), icon: BookOpen }, { id: 'boards', label: t('nav.boards'), icon: Presentation }, { id: 'search', label: t('nav.search'), icon: Search }, { id: 'settings', label: t('nav.settings'), icon: Settings }] as const;
+  // The pages 筆記・合輯・設定; a phone's bar adds New and Search, New in the middle. Search is an action, not a page, so it is never current, and wider screens search from the notebooks column instead.
+  const items = [{ id: 'notes', label: t('nav.notes'), icon: BookOpen }, { id: 'compilations', label: t('nav.compilations'), icon: GalleryHorizontalEnd }, { id: 'search', label: t('nav.search'), icon: Search }, { id: 'settings', label: t('nav.settings'), icon: Settings }] as const;
   const nav = (
     <nav aria-label='Main navigation' className='header-nav'>
       {items.map(({ id, label, icon: Icon, ...item }, index) => (

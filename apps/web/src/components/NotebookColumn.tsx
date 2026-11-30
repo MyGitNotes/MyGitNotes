@@ -1,5 +1,5 @@
 import { type MouseEvent, type ReactNode, type Ref, useImperativeHandle, useRef } from 'react';
-import { BookOpen, GalleryHorizontalEnd, ListTree, Search, X } from 'lucide-react';
+import { BookOpen, ListTree, Search, X } from 'lucide-react';
 import type { NotebookConfig } from '../lib/types.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { useSidebarLinks } from '../lib/web-features.js';
@@ -31,7 +31,7 @@ export interface NotebookColumnProps {
   switchDisabled?: boolean;
   /** Notes per notebook, once the counts arrive. */
   counts?: Record<string, number>;
-  /** The open notebook's row, folders, outlines and compilations (`NotebookTree`), in its place among the notebooks. */
+  /** The open notebook's row, folders and outlines (`NotebookTree`), in its place among the notebooks. */
   current: ReactNode;
   /** The note search, the `q` query parameter. */
   query: string;
@@ -39,7 +39,7 @@ export interface NotebookColumnProps {
   searchRef?: Ref<NoteSearchHandle>;
   /** The rail's search button: opens the column at its search field. */
   onOpenSearch: () => void;
-  /** What the list shows, for the rail's outline and compilation buttons, each a toggle: pressed again, it goes back to the notes. */
+  /** What the list shows, for the rail's outline button, a toggle: pressed again, it goes back to the notes. */
   kind: 'note' | 'outline' | 'compilation';
   onSelectKind: (kind: 'note' | 'outline' | 'compilation') => void;
   /** A notebook's context menu (its rail tile or its row), where the page offers 「外觀…」. */
@@ -54,8 +54,8 @@ function grouped(notebooks: NotebookConfig[], groups: NotebookGroup[] | undefine
 
 /**
  * Column 1 of the Notes page: the note search, then every notebook, one click to switch, with the open notebook unfolded in its place into
- * its folders, outlines and compilations, and an edition's links at the foot. Folded, it is a rail of the notebooks' initials (each named in
- * full), the search button, and the open notebook's outlines and compilations. A notebook with an icon or a colour shows its mark
+ * its folders and outlines, and an edition's links at the foot. Folded, it is a rail of the notebooks' initials (each named in
+ * full), the search button, and the open notebook's outlines. A notebook with an icon or a colour shows its mark
  * (`NotebookMark`) in place of the initial and the book; every control is named by a tooltip (`Tooltip`), not a native title.
  */
 export function NotebookColumn({ mode, columnId, notebooks, groups, unavailableNotebooks = [], selectedNotebookId, onSelectNotebook, switchDisabled = false, counts, current, query, onQueryChange, searchRef, onOpenSearch, kind, onSelectKind, onNotebookContextMenu }: NotebookColumnProps): JSX.Element {
@@ -93,18 +93,13 @@ export function NotebookColumn({ mode, columnId, notebooks, groups, unavailableN
               </Tooltip>
             );
             if (!current) return tile;
-            // The outline and compilation lists are the open notebook's, so their buttons sit with its tile and move with it.
+            // The outline list is the open notebook's, so its button sits with its tile and moves with it.
             return (
               <div key={nb.id} className='browse-rail-current'>
                 {tile}
                 <Tooltip label={t('outline.list')} side='right'>
                   <button type='button' className='ui-icon-button' aria-label={t('outline.list')} aria-pressed={kind === 'outline'} onClick={() => onSelectKind(kind === 'outline' ? 'note' : 'outline')}>
                     <ListTree size={16} aria-hidden='true' />
-                  </button>
-                </Tooltip>
-                <Tooltip label={t('sidebar.compilations')} side='right'>
-                  <button type='button' className='ui-icon-button' aria-label={t('sidebar.compilations')} aria-pressed={kind === 'compilation'} onClick={() => onSelectKind(kind === 'compilation' ? 'note' : 'compilation')}>
-                    <GalleryHorizontalEnd size={16} aria-hidden='true' />
                   </button>
                 </Tooltip>
               </div>

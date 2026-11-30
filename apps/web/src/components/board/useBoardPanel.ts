@@ -5,7 +5,7 @@ import { type NoteListItem, type NoteRef, noteRefKey, sameNote } from '@mygitnot
 import { boardPanelNote } from '../../lib/board/panel.js';
 import { useNoteEditing } from '../../lib/note-editing.js';
 import { usePopGuard } from '../../lib/pop-guard.js';
-import { boardsQuery } from '../../lib/routes.js';
+import { compilationsQuery } from '../../lib/routes.js';
 import type { NotebookConfig } from '../../lib/types.js';
 
 /** What a board's side panel asks of the page around it. */
@@ -32,7 +32,7 @@ export function useBoardPanel({ enabled, row, notebooks }: { enabled: boolean; r
   const location = useLocation();
   const navigate = useNavigate();
   const editing = useNoteEditing();
-  const query = boardsQuery(location.search);
+  const query = compilationsQuery(location.search);
   const note = enabled && row && query.note ? boardPanelNote(query.note, row, notebooks) : undefined;
   const key = note ? noteRefKey(note) : undefined;
   const [leaving, setLeaving] = useState(false);

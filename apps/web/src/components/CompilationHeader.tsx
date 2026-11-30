@@ -40,8 +40,6 @@ export interface CompilationHeaderProps {
   listButton?: ReactNode;
   /** Hides the display switch, as a phone does on a whiteboard, which it only shows. */
   hideArrangement?: boolean;
-  /** Shown before the name: the 白板 page's breadcrumb. */
-  lead?: ReactNode;
 }
 
 /** A dynamic source in a few words: its tags as `#tag`, its folders and status. */
@@ -56,7 +54,7 @@ function sourceSummary(source: Extract<CompilationRow, { kind: 'dynamic'; }>['so
  * source, the display switch and its ⋯), then a row with only the Focus note toolbar for the section in view, ending with the pane's ✕.
  * Its list's controls (status, sort, add, arrange) are not here: they sit with the list, in the list column or the list drawer.
  */
-export function CompilationHeader({ row, count, disabled, readOnly, onView, onRename, scrollButton, menu, trailing, noteActions, listButton, hideArrangement = false, lead }: CompilationHeaderProps) {
+export function CompilationHeader({ row, count, disabled, readOnly, onView, onRename, scrollButton, menu, trailing, noteActions, listButton, hideArrangement = false }: CompilationHeaderProps) {
   const { t } = useTranslation();
   const source = row.kind === 'dynamic' ? sourceSummary(row.source, t) : '';
   // A display with no note toolbar (a whiteboard) has no second row: the pane's controls end the title row.
@@ -64,7 +62,6 @@ export function CompilationHeader({ row, count, disabled, readOnly, onView, onRe
   return (
     <header className='screen-lane-header'>
       <div className='screen-lane-heading'>
-        {lead}
         {listButton}
         {/* As a Focus pane's header, one row: the description is the title's tooltip, not a paragraph under it. */}
         <h3>

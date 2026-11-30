@@ -5,10 +5,10 @@ import { isBareNotebookId } from '@mygitnotes/core/notebook-key';
 import { matchPath } from 'react-router-dom';
 import { isCompilationPath } from '@mygitnotes/core/compilation';
 /** The paths the router serves with the app itself, before any edition's routes. */
-export const APP_ROUTE_PATHS = ['/', '/notes', '/index.html', '/notebooks', '/notebooks/:notebook', '/notebooks/:notebook/folders/*', '/notebooks/:notebook/notes/*', '/assets', '/files', '/agent', '/boards', '/graph', '/settings', '/screen', '/screen/lanes/:lane', '/notes/study'];
+export const APP_ROUTE_PATHS = ['/', '/notes', '/index.html', '/notebooks', '/notebooks/:notebook', '/notebooks/:notebook/folders/*', '/notebooks/:notebook/notes/*', '/assets', '/files', '/agent', '/compilations', '/boards', '/graph', '/settings', '/screen', '/screen/lanes/:lane', '/notes/study'];
 /** The first segment of each app path: a one-segment address starting with one is a page of the app, not something else's name. */
 export const APP_ROOT_SEGMENTS = [...new Set(APP_ROUTE_PATHS.map(path => path.split('/')[1]!).filter(Boolean))];
-export type WorkspaceTab = 'notes' | 'agent' | 'boards' | 'settings';
+export type WorkspaceTab = 'notes' | 'agent' | 'compilations' | 'settings';
 export function parseWorkspaceRoute(pathname: string, search: string) {
   pathname = pathname.replace(/\/+$/, '') || '/';
   const legacyFiles = pathname === '/files' || pathname === '/assets';
@@ -18,8 +18,10 @@ export function parseWorkspaceRoute(pathname: string, search: string) {
   /** The id of a Screen lane named by a former `/screen/lanes/:id` URL, which now resolves to a compilation. */
   let legacyLane: string | null = null;
   let legacyScreen = false;
-  /** A former graph address (`/graph`), which the 白板 page redirects (`legacyGraphRoute`). */
+  /** A former graph address (`/graph`), which the 合輯 page redirects (`legacyGraphRoute`). */
   let legacyGraph = false;
+  /** A former 白板 page address (`/boards`), which `compilationsRedirect` replaces. */
+  let legacyBoards = false;
   let study = false;
   let tab: WorkspaceTab = 'notes';
   let notebook: string | null = null;
@@ -35,9 +37,12 @@ export function parseWorkspaceRoute(pathname: string, search: string) {
     } else if (pathname === '/screen') legacyScreen = true;
     else if (pathname === '/notes/study') study = true;
     else if (pathname === '/graph') {
-      tab = 'boards';
+      tab = 'compilations';
       legacyGraph = true;
-    } else if (['/agent', '/boards', '/settings'].includes(pathname)) tab = pathname.slice(1) as WorkspaceTab;
+    } else if (pathname === '/boards') {
+      tab = 'compilations';
+      legacyBoards = true;
+    } else if (['/agent', '/compilations', '/settings'].includes(pathname)) tab = pathname.slice(1) as WorkspaceTab;
     else if (pathname !== '/' && pathname !== '/notes') {
       const entry = matchPath('/notebooks/:notebook/notes/*', pathname);
       const directory = matchPath('/notebooks/:notebook/folders/*', pathname);
@@ -70,7 +75,7 @@ export function parseWorkspaceRoute(pathname: string, search: string) {
   const studyPath = study ? query.get('path') : null;
   if (study && (!studyPath || !safeRelative(studyPath))) valid = false;
   const files = tab === 'settings' && (legacyFiles || query.get('section') === 'files');
-  return { valid, tab, files, legacyFiles, legacyScreen, legacyLane, legacyGraph, study: study && studyPath ? studyPath : null, notebook, folder, note, ...filters, allNotebooks, legacyAllNotebooks, tag: filters.tag[0] || null, tags: filters.tag, focus };
+  return { valid, tab, files, legacyFiles, legacyScreen, legacyLane, legacyGraph, legacyBoards, study: study && studyPath ? studyPath : null, notebook, folder, note, ...filters, allNotebooks, legacyAllNotebooks, tag: filters.tag[0] || null, tags: filters.tag, focus };
 }
 /** Settings → 檔案: a notebook's file manager, opened at a file or folder (`asset`, a repository path) or at a folder of the notebook's assets (`directory`). */
 export function filesRoute(notebook: string, open: { asset?: string; directory?: string; } = {}) {
@@ -134,8 +139,8 @@ export function noteRoute(notebook: string, relativePath: string) {
 export function noteReturnRoute(search: string, notebook: string, folder: string | null = null): string {
   const query = new URLSearchParams(search);
   const origin = query.get('returnTo');
-  // The former graph page, named by its tab, is the 白板 page now.
-  if (origin === 'graph') return boardsRoute(notebook);
+  // The former graph page, named by its tab, is the 合輯 page's list of boards now.
+  if (origin === 'graph') return compilationsRoute(notebook, null, { show: 'board' });
   if (origin?.startsWith('/') && !origin.startsWith('//') && !origin.includes('\\')) {
     const url = new URL(origin, 'https://workspace.invalid');
     const route = parseWorkspaceRoute(url.pathname, url.search);
@@ -173,62 +178,96 @@ export function noteTrail(state: unknown): string[] {
   return Array.isArray(trail) ? trail.filter((entry): entry is string => typeof entry === 'string' && entry.startsWith('/') && !entry.startsWith('//') && !entry.includes('\\')) : [];
 }
 
-/**
- * The compilation a zoomed note was opened from: the last route of the trail when it names a compilation file of the
- * same notebook, as a path within the repository. It stays open behind the note, so a section still editing in place
- * returns to it, with its editing state, when the note closes.
- */
-export function trailCompilation(state: unknown, notebook: string | null, notebookRoot: string): string | null {
-  const previous = noteTrail(state).at(-1);
-  if (!previous) return null;
-  const url = new URL(previous, 'http://workspace.invalid');
-  const route = parseWorkspaceRoute(url.pathname, url.search);
-  if (!route.valid || route.tab !== 'notes' || !route.note || route.notebook !== notebook) return null;
-  const path = `${notebookRoot}/${route.note}`;
-  return isCompilationPath(path) ? path : null;
-}
+/** The display filter of the 合輯 page's list (`show=`): compilations shown as a book, a board or a lane by default. */
+export const COMPILATIONS_SHOW = ['book', 'board', 'lane'] as const;
+export type CompilationsShow = (typeof COMPILATIONS_SHOW)[number];
+/** The display an open compilation is shown in for one visit (`display=`), without changing its default display. */
+export const COMPILATION_DISPLAYS = ['book', 'board', 'thumbnail', 'small', 'medium'] as const;
+export type CompilationDisplay = (typeof COMPILATION_DISPLAYS)[number];
 
-/** What the 白板 page's address names besides its notebook: a board by its repository path, the note its side panel shows, and a card to centre and select. */
-export interface BoardsQuery {
-  board: string | null;
+/**
+ * What the 合輯 page's address names besides its notebook: the list's display filter, or the open compilation by its
+ * repository path, the display it is shown in for this visit, the note its note panel shows and a card to centre and select.
+ */
+export interface CompilationsQuery {
+  show: CompilationsShow | null;
+  compilation: string | null;
+  display: CompilationDisplay | null;
   note: string | null;
   card: string | null;
 }
 
-/** Reads the 白板 page's query; a path that is not a plain relative path names nothing. */
-export function boardsQuery(search: string): BoardsQuery {
+const oneOf = <T extends string>(values: readonly T[], value: string | null): T | null => value !== null && (values as readonly string[]).includes(value) ? value as T : null;
+
+/** Reads the 合輯 page's query; a path that is not a plain relative path, or an unknown value, names nothing. */
+export function compilationsQuery(search: string): CompilationsQuery {
   const query = new URLSearchParams(search);
   const path = (name: string) => {
     const value = query.get(name);
     return value && safeRelative(value) ? value : null;
   };
-  return { board: path('board'), note: path('note'), card: query.get('card') || null };
-}
-
-/** The 白板 page of a notebook: its list of boards, or one board, with a note in its side panel and a card centred and selected. */
-export function boardsRoute(notebook: string, board?: string | null, open: { note?: string | null; card?: string | null; } = {}) {
-  const query = new URLSearchParams({ notebook });
-  if (board) query.set('board', board);
-  if (board && open.note) query.set('note', open.note);
-  if (board && open.card) query.set('card', open.card);
-  return `/boards?${query}`;
+  return { show: oneOf(COMPILATIONS_SHOW, query.get('show')), compilation: path('compilation'), display: oneOf(COMPILATION_DISPLAYS, query.get('display')), note: path('note'), card: query.get('card') || null };
 }
 
 /**
- * Where a former graph address goes, replacing it: `/graph` to the 白板 page of its notebook; `/graph?lanes=<id>` to
- * that compilation's board when it is one (arranged as a board or holding board data), else to the compilation in zoom
- * on the Notes page; a compilation the notebook does not hold opens the list. Null while `compilations`, the
- * notebook's compilations by file id and path, are still being read.
+ * The 合輯 page of a notebook: its list (narrowed by `show`), or the compilation at a repository path open, in a
+ * display for this visit, with a note in its note panel and a card centred and selected.
+ */
+export function compilationsRoute(notebook: string, compilation?: string | null, open: { show?: CompilationsShow | null; display?: CompilationDisplay | null; note?: string | null; card?: string | null; } = {}) {
+  const query = new URLSearchParams({ notebook });
+  if (!compilation) {
+    if (open.show) query.set('show', open.show);
+    return `/compilations?${query}`;
+  }
+  query.set('compilation', compilation);
+  if (open.display) query.set('display', open.display);
+  if (open.note) query.set('note', open.note);
+  if (open.card) query.set('card', open.card);
+  return `/compilations?${query}`;
+}
+
+/**
+ * Where an older address that the 合輯 page took over goes, replacing it; null for any other address:
+ * - `/boards` to the list of boards (`show=board`), and `/boards?board=<P>` to that compilation drawn as a board
+ *   (`display=board`), its note panel and card kept;
+ * - a compilation's note route, with or without `?zoom`, to the 合輯 page with it open;
+ * - the Notes list of compilations (`kind=compilation`) to the 合輯 list.
+ * `notebooks` are the workspace's, by id and folder; `defaultNotebook` is taken where the address names none.
+ */
+export function compilationsRedirect(pathname: string, search: string, notebooks: readonly { id: string; root: string; }[], defaultNotebook: string): string | null {
+  const route = parseWorkspaceRoute(pathname, search);
+  if (!route.valid) return null;
+  const query = new URLSearchParams(search);
+  if (route.legacyBoards) {
+    const notebook = route.notebook ?? defaultNotebook;
+    const board = query.get('board');
+    if (!board || !safeRelative(board)) return compilationsRoute(notebook, null, { show: 'board' });
+    const { note, card } = compilationsQuery(search);
+    return compilationsRoute(notebook, board, { display: 'board', note, card });
+  }
+  if (route.tab !== 'notes' || route.study || !route.notebook) return null;
+  const notebook = notebooks.find(candidate => candidate.id === route.notebook);
+  if (route.note) {
+    if (!notebook || !isCompilationPath(route.note)) return null;
+    return compilationsRoute(notebook.id, `${notebook.root.replace(/\/$/, '')}/${route.note}`);
+  }
+  return query.get('kind') === 'compilation' ? compilationsRoute(route.notebook) : null;
+}
+
+/**
+ * Where a former graph address goes, replacing it: `/graph` to the 合輯 page's list of boards; `/graph?lanes=<id>` to
+ * that compilation on the 合輯 page, drawn as a board when it is one (arranged as a board or holding board data); a
+ * compilation the notebook does not hold opens the list of boards. Null while `compilations`, the notebook's
+ * compilations by file id and path, are still being read.
  */
 export function legacyGraphRoute(search: string, notebook: { id: string; root: string; }, compilations: readonly { id?: string; path: string; board: boolean; }[] | null): string | null {
+  const boards = compilationsRoute(notebook.id, null, { show: 'board' });
   const lane = new URLSearchParams(search).get('lanes');
-  if (!lane) return boardsRoute(notebook.id);
+  if (!lane) return boards;
   if (!compilations) return null;
   const row = compilations.find(candidate => candidate.id === lane);
-  if (!row) return boardsRoute(notebook.id);
-  if (row.board) return boardsRoute(notebook.id, row.path);
-  const root = notebook.root.replace(/\/$/, '');
-  return row.path.startsWith(`${root}/`) ? `${noteRoute(notebook.id, row.path.slice(root.length + 1))}?zoom` : boardsRoute(notebook.id);
+  if (!row) return boards;
+  return compilationsRoute(notebook.id, row.path, row.board ? { display: 'board' } : {});
 }
 
 /** The study session of one compilation. */

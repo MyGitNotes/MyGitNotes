@@ -41,3 +41,14 @@ describe('a template file', () => {
     expect(shown.addToFocus(note('life'))).toBeTypeOf('function');
   });
 });
+
+it('opens a link to a compilation, followed in a pane, where compilations open (the 合輯 page), not as a tab', async () => {
+  const shown = setup('current', 'opened');
+  const pane = document.createElement('div');
+  pane.dataset.focusPane = 'p1';
+  const link = pane.appendChild(document.createElement('a'));
+  const compilation = { notebookId: 'life', path: 'notes/reading.compilation.yml', title: 'Reading' } as never;
+  await shown.openLink(compilation, undefined, link);
+  expect(shown.openNote).not.toHaveBeenCalled();
+  expect(shown.handleOpenNote).toHaveBeenCalledWith(compilation, undefined);
+});

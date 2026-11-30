@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compilationFields } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
-import { boardTiles, compilationIndex, isListedBoard } from './listing.js';
+import { compilationIndex, compilationTiles, isListedBoard, showsTile } from './listing.js';
 
 const items = 'items:\n  - id: h1\n    kind: heading\n    title: 一、問題\n  - id: n1\n    kind: note\n    path: notes/thesis/a.md\n  - id: n2\n    kind: note\n    path: notes/thesis/b.md\n';
 const files: Record<string, string> = {
@@ -21,18 +21,30 @@ const entry = (id: string, updated: string, raw = files[id]!): NoteListItem => {
 };
 const entries = [entry('plain', '2026-11-25T09:00:00Z'), entry('lane', '2026-11-20T09:00:00Z'), entry('board', '2026-11-24T09:00:00Z'), entry('book', '2026-11-22T09:00:00Z'), entry('graph', '2026-11-01T09:00:00Z'), entry('dynamic', '2026-11-23T09:00:00Z'), entry('broken', '2026-11-25T10:00:00Z', 'version: 1\nid: broken\ntitle: 壞掉的\narrangement: board\nitems: nope\n'), { ...entry('board', '2026-11-25T11:00:00Z'), kind: undefined, path: 'notes/thesis/board.md' }];
 
-describe('the 白板 page list', () => {
-  it('lists every compilation arranged as a board or holding board data, newest edit first, and nothing else', () => {
-    expect(boardTiles(entries).map(tile => tile.title)).toEqual(['第三章', '標籤白板', '曾是白板的書', '曾是白板的河道', '舊關聯圖']);
+describe('the 合輯 page list', () => {
+  const titles = (show: Parameters<typeof showsTile>[1]) => compilationTiles(entries).filter(tile => showsTile(tile, show)).map(tile => tile.title);
+  it('lists every compilation that opens, newest edit first', () => {
+    expect(titles(null)).toEqual(['只是河道', '第三章', '標籤白板', '曾是白板的書', '曾是白板的河道', '舊關聯圖']);
+  });
+
+  it('keeps for 白板 every compilation arranged as a board or holding board data, as the former 白板 page listed them', () => {
+    expect(titles('board')).toEqual(['第三章', '標籤白板', '曾是白板的書', '曾是白板的河道', '舊關聯圖']);
     expect(isListedBoard(entry('plain', '').metadata)).toBe(false);
   });
 
-  it('gives a tile its description, card and section counts and last edit; a dynamic board says where its cards come from', () => {
-    const [board, dynamic] = boardTiles(entries);
-    expect(board).toEqual({ path: 'notes/thesis/board.compilation.yml', notebookId: 'thesis', title: '第三章', description: '口試前定稿', cards: 2, sections: 1, updated: Date.parse('2026-11-24T09:00:00Z') });
-    expect(dynamic).toEqual({ path: 'notes/thesis/dynamic.compilation.yml', notebookId: 'thesis', title: '標籤白板', source: 'tag', updated: Date.parse('2026-11-23T09:00:00Z') });
-    const filtered = entry('filtered', '2026-11-23T09:00:00Z', 'version: 1\nid: filtered\ntitle: 篩選白板\narrangement: board\nsource: { kind: filter, tags: [thesis, draft], match: all }\n');
-    expect(boardTiles([filtered])).toEqual([{ path: 'notes/thesis/filtered.compilation.yml', notebookId: 'thesis', title: '篩選白板', source: 'filter', updated: Date.parse('2026-11-23T09:00:00Z') }]);
+  it('keeps for 書本 and 河道 the compilations that open in that display', () => {
+    expect(titles('book')).toEqual(['曾是白板的書']);
+    expect(titles('lane')).toEqual(['只是河道', '曾是白板的河道']);
+  });
+
+  it('gives a tile its display, description, item and chapter counts and last edit; a dynamic one says where its members come from', () => {
+    const [plain, board, dynamic] = compilationTiles(entries);
+    expect(plain).toMatchObject({ title: '只是河道', display: 'small', board: false });
+    expect(board).toEqual({ path: 'notes/thesis/board.compilation.yml', notebookId: 'thesis', title: '第三章', description: '口試前定稿', display: 'board', board: true, items: 2, chapters: 1, updated: Date.parse('2026-11-24T09:00:00Z') });
+    expect(dynamic).toEqual({ path: 'notes/thesis/dynamic.compilation.yml', notebookId: 'thesis', title: '標籤白板', display: 'board', board: true, source: 'tag', updated: Date.parse('2026-11-23T09:00:00Z') });
+    const filtered = entry('filtered', '2026-11-23T09:00:00Z', 'version: 1\nid: filtered\ntitle: 篩選書\narrangement: focus\nsource: { kind: filter, tags: [thesis, draft], match: all }\n');
+    // A dynamic compilation arranged as Focus reads as a book.
+    expect(compilationTiles([filtered])).toEqual([{ path: 'notes/thesis/filtered.compilation.yml', notebookId: 'thesis', title: '篩選書', display: 'book', board: false, source: 'filter', updated: Date.parse('2026-11-23T09:00:00Z') }]);
   });
 
   it('indexes every compilation that opens by id, saying which the list holds, for the former graph addresses', () => {
