@@ -11,10 +11,7 @@ const jsTimestamp = /^\d{4}-(?:\d{2}-\d{2}|\d{1,2}-\d{1,2}(?:[Tt]|[ \t]+)\d{1,2}
 function readerTypes(text: string): string {
   const match = yaml11.find(tag => tag.default && 'test' in tag && tag.test instanceof RegExp && tag.test.test(text));
   const legacy = match?.tag.split(':').pop() ?? 'str';
-  const js = jsTimestamp.test(text) ? 'timestamp'
-    : /^[-+]?0o[0-7]+$/.test(text) ? 'number'
-    : /^(?:true|false)$/i.test(text) ? 'bool'
-    : /^(?:int|float)$/.test(legacy) && !/[:_]/.test(text) ? 'number' : 'str';
+  const js = jsTimestamp.test(text) ? 'timestamp' : /^[-+]?0o[0-7]+$/.test(text) ? 'number' : /^(?:true|false)$/i.test(text) ? 'bool' : /^(?:int|float)$/.test(legacy) && !/[:_]/.test(text) ? 'number' : 'str';
   return `${legacy === 'int' || legacy === 'float' ? 'number' : legacy}:${js}`;
 }
 

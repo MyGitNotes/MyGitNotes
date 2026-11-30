@@ -7,7 +7,7 @@ import { usePhoneNotesValue } from './usePhoneNotesValue.js';
 
 it('keeps the provider stable while dispatching to the latest delete handler', () => {
   const setView = vi.fn(), first = vi.fn(), next = vi.fn();
-  const hook = renderHook<PhoneNotes, { remove: PhoneNotes['deleteNote'] }>(({ remove }) => usePhoneNotesValue(setView, 0, remove), { initialProps: { remove: first } });
+  const hook = renderHook<PhoneNotes, { remove: PhoneNotes['deleteNote']; }>(({ remove }) => usePhoneNotesValue(setView, 0, remove), { initialProps: { remove: first } });
   const previous = hook.result.current;
   hook.rerender({ remove: next });
   expect(hook.result.current).toBe(previous);
