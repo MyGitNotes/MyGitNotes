@@ -11,6 +11,9 @@ import { baseName } from '../lib/paths.js';
 import { retargetLive } from '../lib/live-api.js';
 import type { FileChangeScope } from '../lib/file-change-scope.js';
 
+/** What a tag or move reads of a note: where it is, its tags, and whether it is a pending live note. */
+type FiledNote = Pick<NoteListItem, 'notebookId' | 'path' | 'tags' | 'live'>;
+
 interface Params {
   selectedNotes: NoteListItem[];
   clearSelection: () => void;
@@ -53,7 +56,7 @@ export function useBulkNoteActions({ selectedNotes, clearSelection, onUpdateNote
    * Adds or removes `tag` on `notes` through `/api/tags/apply`, one commit per repository, recorded for undo: `empty`
    * when no note changes, `failed` when refused or the write failed (the page says why).
    */
-  const tagNotes = async (notes: NoteListItem[], kind: 'add' | 'remove', tag: string): Promise<'done' | 'empty' | 'failed'> => {
+  const tagNotes = async (notes: FiledNote[], kind: 'add' | 'remove', tag: string): Promise<'done' | 'empty' | 'failed'> => {
     if (!canWrite || bulkBusy || notes.length === 0 || !tag.trim()) return 'failed';
     setActionError('');
     setBulkBusy(true);
@@ -95,7 +98,7 @@ export function useBulkNoteActions({ selectedNotes, clearSelection, onUpdateNote
    * Moves `notes` into `destinationFolder` of `notebookId` (null for its root): a pending live note (未歸檔) is
    * retargeted, the rest moved as files. False when refused or a move failed (the page says why).
    */
-  const moveNotes = async (notes: NoteListItem[], notebookId: string, destinationFolder: string | null): Promise<boolean> => {
+  const moveNotes = async (notes: FiledNote[], notebookId: string, destinationFolder: string | null): Promise<boolean> => {
     if (!canWrite || bulkBusy || notes.length === 0) return false;
     const notebook = config?.notebooks.find(nb => nb.id === notebookId);
     if (!notebook) return false;

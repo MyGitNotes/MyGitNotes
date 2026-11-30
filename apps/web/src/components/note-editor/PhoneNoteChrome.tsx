@@ -1,6 +1,6 @@
 import { Tooltip } from '../Tooltip.js';
 import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, Code2, Copy, ExternalLink, Eye, FileText, FolderInput, LayoutTemplate, ListTree, MoreHorizontal, Pencil, PencilLine, Play, Printer, Save, ScrollText, Trash2, Type } from 'lucide-react';
+import { ArrowLeft, BookPlus, Check, Code2, Copy, ExternalLink, Eye, FileText, FolderInput, LayoutTemplate, ListTree, MoreHorizontal, Pencil, PencilLine, Play, Printer, Save, ScrollText, Trash2, Type } from 'lucide-react';
 import { withNoteStatus } from '@mygitnotes/core/note-status';
 import '../phone-notes.css';
 import { useTranslation } from '../../lib/i18n/index.js';
@@ -38,6 +38,8 @@ export interface PhoneNoteChromeProps {
   /** Present when the note offers a formatting toolbar: an editable Markdown note. */
   toggleFormatToolbar?: () => void;
   onAddToOutline?: () => void;
+  /** 放進合輯, in the sheet beside 加入大綱. */
+  onFileInto?: () => void;
   /** Present for a slide note: plays it as a deck, or opens its speaker notes. */
   onPlaySlides?: (view: 'deck' | 'notes', opener?: HTMLElement) => void;
   onMove?: () => void;
@@ -195,7 +197,7 @@ function RenameRow({ title, onRename, onDone }: { title: string; onRename: (titl
 }
 
 /** The "⋯" sheet: the note's status and tags, the tools the rail offered on a larger screen, and the actions that file or export it. */
-function PhoneNoteSheet({ frame, note, session, docPanel, isMarkdown, readOnly, editorMode, setEditorMode, showFormatToolbar, toggleFormatToolbar, onAddToOutline, onPlaySlides, onMove, onRename, onSaveAsTemplate, statuses, availableTags, frontmatterInvalid, hasHistory, quickActions, liveEditing, liveDraft, liveToolbar, title, trigger, onClose }: PhoneNoteChromeProps & { title: string; trigger: RefObject<HTMLButtonElement | null>; onClose: () => void; }) {
+function PhoneNoteSheet({ frame, note, session, docPanel, isMarkdown, readOnly, editorMode, setEditorMode, showFormatToolbar, toggleFormatToolbar, onAddToOutline, onFileInto, onPlaySlides, onMove, onRename, onSaveAsTemplate, statuses, availableTags, frontmatterInvalid, hasHistory, quickActions, liveEditing, liveDraft, liveToolbar, title, trigger, onClose }: PhoneNoteChromeProps & { title: string; trigger: RefObject<HTMLButtonElement | null>; onClose: () => void; }) {
   const { t } = useTranslation();
   const panel = usePanelContext();
   const { changesCount, deleteNote, back } = usePhoneNotes();
@@ -279,6 +281,7 @@ function PhoneNoteSheet({ frame, note, session, docPanel, isMarkdown, readOnly, 
         {liveDraft?.onRename && !onRename && <SheetItem icon={<Pencil aria-hidden='true' />} label={t('files.rename')} onClick={act(liveDraft.onRename)} />}
         {onMove && <SheetItem icon={<FolderInput aria-hidden='true' />} label={t('files.moveNote')} disabled={session.locked && !draftMovable && !liveDraft} onClick={act(onMove)} />}
         {onAddToOutline && <SheetItem icon={<ListTree aria-hidden='true' />} label={t('outline.add')} disabled={session.locked} onClick={act(onAddToOutline)} />}
+        {onFileInto && <SheetItem icon={<BookPlus aria-hidden='true' />} label={t('filing.action')} onClick={act(onFileInto)} />}
         {onSaveAsTemplate && <SheetItem icon={<LayoutTemplate aria-hidden='true' />} label={t('templates.saveAs')} onClick={act(onSaveAsTemplate)} />}
         <SheetItem icon={<Copy aria-hidden='true' />} label={t(session.copyState === 'copied' ? 'editor.noteCopied' : session.copyState === 'error' ? 'editor.noteCopyFailed' : 'editor.exportCopy')} onClick={() => void session.copyNote()} />
         <SheetItem icon={<FileText aria-hidden='true' />} label={t('editor.exportMarkdown')} onClick={act(() => downloadTextFile(filename, session.content, 'text/markdown;charset=utf-8'))} />
