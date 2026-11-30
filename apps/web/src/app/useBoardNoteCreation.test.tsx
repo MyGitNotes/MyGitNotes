@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, renderHook } from '@testing-library/react';
 import { QueryClient } from '@tanstack/react-query';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NoteItem } from '../lib/types.js';
 import { useBoardNoteCreation } from './useBoardNoteCreation.js';
 const api = vi.hoisted(() => ({ saveNote: vi.fn(), deleteNote: vi.fn(), fetchGitStatus: vi.fn() }));
@@ -28,7 +28,10 @@ beforeEach(() => {
   api.saveNote.mockImplementation(async input => ({ note: { ...input, id: 'new', title: 'Untitled', tags: input.metadata.tags } }));
   api.deleteNote.mockResolvedValue({ success: true });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 it('creates the note in the notebook asked, not the selected one, with that notebook’s initial status', async () => {
   const input = params();
@@ -94,4 +97,88 @@ it('creates nothing where new notes start live, in a read-only notebook, or in a
   const missing = renderHook(useBoardNoteCreation, { initialProps: params() });
   await expect(missing.result.current.createBoardNote({ notebookId: 'a', folder: 'reading' })).rejects.toThrow('createNote.invalidFolder');
   expect(api.saveNote).not.toHaveBeenCalled();
+});
+
+describe('createCard', () => {
+  /** The notes written so far answer the name lookup, as the server would. */
+  function writtenNotes(input: ReturnType<typeof params>) {
+    vi.mocked(input.queryClient.fetchQuery).mockImplementation(async () => ({ notes: api.saveNote.mock.calls.map(([saved]) => ({ path: saved.path })) }));
+  }
+  const at = (second: number) => vi.setSystemTime(new Date(2026, 10, 30, 15, 30, second));
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    at(12);
+  });
+
+  it('writes a timestamp-named card in the notebook’s inbox folder, which need not exist yet, with the heading, body and first status', async () => {
+    const input = params();
+    const { result } = renderHook(useBoardNoteCreation, { initialProps: input });
+    const { note } = await result.current.createCard({ notebookId: 'b', title: 'Habits form slowly', body: 'A first thought.' });
+    expect(api.saveNote).toHaveBeenCalledWith(expect.objectContaining({ path: 'notes/b/inbox/20261130153012.md', notebookId: 'b', createOnly: true, noCommit: true, content: '# Habits form slowly\n\nA first thought.\n' }));
+    expect(api.saveNote.mock.calls[0][0].metadata).toEqual({ id: '20261130153012', tags: [], status: 'seed' });
+    expect(note.path).toBe('notes/b/inbox/20261130153012.md');
+    expect(input.invalidateNotes).toHaveBeenCalled();
+  });
+
+  it('takes the body’s first line as the title when none is typed, else the untitled word, and keeps the tags given once each', async () => {
+    const { result } = renderHook(useBoardNoteCreation, { initialProps: params() });
+    await result.current.createCard({ notebookId: 'a', title: ' ', body: 'Seen on the train\nmore', tags: ['zettel', ' zettel ', ''] });
+    expect(api.saveNote.mock.calls[0][0].content).toBe('# Seen on the train\n\nSeen on the train\nmore\n');
+    expect(api.saveNote.mock.calls[0][0].metadata.tags).toEqual(['zettel']);
+    at(13);
+    await result.current.createCard({ notebookId: 'a', title: '', body: '' });
+    expect(api.saveNote.mock.calls[1][0].content).toBe('# Untitled\n');
+  });
+
+  it('writes in a folder the card is made for, inside the notebook, though the notebook does not list it yet', async () => {
+    const { result } = renderHook(useBoardNoteCreation, { initialProps: params() });
+    await result.current.createCard({ notebookId: 'b', folder: 'notes/b/zettel/cards/', title: 'x', body: '' });
+    expect(api.saveNote.mock.calls[0][0].path).toBe('notes/b/zettel/cards/20261130153012.md');
+    await expect(result.current.createCard({ notebookId: 'b', folder: 'notes/a/inbox', title: 'x', body: '' })).rejects.toThrow('card.invalidFolder');
+    await expect(result.current.createCard({ notebookId: 'b', folder: 'notes/b/../a', title: 'x', body: '' })).rejects.toThrow('card.invalidFolder');
+    expect(api.saveNote).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives a second card in the same second the name with -2', async () => {
+    const input = params();
+    writtenNotes(input);
+    const { result } = renderHook(useBoardNoteCreation, { initialProps: input });
+    await result.current.createCard({ notebookId: 'a', title: 'one', body: '' });
+    const { note } = await result.current.createCard({ notebookId: 'a', title: 'two', body: '' });
+    expect(note.path).toBe('notes/a/inbox/20261130153012-2.md');
+    expect(api.saveNote.mock.calls[1][0].metadata.id).toBe('20261130153012-2');
+  });
+
+  it('writes 25 cards in one folder over 25 seconds: no untitled cap', async () => {
+    const input = params();
+    writtenNotes(input);
+    const { result } = renderHook(useBoardNoteCreation, { initialProps: input });
+    for (let second = 0; second < 25; second++) {
+      at(second);
+      await result.current.createCard({ notebookId: 'a', title: '', body: '' });
+    }
+    expect(new Set(api.saveNote.mock.calls.map(([saved]) => saved.path)).size).toBe(25);
+    expect(api.saveNote.mock.calls[24][0].path).toBe('notes/a/inbox/20261130153024.md');
+  });
+
+  it('refuses in a repository where new notes start live, and in a read-only notebook', async () => {
+    const live = renderHook(useBoardNoteCreation, { initialProps: params({ repositoryFor: (() => ({ id: 'repo', write: true, live: true })) as unknown as Params['repositoryFor'] }) });
+    await expect(live.result.current.createCard({ notebookId: 'a', title: 'x', body: '' })).rejects.toThrow('live');
+    const readOnly = renderHook(useBoardNoteCreation, { initialProps: params({ canWriteNotebook: () => false }) });
+    await expect(readOnly.result.current.createCard({ notebookId: 'a', title: 'x', body: '' })).rejects.toThrow('read-only');
+    expect(api.saveNote).not.toHaveBeenCalled();
+  });
+
+  it('in a hosted workspace stages a browser draft, numbered past another draft of that second, and rolls back by dropping it', async () => {
+    const input = params({ remote: true });
+    input.kept.stage({ id: '20261130153012', path: 'notes/b/inbox/20261130153012.md', notebookId: 'b', title: 'x', content: '', metadata: {}, tags: [] }, null);
+    const { result } = renderHook(useBoardNoteCreation, { initialProps: input });
+    const { note, rollback } = await result.current.createCard({ notebookId: 'b', title: 'Card', body: 'Body', tags: ['zettel'] });
+    expect(api.saveNote).not.toHaveBeenCalled();
+    expect(input.stageWorkingNote).toHaveBeenCalledWith(expect.objectContaining({ id: '20261130153012-2', path: 'notes/b/inbox/20261130153012-2.md', notebookId: 'b', title: 'Card', status: 'seed', tags: ['zettel'] }), null);
+    expect(input.kept.store.has(`b:${note.path}`)).toBe(true);
+    await rollback();
+    expect(api.deleteNote).not.toHaveBeenCalled();
+    expect([...input.kept.store.keys()]).toEqual(['b:notes/b/inbox/20261130153012.md']);
+  });
 });
