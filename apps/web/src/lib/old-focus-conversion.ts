@@ -74,14 +74,14 @@ async function readFocusFile(repository: string): Promise<{ page: FocusPage; rev
 }
 
 /** A converted file: the named Focus's file, where it was written or drafted. */
-export interface ConvertedFile {
+export interface ConvertedFocusFile {
   focusId: string;
   id: string;
   path: string;
 }
 
 /** Local worktree: one call writes every file and deletes the Focus file, uncommitted, or writes nothing. */
-export async function convertLocally(repository: string): Promise<ConvertedFile[]> {
+export async function convertLocally(repository: string): Promise<ConvertedFocusFile[]> {
   const { revision } = await readFocusFile(repository);
   const response = await fetch('/api/focus-page/convert', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revision, repository }) });
   if (!response.ok) throw await responseError(response, 'The named Focuses could not be converted.');
@@ -109,7 +109,7 @@ export interface HostedConversion {
  * the Focus file's deletion drafted against the file as the repository holds it, when it holds named Focuses, and this
  * device's copy dropped.
  */
-export async function convertHosted({ repository, page, notebooks, listCompilations, hasDraft, create, discard }: HostedConversion): Promise<ConvertedFile[]> {
+export async function convertHosted({ repository, page, notebooks, listCompilations, hasDraft, create, discard }: HostedConversion): Promise<ConvertedFocusFile[]> {
   const ours = new Set(notebooks.map(notebook => notebook.id));
   const listed = (await listCompilations()).filter(entry => ours.has(entry.notebookId));
   const paths = new Set(listed.map(entry => entry.path));

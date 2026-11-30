@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { focusableNote } from './focusable-note.js';
 import { matchPath, useNavigationType } from 'react-router-dom';
 import { useCurrentEntry } from './current-entry.js';
 import type { useLocation, useNavigate } from 'react-router-dom';
@@ -94,8 +95,7 @@ interface Params {
  */
 export function useOpenNoteLinkInFocus({ link, location, navigate, editorRoute, routedNote, routedPath, routeError, noteFocus, activeNotePath, focusNarrowView, selectedNotebookId, sameRepository, notebookRoot, returnTo, browsing, flushZoom, setFocusNarrowView, isTemplate }: Params) {
   const { pending, inFocus, settle } = link;
-  /** Whether the Focus takes a note: one of any notebook of its repository, never a template. */
-  const focusable = (note: Pick<NoteItem, 'notebookId' | 'path'>) => (note.notebookId === selectedNotebookId || sameRepository(note.notebookId)) && !isTemplate?.(note);
+  const focusable = focusableNote({ selectedNotebookId, sameRepository, ...(isTemplate ? { isTemplate } : {}) });
   const navigationType = useNavigationType();
   const isCurrent = useCurrentEntry();
   const phone = usePhone();

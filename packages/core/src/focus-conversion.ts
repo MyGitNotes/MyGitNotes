@@ -1,7 +1,7 @@
-import { type CompilationFile, type CompilationFileItem, CompilationFileSchema, serializeCompilation } from './compilation-format.js';
-import type { CompilationFocusNode } from './compilation-focus.js';
+import { type CompilationFile, CompilationFileSchema, serializeCompilation } from './compilation-format.js';
 import { compilationSlug, uniqueCompilationPath } from './compilation.js';
-import { FOCUS_PAGE_FILE, type FocusNode, type FocusPage, focusPanes } from './focus-page.js';
+import { FOCUS_PAGE_FILE, type FocusPage } from './focus-page.js';
+import { focusFromPanes } from './named-focus.js';
 
 /**
  * The one-time conversion of the old Focus file (`.github-notes-focus.yaml`) into named Focuses: one custom compilation
@@ -50,17 +50,6 @@ function freshId(id: string, used: ReadonlySet<string>): string {
   return next;
 }
 
-/** One note item per distinct tab path in tree order (panes depth first, tabs in order), ids `n1`, `n2` …, and the tree with each tab naming its item. */
-function itemsAndTree(root: FocusNode): { items: CompilationFileItem[]; root: CompilationFocusNode; } {
-  const ids = new Map<string, string>();
-  for (const pane of focusPanes({ root })) for (const tab of pane.tabs) if (!ids.has(tab.path)) ids.set(tab.path, `n${ids.size + 1}`);
-  const node = (value: FocusNode): CompilationFocusNode => {
-    const size = value.size === undefined ? {} : { size: value.size };
-    return value.kind === 'pane' ? { kind: 'pane', id: value.id, ...size, tabs: value.tabs.map(tab => ({ item: ids.get(tab.path)! })) } : { kind: 'split', id: value.id, ...size, orientation: value.orientation, children: value.children.map(node) };
-  };
-  return { items: [...ids].map(([path, id]) => ({ id, kind: 'note' as const, path })), root: node(root) };
-}
-
 /**
  * Every named Focus of `page` as a named Focus file, all or nothing: `<its notebook root>/<compilationSlug(name)>.compilation.yml`,
  * unique among taken and new paths; the Focus's id, or a fresh one when a compilation (or another converted Focus) already has it;
@@ -79,8 +68,9 @@ export function convertFocusPage({ page, notebooks, pathTaken, takenIds }: Focus
     written.add(path);
     const id = repositoryIds.has(focus.id) ? freshId(focus.id, used) : focus.id;
     used.add(id);
-    const { items, root } = itemsAndTree(focus.root);
-    const file: CompilationFile = { version: 1, id, title: focus.name, arrangement: 'focus', items, focus: { root } };
+    // One note item per distinct tab path in tree order, `n1`, `n2` …, each tab naming its item: as 命名 makes a named Focus.
+    const { items, focus: tree } = focusFromPanes(focus);
+    const file: CompilationFile = { version: 1, id, title: focus.name, arrangement: 'focus', items, focus: tree };
     // Checked, so a file the format would refuse fails here rather than on its first read; the parse's own copy would reorder item keys.
     CompilationFileSchema.parse(file);
     return { focusId: focus.id, path, file, text: serializeCompilation(file) };

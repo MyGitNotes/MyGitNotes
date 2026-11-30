@@ -1,4 +1,5 @@
 import { isCompilationPath } from '@mygitnotes/core/compilation';
+import { focusableNote } from './focusable-note.js';
 import { type NoteListItem } from '@mygitnotes/core/note-query';
 import { openInNotePanel } from '../lib/note-panel-links.js';
 import type { NoteItem } from '../lib/types.js';
@@ -22,8 +23,7 @@ interface Params {
 }
 
 export function useFocusNoteNavigation({ noteFocus, selectedNotebookId, sameRepository, setFocusNarrowView, handleOpenNote, setAddingToFocus, isTemplate, trackOpen = (_path, open) => open() }: Params) {
-  /** Whether the Focus takes a note: one of any notebook of its repository, never a template. */
-  const focusable = (note: Pick<NoteListItem, 'notebookId' | 'path'>) => (note.notebookId === selectedNotebookId || sameRepository(note.notebookId)) && !isTemplate?.(note);
+  const focusable = focusableNote({ selectedNotebookId, sameRepository, ...(isTemplate ? { isTemplate } : {}) });
   /** In a displayed Focus a note of the repository opens in a pane: the active one, or `source` or beside it per `placement`; false leaves it to zoom. */
   const openInFocus = async (note: NoteListItem, source?: string, placement?: OpenPlacement) => {
     if (!noteFocus.shown || !focusable(note)) return false;
