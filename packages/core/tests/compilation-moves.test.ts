@@ -66,6 +66,19 @@ describe('pinned references follow a file move', () => {
   });
 });
 
+describe('the cards folder follows a move', () => {
+  const carded = `${compilation}cards:\n  folder: notes/a/one\n`;
+  const snapshot = (): FolderSnapshot => ({ ...folderSnapshot(), files: new Map([...folderSnapshot().files, ['notes/a/reading.compilation.yml', carded]]) });
+  it('rewrites cards.folder when its folder is renamed or moved, and leaves it when another folder moves', () => {
+    const renamed = planFileChange({ ...fileSnapshot(), files: new Map([...fileSnapshot().files, ['notes/a/reading.compilation.yml', Buffer.from(carded)]]) }, { kind: 'move', notebookId: 'a', path: 'notes/a/one', destination: 'notes/a/renamed' });
+    expect(YAML.parse(renamed.files.get('notes/a/reading.compilation.yml')!.toString()).cards).toEqual({ folder: 'notes/a/renamed' });
+    const moved = planFolderChange(snapshot(), { kind: 'move', notebookId: 'a', path: 'one', parent: 'two' });
+    expect(parseCompilation(moved.files.get('notes/a/reading.compilation.yml')!, ['notes/a']).cards).toEqual({ folder: 'notes/a/two/one' });
+    const other = planFolderChange({ ...snapshot(), directories: [...snapshot().directories, 'notes/a/two/sub'] }, { kind: 'move', notebookId: 'a', path: 'two/sub', parent: 'one' });
+    expect(YAML.parse(other.files.get('notes/a/reading.compilation.yml')!).cards).toEqual({ folder: 'notes/a/one' });
+  });
+});
+
 describe('references across notebooks of one repository', () => {
   const twoNotebooks = [{ id: 'a', title: 'A', root: 'notes/a' }, { id: 'b', title: 'B', root: 'notes/b' }];
   const book = 'version: 1\nid: manual\ntitle: Manual\narrangement: book\nitems:\n  - { id: z, kind: note, path: notes/b/z.md }\n  - { id: s, kind: folder, path: notes/b/sec }\n';

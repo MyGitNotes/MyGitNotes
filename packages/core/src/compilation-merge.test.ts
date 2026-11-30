@@ -201,6 +201,25 @@ describe('compilation merge by entry', () => {
   });
 });
 
+describe('compilation merge of the cards field', () => {
+  const carded = `${example}cards:\n  folder: notes/thesis/cards\n`;
+  const moved = (text: string) => edit(text, [n1, '    - { item: n1, x: 48, y: 80 }\n']);
+  it("takes one side's change of cards.folder with the other side's edits", () => {
+    const local = edit(carded, ['notes/thesis/cards', 'notes/thesis/zettel']);
+    const merged = mergeCompilationText(carded, local, moved(carded));
+    expect(merged).toEqual({ conflict: false, text: moved(local) });
+    expect(parseCompilation((merged as { text: string; }).text).cards).toEqual({ folder: 'notes/thesis/zettel' });
+    const added = mergeCompilationText(example, moved(example), carded);
+    expect(parseCompilation((added as { text: string; }).text)).toMatchObject({ cards: { folder: 'notes/thesis/cards' }, board: { cards: expect.arrayContaining([{ item: 'n1', x: 48, y: 80 }]) } });
+  });
+  it('conflicts when both sides change it differently, and agrees when they change it alike', () => {
+    const zettel = edit(carded, ['notes/thesis/cards', 'notes/thesis/zettel']);
+    expect(mergeCompilationText(carded, zettel, edit(carded, ['notes/thesis/cards', 'notes/thesis/box']))).toEqual({ conflict: true });
+    expect(mergeCompilationText(carded, zettel, edit(carded, ['cards:\n  folder: notes/thesis/cards\n', '']))).toEqual({ conflict: true });
+    expect(mergeCompilationText(carded, zettel, moved(zettel))).toEqual({ conflict: false, text: moved(zettel) });
+  });
+});
+
 /** The external fields of a merged file. */
 function externalFields(merged: ReturnType<typeof mergeCompilationText>) {
   const { translationKey, blog } = YAML.parse((merged as { text: string; }).text) as Record<string, unknown>;

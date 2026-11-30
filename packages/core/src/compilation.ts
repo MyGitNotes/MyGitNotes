@@ -9,7 +9,7 @@ import { contentItems } from './compilation-chapters.js';
 import { compilationsContaining } from './compilation-filing.js';
 import type { BuiltinSortField, MetadataSortField } from './note-sort.js';
 import { COMPILATION_MAX_HEADINGS, COMPILATION_MAX_ORDER } from './compilation-primitives.js';
-import { COMPILATION_MAX_ITEMS, COMPILATION_SUFFIX, type CompilationExtraFields, type CompilationFile, compilationFileStem, type CompilationItem, type GraphLayout, serializeCompilation } from './compilation-format.js';
+import { COMPILATION_MAX_ITEMS, COMPILATION_SUFFIX, type CompilationCards, type CompilationExtraFields, type CompilationFile, compilationFileStem, type CompilationItem, type GraphLayout, serializeCompilation } from './compilation-format.js';
 import { editCompilationText } from './compilation-text-edits.js';
 
 export * from './compilation-board.js';
@@ -54,6 +54,8 @@ interface CompilationRowBase extends CompilationExtraFields {
   board?: CompilationBoard;
   /** The Focus display's panes and tabs; kept whatever the arrangement, as `board` is. */
   focus?: CompilationFocus;
+  /** Where a new card made for it is written; a folder compilation uses its own folder (`cardFolder`). Kept whatever the kind. */
+  cards?: CompilationCards;
   progression?: StudyProgression;
   study?: CompilationStudy;
 }
@@ -71,7 +73,7 @@ export interface CompilationPage {
 export function compilationRow(file: CompilationFile, owner: { notebookId: string; path: string; }, notebookOf: (path: string) => string | undefined = () => undefined): CompilationRow {
   const notebookAt = (path: string) => notebookOf(path) ?? owner.notebookId;
   const view: CompilationView = file.arrangement === 'lane' ? file.size ?? 'small' : file.arrangement;
-  const base = { ...compilationExtraFields(file), id: file.id, name: file.title, notebookId: owner.notebookId, path: owner.path, view, ...(file.size ? { size: file.size } : {}), ...(file.tags?.length ? { tags: file.tags } : {}), ...(file.status ? { status: file.status } : {}), ...(file.graph ? { graph: file.graph } : {}), ...(file.board ? { board: file.board } : {}), ...(file.focus ? { focus: file.focus } : {}), ...(file.progression ? { progression: file.progression } : {}), ...(file.study ? { study: file.study } : {}) };
+  const base = { ...compilationExtraFields(file), id: file.id, name: file.title, notebookId: owner.notebookId, path: owner.path, view, ...(file.size ? { size: file.size } : {}), ...(file.tags?.length ? { tags: file.tags } : {}), ...(file.status ? { status: file.status } : {}), ...(file.graph ? { graph: file.graph } : {}), ...(file.board ? { board: file.board } : {}), ...(file.focus ? { focus: file.focus } : {}), ...(file.cards ? { cards: file.cards } : {}), ...(file.progression ? { progression: file.progression } : {}), ...(file.study ? { study: file.study } : {}) };
   if (file.items) {
     return { ...base, kind: 'custom', items: file.items.map(item => item.kind === 'youtube' || item.kind === 'heading' ? item : { ...item, notebookId: notebookAt(item.path) }) };
   }
@@ -90,7 +92,7 @@ export function compilationExtraFields(value?: CompilationExtraFields): Compilat
 export function compilationFile(row: CompilationRow): CompilationFile {
   const lane = row.view !== 'graph' && row.view !== 'book' && row.view !== 'board' && row.view !== 'focus';
   const size = lane ? row.view as CompilationFile['size'] : row.size;
-  const common = { ...compilationExtraFields(row), version: 1 as const, id: row.id, title: row.name, arrangement: lane ? 'lane' as const : row.view as 'graph' | 'book' | 'board' | 'focus', ...(size ? { size } : {}), ...(row.tags?.length ? { tags: row.tags } : {}), ...(row.status ? { status: row.status } : {}), ...(row.study ? { study: row.study } : {}), ...(row.progression ? { progression: row.progression } : {}), ...(row.graph ? { graph: row.graph } : {}) };
+  const common = { ...compilationExtraFields(row), version: 1 as const, id: row.id, title: row.name, arrangement: lane ? 'lane' as const : row.view as 'graph' | 'book' | 'board' | 'focus', ...(size ? { size } : {}), ...(row.tags?.length ? { tags: row.tags } : {}), ...(row.status ? { status: row.status } : {}), ...(row.study ? { study: row.study } : {}), ...(row.progression ? { progression: row.progression } : {}), ...(row.graph ? { graph: row.graph } : {}), ...(row.cards ? { cards: row.cards } : {}) };
   // Every way the app removes an item writes through here, so a removed item's card, section and arrows go with it.
   const board = row.board && fitBoard(row.board, row.kind === 'custom' ? { items: row.items } : { group: row.group });
   // Likewise a removed item's tabs; its panes stay (D4).

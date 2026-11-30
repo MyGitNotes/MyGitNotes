@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { replaceFileTags } from './note-file.js';
 import YAML from 'yaml';
 import { compilationsContaining } from './compilation-filing.js';
-import { applyCompilationMetadata, boardsContaining, compilationChapters, compilationCopyPath, compilationFields, type CompilationFile, compilationFile, compilationNotes, compilationRow, compilationSlug, contentItems, copyCompilation, isCompilationPath, moveCompilationItem, parseCompilation, parseYouTubeUrl, relocateCompilation, serializeCompilation, uniqueCompilationPath } from './compilation.js';
+import { applyCompilationMetadata, boardsContaining, compilationChapters, compilationCopyPath, compilationFields, type CompilationFile, compilationFile, compilationNotes, compilationRow, compilationSlug, contentItems, copyCompilation, isCompilationPath, moveCompilationItem, parseCompilation, parseYouTubeUrl, relocateCompilation, serializeCompilation, uniqueCompilationPath, updateCompilationText } from './compilation.js';
 
 const custom = `version: 1
 id: reading-queue
@@ -463,5 +463,56 @@ describe('heading-anchored note items', () => {
     const value = YAML.parse(relocateCompilation(anchored, path => path.replace('2025-weekly', '2025/weekly'))!);
     expect(value.items.slice(0, 2)).toEqual([{ id: 'w1', kind: 'note', path: 'notes/one/2025/weekly.md', anchor: '2025-08-26 週會' }, { id: 'w2', kind: 'note', path: 'notes/one/2025/weekly.md', anchor: '2025-09-02 週會' }]);
     expect(copyCompilation(parseCompilation(anchored), []).items![0]).toMatchObject({ anchor: '2025-08-26 週會' });
+  });
+});
+
+describe('the cards field', () => {
+  const focused = `${custom}focus:\n  root: { kind: pane, id: p1, tabs: [{ item: a1 }] }\n`;
+  const carded = `${focused}cards:\n  folder: notes/one/cards\n`;
+  const plain = (raw: string) => `version: 1\nid: x\ntitle: X\narrangement: lane\nitems: []\n${raw}`;
+  it('reads cards.folder into the row and writes it back, after focus and before external fields', () => {
+    const file = parseCompilation(`${carded}translationKey: k\n`, ['notes/one']);
+    expect(file.cards).toEqual({ folder: 'notes/one/cards' });
+    const row = compilationRow(file, owner);
+    expect(row.cards).toEqual({ folder: 'notes/one/cards' });
+    expect(compilationFile(row)).toEqual(file);
+    const written = serializeCompilation(compilationFile(row));
+    expect(Object.keys(YAML.parse(written)).slice(-3)).toEqual(['focus', 'cards', 'translationKey']);
+    expect(written).toContain('cards:\n  folder: notes/one/cards\ntranslationKey: k\n');
+    expect(serializeCompilation(compilationFile(compilationRow(parseCompilation(written, ['notes/one']), owner)))).toBe(written);
+  });
+  it('keeps cards on a dynamic compilation through the row and the file', () => {
+    const file = parseCompilation(`${dynamic}cards: { folder: notes/one/cards }\n`, ['notes/one']);
+    const row = compilationRow(file, owner);
+    expect(row).toMatchObject({ kind: 'dynamic', cards: { folder: 'notes/one/cards' } });
+    expect(compilationFile(row)).toEqual(file);
+  });
+  it('writes only the cards field over the stored text when a row gains, changes or loses it', () => {
+    const stored = `${focused}translationKey: k\n`;
+    const row = compilationRow(parseCompilation(stored, ['notes/one']), owner);
+    const gained = updateCompilationText(stored, { ...row, cards: { folder: 'notes/one/cards' } });
+    expect(gained).toBe(`${carded}translationKey: k\n`);
+    const changed = updateCompilationText(gained, { ...row, cards: { folder: 'notes/one/zettel' } });
+    expect(changed).toBe(`${carded.replace('notes/one/cards', 'notes/one/zettel')}translationKey: k\n`);
+    expect(updateCompilationText(gained, row)).toBe(stored);
+  });
+  it('makes a file whose cards folder lies outside every notebook invalid, naming cards', () => {
+    const roots = ['notes/one', 'notes/two'];
+    expect(() => parseCompilation(plain('cards: { folder: notes/two/cards }\n'), roots)).not.toThrow();
+    expect(() => parseCompilation(plain('cards: { folder: notes/one }\n'), roots)).not.toThrow();
+    expect(() => parseCompilation(plain('cards: { folder: notes/other }\n'), roots)).toThrow('cards.folder: notes/other is outside every notebook of the repository');
+    expect(() => parseCompilation(plain('cards: { folder: notes/one2 }\n'), roots)).toThrow('cards.folder');
+    // Without the roots, as a folder source, the folder is not checked against them.
+    expect(() => parseCompilation(plain('cards: { folder: notes/other }\n'))).not.toThrow();
+    expect(() => parseCompilation(plain('cards: { folder: ../outside }\n'))).toThrow('cards.folder');
+    expect(() => parseCompilation(plain('cards: {}\n'))).toThrow('cards.folder');
+    expect(() => parseCompilation(plain('cards: { folder: notes/one/c, extra: 1 }\n'))).toThrow('cards');
+    expect(() => parseCompilation(plain('cards: notes/one/c\n'))).toThrow('cards');
+  });
+  it('keeps cards on a copy and follows a move of its folder', () => {
+    expect(copyCompilation(parseCompilation(carded, ['notes/one']), []).cards).toEqual({ folder: 'notes/one/cards' });
+    const moved = relocateCompilation(carded, path => path.replace('notes/one/cards', 'notes/one/box'))!;
+    expect(moved).toBe(carded.replace('notes/one/cards', 'notes/one/box'));
+    expect(relocateCompilation(carded, path => path.replace('notes/one/elsewhere', 'notes/one/box'))).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COMPILATION_MAX_ITEMS, compilationFields, type CompilationRow, compilationRow, parseCompilation } from './compilation.js';
-import { compilationsContaining, filingPlan, isCardBoxRow, suggestCompilations } from './compilation-filing.js';
+import { cardFolder, compilationsContaining, filingPlan, INBOX_FOLDER, inboxFolder, isCardBoxRow, suggestCompilations } from './compilation-filing.js';
 
 const scope = ['notes/one', 'notes/two'];
 const notebookOf = (path: string) => path.startsWith('notes/two/') ? 'two' : path.startsWith('notes/one/') ? 'one' : undefined;
@@ -191,5 +191,30 @@ describe('suggestCompilations', () => {
 describe('isCardBoxRow', () => {
   it('is a compilation shown as 卡片盒, the lane in any card size', () => {
     expect(['thumbnail', 'small', 'medium', 'book', 'board', 'graph', 'focus'].map(view => isCardBoxRow({ ...pinned, view } as CompilationRow))).toEqual([true, true, true, false, false, false, false]);
+  });
+});
+
+describe('cardFolder', () => {
+  const notebook = { root: 'notes/one' };
+  const cards = 'cards: { folder: notes/one/zettel/cards }\n';
+  it("is the compilation's cards folder for a custom or tag compilation that names one, else the notebook's inbox", () => {
+    expect(cardFolder(make('boxed', `arrangement: lane\n${cards}${items('{ id: a, kind: note, path: notes/one/a.md }')}`), notebook)).toBe('notes/one/zettel/cards');
+    expect(cardFolder(pinned, notebook)).toBe('notes/one/inbox');
+    expect(cardFolder(make('tag-boxed', `arrangement: book\nsource: { kind: tag, tag: method }\n${cards}`), notebook)).toBe('notes/one/zettel/cards');
+    expect(cardFolder(tagged, notebook)).toBe('notes/one/inbox');
+  });
+  it("is a folder compilation's own folder, whatever its cards field says", () => {
+    expect(cardFolder(foldered, notebook)).toBe('notes/one/zettel');
+    expect(cardFolder(make('folder-boxed', `arrangement: lane\nsource: { kind: folder, path: notes/one/drafts }\n${cards}`), notebook)).toBe('notes/one/drafts');
+  });
+  it('is the inbox for a general filter, which ignores cards', () => {
+    expect(cardFolder(filter, notebook)).toBe('notes/one/inbox');
+    expect(cardFolder(make('filter-boxed', `arrangement: lane\nsource: { kind: filter, tags: [method] }\n${cards}`), notebook)).toBe('notes/one/inbox');
+  });
+  it("names the inbox folder of a notebook at its root, at the repository's root or with a trailing slash", () => {
+    expect(INBOX_FOLDER).toBe('inbox');
+    expect(inboxFolder({ root: 'notes/two' })).toBe('notes/two/inbox');
+    expect(inboxFolder({ root: 'notes/two/' })).toBe('notes/two/inbox');
+    expect(inboxFolder({ root: '' })).toBe('inbox');
   });
 });

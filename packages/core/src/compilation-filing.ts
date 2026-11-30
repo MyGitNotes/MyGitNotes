@@ -102,6 +102,24 @@ function itemsPlan<T extends FilterableNote>(row: CustomRow, added: T[], skipped
   return { kind: 'items', row: { ...row, items }, added, skipped };
 }
 
+/** The folder a notebook's cards go to when no compilation names one: `inbox` at the notebook's root (open question E1). */
+export const INBOX_FOLDER = 'inbox';
+export const inboxFolder = (notebook: { root: string; }): string => {
+  const root = notebook.root.replace(/\/+$/, '');
+  return root ? `${root}/${INBOX_FOLDER}` : INBOX_FOLDER;
+};
+
+/**
+ * Where a card made for `row` is written: a folder compilation's own folder, so the card is one of its notes; else the
+ * compilation's `cards.folder` (a general filter takes no card and ignores it); else the inbox folder of `notebook`,
+ * the compilation's notebook.
+ */
+export function cardFolder(row: CompilationRow, notebook: { root: string; }): string {
+  if (row.kind === 'dynamic' && row.source.kind === 'folder') return row.source.path;
+  const filter = row.kind === 'dynamic' && row.source.kind === 'filter';
+  return (!filter && row.cards?.folder) || inboxFolder(notebook);
+}
+
 /**
  * A compilation offered for filing a note, and why: `linked` members are linked to or from the note, `tags` are the
  * note's tags among the compilation's own `tags`; each counts one toward `score`. `box` marks one shown as 卡片盒.

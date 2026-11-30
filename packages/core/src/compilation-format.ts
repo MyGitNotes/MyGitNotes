@@ -5,7 +5,7 @@ import { StudyProgressionSchema } from './study-stages.js';
 import { compilationExtensions, type CompilationYamlExtensions, takeCompilationExtensions, writeCompilationYaml } from './compilation-yaml.js';
 import { boardCounts, BoardSchema, checkBoard, orderedBoard } from './compilation-board.js';
 import { checkFocus, CompilationFocusSchema, focusCounts, orderedFocus } from './compilation-focus.js';
-import { FileSourceSchema, orderedSource, sourceScopeError } from './compilation-source.js';
+import { FileSourceSchema, notebookRootOf, orderedSource, sourceScopeError } from './compilation-source.js';
 import { type BuiltinSortField, isSortField, type MetadataSortField } from './note-sort.js';
 import { COMPILATION_MAX_HEADINGS, COMPILATION_MAX_ORDER, compilationId as id, compilationRepoPath as repoPath } from './compilation-primitives.js';
 
@@ -50,6 +50,10 @@ const SortSchema = z.object({ field: sortField, order: z.enum(['asc', 'desc']) }
 const StudySchema = z.object({ filter: z.enum(['all', 'due', 'future', 'paused']), dueFirst: z.boolean(), status: z.string().max(200).optional() }).strict();
 const tag = z.string().trim().min(1).max(200);
 
+/** Where a new card made for the compilation is written (release E): a folder inside a notebook of its repository. Read by custom and tag compilations. */
+const CardsSchema = z.object({ folder: repoPath }).strict();
+export type CompilationCards = z.infer<typeof CardsSchema>;
+
 /** `board` is the whiteboard; `graph` is the arrangement it replaces, still read and written until the board is drawn. `focus` is the Focus display, its panes in `focus`. */
 export const COMPILATION_ARRANGEMENTS = ['lane', 'book', 'graph', 'board', 'focus'] as const;
 export const COMPILATION_SIZES = ['thumbnail', 'small', 'medium'] as const;
@@ -57,7 +61,7 @@ export const COMPILATION_SIZES = ['thumbnail', 'small', 'medium'] as const;
 export const COMPILATION_GROUPS = ['folder'] as const;
 
 /** The stored file; it never repeats the notebook, which the path decides. */
-export const knownCompilationFields = z.object({ version: z.literal(1), id, title: z.string().trim().min(1).max(100), description: z.string().trim().max(500).nullish().transform(value => value || undefined), arrangement: z.enum([...COMPILATION_ARRANGEMENTS, 'stack']).transform(value => value === 'stack' ? 'book' as const : value), size: z.enum(COMPILATION_SIZES).optional(), tags: z.array(tag).max(100).optional(), status: z.string().trim().min(1).max(200).optional(), items: z.array(FileItemSchema).max(COMPILATION_MAX_ITEMS + COMPILATION_MAX_HEADINGS).optional(), source: FileSourceSchema.optional(), sort: SortSchema.optional(), group: z.enum(COMPILATION_GROUPS).optional(), manualOrder: z.array(repoPath).max(COMPILATION_MAX_ORDER).optional(), study: StudySchema.optional(), progression: StudyProgressionSchema.optional(), graph: GraphLayoutSchema.optional(), board: BoardSchema.optional(), focus: CompilationFocusSchema.optional() });
+export const knownCompilationFields = z.object({ version: z.literal(1), id, title: z.string().trim().min(1).max(100), description: z.string().trim().max(500).nullish().transform(value => value || undefined), arrangement: z.enum([...COMPILATION_ARRANGEMENTS, 'stack']).transform(value => value === 'stack' ? 'book' as const : value), size: z.enum(COMPILATION_SIZES).optional(), tags: z.array(tag).max(100).optional(), status: z.string().trim().min(1).max(200).optional(), items: z.array(FileItemSchema).max(COMPILATION_MAX_ITEMS + COMPILATION_MAX_HEADINGS).optional(), source: FileSourceSchema.optional(), sort: SortSchema.optional(), group: z.enum(COMPILATION_GROUPS).optional(), manualOrder: z.array(repoPath).max(COMPILATION_MAX_ORDER).optional(), study: StudySchema.optional(), progression: StudyProgressionSchema.optional(), graph: GraphLayoutSchema.optional(), board: BoardSchema.optional(), focus: CompilationFocusSchema.optional(), cards: CardsSchema.optional() });
 export const knownCompilationKeys = new Set(Object.keys(knownCompilationFields.shape));
 export const CompilationFileSchema = knownCompilationFields.superRefine((file, context) => {
   if ((file.items === undefined) === (file.source === undefined)) context.addIssue({ code: 'custom', message: 'Give exactly one of items or source', path: ['items'] });
@@ -123,16 +127,21 @@ export function parseCompilation(raw: string, scope?: readonly string[]): Compil
   if (file.description === undefined) delete file.description;
   const extensions = takeCompilationExtensions(document, knownCompilationKeys);
   if (extensions) file[compilationExtensions] = extensions;
-  const outside = scope === undefined ? undefined : sourceScopeError(file.source, scope);
+  const outside = scope === undefined ? undefined : sourceScopeError(file.source, scope) ?? cardsScopeError(file.cards, scope);
   if (outside) throw new CompilationError(outside);
   return file;
 }
 
+/** Why a cards folder cannot open in a repository whose notebooks have these roots: it lies outside every one. */
+function cardsScopeError(cards: CompilationCards | undefined, scope: readonly string[]): string | undefined {
+  if (cards && notebookRootOf(cards.folder, scope) === undefined) return `cards.folder: ${cards.folder} is outside every notebook of the repository`;
+}
+
 /** The known fields of a compilation as they are written: in the file's order, empty lists and blank descriptions left out. */
 export function writtenCompilationFields(file: CompilationFile): Record<string, unknown> {
-  const { version, id, title, arrangement, size, tags, status, items, source, sort, group, manualOrder, study, progression, graph, board, focus } = file;
+  const { version, id, title, arrangement, size, tags, status, items, source, sort, group, manualOrder, study, progression, graph, board, focus, cards } = file;
   const description = file.description?.trim();
-  return { version, id, title, ...(description ? { description } : {}), arrangement, ...(size ? { size } : {}), ...(tags?.length ? { tags } : {}), ...(status ? { status } : {}), ...(items ? { items } : {}), ...(source ? { source: orderedSource(source) } : {}), ...(sort ? { sort } : {}), ...(group ? { group } : {}), ...(manualOrder?.length ? { manualOrder } : {}), ...(study ? { study } : {}), ...(progression ? { progression } : {}), ...(graph ? { graph } : {}), ...(board ? { board: orderedBoard(board) } : {}), ...(focus ? { focus: orderedFocus(focus) } : {}) };
+  return { version, id, title, ...(description ? { description } : {}), arrangement, ...(size ? { size } : {}), ...(tags?.length ? { tags } : {}), ...(status ? { status } : {}), ...(items ? { items } : {}), ...(source ? { source: orderedSource(source) } : {}), ...(sort ? { sort } : {}), ...(group ? { group } : {}), ...(manualOrder?.length ? { manualOrder } : {}), ...(study ? { study } : {}), ...(progression ? { progression } : {}), ...(graph ? { graph } : {}), ...(board ? { board: orderedBoard(board) } : {}), ...(focus ? { focus: orderedFocus(focus) } : {}), ...(cards ? { cards } : {}) };
 }
 
 export function serializeCompilation(file: CompilationFile): string {

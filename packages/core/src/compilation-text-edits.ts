@@ -156,7 +156,7 @@ function editCompilationFields(raw: string, edit: { tags: readonly string[]; sta
 export function relocateCompilation(raw: string, move: (path: string) => string): string | null {
   const document = YAML.parseDocument(raw);
   if (document.errors.length || !YAML.isMap(document.contents)) return null;
-  const value = document.toJS({ maxAliasCount: 20 }) as { items?: { kind?: string; path?: unknown; }[]; source?: { kind?: string; path?: unknown; folders?: unknown; }; manualOrder?: unknown[]; graph?: { nodes?: { path?: unknown; }[]; }; focus?: unknown; };
+  const value = document.toJS({ maxAliasCount: 20 }) as { items?: { kind?: string; path?: unknown; }[]; source?: { kind?: string; path?: unknown; folders?: unknown; }; manualOrder?: unknown[]; graph?: { nodes?: { path?: unknown; }[]; }; focus?: unknown; cards?: { folder?: unknown; }; };
   const edits: { location: (string | number)[]; next: string; }[] = [];
   const update = (location: (string | number)[], current: unknown) => {
     if (typeof current !== 'string') return;
@@ -171,6 +171,7 @@ export function relocateCompilation(raw: string, move: (path: string) => string)
   if (value.source?.kind === 'filter' && Array.isArray(value.source.folders)) value.source.folders.forEach((folder, index) => update(['source', 'folders', index], folder));
   if (Array.isArray(value.manualOrder)) value.manualOrder.forEach((path, index) => update(['manualOrder', index], path));
   value.graph?.nodes?.forEach((node, index) => update(['graph', 'nodes', index, 'path'], node.path));
+  if (value.cards && typeof value.cards === 'object') update(['cards', 'folder'], value.cards.folder);
   // Focus `{ path }` tabs follow the move; `{ item }` tabs name items, whose paths move above.
   edits.push(...relocateFocus(value.focus, move));
   // Custom cards and arrows name item ids, whose own paths are rewritten above; a dynamic board names paths. A file
