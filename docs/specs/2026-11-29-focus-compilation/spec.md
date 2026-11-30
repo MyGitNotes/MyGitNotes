@@ -1,149 +1,230 @@
-Status: approved
+Status: revised (two pages); waiting for the owner's answers to [open questions](#open-questions) 1–5
 Proposed at: 2026-11-29
 Approved at: 2026-11-29
-Implemented: none
-Design: three decision rounds with the owner on 2026-11-29 (`/tmp/design-focus-compilation/design.md`, `design2.md`, and a third round answered in conversation); the code map of base `38ce4091` (0.50.0).
-Approved from: the owner's statements under [Owner decisions](#owner-decisions). Round 2's "pages are views" model is superseded by round 3; its outline and notebook answers stand.
-Assumes: `feat/compilation-as-focus` (book and lane sections are Focus-pane editors, one shared note toolbar, the icon-only reading toggle) has landed on `core` before slice 1.
+Revised at: 2026-11-30
+Implemented: slices 1–5 and 13 (0.52.0, 0.53.0)
+Design: three decision rounds with the owner on 2026-11-29 (`/tmp/design-focus-compilation/design.md`, `design2.md`, and a third round answered in conversation); the code map of base `38ce4091` (0.50.0); for the revision, the owner's report and choices of 2026-11-30 and the code at `304d0a3a` (0.55.1).
+Approved from: the owner's statements under [Owner decisions](#owner-decisions). Round 2's "pages are views" model is superseded by round 3; round 3's "the Notes page is the one place that displays compilations" is superseded by decision 9 (two pages).
 
-# Focus becomes a display of compilations
+# Focus and compilations: one model, two pages
 
-A compilation is a set of notes chosen by a filter: a **static** filter (the item list of a custom compilation) or a **dynamic** one (a query). Focus, 書本, 河道 and 白板 are four ways to **display** any compilation. The Notes page is the one place that displays compilations: what it shows is always an open compilation, and its list column is that compilation's list. The everyday Notes page is the **default compilation**: the list the Notes filters pick, displayed as Focus, and kept only on this device. A named Focus is a saved compilation file. The 白板 and 書本 pages are shortcuts that list compilations and open one in their display. The Files page moves into Settings, the sidebar loses its 大綱 and 合輯 rows, and an outline note can be read as a book.
+A compilation is a set of notes chosen by a filter: a **static** filter (the item list of a custom compilation) or a **dynamic** one (a query). Focus, 書本, 河道 and 白板 are four ways to **display** a compilation, and each compilation records its default display. The model stays one; the pages are two, because the owner expects them to behave differently (decision 9):
 
-The Focus display is the reference for every other display: the book, lane and board use the Focus pane's components, header and note toolbar, and look like it.
+- **筆記 (the Notes page)** shows folders, filters and Focus. Its list column is always the notebook's notes: a folder pick always shows that folder's notes. The Focus it shows is the **default Focus** (unsaved, on this device) or a **named Focus**, which is a custom compilation whose default display is Focus.
+- **合輯 (the compilation page)** shows every other compilation: its contents on the left, its display (書本, 河道 or 白板) on the right. It takes over the 白板 page; there is no separate 書本 page.
+
+Since a compilation's default display decides which page lists it, changing between Focus and another display moves it to the other page. That is an explicit **轉換**, not a choice in the display Select (decision 11). A compilation can still sit in a Focus pane as a tab; there it counts as a nested level (decision 10).
+
+The Focus display is still the reference for every other display: the book, lane and board use the Focus pane's components, header and note toolbar, and look like it.
 
 ## Words
 
 - **Display (顯示方式)**: Focus, 書本 (book), 河道 (lane, in three card sizes) or 白板 (board). Replaces "arrangement (排列)" in the interface; the file field keeps its name `arrangement`.
-- **Default display (預設顯示方式)**: the display a compilation opens in, stored as `arrangement` (and `size` for the lane).
-- **Open compilation (打開的合輯)**: the compilation the Notes page shows. Exactly one at a time.
-- **Default compilation (預設合輯, shown as 「預設 Focus」)**: the unsaved compilation of a notebook on this device: the Notes filters as its dynamic filter, the default Focus's pane tree, and its default display. It replaces "the Default Focus"; the interface keeps the name 預設 Focus because its default display is Focus.
-- **List column (清單欄)**: the Notes page's left column (today's 左側停靠欄 and the browse region). It always shows the open compilation's list.
-- **Display area (顯示區)**: the rest of the Notes page, showing the open compilation in its display.
-- **Compilation menu (合輯選單)**: the top bar's menu that replaces the Focus menu.
-- **Loose tab (散頁)**: a tab of a custom compilation's Focus that names a note which is not one of its items.
+- **Default display (預設顯示方式)**: the display a compilation opens in, stored as `arrangement` (and `size` for the lane). It also decides the page: `focus` lists it on the Notes page, anything else on the 合輯 page.
+- **Default Focus (預設 Focus)**: the unsaved Focus of a notebook on this device, as today.
+- **Named Focus (具名 Focus)**: a custom compilation whose `arrangement` is `focus`. It is listed in the Focus menu and shown only on the Notes page. It replaces the named Focuses of `.github-notes-focus.yaml`.
+- **合輯頁 (the compilation page)**: the top page `/compilations`. It lists the notebook's compilations other than named Focuses and shows one of them.
+- **Open compilation (打開的合輯)**: the compilation the 合輯 page shows; at most one.
+- **Contents column (目錄欄)**: the 合輯 page's left column: the open compilation's chapters and items, or its member list, with the list controls of 0.53.0.
+- **Display area (顯示區)**: the 合輯 page's right side, showing the open compilation in its display.
+- **List column (清單欄)**: the Notes page's list column (today's 左側停靠欄 and the browse region). It always shows the notebook's notes as the folder and filters pick them, never a compilation's contents.
+- **Note panel (筆記欄)**: the panel at the right of the 合輯 page's display that shows one note in the Focus pane's editor: today's 白板筆記欄, now also for the lane.
+- **轉換 (convert)**: the action that changes a compilation between Focus and another display, and so moves it between the two pages. Not to be confused with 轉換舊的具名 Focus, the one-time conversion of `.github-notes-focus.yaml`.
 - A *section* is still a board's 區塊 (whiteboard spec); a book's 節 is written *book section*.
 
 ## Owner decisions
 
-Verbatim, 2026-11-29, in order; a later statement wins where they differ.
+Verbatim, in order; a later statement wins where they differ.
 
 1. 「現在合輯的五模式，根本應該擴充六模式，第六個就是 focus，然後 focus 直接改成合輯的一種，預設 focus 就是沒存檔的合輯。現在的 focus tab 有點像是把合輯目錄另外拉出那種感覺。其實我有點後悔當初把他們分開」
 2. 「focus 只有 current 的存在電腦裡面吧？建立有名字的 focus 我認為就是建立合輯。基本上合輯就是 focus，focus mode 只是一種顯示方式，其實更像是 screen mode。就像白板是一種獨立的合輯顯示方式一樣，我覺得比較複雜的合輯顯示方式也可以額外拉出，檔案反而超級少用」
 3. 「基本上所有 UI 都應該直接以 focus mode 為準（我調最久）出發，工程和結果上都是」
 4. Round 1. The Focus pane layout goes into the compilation file: 「進入合輯檔案」. Old named Focuses (`.github-notes-focus.yaml`): 「第一次載入的時候建議使用者轉換，一鍵轉換。本地你幫我轉就好（其實搞不好根本沒 user，我自己轉好就好，這只是以防萬一）」. The Files page: 「收進設定吧」. The top pages: 「我想像的三個應該就是 筆記、（大綱、河道、書本 這三個如何統合？）、白板、設定。這樣 筆記 那邊就不需要再有兩個大綱、合輯按鈕（btw 現在在書本顯示下，有一個 bug 是我會直接卡死操作，回到一般目錄的唯一方式剩下我必須先切換上面的顯示，這其實不對，但隨著我們把合輯分頁拆出，應該就會乾淨）。河道模式很難用，可以考慮拿掉，或退化成只是一種顯示方式。」
 5. Round 2, still valid. Outlines are read as books: an outline note stays a note, and it can open as a book whose contents are the outline's tree (several levels), whose linked notes become book sections in order and whose link-less items become headings. Notebooks follow the repository: the Focus display may open notes of any notebook of the same repository.
-6. Round 3, the model: 「現在的 notes 頁面就是透過篩選器決定 list 的合輯，而合輯就是透過指定的動態或是靜態的 filter 所構成的 focus。他們都可以切換多 notes 的顯示方式，包括 focus、書本、河道、白板等。並且支持一階巢狀。可以記錄預設的合輯的顯示模式（預設 focus 也可以有記錄預設的顯示模式）。」 With the answers: (a) the Notes page is the one place that displays any compilation (the filter-defined list, the default Focus, a saved compilation) with one display switch (Focus / 書本 / 河道 / 白板); each compilation records its default display; the 白板 page (and a 書本 page if wanted) only lists compilations and opens one in that display. (b) 河道 stays as a simple display: cards in thumbnail, small or medium, no in-place editing, no insertion lines; a click on a card opens it in Focus (「退化成只是一種顯示方式」). (c) One level of nesting: an item may be a compilation, which may not itself contain compilations; a nested compilation shows in its own default display (in a Focus pane a book shows as a book; inside a book it becomes a chapter expanding its items). (d) Round 4: 「focus 只能是最上階（主要是我想不到 focus in focus 的介面會長怎樣，tab 顯示應該要是最上階）」; a nested compilation whose default display is Focus shows as a book (coordinator's call).
-7. Also decided: the default Focus is the unsaved compilation kept on this device (items or filter, the Focus tree, its default display); naming it saves `<name>.compilation.yml`; device-only view state (active pane, shown tab, splitter ratios) is kept per compilation; Focus is the reference UI (book, board and lane reuse Focus components and look); the compilation header comes from the Focus pane header, with the display switch as a Select and the rarely used actions (study, arrange, edit order) in ⋯; the shared note toolbar is the Focus pane's toolbar without the commit status; the Notes sidebar loses its 大綱 and 合輯 rows; the Files page goes under Settings; the top pages are 筆記, an optional 書本 page, 白板 and 設定.
-8. Rollout: three releases, read first. Each release ships every edition in order (community `core` → knowledge-base-core → Pro → docs.moldplan), installed locally first for the owner to check.
+6. Round 3, the model: 「現在的 notes 頁面就是透過篩選器決定 list 的合輯，而合輯就是透過指定的動態或是靜態的 filter 所構成的 focus。他們都可以切換多 notes 的顯示方式，包括 focus、書本、河道、白板等。並且支持一階巢狀。可以記錄預設的合輯的顯示模式（預設 focus 也可以有記錄預設的顯示模式）。」 With the answers: (a) *superseded by 9:* the Notes page is the one place that displays any compilation with one display switch; the 白板 page (and a 書本 page if wanted) only lists compilations and opens one in that display. (b) 河道 stays as a simple display: cards in thumbnail, small or medium, no in-place editing, no insertion lines (「退化成只是一種顯示方式」). (c) One level of nesting: an item may be a compilation, which may not itself contain compilations; a nested compilation shows in its own default display. (d) Round 4: 「focus 只能是最上階（主要是我想不到 focus in focus 的介面會長怎樣，tab 顯示應該要是最上階）」; a nested compilation whose default display is Focus shows as a book (coordinator's call).
+7. Also decided: the default Focus is kept on this device; naming it saves `<name>.compilation.yml`; device-only view state (active pane, shown tab, splitter ratios) is kept per compilation; Focus is the reference UI (book, board and lane reuse Focus components and look; `docs/CONTEXT.md` 合輯從 Focus 出發); the compilation header comes from the Focus pane header, with the display switch as a Select and the rarely used actions in ⋯; the shared note toolbar is the Focus pane's toolbar without the commit status; the Notes sidebar loses its 大綱 and 合輯 rows; the Files page goes under Settings; *superseded by 9:* the top pages are 筆記, an optional 書本 page, 白板 and 設定. Shipped in 0.54.0: a book reads one book section at a time (continuous) or one note per page (paged), and the agent edits the note being read.
+8. Rollout: releases read first. Each release ships every edition in order (community `core` → knowledge-base-core → Pro → docs.moldplan), installed locally first for the owner to check.
+9. 2026-11-30, after opening the book 類屬立基與同一性 in a Focus pane on 0.55.1: the list column showed 「類屬立基與同一性 › 目錄」 and folder clicks in the left tree never brought the folder's notes back. 「所以我之前才說要把合輯和筆記分開兩頁放，因為我預期行為就有差異」. His choice: 「分開：合輯有自己的一頁」: a 合輯 top page, left the compilation's contents or list, right its display (書本、河道、白板、Focus); the Notes page is folders, filters and Focus, and a folder pick always shows notes.
+10. 2026-11-30: a compilation tab in a Focus pane counts as a nested level: its compilation items are not expanded.
+11. 2026-11-30: 「這會讓 focus 和其他種類的合輯的格式交換需要「轉換」按鈕，因為他會消失在現有清單上」.
+
+## What ships today (0.55.1, `304d0a3a`)
+
+| Area | Today | Where it goes |
+| --- | --- | --- |
+| Top pages | 筆記, 白板, 設定 (`components/Header.tsx`; the phone bar adds 搜尋). Files is Settings → 檔案 since 0.52.0; `/files` and `/assets` redirect. | 筆記, 合輯, 設定 ([open question 1](#open-questions)). |
+| Notes page columns | `BrowseColumns`: the notebook column (notebooks, the open notebook's folder tree and its 大綱 and 合輯 rows, `NotebookTree.tsx`; the kind toggles in `NotebookColumn.tsx`), the list column (`NoteListColumn`), and the Focus (`FocusArea`). | Unchanged, less the 合輯 row (slice 18) and later the 大綱 row (slice 27). |
+| Focus menu | `FocusControls.tsx`: 預設 Focus, the named Focuses of `.github-notes-focus.yaml` (`/api/focus-page`), 命名, 重新命名, 刪除, 關閉, 清除; 窗格配置 beside it. | Stays on the Notes page; its named Focuses become compilation files, and it gains 轉成合輯 (slices 23–25). |
+| Compilations on the Notes page | The 合輯 row sets `kind=compilation`, so the list column lists compilation files; a click opens one as a Focus tab (`app/useCompilations.tsx` `renderCompilation`, `CompilationView` `frame='pane'`). A compilation note route with `?zoom` opens it in zoom (`frame='zoom'`, `EditorModal`), and `trailCompilation` keeps it behind a zoomed note. | The list and zoom move to the 合輯 page (slice 18). Tabs already in panes stay, as a nested level (slice 17). |
+| The list column taken by a book | `lib/book-contents-column.tsx` (`useBookColumn`, 0.49.0): a book in the active pane claims the list column and shows its contents with 「<title> › 目錄」 and ✕ (0.52.0). It claims again each time its pane becomes active and lets go only on ✕; a folder or kind pick in the notebook column changes the filters behind it while the column keeps the contents. This is the trap of decision 9. Books in other panes use a drawer; zoom and phones show contents beside the book. | Removed: a book in a pane always uses its drawer, and the list column is always the notes list (slice 17, the fix for good). |
+| Compilation header | 0.53.0: a title row with the display `Select` (書本, 白板, 河道・縮圖/小/中: `COMPILATION_SWITCH_VIEWS`) and ⋯ (`CompilationActionsMenu`: 學習, 加入大綱, 加入 Focus, 重新命名, 編輯, 複製, 移動, 刪除); the second row is the Focus note toolbar. The Select writes `arrangement` and `size`. | Unchanged on the 合輯 page and in panes. Focus never joins the Select; ⋯ gains 轉成 Focus and, in a pane, 在合輯頁打開. |
+| `arrangement: focus` | Read since 0.52.0 and shown as a book everywhere (`nestedDisplay`); nothing writes it. | Marks a named Focus once release C writes it. |
+| 白板 page | `/boards` (`components/boards/BoardsPage.tsx`): tiles of every compilation arranged as a board or holding board data (`lib/board/listing.ts`), 新增白板, or one board full-window (`frame='page'`, drawn as a board whatever its arrangement) with the breadcrumb 白板 / title, its note panel (`&note=`) and a centred card (`&card=`); `/graph` redirects there. | Becomes the 合輯 page: its tiles list every compilation (a 白板 filter keeps the old list), and `frame='page'` shows every display (slices 18–19). |
+| Core | 0.52.0–0.53.0: the `focus` block (`compilation-focus.ts`), the `filter` source (`compilation-source.ts`), compilation items and one level of nesting (`compilation-nesting.ts`, `nestedItemShows(level)`). A book expands a nested compilation as a chapter. A compilation in a Focus pane is level 0, so its compilation items expand. | Kept. A pane becomes level 1 (slice 17). |
+| Lane | 0.52.0: cards have no editors. Insertion lines and drag remain (`CompilationLane.tsx`, `compilation-drag.ts`). | Slice 20 removes them; a card opens in the note panel. |
+
+Not shipped: named Focuses as compilation files, the conversion of `.github-notes-focus.yaml`, 轉換, the 合輯 page, outlines read as books, the removal of the sidebar rows.
 
 ## The model
 
-| | Its list | Its Focus tabs name | Kept |
-| --- | --- | --- | --- |
-| **Default compilation** of a notebook | the notes the Notes filters pick (dynamic) | any note of the repository, by path | on this device |
-| **Saved dynamic compilation** | the notes its stored filter picks | any note of the repository, by path | `<name>.compilation.yml` |
-| **Saved custom compilation** | its items, in order, with chapters | an item by id, or a note outside it by path (a loose tab) | `<name>.compilation.yml` |
-| **Outline read as a book** (slice 14) | the outline's tree | (book only) | the outline note itself |
+| | Its list | Its Focus tabs | Page | Kept |
+| --- | --- | --- | --- | --- |
+| **Default Focus** of a notebook | none: the Notes list beside it is the folder and filters | any note of the repository, by path | 筆記 | on this device |
+| **Named Focus** | its note items, which follow its tabs | an item by id | 筆記 | `<name>.compilation.yml`, `arrangement: focus` |
+| **Custom compilation** | its items, in order, with chapters | (none on its page; it may hold a stored `focus` from an earlier 轉換) | 合輯 | `<name>.compilation.yml` |
+| **Dynamic compilation** | the notes its stored filter picks | none | 合輯 | `<name>.compilation.yml` |
+| **Outline read as a book** (slice 27) | the outline's tree | none | 合輯 | the outline note itself |
 
-- A compilation's **list** is what the book, lane and board display and what the list column shows. Its **Focus** is a pane tree of tabs beside that list. Opening, closing or moving a tab never changes the list: closing the last tab of an item leaves the item in the compilation, as closing a tab of the default Focus leaves the note in the Notes list. Removing an item is done in the list column, the book or the board.
-- A custom compilation's tab names an item by id, so the same item may sit in several panes (once per pane), and renaming or moving the note needs no rewrite of the tab. A note opened into its Focus that is not an item (a link followed in a pane, quick open) becomes a loose tab by path; the tab's menu offers 「加入合輯」, which adds the note as the last item and turns the tab into an item tab. An explicit add (the 「加入 Focus」 dialog, which now targets the open compilation) adds the item at once.
-- A dynamic compilation's tabs name notes by path; a tab whose note is not a member is still shown, as the default Focus keeps a note open when the filters change.
-- Heading, folder, asset and YouTube items are never tabs; the Focus display shows note items and compilation items only. The rest still show in the list column, and in the book, lane and board.
-- Saving the default compilation is how a Focus is named: see [Saving](#saving-the-default-compilation).
+- The Notes page never shows a compilation's list in its list column. A compilation shows there only as a tab in a Focus pane, framed as a pane, at nesting level 1.
+- The 合輯 page never shows Focus. Its display Select offers 書本, 白板 and the three lane sizes, as today.
+- A named Focus's note items follow its tabs: opening a note into it adds the note as its last item with an `{ item }` tab; closing the last tab of a note item removes the item, as closing a tab of a named Focus does today ([open question 3](#open-questions)). Its other items (headings, folders, assets, YouTube) are kept untouched and come back when it is converted to a compilation. A dynamic compilation is never a named Focus.
 
 ## What a person sees
 
 ### The Notes page
 
 ```
-┌ top bar: 工作區 · 筆記 書本 白板 設定 · [合輯選單 ▾] [Focus ▾] [⋯] [窗格配置] [＋] · 筆記本 · Agent · 快速開啟 ┐
-├ list column ─────────────┬ display area ─────────────────────────────────────────────────┤
-│ <open compilation> ✕     │ ┌ tab bar: tabs …  pane menu ┐ ┌ pane ┐                    │
-│ search · options         │ │ note editor (Focus pane)         │ │      │              │
-│ list / contents          │ └──────────────────────────────────┘ └──────┘              │
-│ ── folders and chips ──  │   (or the open compilation as 書本 / 河道 / 白板)              │
-└──────────────────────────┴────────────────────────────────────────────────────────────┘
+┌ top bar: 工作區 · 筆記 合輯 設定 · [Focus 選單 ▾] [窗格配置] [＋] · 筆記本 · Agent · 快速開啟 ┐
+├ notebook column ─┬ list column ────────────┬ Focus ────────────────────────────────┤
+│ notebooks        │ search · options        │ ┌ tabs … pane menu ┐ ┌ pane ┐          │
+│ ▾ notebook       │ path · count            │ │ note editor      │ │      │          │
+│   folders        │ notes of the folder     │ │ (or a compilation│ │      │          │
+│   (no 合輯 row)   │ and filters             │ │  tab, nested)    │ │      │          │
+└──────────────────┴─────────────────────────┴───────────────────────────────────────┘
 ```
 
-- The page always shows one open compilation. Opening a notebook shows the one this device showed last there (today's `last`), else the default compilation.
-- **List column.** Always the open compilation's list, under a header naming it:
-  - *Default compilation*: today's list column unchanged: search, list options, list / 資料夾 / 看板 views, the folder tree and chips, the kanban beside a one-pane Focus and the folded status list. The header shows the path and count as today and has no ✕.
-  - *Saved custom compilation*: its contents: chapters and items in order, the book contents component of 0.50.0 (drag and Alt+arrow reorder, 新增章, 加入筆記, a row's 從合輯移除). The header names the compilation and has ✕ 「關閉合輯」, which shows the default compilation again. Search narrows the rows for this visit.
-  - *Saved dynamic compilation*: the note list (list or 資料夾 view, no kanban) run with the compilation's filter; the filter shows as read-only chips where the default compilation has its folder tree and chips, and ⋯ 「編輯篩選」 opens the compilation's edit dialog. Search narrows it for this visit; the search is not part of the filter. The header has ✕ like a custom one.
-  - A click on a row goes to that item in the current display: Focus opens it in the active pane, the book scrolls to its book section, the lane scrolls to its card, the board centres and selects its card. A compilation row in Focus opens it in the active pane (see [Nesting](#nesting)).
-  - The list column folds as today. It is never replaced by something else, so the 0.49.0 book-contents column (and the trap the owner reported, where only the display switch got back to the notebook list) goes: a book's contents are the list column itself, and ✕ or the compilation menu always gets back to the notebook's list.
-- **Display area.** The open compilation in its display:
-  - *Focus*: the pane tree as today (split, merge, drag to edges, D1–D14 of the split-tree decision). The default compilation's Focus is exactly today's default Focus, and an empty one still lets the list column take the full width.
-  - *書本*: the book; on a desktop its contents are the list column, so the book body takes the display area. On a phone, or nested in a pane, the book keeps its own contents drawer (today's `drawer` and `book` places).
-  - *河道*: the simple lane of [Lane simplified](#lane-simplified).
-  - *白板*: the board with its 筆記庫 drawer and side panel, as the 白板 page draws it today (tools, minimap; a card opens in the side panel; 「開進 Focus」 shows the compilation's Focus display with the note opened in its active pane).
-  - The default compilation shown as 書本, 河道 or 白板 displays the notes the filters pick, in the list's sort; its board positions stay on this device.
-- **Display switch.** A `Select` in the open compilation's header, which is the Focus pane header (one row, the pane header's height and buttons): 「Focus」「書本」「白板」「河道・縮圖」「河道・小」「河道・中」. In the Focus display a tree of panes has no single header row, so the Select and the compilation's ⋯ sit in the top bar right after the compilation menu, where 窗格配置 is; in the other displays they sit in the compilation header. Choosing writes the default display (`arrangement`, `size`) of a writable saved compilation, as switching arrangement writes today, and records it on this device for the default compilation. For a read-only compilation the choice holds for the visit (`display=` in the address). Before switching, open editors are saved (E8).
-- **Header ⋯** holds the rarely used actions: 學習, 排列項目 (custom), 編輯順序 (dynamic manual order), 編輯篩選 (dynamic), 重新命名, 編輯, 複製, 刪除. 加入 (＋) and the status query stay visible in the header.
-- **Note toolbar.** One shared note toolbar for every display: the Focus pane's toolbar without the commit status, as `feat/compilation-as-focus` built it for book and lane.
-- **Opening a note.** From the list column into the active pane (Focus display), or to the item in the current display. Links followed inside a pane open in that pane (loose tab in a custom compilation). Quick open and the palette open into the open compilation's active pane, switching to its Focus display when another display is shown. A note of another notebook of the repository opens in a pane too (owner decision 5; the single-notebook rule `foreignFocusTab` goes). Templates still open in zoom. Zoom is unchanged for notes and closes back to the open compilation.
-- **Read-only** compilations (no write access, a hosted reader, a demo visitor before the demo's own editing): every display shows; tabs can be switched; any change that would write (opening a new tab, splitting, adding, reordering) is refused and the note opens in zoom instead (today's `readonly` result). The default compilation is always writable: it lives on the device.
+- What it is today, less the compilation takeovers: the list column is always the notes the folder and filters pick, with its list, 資料夾 and 看板 views, kanban beside a one-pane Focus and the folded status list. A folder pick always shows that folder's notes.
+- **A compilation tab in a pane** (existing tabs, and ⋯ 加入 Focus on the 合輯 page) shows the compilation in its default display framed as a pane (`frame='pane'`): a book with its own contents drawer, a lane as cards, a board whose cards open in another pane. It is nesting level 1: its compilation items show as reference rows or cards, never expanded (decision 10). A named Focus in a pane shows as a book. Its header keeps the Select (書本, 白板, lanes; never Focus) and ⋯ gains 「在合輯頁打開」, which opens it on the 合輯 page (a history entry). Its contents never take the list column.
+- **Opening a note**: as today. Notes of another notebook of the repository open in a pane too (owner decision 5; the check `note.notebookId !== selectedNotebookId` in `openInFocus` goes in slice 23). Templates still open in zoom.
+- A link to a compilation file, followed in a note, opens it on the 合輯 page (a named Focus: on the Notes page, shown in its Focus).
 
-### The compilation menu
+### The Focus menu
 
-The top bar's split button before the notebook menu, on the Notes page only (desktop and tablet; on a phone it is a 合輯 button in the list screen's top row, opening the same menu as a sheet). Its face shows the open compilation's display icon and title (「預設 Focus」 for the default).
+The top bar's split button on the Notes page, as today; on a phone the Focus button of the list screen.
 
-- **預設 Focus**, then the notebook's compilations (title, display icon, chapter or member count), radio-checked on the open one, with a search field once there are more than 10. This list replaces the sidebar's 合輯 row.
-- **新增合輯**: a custom compilation 未命名合輯 at the notebook root (the path rule of today's 新增合輯), default display Focus, opened at once with one empty pane.
-- **存成合輯…** (default compilation only): see below.
-- **重新命名**, **刪除** (deleting removes the file only, never a note), **關閉** (shows the default compilation) for a saved one.
-- **清除**: closes every tab (the Focus becomes one empty pane). Immediate on the default compilation; on a saved one it asks first, since it writes the file. The list is not touched.
-- **轉換舊的具名 Focus（N）**, while the repository still has them: see [Converting named Focuses](#converting-named-focuses).
-- The 窗格配置 menu (split right, split down, merge all) stays beside it and acts on the open compilation's Focus; it is hidden in other displays.
-- Palette commands follow: 「切換 Focus」 becomes 「打開合輯」; split, merge, clear and cycle commands act on the open compilation.
+- **預設 Focus**, then the notebook's named Focuses (title, tab count), radio-checked on the shown one, with a search field once there are more than 10. Before the old file is converted, its named Focuses are listed read-only under 「舊的具名 Focus」.
+- **命名…** (default Focus): writes a named Focus `<notebook root>/<compilationSlug(name)>.compilation.yml` (unique): `arrangement: focus`, one note item per distinct note in the panes in tree order (panes depth first, tabs in order), `focus` naming them by id. The default Focus resets to one empty pane, as naming does today. In a hosted repository the file is a browser draft committed from Changes.
+- **重新命名**, **刪除** (removes the file only, never a note), **關閉** (shows the default Focus) for a named one.
+- **清除**: closes every tab. Immediate on the default Focus; on a named one it asks first, since it writes the file (and, by the items rule, empties its note items).
+- **轉成合輯…**: see [轉換](#轉換).
+- **轉換舊的具名 Focus（N）**, while the repository still has `.github-notes-focus.yaml`: see [Converting named Focuses](#converting-named-focuses).
+- 窗格配置 stays beside it. Palette commands keep their names; 「切換 Focus」 lists the same entries.
 
-### Saving the default compilation
+### The 合輯 page
 
-存成合輯 asks for a name and one choice:
+The top bar's 合輯 (replacing 白板). Without an open compilation it is a list; with one, two columns.
 
-- **開著的筆記（自訂合輯）**, the default: a custom compilation whose items are the distinct notes open in the panes, in tree order (panes depth first, tabs in order), and whose `focus` names them by id. This is today's 命名.
-- **目前的篩選（動態合輯）**: a dynamic compilation whose filter is the Notes filters in force, and whose `focus` keeps the open tabs by path.
+**The list** (`/compilations?notebook=<key>`):
 
-The file is `<notebook root>/<compilationSlug(name)>.compilation.yml` (unique), `title` is the name, the default display is the default compilation's current one, and on this device the board positions of an unsaved board come along. The new compilation becomes the open one and the default compilation's Focus resets to one empty pane, as naming does today. A read-only notebook has no 存成合輯. In a hosted repository the file is a browser draft committed from Changes.
+```
+┌ top bar: 工作區 · 筆記 合輯 設定 · 筆記本 · Agent · 快速開啟 ─────────────┐
+│ 合輯  [搜尋]  [全部|書本|白板|河道]                     [新增合輯 ▾]  │
+│ ┌ tile ────────┐ ┌ tile ────────┐ ┌ tile ────────┐ ┌ tile ────────┐  │
+│ │ [書] title   │ │ [板] title   │ │ [河] title   │ │ [書] title   │  │
+│ │ description  │ │ 12 cards     │ │ #seminar     │ │ 8 chapters   │  │
+│ │ 8 ch · date  │ │ date         │ │ 23 notes     │ │ date         │  │
+│ └──────────────┘ └──────────────┘ └──────────────┘ └──────────────┘  │
+│ 大綱 (slice 27)                                                       │
+│ ┌ tile ────────┐ …                                                    │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+- Tiles are the 白板 page's tiles, generalised (`lib/board/listing.ts`): every compilation of the notebook except named Focuses (title, display icon, description, chapter, item or member count, last edit), sorted by last edit. Search narrows by title and description. The display filter (`show=book|board|lane`, absent for 全部) narrows by default display; the old `/boards` lands on 白板, which keeps the old list (compilations arranged as boards or holding board data, whiteboard open question 2).
+- **新增合輯 ▾**: 書本 (the default), 白板 (today's 新增白板), 河道. Each creates an empty custom compilation 未命名合輯 (未命名白板 for a board) at the notebook root, by today's path rule, and opens it. A read-only notebook has none.
+- Outline notes are listed under 大綱 once slice 27 lands.
+
+**An open compilation** (`/compilations?notebook=<key>&compilation=<repository path>`), desktop (over 1160 px):
+
+```
+┌ top bar: 工作區 · 筆記 合輯 設定 · 筆記本 · Agent · 快速開啟 ───────────────────────────────┐
+├ contents column ───────────┬ display area ─────────────────────────────┬ note panel ─────┤
+│ ← 合輯   類屬立基與同一性 ▾    │ header: title · count · [書本 ▾] ⋯ ✕         │ (board, lane:   │
+│ search                     │ note toolbar of the book section in view   │  a card's note) │
+│ ┌ contents ──────────────┐ │                                           │ HostedNote-     │
+│ │ 第一章                  │ │  book section / board / lane              │ Editor          │
+│ │   節 …                  │ │                                           │ 開進 Focus       │
+│ └────────────────────────┘ │                                           │                 │
+│ status · sort · ＋ · 排列    │                                           │                 │
+└────────────────────────────┴───────────────────────────────────────────┴─────────────────┘
+```
+
+- **Contents column**: the open compilation's list, under a row with ← 合輯 (back to the list) and its title as a menu ▾ that switches to another compilation of the notebook. A custom compilation shows its chapters and items (the book contents component: drag and Alt+arrow reorder, 新增章, 加入筆記, a row's 從合輯移除); a dynamic one its members, with its filter as read-only chips and ⋯ 「編輯篩選」. Below or above them sit the list controls 0.53.0 put in the list column or the list drawer (status, sort, add, arrange). Search narrows the rows for this visit. It folds to the left edge like the Notes list column, with a dot per book section while folded (today's `FoldedBookDots`). A click on a row goes to that item in the display: the book scrolls to its book section, the board centres and selects its card, the lane scrolls to its card. A folder item opens the Notes page on that folder (a history entry).
+- **Display area**: the open compilation in its display, framed as a page (`frame='page'`, which no longer forces the board): the book with no contents of its own (they are the contents column), the lane, or the board with its tools, minimap and 筆記庫 drawer. Its header is today's compilation header: the Select (書本, 白板, 河道・縮圖/小/中) writes the default display of a writable compilation as today; for a read-only one it sets `display=` for this visit. ⋯ keeps today's actions and gains 轉成 Focus. ✕ goes back to the list.
+- **Note panel**: a board or lane card opens its note here, in the Focus pane's editor and draft (today's 白板筆記欄), with 「在 N 塊白板上」 and 「開進 Focus」. A link followed in a book section or in the note panel opens in the note panel, replacing its note. Each opening is a history entry (`&note=`, as the 白板 page does today), so Back closes or goes back through it.
+- **開進 Focus** (note panel, a book section's toolbar ⋯) opens the note in the Notes page's shown Focus, in its active pane (adding an item to a named Focus), as a history entry; Back returns to the 合輯 page as it was.
+- Quick open, search and the palette's note commands open notes on the Notes page, in its Focus ([open question 4](#open-questions)). A heading-anchored item opens in zoom over the 合輯 page, as today.
+- Nested compilations at level 0: in a book a chapter or book section with subsections; in a lane or on a board one card (title, display icon, count), whose click opens it as the open compilation (a history entry). A named Focus nested here shows as a book chapter of its items; its reference's open action and its card open it on the Notes page.
+- **Tablet** (phone width to 1160 px): the contents column starts folded and opens as an overlay drawer from the header's 目錄 button (0.53.0's `listButton`); the note panel overlays the display's right side.
+
+```
+┌ top bar (two rows under 1160 px) ─────────────────────────────┐
+├ display area ─────────────────────────────────────────────────┤
+│ [目錄] title · [書本 ▾] ⋯ ✕                                    │
+│ book / board / lane                       ┌ note panel ──────┐│
+│                                           │ (overlay)        │
+└───────────────────────────────────────────┴──────────────────┘
+```
+
+- **Phone**: the bottom bar has 筆記, 合輯, 搜尋, 設定. The list is a column of rows (title, display icon, count) with search and the display filter; a row opens the compilation full screen with its header; 目錄 opens the contents as a drawer (the book's drawer, the list drawer of 0.53.0). A board can only be looked at (whiteboard decision 3). A tap on a lane or board card opens the note screen; Back returns.
+
+```
+┌ phone: list ───────┐   ┌ phone: open ───────┐
+│ 合輯  [搜尋]         │   │ ← [目錄] title [⋯] │
+│ [全部 書本 白板 河道] │   │                    │
+│ [書] title     8 章   │   │ book section       │
+│ [板] title     12     │ → │                    │
+│ [河] title     23     │   │ ‹ 上一節   下一節 ›  │
+├────────────────────┤   ├────────────────────┤
+│ 筆記 合輯 搜尋 設定   │   │ 筆記 合輯 搜尋 設定   │
+└────────────────────┘   └────────────────────┘
+```
+
+- **Read-only** compilations (no write access, a hosted reader, a demo visitor) show in every display; nothing that writes is offered (no 新增, no reorder, no 轉換); the Select sets `display=` only.
+
+### 轉換
+
+The display Select changes a compilation's display within its page. 轉換 moves it to the other page, so it is a separate, named action in each direction.
+
+**Focus → 合輯** (the Focus menu's 「轉成合輯…」, and the palette's 「轉成合輯」; writable notebooks only):
+
+- *A named Focus.* The dialog asks the display: 書本 (default), 白板, 河道・縮圖, 河道・小, 河道・中, and says 「「X」會移到合輯頁；Focus 選單不再列出它。」 The write changes the same file at the same path and id: `arrangement` (and `size` for a lane) only. `items` and `focus` stay, so a later 轉成 Focus restores the panes. With 0.55.1's field-only writes this is a one- or two-line diff.
+- *The default Focus.* The dialog asks a name (default 未命名合輯), the contents (開著的筆記（自訂合輯）, the default, or 目前的篩選（動態合輯）) and the display (書本 default). It writes a new compilation `<notebook root>/<compilationSlug(name)>.compilation.yml` (unique): custom, the distinct notes of the panes as items in tree order with `focus` naming them by id; or dynamic, the Notes filters in force as its `filter` source (the oldest shape that expresses it, as [`source: { kind: filter }`](#source--kind-filter-) says). The default Focus then resets to one empty pane, since it moved ([open question 5](#open-questions)).
+- *After.* The page goes to the 合輯 page with the compilation open (replacing the history entry, so Back does not land on a Focus that no longer exists). The Notes page shows the default Focus. A notice on the 合輯 page says 「已轉成合輯」 with 復原 for 10 seconds: it writes the file back to the text it had (a named Focus) or deletes the new file and restores the default Focus's tree (the default), then returns to the Notes page. 復原 is refused, with the reason, when the file changed since.
+
+**合輯 → Focus** (the compilation header's ⋯ 「轉成 Focus」, and the palette's 「轉成 Focus」):
+
+- Offered for a writable custom compilation. Shown disabled with the reason for a dynamic one (「動態合輯的筆記由篩選決定，不能轉成 Focus」), an outline read as a book, a read-only one, and one with more than 100 note and compilation items (`FOCUS_MAX_TABS`).
+- It confirms: 「「X」會移到筆記頁的 Focus 選單，N 則筆記開成分頁；章名、資料夾與資產項目留在檔案裡，轉回合輯時恢復。」 with 轉換 and 取消.
+- The write changes the same file at the same path and id: `arrangement: focus` (`size` kept), and `focus`: the stored tree when there is one, then every note and compilation item without a tab added as a tab of the first pane, in item order; without a stored tree, one pane holding every note and compilation item as tabs, the first shown. Headings, folders, assets and YouTube items are kept untouched.
+- *After.* The page goes to the Notes page with the named Focus shown (`?focus=<id>`, replacing the entry). A notice says 「已轉成 Focus」 with 復原 for 10 seconds, which writes the previous text back and returns to the 合輯 page.
+
+**The Select on each page.** The 合輯 page's Select is today's: 書本, 白板, 河道・縮圖/小/中 (`COMPILATION_SWITCH_VIEWS`), unchanged. The Notes page has no display Select: it shows only Focus. A compilation tab in a pane keeps the same Select as the 合輯 page. Nothing offers Focus in a Select.
+
+**What this means for 0.52–0.55.** Focus was never in the shipped Select, and nothing has written `arrangement: focus`, so no file and no habit changes; the plan to add 「Focus」 to the Select (the old slice 8) is dropped. A hand-written `arrangement: focus` file: custom, it becomes a named Focus once release C ships (listed in the Focus menu, no longer on the 合輯 page); dynamic, it stays on the 合輯 page and shows as a book.
+
+**Nested named Focuses.** A named Focus may be an item of another compilation, under the nesting rules (it cannot be if it holds a compilation item). Focus is top level only, so wherever it is nested it shows as a book: a chapter of its items in a book on the 合輯 page, a book in a Focus pane, one card with the Focus icon in a lane or on a board. Its open action (the reference row, the card, the pane's ⋯ 「打開這個 Focus」) shows it on the Notes page, as a history entry.
 
 ### Nesting
 
-An item, or a member of a dynamic compilation, may be a compilation; that compilation's own compilation items are not expanded (one level).
+An item, or a member of a dynamic compilation, may be a compilation; that compilation's own compilation items are not expanded (one level). The level counts from the page:
 
-- **In a Focus pane**, a compilation tab shows the compilation in its own default display, framed as a pane (today's `frame: 'pane'`): a book reads as a book with its contents drawer, a lane as cards, a board as a board whose cards open in another pane. Focus is top-level only: a nested compilation never shows as Focus; when its default display is Focus it shows as a book. The pane header's ⋯ has 「打開這個合輯」, which makes it the open compilation.
-- **In a book**, a nested compilation takes one item's place. Before the first heading it is a chapter titled with its title whose book sections are its items; inside a chapter it is a book section whose items are subsections. Its own headings become headings one level down; the contents never go deeper than chapter, book section, subsection, so a deeper level is flattened into the subsection level.
-- **In a lane or on a board**, it is one card (title, display icon, count). A click in a lane opens it in the Focus display like any card; on a board it makes it the open compilation (a history entry; Back returns to the board).
-- **Second level.** A compilation item of a nested compilation shows as a row or card naming it, which opens it as the open compilation; it never expands.
+- **Level 0** is the open compilation of the 合輯 page. Its compilation items show in their own default display: in a book, before the first heading, a chapter titled with its title whose book sections are its items, and inside a chapter a book section whose items are subsections (its headings one level down, never deeper than chapter, book section, subsection); in a lane or on a board one card (title, display icon, count) that opens it as the open compilation.
+- **Level 1** is a compilation item of the open compilation, and a compilation tab in a Focus pane (decision 10). Its compilation items show as a row or card naming them, which opens them on the 合輯 page (a named Focus: on the Notes page); they never expand.
 - **Writes refused**: adding a compilation to itself; adding a compilation that itself holds compilation items (「合輯裡的合輯不能再含合輯」). A hand-written file may still nest deeper or form a cycle; rendering stops at one level, so neither loops.
 - A dynamic filter whose `type` is `compilation` or `all` gives compilation members, under the same rules.
 
-### The 書本 page
-
-The top bar's page switch reads 筆記、書本、白板、設定.
-
-**Decision: ship the 書本 page in release 3.** Reasons: the outline notes lose their sidebar row and need a place that lists them, and reading them as books is that place; the owner's own list of top pages put a unified 大綱／河道／書本 page between 筆記 and 白板; and it costs a list page only, since the book itself stays on the Notes page.
-
-- `/books?notebook=<key>` lists the notebook's compilations under 合輯 and its outline notes under 大綱, as tiles (title, description, chapter or item count, last edit), the 白板 page's tile list reused. 「新增合輯」 creates a custom compilation whose default display is 書本. A read-only notebook has no 新增合輯.
-- Opening a tile goes to the Notes page with that compilation (or outline) open in the book display: `display=book` in the address, without writing its default display.
-
-### The 白板 page
-
-- It keeps its list (every compilation arranged as 白板 or holding board data, whiteboard open question 2) and its 新增白板.
-- Opening a tile goes to the Notes page with that compilation open in the board display (`display=board`), where the board has the drawer and side panel the 白板 page has today. `/boards?notebook=&board=<path>[&note=&card=]` redirects there with `note` and `card` kept.
-
 ### Settings: 檔案
 
-- The Files page leaves the top bar and becomes the Settings entry 「檔案」 in the 儲存庫 group (`repositories`): the file manager of the chosen notebook, with its own tree and detail pane (the dialog layout, rendered inline) and every operation it has today (upload, move, rename, delete, metadata, R2 assets, open index). It belongs with repositories because it edits a notebook repository's files; `advanced` holds settings, not content.
-- `/files` and `/assets` (with `asset=`) redirect to `/settings?section=files` with the path kept. Leaving the section asks `prepareLeave` as leaving the page does today. The file manager dialog the sidebar and the editor open is unchanged.
+Shipped in 0.52.0 (slice 13): the file manager is Settings → 檔案 in the 儲存庫 group, and `/files` and `/assets` redirect to `/settings?section=files`.
 
 ### The sidebar
 
-The 大綱 and 合輯 rows go. Compilations are in the compilation menu and the 書本 and 白板 pages; outlines are in the 書本 page, search and quick open. The note kind stays a filter: the list's options menu (where 顯示隱藏筆記 and 依資料夾分組 are) gets 「種類：筆記・大綱・合輯・全部」, and the kind chip stays.
+The 合輯 row and the notebook column's 合輯 toggle go with the 合輯 page (slice 18); `kind=compilation` addresses redirect to it. The 大綱 row goes when outlines are listed on the 合輯 page (slice 27); until then outline notes stay a filter of the Notes list. The list's options menu (where 顯示隱藏筆記 and 依資料夾分組 are) then gets 「種類：筆記・大綱・全部」, and the kind chip stays.
 
 ### Phones
 
-- The list screen shows the open compilation's list; the compilation menu is its 合輯 button. Focus is one pane with every tab, as today (`displayFocus` capacity 1). A book is the book screen with its contents drawer; a lane is one column of cards; a board can only be looked at (whiteboard decision 3). A tap on a lane card opens the note screen.
+- The Notes list screen shows the notebook's notes; the Focus button opens the Focus menu as a sheet. Focus is one pane with every tab, as today (`displayFocus` capacity 1).
+- The 合輯 page is as drawn above.
 
 ## File format
 
@@ -219,11 +300,18 @@ focus:
 | Field | Shape | Rules |
 | --- | --- | --- |
 | `focus.root` | a pane or split node | The Focus split tree of `focus-page.ts` with its rules: node ids `[a-zA-Z0-9_-]{1,64}` unique in the tree, `size` a whole number 1–100, a one-child split replaced by its child, a same-axis child flattened (`normalizeFocus`), at most 8 panes, 4 split levels and 100 tabs (`FOCUS_MAX_PANES`, `FOCUS_MAX_DEPTH`, `FOCUS_MAX_TABS`), depth guarded before parsing. |
-| pane `tabs[]` | `{ item: <id> }` (custom) or `{ path: <repository path> }` | Custom: `item` names a `note` item (not a heading, folder, asset or YouTube item); `path` is a loose tab. Dynamic: `path` only. A pane holds a tab once (a later duplicate is dropped on read, as `normalizeFocus` does); the same item or path may sit in several panes. |
+| pane `tabs[]` | `{ item: <id> }` (custom) or `{ path: <repository path> }` | Custom: `item` names a `note` item (not a heading, folder, asset or YouTube item); `path` is a tab by path (read and shown; the app writes `{ item }` tabs, see [A named Focus in the file](#a-named-focus-in-the-file)). Dynamic: `path` only. A pane holds a tab once (a later duplicate is dropped on read, as `normalizeFocus` does); the same item or path may sit in several panes. |
 
 - `focus` is optional; without it the Focus display is one empty pane. It is valid on any arrangement and kept when the arrangement changes, like `board`.
 - What a person picks per device is not in the file: active pane, shown tab per pane, tab history, recent tabs, hidden toolbar and splitter ratios (D2). `size` is read as the opening share; the app writes it only when converting a named Focus.
 - Tabs are written as one-line flow sequences and pane nodes without children as one-line flow mappings (as in the example), so opening or closing a tab changes one line. Split nodes stay in block style.
+
+### A named Focus in the file
+
+- A named Focus is a `custom` compilation with `arrangement: focus`. `isNamedFocus(row)` names the test, in core; every list decides its page with it (the Focus menu lists named Focuses, the 合輯 page everything else).
+- A `dynamic` compilation with `arrangement: focus` (only written by hand) is not a named Focus: it is listed on the 合輯 page and shows as a book (`nestedDisplay`).
+- In a named Focus, `compilationFile(row)` keeps the items rule: a note or compilation item that no tab names any more is dropped (`fitFocusItems`, beside `fitFocus`); every other item is kept. A `{ path }` tab (hand-written) is shown, and the next write turns it into an item tab. The app writes only `{ item }` tabs in a custom compilation.
+- 轉換 is two pure core functions over a row: `focusToCompilation(row, display)` and `compilationToFocus(row)` (with its refusals: dynamic, more than `FOCUS_MAX_TABS` tabbable items), and `focusFromPanes(tree)` builds the items and `focus` of a new compilation from the default Focus's tree, so 命名 and 轉成合輯 share it.
 
 ### `source: { kind: filter }`
 
@@ -239,7 +327,7 @@ The dynamic source generalises from one tag or one folder to the fields of the N
 | `type` | `note`, `outline`, `compilation` or `all` | `note` | `kind` (named `type`, since `kind` is the discriminant) |
 | `hidden` | boolean, include hidden notes | `false` | `showHidden` |
 
-- Not stored: the search text (the list never remembers it either, and `compilationNotes` must decide membership without note bodies; see [open question 1](#open-questions)), live states (`live`, a runtime state of the live editor), `neighbors`, `groupByFolder` (a dynamic compilation has `group: folder` for that) and `view` (the list's own view).
+- Not stored: the search text (the list never remembers it either, and `compilationNotes` must decide membership without note bodies; the 11/29 open question 1, kept below [Open questions](#open-questions)), live states (`live`, a runtime state of the live editor), `neighbors`, `groupByFolder` (a dynamic compilation has `group: folder` for that) and `view` (the list's own view).
 - The sort is the compilation's `sort`, whose `field` now also takes `metadata.<key>` (the list's metadata sort fields); `manual` and `manualOrder` work as today.
 - The filter's notebook is the notebook holding its `folders` (all must lie in one notebook of the repository, checked like a folder source today), else the compilation's own notebook. An empty filter (no tags, folders or status) is every note of that notebook.
 - `tag` and `folder` sources are still read. The app writes the oldest shape that expresses the filter: one tag with `match: any`, no folder, status, type or hidden → `kind: tag`; one folder, nothing else → `kind: folder`; otherwise `kind: filter`. So a compilation saved from a plain tag or folder stays readable by every older Core.
@@ -251,7 +339,7 @@ A compilation item is a `note` item whose path ends in `.compilation.yml`: no ne
 
 ### Validation
 
-`parseCompilation` checks `focus` with the rest of the file; a violation makes the file invalid with the field named, as `board` does: a dynamic tab with `item`, an `item` naming no note item, a node over the limits, duplicate node ids, a bad `size`. A custom compilation's `path` tab is valid whatever it names (a loose tab). A `filter` source with folders in two notebooks or outside every notebook is invalid. Tab paths are not checked against membership.
+`parseCompilation` checks `focus` with the rest of the file; a violation makes the file invalid with the field named, as `board` does: a dynamic tab with `item`, an `item` naming no note item, a node over the limits, duplicate node ids, a bad `size`. A custom compilation's `path` tab is valid whatever it names. A `filter` source with folders in two notebooks or outside every notebook is invalid. Tab paths are not checked against membership.
 
 ### Writing
 
@@ -262,62 +350,71 @@ A compilation item is a `note` item whose path ends in `.compilation.yml`: no ne
 
 ### Older readers
 
-- A Core before slice 1 refuses `arrangement: focus` and `source.kind: filter` (`Invalid enum value`, `Invalid discriminator value`), so such a file shows as invalid there; nothing is lost or overwritten. A `focus` block alone is kept as an external field. A compilation item reads as a note item and shows its YAML as text in a book; nothing writes one before release 2.
-- This is why release 1 only reads, and release 2, the first writer, ships after every deployment that opens the same repositories runs release 1 (the edition order guarantees it; the owner confirms before release 2's community push, as whiteboard open question 1).
+- A Core before 0.52.0 refuses `arrangement: focus` and `source.kind: filter` (`Invalid enum value`, `Invalid discriminator value`), so such a file shows as invalid there; nothing is lost or overwritten. A `focus` block alone is kept as an external field. A compilation item reads as a note item and shows its YAML as text in a book.
+- A Core from 0.52.0 to release B reads a named Focus as a book of its items, on its Notes page, harmlessly.
+- Release C is the first writer of `arrangement: focus`. It ships after every deployment that opens the same repositories runs 0.52.0 or later (the edition order guarantees it; the owner confirms before release C's community push, as whiteboard open question 1). Releases A and B write no new field.
 
-## The default compilation on this device
+## The default Focus on this device
 
 | What | Where |
 | --- | --- |
-| Its filter | the Notes list filters this device remembers per notebook (`list-filter-memory.ts`, unchanged) and the address |
-| Its Focus tree | `github-notes:focus-view:<owner>:<notebookKey>` → `current`, unchanged (tabs `{ kind: 'note', path }` mapped to `{ path }` at the edge), so today's default Focus survives the upgrade |
-| Its default display and lane size; its board positions (path cards) | new key `github-notes:default-compilation:<owner>:<notebookKey>` → `{ display, size?, board? }` |
-| View state per saved compilation | the same `focus-view` blob, `entries[<compilation id>]` (today keyed by Focus id); `last` names `current` or a compilation id |
+| Its Focus tree | `github-notes:focus-view:<owner>:<notebookKey>` → `current`, unchanged, so today's default Focus survives the upgrade |
+| View state per named Focus | the same `focus-view` blob, `entries[<compilation id>]` (today keyed by Focus id); `last` names `current` or a compilation id |
 
 - Writes keep the demo's clocks (`noteDemoWriteIn` for arranging, `noteDemoViewWriteIn` for view state) and the cross-window `storage` sync.
-- Ids, not paths, key the entries, because a compilation's `id` survives moves and renames and is unique per repository (a duplicate is already invalid), and because converted Focuses keep their ids, so their active panes and ratios carry over.
-- One default compilation per notebook, as today.
+- Ids, not paths, key the entries, because a compilation's `id` survives moves and renames and is unique per repository (a duplicate is already invalid), and because converted Focuses keep their ids, so their active panes and ratios carry over. 轉換 keeps the id, so a compilation converted back to Focus gets its view state back.
+- One default Focus per notebook, as today. It has no default display of its own and no board positions ([open question 2](#open-questions)); the old plan's `github-notes:default-compilation` key is dropped.
 
 ## Addresses
 
 | Shown | Address |
 | --- | --- |
-| Default compilation, Focus, the active pane shows a note of this notebook | `/notebooks/<nb>/notes/<note path>` (today) |
+| Notes page, the default Focus, the active pane shows a note of this notebook | `/notebooks/<nb>/notes/<note path>` (today) |
 | … a note of another notebook of the repository | `/notebooks/<nb>?note=<repository path>` |
-| … an empty Focus, or the active pane shows a compilation | `/notebooks/<nb>` |
-| Saved compilation C, Focus | the same three forms plus `compilation=<repository path of C>` |
-| Any compilation in a display other than its default display | plus `display=focus|book|board|thumbnail|small|medium` |
+| … an empty Focus, or the active pane shows a compilation | `/notebooks/<nb>` (today) |
+| Notes page, named Focus F | the same three forms plus `focus=<F's id>` (today's parameter; the id is the compilation file's `id`) |
+| 合輯 page, the list | `/compilations?notebook=<nb>`, plus `show=book|board|lane` for the display filter |
+| 合輯 page, compilation C | `/compilations?notebook=<nb>&compilation=<repository path of C>` |
+| … in a display other than its default, for this visit | plus `display=book|board|thumbnail|small|medium` |
+| … a note in the note panel, a card centred | plus `note=<repository path>` and `card=<card key>` (the 白板 page's parameters today) |
 
-- The page's notebook is the open compilation's notebook. The filter parameters keep describing the default compilation's list while a saved one is open, so closing it returns to the same list.
-- History: opening a compilation (menu, list, link, a nested compilation, a shortcut page) pushes an entry; choosing a display in the Select replaces it; a navigation that changes display (a lane card, 「開進 Focus」) pushes one with `display=`, so Back returns to the lane or board. Switching tabs or panes replaces, as today.
-- Older addresses: `?focus=current` drops the parameter; `?focus=<id>` opens the compilation of that notebook whose `id` is `<id>` (converted Focuses keep their ids, so the Pro site's demo links keep working), else the default compilation; both replace the entry. A compilation path with `?zoom`, or a compilation note route, opens it as the open compilation. `/boards?board=` redirects as above. `FOCUS_NOTE_STATE` and the history rules of `useNoteLinkFocus` keep their meaning, with the open compilation added to what an entry restores.
-- The compilation zoom (`EditorModal` `CompilationFrame`, `frame: 'zoom'`) goes: the Notes page is the one place that displays a compilation. `trailCompilation` keeps the open compilation behind a zoomed note.
+- The book's reading place stays device state (0.54.0), not the address.
+- History on the 合輯 page: opening a compilation (tile, ▾ menu, a nested reference or card, 在合輯頁打開, a link) pushes; ← 合輯 and ✕ push the list; the Select replaces when it sets `display=` and changes no address when it writes the file; opening a note in the note panel pushes, as on the 白板 page today. 開進 Focus pushes a Notes page entry. 轉換 replaces (above).
+- History on the Notes page: unchanged (`FOCUS_NOTE_STATE`, `useNoteLinkFocus`).
+- Older addresses, each replacing its entry:
+  - `/boards?notebook=<nb>` → `/compilations?notebook=<nb>&show=board`.
+  - `/boards?notebook=<nb>&board=<P>[&note=…&card=…]` → `/compilations?notebook=<nb>&compilation=<P>&display=board[&note=…&card=…]`. `display=board` keeps today's meaning, that the 白板 page draws any board-holding compilation as a board, without writing its default display.
+  - `/graph…` keeps `legacyGraphRoute`, whose targets become the two forms above (and `compilation=` for a non-board compilation instead of zoom).
+  - A compilation note route `/notebooks/<nb>/notes/<path>.compilation.yml`, with or without `?zoom`, → the 合輯 page with it open; a named Focus → `/notebooks/<nb>?focus=<id>`.
+  - `kind=compilation` on the Notes page → `/compilations?notebook=<nb>`.
+  - `?focus=current` drops the parameter; `?focus=<id>` shows the named Focus of that notebook whose `id` is `<id>` (converted Focuses keep their ids, so the Pro site's demo links keep working); an id whose compilation is not a named Focus (converted to a book since) goes to the 合輯 page with it open; an unknown id shows the default Focus.
+- The compilation zoom (`EditorModal`'s compilation frame, `frame: 'zoom'`) and `trailCompilation` go in slice 18: a compilation shows on the 合輯 page or as a pane tab only.
 
 ## Converting named Focuses
 
-- **Before conversion** nothing disappears: the compilation menu lists the repository's old named Focuses of this notebook under 「舊的具名 Focus」, read-only; one opens as an unsaved compilation in the Focus display. The reader of `.github-notes-focus.yaml` (`FOCUS_DOCUMENT`, all three file versions) stays for this.
-- **The prompt.** A person who can write the repository sees, on the first load of the Notes page on each device while the file holds named Focuses, a notice: 「這個儲存庫有 N 個舊的具名 Focus。Focus 現在就是合輯，要一鍵轉成合輯檔嗎？」 with 轉換 and 稍後. 稍後 hides it on this device; 轉換舊的具名 Focus（N） stays in the compilation menu until the file is gone.
-- **One click** converts every named Focus of the repository, all or nothing:
-  - Path `<its notebook root>/<compilationSlug(name)>.compilation.yml`, unique among existing and new paths; `id` the Focus's id (if a compilation of the repository already has that id, a fresh id, and `?focus=<old id>` then opens the default compilation); `title` the name; `arrangement: focus`.
+- **Before conversion** nothing disappears: the Focus menu lists the repository's old named Focuses of this notebook under 「舊的具名 Focus」, read-only; one opens read-only in the Focus. The reader of `.github-notes-focus.yaml` (`FOCUS_DOCUMENT`, all three file versions) stays for this.
+- **The prompt.** A person who can write the repository sees, on the first load of the Notes page on each device while the file holds named Focuses, a notice: 「這個儲存庫有 N 個舊的具名 Focus。具名 Focus 現在存成合輯檔，要一鍵轉換嗎？」 with 轉換 and 稍後. 稍後 hides it on this device; 轉換舊的具名 Focus（N） stays in the Focus menu until the file is gone.
+- **One click** converts every named Focus of the repository, all or nothing, into named Focuses:
+  - Path `<its notebook root>/<compilationSlug(name)>.compilation.yml`, unique among existing and new paths; `id` the Focus's id (if a compilation of the repository already has that id, a fresh id, and `?focus=<old id>` then shows the default Focus); `title` the name; `arrangement: focus`.
   - `items`: one `note` item per distinct tab path, in tree order (panes depth first, tabs in order), ids `n1`, `n2`, …; a tab that is a compilation becomes a compilation item. `focus.root`: the Focus's tree with its node ids and sizes (version 1 trees through `legacyFocusTree`, deterministically), each tab `{ item: n<k> }`.
   - The source is what the person sees: in online mode this device's copy (`github-notes:focus-layout:<owner>`) when it has one, else the repository's file.
   - Then `.github-notes-focus.yaml` is deleted, and in online mode the device copy is removed.
 - **Local mode:** one local-server call writes every compilation file and deletes the Focus file in the worktree, uncommitted, checking every target first and writing nothing when any write would fail; Changes lists them. **Hosted mode:** the files become browser drafts and the Focus file a deletion, committed together from Changes (the remote file plan's delete, as deleting a file in the file manager).
 - Conversion is a pure core function from the parsed page, the notebooks and the taken paths to the files, unit tested, so the same input always gives the same files.
-- **The owner's data** is converted by the coordinator after installing release 2 locally: `~/knowledge-base` (one Focus, 「當次團務」, above) and `mygitnotes-demo-scenarios` (22 Focuses at `origin/main` `4185be4`, version 3), then the Pro demo is re-vendored. The owner checks and the conversions are committed.
-- `/api/focus-page` and `FOCUS_DOCUMENT` stay through release 3 (an older open tab may still write, and unconverted repositories are read); removing them is a later cleanup the owner calls, as the version 1 Focus writer was (D11).
+- **The owner's data** is converted by the coordinator after installing release C locally: `~/knowledge-base` (one Focus, 「當次團務」, above) and `mygitnotes-demo-scenarios` (22 Focuses at `origin/main` `4185be4`, version 3), then the Pro demo is re-vendored. The owner checks and the conversions are committed.
+- `/api/focus-page` and `FOCUS_DOCUMENT` stay through release D (an older open tab may still write, and unconverted repositories are read); removing them is a later cleanup the owner calls, as the version 1 Focus writer was (D11).
 
 ## Outline read as a book
 
-An outline note (`*.outline.md`) opens as a book (the 書本 page, the outline's ⋯ 「當成書本讀」, `compilation=<outline path>` with `display=book`). It is a read-only compilation: no file, no Focus, no other display.
+An outline note (`*.outline.md`) opens as a book on the 合輯 page (its tile under 大綱, the outline's ⋯ 「當成書本讀」, `compilation=<outline path>`). It is a read-only compilation: no file, no Focus, no other display, no 轉換.
 
 - A top-level list item is a chapter, its children book sections, their children subsections; deeper items flatten into subsections (the book's three levels).
 - An item with one link to a note of the repository: that note is the book section (or chapter body), titled with the item's text without the link when there is any, else the note's title. A link to a heading (`note#heading`) shows that part of the note, as an `anchor` item does.
 - An item with several note links: a heading with the item's text, each linked note a book section under it in link order.
 - An item with no note link: a heading with its text.
 - A 註記 (an item's continuation text) shows as a short text under the entry's title.
-- A link to a compilation follows [Nesting](#nesting); links to assets or HTTP(S) show as a link row, not a book section; a target that does not exist shows 找不到.
-- The book sections are note editors as in any book; the structure is edited in the outline: 「編輯大綱」 in the header opens the outline note in the Focus display. Reordering in the contents is off.
+- A link to a compilation follows [Nesting](#nesting) at level 0; links to assets or HTTP(S) show as a link row, not a book section; a target that does not exist shows 找不到.
+- The book sections are note editors as in any book; the structure is edited in the outline: 「編輯大綱」 in the header opens the outline note on the Notes page, in its Focus. Reordering in the contents column is off.
 - The mapping is a pure core function over the outline's Markdown (`outline-book.ts`) with unit tests.
 
 ## Lane simplified
@@ -325,181 +422,181 @@ An outline note (`*.outline.md`) opens as a book (the 書本 page, the outline's
 The lane becomes a display only (owner decision 6b):
 
 - Cards keep their sizes (縮圖、小、中), excerpts, status dots, notebook marks and the one-column stack under 560 px.
-- No in-place editing (the inline editor slots `feat/compilation-as-focus` put in lane cards go), no insertion lines, no drag to reorder or between compilations. Order and chapters are edited in the list column and the book; a card's ⋯ keeps 從合輯移除.
-- A click on a card opens it in Focus: on the Notes page it shows the compilation's Focus display with that item opened in the active pane (a history entry with `display=focus`); in a Focus pane it opens in another pane (D9); on a phone it opens the note screen.
+- No in-place editing (gone in 0.52.0), no insertion lines, no drag to reorder or between compilations. Order and chapters are edited in the contents column and the book; a card's ⋯ keeps 從合輯移除.
+- A click on a card opens its note in the note panel on the 合輯 page; in a Focus pane it opens in another pane (D9); on a phone it opens the note screen.
 
 ## Moves, copies and concurrent edits
 
 - `relocateCompilation` also rewrites `focus` `{ path }` tabs and `filter` `folders`. `{ item }` tabs need nothing.
-- `copyCompilation` maps every `{ item }` tab through the new item ids.
-- `mergeCompilationFiles` (hosted commits) merges `focus` by node id: a node changed on one side takes that side, the same change on both is kept, different changes conflict, a pane's `tabs` is one value; `source` stays one value. An invalid side falls back to the line merge, as today.
-- Device relocation of the default compilation's tree keeps using `relocatePaths`.
+- `copyCompilation` maps every `{ item }` tab through the new item ids. Copying a named Focus gives a named Focus.
+- `mergeCompilationFiles` (hosted commits) merges `focus` by node id: a node changed on one side takes that side, the same change on both is kept, different changes conflict, a pane's `tabs` is one value; `source` stays one value. An invalid side falls back to the line merge, as today. A 轉換 on one side and a Focus edit on the other merge, since they touch different fields.
+- Device relocation of the default Focus's tree keeps using `relocatePaths`.
 
 ## Online (hosted) mode
 
-- The default compilation stays on the device, as the default Focus does.
-- Named Focuses were this device's own copies online; saved compilations are repository content. Focus edits of a saved compilation are browser drafts of its file, committed from Changes, as board positions are ([open question 2](#open-questions)). A layout that should stay private stays in the default compilation.
+- The default Focus stays on the device.
+- Named Focuses were this device's own copies online; now they are repository content. Their tab edits are browser drafts of their file, committed from Changes, as board positions are (11/29 open question 2, default kept). A layout that should stay private stays in the default Focus.
+- 轉換 is one draft of the file (or a new file's draft); its 復原 restores the draft's previous text or discards the new draft.
 - The device copies of the old Focus document are read only for conversion.
 
 ## MCP and API
 
-No server route or MCP tool is added. Compilations stay files; `docs/agent/mcp/index.md` documents `arrangement: focus`, the `focus` block, the `filter` source, compilation items and the nesting rule in release 3, after every deployment reads them. The listing metadata carries `arrangement` and the new `compilations` count. The local server gains one route for the conversion (`POST /api/focus-page/convert`).
+No server route or MCP tool is added. Compilations stay files; `docs/agent/mcp/index.md` documents `arrangement: focus` as a named Focus, the `focus` block, the `filter` source, compilation items and the nesting rule in release D, after every deployment reads them. The listing metadata carries `arrangement` and the `compilations` count. The local server gains one route for the conversion of old named Focuses (`POST /api/focus-page/convert`).
 
 ## Pro and the other editions
 
 - Every release: community `core` → knowledge-base-core → Pro submodule bump → docs.moldplan pin, installed locally first.
-- Pro has no Focus or compilation code of its own (G4). Release 2 touches it in three places, all in its own repository: the vendored demo (`packages/pro-store/src/demo/demo-repository.ts`, re-vendored with `vendor-demo` from the converted demo scenarios), the site test that reads `.github-notes-focus.yaml` from the vendored demo (`apps/site/tests/use-cases.test.ts`: it checks that each `demoFocuses` id is a compilation id of its notebook instead), and `apps/pro-server/tests/demo.test.ts`, whose `/api/focus-page` GET and refused PUT keep passing unchanged (the route stays), plus a case that the conversion is refused to a demo visitor. The site's `?focus=<id>` links keep working through the older-address rule; switching them to `compilation=` is optional.
-- The Pro marketing copy that describes Focus as separate from compilations (`apps/site/src/i18n`) is a follow-up in the Pro repository after release 3.
+- Pro has no Focus or compilation code of its own (G4). Release C touches it in three places, all in its own repository: the vendored demo (`packages/pro-store/src/demo/demo-repository.ts`, re-vendored with `vendor-demo` from the converted demo scenarios), the site test that reads `.github-notes-focus.yaml` from the vendored demo (`apps/site/tests/use-cases.test.ts`: it checks that each `demoFocuses` id is a named Focus of its notebook instead), and `apps/pro-server/tests/demo.test.ts`, whose `/api/focus-page` GET and refused PUT keep passing unchanged (the route stays), plus a case that the conversion is refused to a demo visitor. The site's `?focus=<id>` links keep working unchanged.
+- Release B renames the top page 白板 to 合輯; Pro copy or links that name `/boards` keep working through the redirect. The Pro marketing copy that describes Focus as separate from compilations (`apps/site/src/i18n`) is a follow-up in the Pro repository after release D.
 
 ## Rollout
 
 | Release | What ships | Gate |
 | --- | --- | --- |
-| **1. Read first** | slices 1–5: the `focus` block, the `filter` source and compilation items read, validated, relocated, copied, merged and displayed (a `focus`-arranged file opens as a book until release 2); the compilation header simplified; the Focus hook and pane split by responsibility. Nothing writes the new fields. | full gate; local check by the owner |
-| **2. Notes page hosts compilations** | slices 6–11: the default compilation, the Focus display of saved compilations, the Notes page as display host, the compilation menu, the conversion; the owner's and the demo's data converted; Pro demo and site test. First writer. | the owner confirms every deployment runs release 1 |
-| **3. Pages, outlines, lane, docs** | slices 12–16: the 書本 page and the 白板 page as shortcuts, outlines as books, the sidebar rows and Files page moved, the lane simplified, `docs/CONTEXT.md` rewritten | — |
+| **1. Read first** (shipped, 0.52.0–0.53.0) | slices 1–5 and 13: the `focus` block, the `filter` source and compilation items read; the compilation header; the Focus hook and pane split; Files in Settings | done |
+| **A. The list column is the notes list** (0.55.2) | slice 17: the book takeover of the list column removed; a compilation in a pane is nesting level 1 | full gate; local check by the owner (his 類屬立基與同一性 case) |
+| **B. The 合輯 page** (0.56.0) | slices 18–20: the 合輯 page replacing the 白板 page, its contents column, display area and note panel, the redirects, the compilation zoom and the sidebar 合輯 row gone, the lane simplified. No new field written. | full gate; local check by the owner |
+| **C. Named Focuses are compilations; 轉換** (0.57.0) | slices 21–26: named Focus rules, the Notes Focus over compilation files, the Focus menu, 轉換 both ways, the conversion of old named Focuses and the owner's and demo's data; Pro demo and site test. First writer of `arrangement: focus`. | the owner confirms every deployment runs 0.52.0 or later |
+| **D. Outlines and docs** (0.58.0) | slices 27–28: outlines read as books on the 合輯 page, the 大綱 row gone, `docs/CONTEXT.md` and the agent docs | — |
 
 ## What is removed and what is reused
 
-Removed: the Focus menu (`FocusControls.tsx`, replaced by the compilation menu), named Focus lifecycle in `use-note-focus.ts` (`name`, `rename`, `remove` over the Focus page), `useBookColumn` and the list column's book takeover (`book-contents-column.tsx`; its folded dots move to the contents list), the compilation zoom frame, the single-notebook Focus rule (`foreignFocusTab`, `ownFocusPage`), the 白板 page's own board frame (`frame: 'page'` moves into the display area), the 檔案 page in the top bar, the sidebar's 大綱 and 合輯 rows, lane editing, insertion and drag.
+Removed: `useBookColumn` and the list column's book takeover (`book-contents-column.tsx`; its folded dots move to the contents column); the compilation zoom frame and `trailCompilation`; the 白板 page as a page of its own (`/boards` redirects); the board-only rule of `frame='page'`; the named Focus lifecycle over `/api/focus-page` in the Focus menu (`use-focus-page.ts`'s `name`, `rename`, `remove`); the single-notebook Focus rule in `openInFocus`; the sidebar's 合輯 and 大綱 rows and the notebook column's kind toggles; lane insertion and drag. Dropped from the 11/29 plan: the Notes page as the host of every display, the default compilation's own display and board, the `compilation=` and `display=` parameters on the Notes page, the 書本 page, loose tabs and 「加入合輯」 on a tab, Focus in the Select.
 
-Reused: the pure tree operations of `focus-page.ts` (generic over the tab type from slice 1), `FocusArea`, `FocusPane`, drop zones and the view-state helpers (`entryView`, `splitRatios`); the compilation controller, `compilationFile`, `fitBoard` and its siblings as the pattern; the 0.50.0 book contents component for the list column; `HostedNoteEditor`; the board, its drawer and side panel; `uniqueCompilationPath` and `compilationSlug`; `legacyFocusTree`; the workspace document reader for the old file.
+Reused: the 白板 page's tiles, page frame and note panel for the 合輯 page; the 0.50.0 book contents component and 0.53.0 list controls for the contents column; `FocusControls.tsx` as the Focus menu; the pure tree operations of `focus-page.ts` and `compilation-focus.ts`, `FocusArea`, `FocusPane`, drop zones and the view-state helpers (`entryView`, `splitRatios`); the compilation controller (`useCompilation`), `compilationFile`, `fitFocus`, `fitBoard`; `HostedNoteEditor`; the board, its drawer and note panel; `uniqueCompilationPath` and `compilationSlug`; `legacyFocusTree`; the workspace document reader for the old file.
 
 ## Slices
 
-Each slice is one worker's change-set on its own branch, merged in order; slices marked parallel run in separate worktrees (`~/.herdr/worktrees/github-notes/<branch>`) from the named base. Every slice ends with the web type check (`pnpm --filter @mygitnotes/web exec tsc --noEmit`), `pnpm lint` and the tests it names; a slice that touches `packages/*` builds them first (`pnpm --filter "./packages/*" run build`) before local-server tests. Refactors and features are separate commits. "Fails without" names tests that are red on the base and green after.
+Each slice is one worker's change-set on its own branch, merged in order; slices marked parallel run in separate worktrees (`~/.herdr/worktrees/github-notes/<branch>`) from the named base. Every slice ends with the web type check (`pnpm --filter @mygitnotes/web exec tsc --noEmit`), `pnpm lint` and the tests it names; a slice that touches `packages/*` builds them first (`pnpm --filter "./packages/*" run build`) before local-server tests. Refactors and features are separate commits. "Fails without" names tests that are red on the base and green after; the worker writes them first and records the red run.
 
-### Release 1
+| Slice | Status | Release |
+| --- | --- | --- |
+| 1 Core: the `focus` block | shipped 0.52.0 | 1 |
+| 2 Core: the general filter | shipped 0.52.0 | 1 |
+| 3 Nested compilations, read side | shipped 0.53.0 | 1 |
+| 4 The compilation header from the Focus pane header | shipped 0.53.0 | 1 |
+| 5 Split the Focus hook and pane | shipped 0.52.0 | 1 |
+| 6 The default compilation and the open-compilation address | dropped: the default Focus has no display of its own; `?focus=` stays the Notes page's address (slice 23) | — |
+| 7 The Focus display of a saved compilation | reshaped into 23 (no loose tabs; items follow tabs) | C |
+| 8 The Notes page as display host | dropped: replaced by 18–19 | — |
+| 9 The compilation menu | reshaped into 24 (the Focus menu over named Focuses; 新增合輯 moves to the 合輯 page, 存成合輯 into 轉換) | C |
+| 10 Core: converting named Focuses | kept as 22 | C |
+| 11 Conversion in the app, and its data | kept as 26 | C |
+| 12 The 書本 page and the 白板 page as shortcuts | dropped: replaced by 18 | — |
+| 13 Files into Settings | shipped 0.52.0 | 1 |
+| 14 Outlines read as books, and the sidebar rows | reshaped into 27 (the 合輯 row moves to 18) | D |
+| 15 The lane simplified | kept as 20 (a click opens the note panel) | B |
+| 16 Documentation | kept as 28 | D |
 
-#### 1. Core: the `focus` block
+### Release A
 
-- **Files:** `packages/core/src/focus-page.ts` (tree schema and operations generic over the tab: a factory taking the tab schema and key, the Focus file's `{ kind: 'note', path }` tab one instance), new `packages/core/src/compilation-focus.ts` (`CompilationFocusSchema`, `checkFocus`, `fitFocus`, `relocateFocus`, `remapFocusItems`, `mergeFocus`, `focusCounts`), `compilation.ts` (`arrangement: focus`, `CompilationView` `'focus'`, the wiring list), `compilation-yaml.ts` (one-line tabs and leaf panes), `compilation-merge.ts`, `apps/web/src/components/CompilationDialogs.tsx` (carry `focus`).
-- **Fails without:** new `packages/core/src/compilation-focus.test.ts`: the example round-trips byte for byte; tabs and leaf panes are one line; each validation error names its field (dynamic `item` tab, `item` naming a heading, nine panes, depth five, 101 tabs, duplicate node id); `focus` kept through a book or board edit and an arrangement switch; `fitFocus` drops a removed item's tabs and keeps the empty pane; relocation rewrites `{ path }` tabs; copy remaps `{ item }` tabs; merge by node id (one side, both same, conflict); listing metadata. Existing `focus-page` and compilation tests unchanged.
-- **Anchor:** `pnpm exec vitest run packages/core/src/compilation-focus.test.ts packages/core/src/compilation.test.ts packages/core/src/compilation-merge.test.ts packages/core/tests/focus-page.test.ts packages/core/tests/compilation-*.test.ts`
-- **Depends on:** `feat/compilation-as-focus` merged. **Workspace:** sequential.
+#### 17. The list column is always the notes list; a compilation in a pane is nested (fixes the stuck column for good)
 
-#### 2. Core: the general filter
+- **Files:** `apps/web/src/lib/book-contents-column.tsx` (the column claim, `useBookColumn`, `BookColumnProvider` and the `column` place removed; what stays is the `drawer` and `book` places, or the file goes and `CompilationBook.tsx` decides them), `components/CompilationBook.tsx` (a book in a Focus pane always uses its drawer, opened from the header's 目錄 `listButton`), `components/NoteListColumn.tsx` (the `book` and `bookContentsRef` props), `app/useNotesPage.tsx` (no `bookColumn`; the folded column keeps `FoldedNoteDots` only), `components/CompilationView.tsx` and `app/useCompilations.tsx` (a `level` prop: 1 for `frame='pane'`, 0 otherwise), `components/BookNested.tsx`, the lane and board nested cards (`nestedItemShows(level)` from the prop instead of the constant), i18n strings no longer used.
+- **Behavior:** the owner's case: a book in the active pane leaves the list column alone; a folder pick shows that folder's notes. A compilation tab in a pane shows its compilation items as references.
+- **Fails without:** `components/BrowseColumns.test.tsx` (or `NoteListColumn.test.tsx`): with a book open in the active pane, the list column shows the notes list with its path and count, and after a folder pick in the notebook column it lists that folder's notes; the column never shows 「… › 目錄」. `CompilationBook.test.tsx`: a book in the active pane renders its contents in its drawer, and 目錄 opens it. `BookNested.test.tsx`, `CompilationLane.test.tsx`, board card tests: a compilation item of a compilation shown in a pane renders as a reference row or card, not a chapter; at level 0 (zoom, until 18) it still expands. The takeover tests in `CompilationBook.test.tsx`, `NotebookColumn.test.tsx`, `browse-filters-placement.test.tsx`, `SidebarLinks.test.tsx` and `list-tools.test.tsx` are removed or rewritten to the new rule.
+- **Anchor:** `pnpm exec vitest run apps/web/src/components/BrowseColumns.test.tsx apps/web/src/components/NoteListColumn.test.tsx apps/web/src/components/CompilationBook.test.tsx apps/web/src/components/BookNested.test.tsx apps/web/src/components/CompilationLane.test.tsx apps/web/src/components/board apps/web/src/components/NotebookColumn.test.tsx apps/web/src/components/browse-filters-placement.test.tsx apps/web/src/components/SidebarLinks.test.tsx apps/web/src/components/list-tools.test.tsx`
+- **Depends on:** `core` at 0.55.1. **Workspace:** sequential; ships alone as 0.55.2.
 
-- **Files:** new `packages/core/src/compilation-source.ts` (the `filter` schema, oldest-shape writer, membership, notebook check), `compilation.ts` (source union, `CompilationSource`, `compilationRow`/`compilationFile`, `compilationNotes` delegating, metadata sort in `SortSchema`, `compilations` count in `compilationFields`), `apps/web/src/lib/compilation-queries.ts` (`laneNoteQuery` from any source).
-- **Fails without:** new `packages/core/src/compilation-source.test.ts`: each field parsed with its default; folders in two notebooks refused; a plain tag or folder filter written as `kind: tag` / `kind: folder`; membership for tags `all` vs `any`, status, type, hidden, recursive, metadata sort; relocation of filter folders; `compilations` count. `apps/web/src/lib/compilation-queries.test.ts` (new or extended): `laneNoteQuery` maps every field to `NoteQuery`.
-- **Anchor:** `pnpm exec vitest run packages/core/src/compilation-source.test.ts packages/core/src/compilation.test.ts packages/core/tests/compilation-*.test.ts apps/web/src/lib/compilation-queries.test.ts`
-- **Depends on:** slice 1. **Workspace:** sequential.
+### Release B
 
-#### 3. Nested compilations, read side
+#### 18. The 合輯 page and its addresses
 
-- **Files:** new `packages/core/src/compilation-nesting.ts` (`isCompilationItem`, `nestingRefusal(target, candidate, metadata)`), the book (`CompilationBook.tsx`, `lib/book-chapters.ts`: a nested compilation as chapter or book section with subsections, one level), the lane card and the board card for a compilation item, a nested compilation whose default display is Focus rendered as a book (Focus is top-level only), the insert and add-existing paths (`compilation-insert.ts`, the add dialog) refusing per the rule.
-- **Fails without:** `compilation-nesting.test.ts` (self, two-level refusal, cycle stops at one level); `CompilationBook.test.tsx` cases: a nested compilation before the first heading is a chapter of its items, inside a chapter a book section with subsections, its compilation items are references; lane and board render one card for it; a nested compilation with default display Focus renders as a book in a Focus pane and in a book, never as panes.
-- **Anchor:** `pnpm exec vitest run packages/core/src/compilation-nesting.test.ts apps/web/src/components/CompilationBook.test.tsx apps/web/src/components/CompilationLane.test.tsx apps/web/src/components/board`
-- **Depends on:** slice 2 (the metadata count). **Workspace:** isolated worktree `feat/fc-nesting-read`, parallel with slices 4 and 5.
+- **Files:** `apps/web/src/lib/routes.ts` (`/compilations` in `APP_ROUTE_PATHS`, `WorkspaceTab` `compilations` in place of `boards`, `compilationsRoute(notebook, path?, { display, note, card })`, `compilationsQuery`, the redirects of [Addresses](#addresses): `/boards`, `legacyGraphRoute`'s targets, a compilation note route and `?zoom`, `kind=compilation`), `components/Header.tsx` and the phone bar (筆記・合輯・設定), `app/useWorkspaceNavigation.ts`, `app/WorkspacePages.tsx`, new `components/compilations/CompilationsPage.tsx` and `CompilationTiles.tsx` (from `BoardsPage.tsx` and `BoardList.tsx`; `lib/board/listing.ts` generalised to every compilation with the display filter), 新增合輯 ▾, `components/NotebookTree.tsx` and `NotebookColumn.tsx` (the 合輯 row and toggle), `app/useCompilations.tsx` (zoom frame gone; `createUntitledCompilation` opens the 合輯 page), `components/EditorModal.tsx` (the compilation frame), `trailCompilation` removed, `CompilationActionsMenu.tsx` (in a pane: 在合輯頁打開), palette commands (「打開合輯」), i18n.
+- **Fails without:** `lib/routes.test.ts`: every 合輯 page row of [Addresses](#addresses) parses and builds; each older address redirects as listed (`/boards`, `/boards?board=&note=&card=`, `/graph?lanes=`, a compilation note route with and without `?zoom`, `kind=compilation`). `components/compilations/CompilationsPage.test.tsx`: the list shows every compilation with its display icon and count, the display filter narrows it, `show=board` gives the old 白板 list; 新增合輯 writes an empty custom compilation of the chosen display and opens it; a read-only notebook has no 新增; opening a tile pushes `compilation=`. `Sidebar.test.tsx`: no 合輯 row. `Header.test.tsx`: the pages read 筆記、合輯、設定.
+- **Anchor:** `pnpm exec vitest run apps/web/src/lib/routes.test.ts apps/web/src/components/compilations apps/web/src/components/boards apps/web/src/components/Sidebar.test.tsx apps/web/src/components/Header.test.tsx apps/web/src/components/CompilationView.test.tsx`
+- **Depends on:** release A merged. **Workspace:** sequential (it owns `routes.ts` and `Header.tsx` for release B).
 
-#### 4. The compilation header from the Focus pane header
+#### 19. The contents column, display area and note panel
 
-- **Files:** `apps/web/src/components/CompilationHeader.tsx` (the Select always, the ⋯ menu for study, arrange, edit order, edit filter, rename, edit, copy, delete; the pane header's height and buttons), `CompilationView.tsx` (`focus` dispatched to the book until release 2), `lib/inline-toolbar.ts` and the shared toolbar (no commit status), `i18n/en.ts`, `zh-TW.ts`.
-- **Fails without:** `CompilationView.test.tsx`: a `focus`-arranged file renders the book; the header shows a Select with the five current displays and no tab buttons; study, arrange and edit order sit in ⋯; the shared toolbar has no commit status.
-- **Anchor:** `pnpm exec vitest run apps/web/src/components/CompilationView.test.tsx apps/web/src/components/CompilationBook.test.tsx apps/web/src/components/CompilationLane.test.tsx apps/web/src/components/board/CompilationBoard.test.tsx`
-- **Depends on:** slice 1. **Workspace:** isolated worktree `feat/fc-header`, parallel with 3 and 5.
+- **Files:** `components/compilations/CompilationsPage.tsx` (two columns), new `components/compilations/ContentsColumn.tsx` (← 合輯, the title menu ▾, search, the book contents component, the 0.53.0 list controls moved from `CompilationListControls.tsx` and the list drawer, folding with `FoldedBookDots`), `components/CompilationView.tsx` (`frame='page'` draws every display, not only the board; `display=` for this visit; the book gets its contents from the column), `components/board/BoardSidePanel.tsx` and `useBoardPanel.tsx` (the note panel for lane cards too; links followed in a book section or the panel open in the panel), 開進 Focus to the Notes page, the tablet drawer and the phone screens, i18n.
+- **Fails without:** `CompilationsPage.test.tsx` or `ContentsColumn.test.tsx`: a custom compilation's contents show its chapters and items, a dynamic one's members with read-only filter chips; a row click scrolls the book to its book section, centres the board card, scrolls the lane; a folder item opens the Notes page on that folder; the Select writes `arrangement` for a writable file and sets only `display=` for a read-only one; a board card opens the note panel with `note=`, and 開進 Focus pushes a Notes page entry with the note in the active pane; a compilation item at level 0 expands as a chapter; the tablet width opens the contents as a drawer.
+- **Anchor:** `pnpm exec vitest run apps/web/src/components/compilations apps/web/src/components/CompilationView.test.tsx apps/web/src/components/CompilationBook.test.tsx apps/web/src/components/board`
+- **Depends on:** slice 18. **Workspace:** isolated worktree `feat/cp-contents`, parallel with slice 20.
 
-#### 5. Split the Focus hook and pane by responsibility (refactor)
+#### 20. The lane simplified
 
-- **Files:** `apps/web/src/lib/use-note-focus.ts` into the tree mutations, view state, whereabouts follow and demo clocks; `components/FocusPane.tsx` into the tab bar, drop zones and pane body; no behaviour change.
-- **Fails without:** none by design; every existing Focus test (`use-note-focus*.test.ts`, `FocusPane.test.tsx`, `useNoteLinkFocus.test.tsx`, `focus-view.test.ts`) passes unchanged, and no file of the Focus area exceeds 400 lines.
-- **Anchor:** `pnpm exec vitest run apps/web/src/lib/use-note-focus.test.ts apps/web/src/lib/use-note-focus-whereabouts.test.ts apps/web/src/components/FocusPane.test.tsx apps/web/src/app/useNoteLinkFocus.test.tsx apps/web/src/lib/focus-view.test.ts`
-- **Depends on:** `feat/compilation-as-focus` merged. **Workspace:** isolated worktree `refactor/fc-focus-split`, parallel with 3 and 4.
+- **Files:** `components/CompilationLane.tsx`, `CompilationCard.tsx`, the lane's insertion and drag code (`lib/compilation-drag.ts`, the lane parts of `lib/compilation-insert.ts` and `components/CompilationInsert.tsx`, `lib/compilation-move.ts` if only the lane uses it); the card click calls the page's `onOpenNote`, which slice 19 points at the note panel.
+- **Fails without:** `CompilationLane.test.tsx`: no insertion line or drag handle; a card click calls `onOpenNote` with its note; in a pane a card opens in another pane.
+- **Anchor:** `pnpm exec vitest run apps/web/src/components/CompilationLane.test.tsx apps/web/src/components/CompilationInsert.test.tsx apps/web/src/lib/compilation-insert.test.ts`
+- **Depends on:** slice 18. **Workspace:** isolated worktree `feat/cp-lane`, parallel with slice 19.
 
-### Release 2
+### Release C
 
-#### 6. The default compilation and the open-compilation address
+#### 21. Core: named Focus rules and 轉換
 
-- **Files:** new `apps/web/src/lib/open-compilation.ts` (resolves the open compilation from the address and `last`: default, a saved path, an outline path later, a legacy `focus` id), `lib/routes.ts` (`compilation`, `display`, `note` parameters; legacy `focus`, `?zoom` on a compilation, `/boards?board=` redirect), `lib/focus-view.ts` (entries by compilation id, `last`), new `lib/default-compilation.ts` (display, size, board on the device key), the default compilation as an unsaved dynamic `CompilationRow` built from the list filters.
-- **Fails without:** route tests for every row of [Addresses](#addresses) and each older address; `open-compilation.test.ts` (unknown id → default, `last` restored and written into the address, an id of a converted Focus resolves); `default-compilation.test.ts` (display and board kept per notebook, demo clock respected).
-- **Anchor:** `pnpm exec vitest run apps/web/src/lib/routes.test.ts apps/web/src/lib/open-compilation.test.ts apps/web/src/lib/default-compilation.test.ts apps/web/src/lib/focus-view.test.ts`
-- **Depends on:** release 1 shipped. **Workspace:** sequential.
+- **Files:** new `packages/core/src/named-focus.ts` (`isNamedFocus`, `fitFocusItems`, `focusFromPanes`, `focusToCompilation`, `compilationToFocus` with its refusals), `compilation.ts` (`compilationFile` applies `fitFocusItems` to a named Focus), `compilation-copy` paths if they need the rule.
+- **Fails without:** new `packages/core/src/named-focus.test.ts`: custom + `focus` is a named Focus, dynamic + `focus` is not; `fitFocusItems` drops a note item with no tab and keeps headings, folders and assets; `focusFromPanes` gives items in tree order with `{ item }` tabs and one item for a note open twice; `focusToCompilation` changes only `arrangement` and `size`; `compilationToFocus` keeps a stored tree and adds untabbed note and compilation items to the first pane in item order, builds one pane without a stored tree, keeps non-note items, and refuses a dynamic compilation and one with 101 tabbable items; a round trip gives back the same row.
+- **Anchor:** `pnpm exec vitest run packages/core/src/named-focus.test.ts packages/core/src/compilation-focus.test.ts packages/core/src/compilation.test.ts`
+- **Depends on:** release B shipped. **Workspace:** isolated worktree `feat/cp-named-focus-core`, parallel with slice 22.
 
-#### 7. The Focus display of a saved compilation
+#### 22. Core: converting old named Focuses (the 11/29 slice 10)
 
-- **Files:** the Focus tree host (from slice 5) reading and writing a compilation's `focus` through `useCompilation`: item and path tabs, loose tabs and 「加入合輯」, close never removing an item, split and merge, view state by compilation id, read-only fallback to zoom; notes of other notebooks allowed in panes (`foreignFocusTab` removed); `AddToFocusDialog.tsx` targeting the open compilation.
-- **Fails without:** hook tests: opening a list item adds an `{ item }` tab; a followed link adds a `{ path }` tab; 加入合輯 turns it into an item; closing the last tab keeps the item; splitting writes once after quiet; a read-only compilation opens in zoom; a dynamic compilation keeps a non-member tab; a note of another notebook opens in a pane.
-- **Anchor:** `pnpm exec vitest run apps/web/src/lib/use-note-focus.test.ts apps/web/src/components/FocusPane.test.tsx apps/web/src/lib/compilation-focus-host.test.ts`
-- **Depends on:** slice 6. **Workspace:** sequential.
-
-#### 8. The Notes page as display host
-
-- **Files:** `app/useNotesPage.tsx`, `components/BrowseColumns.tsx`, the list column for each kind of open compilation (contents list for custom, filtered list with read-only chips for dynamic, today's for default) with its header and ✕, row clicks per display, the Select gaining 「Focus」, `CompilationView.tsx` (a `stage` frame for book, lane and board in the display area; the board's drawer and side panel there), the Select writing the default display or setting `display=`, `lib/book-contents-column.tsx` removed (folded dots move to the contents list), the compilation zoom removed (`components/EditorModal.tsx`, `app/useCompilations.tsx`). It does not touch `App.tsx` or `Header.tsx`, which slice 9 owns.
-- **Fails without:** `BrowseColumns.test.tsx` and `useNotesPage` tests: a saved custom compilation's list column shows its contents and ✕ returns to the default; a book never takes the list column and the list column of the default stays the notes list (the 0.49.0 trap); a row click scrolls the book, centres the board card, opens in the active pane; the Select writes `arrangement` for a writable file and only `display=` for a read-only one; the default compilation as a book shows the filtered notes.
-- **Anchor:** `pnpm exec vitest run apps/web/src/components/BrowseColumns.test.tsx apps/web/src/app/useBrowseColumns.test.tsx apps/web/src/components/CompilationView.test.tsx apps/web/src/components/CompilationBook.test.tsx`
-- **Depends on:** slice 7. **Workspace:** isolated worktree `feat/fc-notes-host`, parallel with slice 9.
-
-#### 9. The compilation menu
-
-- **Files:** new `components/CompilationMenu.tsx` replacing `FocusControls.tsx`, `Header.tsx` and `App.tsx` wiring, the phone 合輯 button, 新增合輯, 存成合輯 (both choices), rename, delete, close, clear, `app/useShortcutSurface.ts` commands, i18n.
-- **Fails without:** menu tests: lists 預設 Focus and the notebook's compilations; 存成合輯 (開著的筆記) writes a custom file with items in tree order and `{ item }` tabs and resets the default Focus; 存成合輯 (目前的篩選) writes the oldest source shape and path tabs; clear asks only for a saved compilation; a read-only notebook has no 新增 or 存成.
-- **Anchor:** `pnpm exec vitest run apps/web/src/components/CompilationMenu.test.tsx apps/web/src/app/useShortcutSurface.test.ts`
-- **Depends on:** slice 7. **Workspace:** isolated worktree `feat/fc-menu`, parallel with slice 8.
-
-#### 10. Core: converting named Focuses
-
-- **Files:** new `packages/core/src/focus-conversion.ts` (page, notebooks and taken paths → compilation files and the deletion).
+- **Files:** new `packages/core/src/focus-conversion.ts` (page, notebooks and taken paths → named Focus files and the deletion).
 - **Fails without:** `focus-conversion.test.ts`: the owner's `major-left` example converts to the [example](#example) exactly (node ids pinned); version 2 and 3 pages with sizes; duplicate tab paths become one item tabbed twice; compilation tabs become compilation items; a taken path gets `-2`; an id already used gets a fresh one; same input, same output.
 - **Anchor:** `pnpm exec vitest run packages/core/src/focus-conversion.test.ts packages/core/tests/focus-page.test.ts`
-- **Depends on:** slice 1. **Workspace:** isolated worktree `feat/fc-convert-core`, parallel with slices 6–9.
+- **Depends on:** release B shipped. **Workspace:** isolated worktree `feat/cp-convert-core`, parallel with slice 21.
 
-#### 11. Conversion in the app, and release 2's data
+#### 23. The Notes page Focus over compilation files
 
-- **Files:** `apps/local-server/src/app.ts` and a route module (`POST /api/focus-page/convert`, all or nothing), the hosted path (drafts plus deletion), the prompt and the 「舊的具名 Focus」 read-only entries in the compilation menu, `scripts/lib/workspace-conversion.mjs` if it names the file; then, as release work, the conversion of `~/knowledge-base` and `mygitnotes-demo-scenarios`, and in `~/projects/MyGitNotes-Pro` the re-vendored demo, `apps/site/tests/use-cases.test.ts` and the new `apps/pro-server/tests/demo.test.ts` case.
-- **Fails without:** `apps/local-server/tests/focus-page.test.ts` cases: convert writes every file and deletes the Focus file, writes nothing when one target exists; web tests: the prompt shows once per device for a writer, never for a reader; old Focuses open read-only before conversion; the hosted conversion stages drafts and a deletion. Pro: the site test fails against the re-vendored demo until it reads compilations.
+- **Files:** the Focus host (`lib/use-focus-tree-mutations.ts`, `lib/use-focus-view-state.ts`, `lib/use-note-focus.ts` and the pieces slice 5 split) reading and writing a named Focus's `focus` and items through `useCompilation` (written after 350 ms of quiet, flushed before unmount; switching tabs or panes writes nothing); view state by compilation id; `?focus=<id>` resolved against the notebook's named Focuses (`lib/use-focus-page.ts`, routes); `app/useFocusNoteNavigation.ts` (`openInFocus` takes notes of other notebooks of the repository); a read-only named Focus opens notes in zoom; `AddToFocusDialog.tsx` targeting the shown Focus.
+- **Fails without:** hook tests (`use-note-focus.test.ts`, new `lib/named-focus-host.test.ts`): opening a list note adds an item and an `{ item }` tab; closing its last tab removes the item and keeps a heading item; splitting writes once after quiet; switching tabs writes nothing; a read-only named Focus opens in zoom; `?focus=<id>` shows it and an id of a non-Focus compilation goes to the 合輯 page; a note of another notebook opens in a pane.
+- **Anchor:** `pnpm exec vitest run apps/web/src/lib/use-note-focus.test.ts apps/web/src/lib/named-focus-host.test.ts apps/web/src/lib/focus-view.test.ts apps/web/src/components/FocusPane.test.tsx apps/web/src/app/useNoteLinkFocus.test.tsx apps/web/src/lib/routes.test.ts`
+- **Depends on:** slice 21. **Workspace:** sequential.
+
+#### 24. The Focus menu
+
+- **Files:** `components/FocusControls.tsx` (預設 Focus and the notebook's named Focuses from the compilation listing, 命名 writing a compilation file through `focusFromPanes`, 重新命名, 刪除, 關閉, 清除, the read-only 「舊的具名 Focus」 entries), the phone Focus button, `app/useShortcutSurface.ts` commands, i18n.
+- **Fails without:** `FocusControls.test.tsx` (new or extended): lists 預設 Focus and the named Focuses, not other compilations; 命名 writes a named Focus with items in tree order and resets the default Focus; 刪除 removes the file only; 清除 asks on a named Focus only; a read-only notebook has no 命名; old named Focuses show read-only before conversion. `compilations/CompilationsPage.test.tsx`: the 合輯 list leaves named Focuses out.
+- **Anchor:** `pnpm exec vitest run apps/web/src/components/FocusControls.test.tsx apps/web/src/app/useShortcutSurface.test.ts apps/web/src/components/compilations`
+- **Depends on:** slice 23. **Workspace:** sequential.
+
+#### 25. 轉換 in the app
+
+- **Files:** new `components/ConvertDialogs.tsx` (轉成合輯 for a named and for the default Focus, 轉成 Focus with its confirmation and disabled reasons), `components/FocusControls.tsx` (轉成合輯…), `CompilationActionsMenu.tsx` (轉成 Focus), the 復原 notice (the existing undo notice of `useDeletionUndo` as the pattern), the navigation with replace, palette commands, i18n.
+- **Fails without:** `ConvertDialogs.test.tsx`: a named Focus 轉成合輯 as 書本 writes only `arrangement` and lands on the 合輯 page with it open, replacing the entry; the default Focus 轉成合輯 (開著的筆記) writes a custom file with item tabs and resets the default Focus, (目前的篩選) writes the oldest source shape; 轉成 Focus writes `arrangement: focus` with every note item tabbed and lands on the Notes page with `focus=<id>`; it is disabled with its reason for a dynamic, read-only, outline or over-100 compilation; 復原 restores the previous text or deletes the new file and the default Focus's tree, and is refused after a later change; neither Select offers Focus.
+- **Anchor:** `pnpm exec vitest run apps/web/src/components/ConvertDialogs.test.tsx apps/web/src/components/FocusControls.test.tsx apps/web/src/components/CompilationView.test.tsx`
+- **Depends on:** slice 24. **Workspace:** sequential.
+
+#### 26. Old named Focus conversion in the app, and release C's data (the 11/29 slice 11)
+
+- **Files:** `apps/local-server/src/app.ts` and a route module (`POST /api/focus-page/convert`, all or nothing), the hosted path (drafts plus deletion), the prompt in the Focus menu, `scripts/lib/workspace-conversion.mjs` if it names the file; then, as release work, the conversion of `~/knowledge-base` and `mygitnotes-demo-scenarios`, and in `~/projects/MyGitNotes-Pro` the re-vendored demo, `apps/site/tests/use-cases.test.ts` and the new `apps/pro-server/tests/demo.test.ts` case.
+- **Fails without:** `apps/local-server/tests/focus-page.test.ts` cases: convert writes every file and deletes the Focus file, writes nothing when one target exists; web tests: the prompt shows once per device for a writer, never for a reader; the hosted conversion stages drafts and a deletion; converted files are named Focuses in the menu. Pro: the site test fails against the re-vendored demo until it reads named Focuses.
 - **Anchor:** `pnpm --filter "./packages/*" run build && pnpm exec vitest run apps/local-server/tests/focus-page.test.ts apps/web/src/components/FocusConversionNotice.test.tsx`; in Pro, `pnpm exec vitest run apps/site/tests/use-cases.test.ts apps/pro-server/tests/demo.test.ts`
-- **Depends on:** slices 9 and 10. **Workspace:** sequential.
+- **Depends on:** slices 22 and 24. **Workspace:** sequential.
 
-### Release 3
+### Release D
 
-#### 12. The 書本 page and the 白板 page as shortcuts
+#### 27. Outlines read as books, and the 大綱 row
 
-- **Files:** `lib/routes.ts` (`/books`, `WorkspaceTab` `books`, `/files` and `/assets` → `/settings?section=files`), `components/Header.tsx` (筆記、書本、白板、設定), `app/WorkspacePages.tsx`, new `components/books/BooksPage.tsx` (compilation and outline tiles, the 白板 tiles reused), `components/boards/BoardsPage.tsx` (open → Notes page with `display=board`), palette commands.
-- **Fails without:** route tests for `/books`, `/files`, `/boards?board=`; page tests: the 書本 page lists compilations and outlines and opens one with `display=book` without writing it; the 白板 page opens with `display=board`.
-- **Anchor:** `pnpm exec vitest run apps/web/src/lib/routes.test.ts apps/web/src/components/books apps/web/src/components/boards`
-- **Depends on:** release 2 shipped. **Workspace:** sequential (it owns `routes.ts` and `Header.tsx` for release 3).
+- **Files:** new `packages/core/src/outline-book.ts`, the 合輯 page's 大綱 tiles and `compilation=<outline path>` (the book's outline source: read-only contents, 「編輯大綱」 to the Notes page), the outline's ⋯ 「當成書本讀」, `components/NotebookTree.tsx` and `NotebookColumn.tsx` (the 大綱 row and toggle), the list options' 種類 select, `lib/filter-chips.ts`.
+- **Fails without:** `outline-book.test.ts` for every rule of [Outline read as a book](#outline-read-as-a-book); a book render test of an outline on the 合輯 page; `CompilationsPage.test.tsx`: outlines listed under 大綱 and opened read-only with no 轉成 Focus; `Sidebar.test.tsx` without the 大綱 row and with the kind in the options menu.
+- **Anchor:** `pnpm exec vitest run packages/core/src/outline-book.test.ts apps/web/src/components/compilations apps/web/src/components/Sidebar.test.tsx apps/web/src/components/CompilationBook.test.tsx`
+- **Depends on:** release C shipped. **Workspace:** sequential.
 
-#### 13. Files into Settings
+#### 28. Documentation
 
-- **Files:** `components/SettingsModal.tsx` (the 檔案 entry, `section=files` deep link), the inline file manager layout, `App.tsx` (the `assets` tab removed), `app/useWorkspaceNavigation.ts` (`prepareLeave` on leaving the section).
-- **Fails without:** `SettingsGroups.test.tsx`: 檔案 sits in the 儲存庫 group and `section=files` opens it with the path; `FileManager.test.tsx` passes inline; leaving with an unsaved metadata edit asks.
-- **Anchor:** `pnpm exec vitest run apps/web/src/components/SettingsGroups.test.tsx apps/web/src/components/files/FileManager.test.tsx`
-- **Depends on:** slice 12. **Workspace:** isolated worktree `feat/fc-files-settings`, parallel with 14 and 15.
-
-#### 14. Outlines read as books, and the sidebar rows
-
-- **Files:** new `packages/core/src/outline-book.ts`, `lib/open-compilation.ts` (an outline path opens as a book), the book's outline source (read-only contents, 「編輯大綱」), the outline's ⋯ 「當成書本讀」, `components/NotebookTree.tsx` (rows removed), the list options' 種類 select, `lib/filter-chips.ts`.
-- **Fails without:** `outline-book.test.ts` for every rule of [Outline read as a book](#outline-read-as-a-book); a book render test of an outline; `Sidebar.test.tsx` without the rows and with the kind in the options menu.
-- **Anchor:** `pnpm exec vitest run packages/core/src/outline-book.test.ts apps/web/src/components/Sidebar.test.tsx apps/web/src/components/CompilationBook.test.tsx`
-- **Depends on:** slice 12. **Workspace:** isolated worktree `feat/fc-outline-book`, parallel with 13 and 15.
-
-#### 15. The lane simplified
-
-- **Files:** `components/CompilationLane.tsx`, `CompilationCard.tsx`, the lane's insertion and drag code (`compilation-drag.ts`, `compilation-insert.ts` lane parts, `compilation-move.ts` if only the lane uses it), the card click to the Focus display.
-- **Fails without:** `CompilationLane.test.tsx`: no editor, insertion line or drag handle; a card click shows the Focus display with the item in the active pane and `display=focus`; in a pane a card opens in another pane.
-- **Anchor:** `pnpm exec vitest run apps/web/src/components/CompilationLane.test.tsx apps/web/src/components/CompilationInsert.test.tsx`
-- **Depends on:** release 2 shipped. **Workspace:** isolated worktree `feat/fc-lane`, parallel with 13 and 14.
-
-#### 16. Documentation
-
-- **Files:** `docs/CONTEXT.md` (工作區呈現 and Focus 與 zoom rewritten as one model with the words of this spec; 頂列, 左側停靠欄, 筆記工具列 and 大綱 entries; 「三種排列」 gone), `docs/agent/mcp/index.md`, `docs/agent/product/index.md`, `README.md`, `README.zh-TW.md`, this spec's `Implemented` line.
-- **Fails without:** none; `rg -n '具名 Focus|三種排列|Focus 選單' docs README*` lists only history notes.
-- **Anchor:** `pnpm format:check && rg -n '具名 Focus|三種排列' docs/CONTEXT.md`
-- **Depends on:** slices 12–15. **Workspace:** sequential.
+- **Files:** `docs/CONTEXT.md` (工作區呈現 and Focus 與 zoom rewritten with the words of this spec: two pages, named Focus, 轉換, the 合輯 page, the note panel; 頂列, 左側停靠欄, 筆記工具列 and 大綱 entries; 「三種排列」 and 白板頁 gone), `docs/agent/mcp/index.md`, `docs/agent/product/index.md`, `README.md`, `README.zh-TW.md`, this spec's `Implemented` line.
+- **Fails without:** none; `rg -n '三種排列|白板頁' docs README*` lists only history notes.
+- **Anchor:** `pnpm format:check && rg -n '三種排列|白板頁' docs/CONTEXT.md`
+- **Depends on:** slice 27. **Workspace:** sequential.
 
 ## Open questions
 
 Each has a default the slices implement unless the owner answers otherwise.
 
-1. **A saved search.** Should a dynamic compilation be able to store the search text, making it a saved search? Default: no; the filter stores tags, folders, status, type and hidden only.
-2. **Hosted Focus edits.** In a hosted repository, opening and closing tabs in a saved compilation makes a draft of its file in Changes, as moving board cards does. Default: yes. The alternative keeps a saved compilation's Focus edits on the device until 「存回版面」.
-3. **Closing a tab keeps the item.** A tab is a view of an item; removing an item happens in the list column, book or board. Default: yes. The alternative makes closing the last tab of an item remove it from a custom compilation, as closing a tab of a named Focus removes it today.
-4. **Lane drag.** The simplified lane drops drag-to-reorder as well as editing and insertion lines. Default: yes; order is edited in the list column and the book.
+1. **Top pages.** The 合輯 page takes the 白板 page's place and there is no 書本 page: 筆記・合輯・設定. Default: yes; `/boards` lands on the 合輯 list filtered to 白板, and the 白板 page's list, board frame and note panel become the 合輯 page's. Reason: the 白板 page already is a list page plus one compilation full-window, the board is one display among three, and a separate 書本 page would list the same files. The alternative keeps 白板 as a fourth top page that opens the 合輯 page with `show=board`.
+2. **The default Focus's own display.** Decision 6 lets the default Focus record a default display. With two pages the Notes page shows only Focus. Default: the default Focus has none; to read the filtered notes as a book, 轉成合輯 → 目前的篩選. The alternative puts an unsaved 「目前的篩選」 entry at the top of the 合輯 list, shown in a display this device remembers.
+3. **A named Focus's items follow its tabs.** Opening a note adds an item; closing its last tab removes it, as named Focuses behave today. This replaces 11/29 open question 3 for named Focuses (there is no list of its items to remove them from). Default: yes. The alternative keeps closed notes as hidden items, which come back when it is converted to a compilation.
+4. **Where notes open from the 合輯 page.** Default: board and lane cards and followed links open in the note panel on the 合輯 page, 開進 Focus sends a note to the Notes page, and quick open always goes to the Notes page. The alternative sends every open straight to the Notes page's Focus.
+5. **轉成合輯 of the default Focus moves it.** Default: the default Focus resets to one empty pane, as 命名 does today, with 復原. The alternative copies: the new compilation is written and the default Focus keeps its tabs.
+
+The 11/29 open questions 1 (no saved search), 2 (a hosted named Focus's tab edits are drafts) and 4 (the lane loses drag) keep their defaults.
 
 ## Out of scope
 
-- Nesting deeper than one level; a Focus display inside a Focus pane.
-- Storing splitter drags in the file; sharing the default compilation.
+- Nesting deeper than one level; Focus inside a Focus pane; Focus on the 合輯 page.
+- Storing splitter drags in the file; sharing the default Focus.
 - A filter over several notebooks; live-state filters in a saved compilation.
 - Editing an outline's structure from its book; outlines in the Focus, lane or board display.
 - Removing `/api/focus-page` and the Focus file reader (a later cleanup).
