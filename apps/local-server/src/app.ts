@@ -22,6 +22,7 @@ import { asLocal, asRemote, defaultRepository, eachRepository, namedRemote, name
 import { createStudyRouter } from './study.js';
 import { createOutlineImportRouter } from './outline-import.js';
 import { createWorkspaceDocumentRouter } from './workspace-document.js';
+import { createFocusConversionRouter } from './focus-conversion.js';
 import { createFolderManagerRouter } from './folder-manager.js';
 import { createNoteHistoryRouter, newVersion, serverlessHistoryEvents } from './note-history.js';
 import { type AssetStorage, envAssetStorage } from './asset-storage.js';
@@ -236,6 +237,7 @@ export function createApp(base: string, overrides: Partial<AppServices> = {}): e
   app.use(createPackageDependenciesRouter({ mdxComponents }));
   app.use(createR2ManagerRouter(assetStorage, local ? r2Cache(r2CacheRoot(base)) : undefined));
   app.use('/api/study', createStudyRouter());
+  app.use('/api/focus-page/convert', createFocusConversionRouter());
   app.use('/api/focus-page', createWorkspaceDocumentRouter(FOCUS_DOCUMENT));
   app.use('/api/outline-import', createOutlineImportRouter());
   app.use('/api/bookmarks/resolve', (_req, res) => res.status(410).json({ code: 'legacy-authoring-retired', error: 'Legacy bookmark resolution is retired. Use the saved-source outline import preview.' }));

@@ -116,3 +116,62 @@ it('rejects tabs outside the Focus notebook and hides them in a stored file', as
   expect(stored.page.focuses[0].root.tabs).toEqual([{ kind: 'note', path: 'notes/a/inside.md' }]);
   expect((await put(stored.page, stored.revision)).status).toBe(200);
 });
+
+// Spec 2026-11-29-focus-compilation slice 26: the one-click conversion of the old Focus file into named Focus files.
+const convertUrl = () => `${url}/convert`;
+const convert = (body: Record<string, unknown>) => fetch(convertUrl(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const oldFile = 'version: 3\nfocuses:\n  - id: weekly\n    notebookId: a\n    name: 週報\n    root:\n      kind: split\n      id: s1\n      orientation: horizontal\n      children:\n        - { kind: pane, id: p1, size: 40, tabs: [{ kind: note, path: notes/a/guide.md }, { kind: note, path: notes/a/reading.compilation.yml }] }\n        - { kind: pane, id: p2, size: 60, tabs: [{ kind: note, path: notes/a/guide.md }] }\n  - id: taken\n    notebookId: b\n    name: Shelf\n    root: { kind: pane, id: p1, tabs: [{ kind: note, path: notes/b/x.md }] }\n';
+const exists = (file: string) => readFile(path.join(root, file), 'utf8').then(() => true, () => false);
+
+it('converts every old named Focus into a named Focus file and deletes the Focus file, uncommitted', async () => {
+  await mkdir(path.join(root, 'notes/a'), { recursive: true });
+  await mkdir(path.join(root, 'notes/b'), { recursive: true });
+  // A compilation already uses the id `taken` and the path the second Focus would take.
+  await writeFile(path.join(root, 'notes/b/shelf.compilation.yml'), 'version: 1\nid: taken\ntitle: Shelf\narrangement: book\nitems: []\n');
+  await writeFile(path.join(root, FOCUS_PAGE_FILE), oldFile);
+  const { revision } = await fetch(url).then(r => r.json());
+  const response = await convert({ revision });
+  expect(response.status).toBe(200);
+  const answer = await response.json();
+  expect(answer.files).toEqual([{ focusId: 'weekly', id: 'weekly', path: 'notes/a/週報.compilation.yml' }, { focusId: 'taken', id: 'taken-2', path: 'notes/b/shelf-2.compilation.yml' }]);
+  expect(answer.removed).toBe(FOCUS_PAGE_FILE);
+  expect(await exists(FOCUS_PAGE_FILE)).toBe(false);
+  const weekly = await readFile(path.join(root, 'notes/a/週報.compilation.yml'), 'utf8');
+  expect(weekly).toMatch(/^version: 1\nid: weekly\ntitle: 週報\narrangement: focus\n/);
+  expect(weekly).toContain('path: notes/a/reading.compilation.yml');
+  expect(weekly).toContain('size: 40');
+  expect(await readFile(path.join(root, 'notes/b/shelf-2.compilation.yml'), 'utf8')).toContain('id: taken-2\n');
+  // Nothing is committed: Changes lists the new files and the deletion.
+  const changes = await fetch(`${base}/git/changes`).then(r => r.json());
+  expect(changes.changes.map((change: { path: string; }) => change.path)).toEqual(expect.arrayContaining(['notes/a/週報.compilation.yml', 'notes/b/shelf-2.compilation.yml']));
+  expect(execFileSync('git', ['rev-list', '--all', '--count'], { cwd: root, stdio: 'pipe' }).toString().trim()).toBe('0');
+  // The Focus file is gone, so the old Focuses are no longer listed.
+  expect((await fetch(url).then(r => r.json())).page.focuses).toEqual([]);
+});
+it('writes nothing when one target cannot be written, a revision is stale, or the branch is not main', async () => {
+  await mkdir(path.join(root, 'notes/a'), { recursive: true });
+  await mkdir(path.join(root, 'elsewhere'), { recursive: true });
+  // The second Focus's notebook root is a symlink: its file would land outside the worktree.
+  await symlink(path.join(root, 'elsewhere'), path.join(root, 'notes/b'));
+  await writeFile(path.join(root, FOCUS_PAGE_FILE), oldFile);
+  const { revision } = await fetch(url).then(r => r.json());
+  const refused = await convert({ revision });
+  expect(refused.status).toBe(403);
+  expect(await exists('notes/a/週報.compilation.yml')).toBe(false);
+  expect(await readFile(path.join(root, FOCUS_PAGE_FILE), 'utf8')).toBe(oldFile);
+  await rm(path.join(root, 'notes/b'));
+  expect((await convert({ revision: 'stale' })).status).toBe(409);
+  expect((await convert({})).status).toBe(400);
+  execFileSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/core'], { cwd: root });
+  expect((await convert({ revision })).status).toBe(403);
+  execFileSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/main'], { cwd: root });
+  expect(await exists('notes/a/週報.compilation.yml')).toBe(false);
+  expect(await readFile(path.join(root, FOCUS_PAGE_FILE), 'utf8')).toBe(oldFile);
+  // With every target writable it converts.
+  expect((await convert({ revision })).status).toBe(200);
+  expect(await exists('notes/a/週報.compilation.yml')).toBe(true);
+  expect(await exists('notes/b/shelf.compilation.yml')).toBe(true);
+});
+it('answers 404 when there is no Focus file to convert', async () => {
+  expect((await convert({ revision: 'missing' })).status).toBe(404);
+});

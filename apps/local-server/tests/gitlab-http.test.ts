@@ -117,6 +117,24 @@ describe('GitLab HTTP and MCP integration', () => {
     expect(stored).toContain('notebookId: ex\n');
     expect(stored).not.toContain('~');
   });
+  it('commits the deletion of the Focus file a conversion drafted, refused once the file changed since', async () => {
+    await login();
+    const workspace = await fetch(`${base}/api/workspace`, { headers: { Cookie: cookie } }).then(r => r.json());
+    const page = { version: 2, focuses: [{ id: 'weekly', notebookId: nb('ex'), name: 'Weekly', root: { kind: 'pane', id: 'p1', tabs: [{ kind: 'note', path: 'notes/ex/a.md' }] } }] };
+    const commit = (documents: unknown[], revision: string) => fetch(`${base}/api/notes/commit`, post({ repository: workspace.defaultRepository, notes: [], documents, revision, message: 'docs: convert named Focuses' }));
+    const written = await commit([{ path: '.github-notes-focus.yaml', base: { version: 2, focuses: [] }, page }], fixture.head);
+    expect(written.status).toBe(200);
+    const { revision } = await written.json();
+    const focusFile = () => [...fixture.files.keys()].find(file => file.endsWith('.github-notes-focus.yaml'));
+    expect(focusFile()).toBeDefined();
+    // A base other than the file as it stands is refused, and nothing is written.
+    expect((await commit([{ path: '.github-notes-focus.yaml', base: { version: 2, focuses: [] }, page: null }], revision)).status).toBe(409);
+    expect(focusFile()).toBeDefined();
+    const deleted = await commit([{ path: '.github-notes-focus.yaml', base: page, page: null }], revision);
+    expect(deleted.status).toBe(200);
+    expect(focusFile()).toBeUndefined();
+    expect(await fetch(`${base}/api/focus-page`, { headers: { Cookie: cookie } }).then(r => r.json())).toMatchObject({ page: { version: 2, focuses: [] } });
+  });
   it('answers note queries, facets and lookups over the remote source', async () => {
     await login();
     const headers = { Cookie: cookie };

@@ -95,6 +95,10 @@
       "types": "./dist/focus-page.d.ts",
       "import": "./dist/focus-page.js"
     },
+    "./focus-conversion": {
+      "types": "./dist/focus-conversion.d.ts",
+      "import": "./dist/focus-conversion.js"
+    },
     "./note-graph": {
       "types": "./dist/note-graph.d.ts",
       "import": "./dist/note-graph.js"

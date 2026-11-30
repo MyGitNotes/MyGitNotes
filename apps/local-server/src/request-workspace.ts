@@ -303,7 +303,7 @@ export function localNotebookId(alias: string, notebookId: string): string {
 export const storedDocument = <T>(document: WorkspaceDocument<T>, alias: string, value: T): T => document.mapNotebookIds(value, id => isBareNotebookId(id) || id.includes(KEY_SEPARATOR) ? localNotebookId(alias, id) : id);
 export const keyedDocument = <T>(document: WorkspaceDocument<T>, alias: string, value: T): T => document.mapNotebookIds(value, id => isBareNotebookId(id) ? notebookKey(alias, id) : id);
 
-/** A workspace document draft a commit request carries. */
+/** A workspace document draft a commit request carries; a `null` page deletes the file. */
 export interface DocumentDraft {
   path: string;
   page: unknown;
@@ -320,9 +320,9 @@ export function storedDocumentDrafts(alias: string, documents: unknown): Documen
   return documents.map((draft: DocumentDraft) => {
     const document = typeof draft?.path === 'string' ? workspaceDocument(draft.path) : undefined;
     if (!document) return draft;
-    const page = document.schema.safeParse(draft.page), base = document.schema.safeParse(draft.base);
+    const page = draft.page === null ? { success: true as const, data: null } : document.schema.safeParse(draft.page), base = document.schema.safeParse(draft.base);
     if (!page.success || !base.success) return draft;
-    return { ...draft, page: storedDocument(document, alias, page.data), base: storedDocument(document, alias, base.data) };
+    return { ...draft, page: page.data === null ? null : storedDocument(document, alias, page.data), base: storedDocument(document, alias, base.data) };
   });
 }
 

@@ -184,6 +184,15 @@ export abstract class RemoteSource extends NoteSource {
       const document = workspaceDocument(draft?.path);
       if (document?.retired) throw new SourceError('Legacy bookmark authoring is retired. Export or import the saved source into a new outline.', 410);
       if (!document?.scopes.includes('folders')) throw new SourceError('Path is not an allowed workspace resource.', 403);
+      // A `null` page deletes the file (the conversion of old named Focuses), only while it still reads as its base.
+      if (draft.page === null) {
+        const base = document.schema.safeParse(draft.base);
+        if (!base.success) throw new SourceError(`Invalid ${document.label} configuration.`);
+        const exists = snapshot.entries.some(entry => entry.path === document.file);
+        if (!exists || JSON.stringify(await this.readDocumentSnapshot(document, snapshot)) !== JSON.stringify(base.data)) throw new SourceError(`${document.label} configuration changed. Reload and review your draft.`, 409);
+        changes.push({ path: document.file, sha: null });
+        continue;
+      }
       const page = document.schema.safeParse(draft.page), base = document.schema.safeParse(draft.base);
       if (!page.success || !base.success) throw new SourceError(`Invalid ${document.label} configuration.`);
       const current = await this.readDocumentSnapshot(document, snapshot);
@@ -344,7 +353,8 @@ export abstract class RemoteSource extends NoteSource {
       const templateFile = Boolean(nb) && ['notes', 'folders'].includes(scope) && templateFileId(file.slice(nb!.root.length + 1)) !== undefined;
       const allowed = companions?.has(file) || documentFile || versionFile || scope !== 'versions' && (scope === 'config' ? MANIFEST_FILES.includes(file) : !['study', 'focus', 'config'].includes(scope) && (scope === 'files' ? Boolean(managedNotebook(file, config.notebooks)) : scope === 'study-transition' ? nb && isNotebookContent(file.slice(nb.root.length + 1), nb) && NOTE_EXTENSIONS.test(file) : scope === 'skills' ? Boolean(skillFile(file, config.notebooks)) : scope === 'agents' ? agentFileAllowed(file, config.notebooks) : nb && (scope === 'assets' ? isAssetPath(file, nb) : isNotebookContent(file.slice(nb.root.length + 1), nb) && (isNoteFile(file) || path.posix.basename(file) === '_dir.yml') || templateFile)));
       if (!allowed || file.includes('\\') || file.includes('\0') || file.split('/').some(p => !p || p === '.' || p === '..')) throw new SourceError('Path is not an allowed workspace resource.', 403);
-      if (documentFile) {
+      // A document's deletion (`sha: null`) has no content to check: only the conversion of old named Focuses commits one.
+      if (documentFile && change.sha !== null) {
         validateWorkspaceDocument(document!, change.content);
         if (document!.validateChange) {
           const current = await this.readDocumentSnapshot(document!, snapshot);
