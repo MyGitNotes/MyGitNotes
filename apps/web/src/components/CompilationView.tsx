@@ -172,7 +172,7 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
     if (row.kind === 'custom') {
       // A heading moves alone, shifting the chapter boundary. A card lands in the chapter its drop index falls in.
       const from = row.items.findIndex(item => item.id === id);
-      const to = target === `lane:${row.id}` ? row.items.length - 1 : row.items.findIndex(item => item.id === target);
+      const to = row.items.findIndex(item => item.id === target);
       if (from < 0 || to < 0 || from === to) return false;
       slots.rehold();
       compilation.change(moveCompilationItem(compilation.page, id, row.id, to));
