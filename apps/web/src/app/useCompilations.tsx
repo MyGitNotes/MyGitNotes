@@ -48,7 +48,7 @@ interface Params {
 /** Compilations: their actions, a new one, and a compilation shown in a Focus pane. */
 export function useCompilations({ config, remote, folders, canWriteNotebook, repositoryFor, revisionFor, stageWorkingNote, setGitStatus, setActionError, invalidateNotes, facets, t, selectedNotebookId, folderRoot, setSelectedFolder, handleSaveNote, handleDeleteNote, createNote, handleOpenNote, openInFocus, flushEditors, boardNotes }: Params) {
   const navigate = useNavigate();
-  const compilationActions = useCompilationActionsValue({ remote, canWriteNotebook, repositoryId: notebookId => repositoryFor(notebookId)?.id, revisionFor, save: handleSaveNote, remove: handleDeleteNote, stageWorkingNote, invalidateNotes, setGitStatus, createNote: options => void createNote(options), createBoardNote: boardNotes.createBoardNote, newNotesLive: boardNotes.newNotesLive });
+  const compilationActions = useCompilationActionsValue({ remote, canWriteNotebook, repositoryId: notebookId => repositoryFor(notebookId)?.id, revisionFor, save: handleSaveNote, remove: handleDeleteNote, stageWorkingNote, invalidateNotes, setGitStatus, createNote: options => void createNote(options), createBoardNote: boardNotes.createBoardNote, createCard: boardNotes.createCard, newNotesLive: boardNotes.newNotesLive });
   /** Writes a new compilation at the notebook root, the path rule of 新增合輯. */
   const writeCompilation = async (row: CompilationRow) => {
     const notebook = config?.notebooks.find(nb => nb.id === row.notebookId);

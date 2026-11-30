@@ -7,7 +7,7 @@ import { WorkspaceDialog } from './WorkspaceDialog.js';
 import { Select } from './Select.js';
 import { COMPILATION_SWITCH_VIEWS, shownView } from './CompilationHeader.js';
 import type { CompilationContentProps } from './CompilationCard.js';
-import type { FolderItem } from '../lib/types.js';
+import type { FolderItem, NotebookConfig } from '../lib/types.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { compilationFolderOptions } from '../lib/compilation-content.js';
 import { repositoryNotebooks } from '../lib/compilation-rows.js';
@@ -19,6 +19,17 @@ import { type OutlineHeading, parseMarkdownOutline } from '../lib/note-navigatio
 import { useDebounced } from '../lib/use-debounced.js';
 import { LoadingStatus } from './LoadingStatus.js';
 
+/**
+ * The folders a compilation's new cards may go in (新卡片放在), as repository paths: the inbox folder (`''`, labelled `inbox`) and the
+ * folders of the compilation's notebook; a folder the file names that the notebook does not list yet stays offered.
+ */
+function cardsFolderOptions(notebook: Pick<NotebookConfig, 'id' | 'root'> | undefined, folders: FolderItem[], current: string, inbox: string) {
+  const root = notebook?.root.replace(/\/+$/, '') ?? '';
+  const options = [{ value: '', label: inbox }, ...folders.filter(folder => folder.notebookId === notebook?.id).map(folder => ({ value: [root, folder.path].filter(Boolean).join('/'), label: folder.path }))];
+  if (current && !options.some(option => option.value === current)) options.push({ value: current, label: current });
+  return options;
+}
+
 type RowDialogContent = Pick<CompilationContentProps, 'notebooks' | 'assets'> & { folders: FolderItem[]; selectedNotebookId: string; };
 
 function CompilationRowDialog({ notebooks, assets, folders, selectedNotebookId, row, disabled, onApply, onClose, onRemove }: RowDialogContent & { row?: CompilationRow; disabled?: boolean; onApply: (row: CompilationRow) => void; onClose: () => void; onRemove?: () => void; }) {
@@ -29,6 +40,8 @@ function CompilationRowDialog({ notebooks, assets, folders, selectedNotebookId, 
   const notebookId = row?.notebookId || selectedNotebookId;
   const [folder, setFolder] = useState(source?.kind === 'folder' ? source.path : ''), [recursive, setRecursive] = useState(source?.kind === 'folder' ? source.recursive : true);
   const [view, setView] = useState<CompilationRow['view']>(row?.view || 'small');
+  // Where new cards go (新卡片放在): '' is the notebook's inbox folder, so the file names no `cards`.
+  const [cardsFolder, setCardsFolder] = useState(row?.cards?.folder ?? '');
   // '' keeps a dynamic compilation in one run; `folder` gives it one chapter per folder.
   const [group, setGroup] = useState(row?.kind === 'dynamic' ? row.group ?? '' : '');
   const [customProgression, setProgression] = useState<StudyProgression | undefined>(row?.progression);
@@ -44,6 +57,9 @@ function CompilationRowDialog({ notebooks, assets, folders, selectedNotebookId, 
   if (source?.kind === 'folder' && !folderOptions.some(option => option.value === source.path)) folderOptions.push({ value: source.path, label: source.path });
   // A general filter has no fields here yet; an edit keeps it as it is.
   const filter = source?.kind === 'filter' ? source : undefined;
+  // A folder compilation's cards go in its own folder and a general filter takes none: only custom and tag compilations name one.
+  const takesCardsFolder = !filter && (kind === 'custom' || kind === 'tag');
+  const cardsOptions = cardsFolderOptions(nb, folders, cardsFolder, t('screen.cardsInbox'));
   const draftRow: CompilationRow = kind === 'custom' ? { id: row?.id || 'draft', name: name || 'draft', view, notebookId, path: row?.path ?? '', kind: 'custom', items: row?.kind === 'custom' ? row.items : [] } : { id: row?.id || 'draft', name: name || 'draft', view, notebookId, path: row?.path ?? '', kind: 'dynamic', source: filter ?? (kind === 'tag' ? { kind: 'tag', tag, notebookId } : { kind: 'folder', notebookId: folderNotebookId, path: folder || nb?.root || '', recursive }) };
   const progression = customProgression || defaultStudyProgression(studyLaneStatuses(draftRow, notebooks)) || { stages: [], easy: 'two' as const };
   const facets = useNoteFacets(true);
@@ -62,7 +78,7 @@ function CompilationRowDialog({ notebooks, assets, folders, selectedNotebookId, 
             setAdvancedOpen(true);
             return;
           }
-          const base = { ...compilationExtraFields(row), id: row?.id || crypto.randomUUID(), notebookId, path: row?.path ?? '', ...(row?.tags ? { tags: row.tags } : {}), ...(row?.status ? { status: row.status } : {}), name: name.trim() || t(kind === 'custom' ? 'screen.custom' : 'screen.dynamic'), view, ...(row?.graph ? { graph: row.graph } : {}), ...(row?.board ? { board: row.board } : {}), ...(row?.focus ? { focus: row.focus } : {}), ...(row?.cards ? { cards: row.cards } : {}), ...(studyChanged ? { study: { ...row?.study, filter: studyFilter, dueFirst: true } } : row?.study ? { study: row.study } : {}), ...(studyChanged && result.success ? { progression: result.data } : row?.progression ? { progression: row.progression } : {}) };
+          const base = { ...compilationExtraFields(row), id: row?.id || crypto.randomUUID(), notebookId, path: row?.path ?? '', ...(row?.tags ? { tags: row.tags } : {}), ...(row?.status ? { status: row.status } : {}), name: name.trim() || t(kind === 'custom' ? 'screen.custom' : 'screen.dynamic'), view, ...(row?.graph ? { graph: row.graph } : {}), ...(row?.board ? { board: row.board } : {}), ...(row?.focus ? { focus: row.focus } : {}), ...(takesCardsFolder ? cardsFolder ? { cards: { ...row?.cards, folder: cardsFolder } } : {} : row?.cards ? { cards: row.cards } : {}), ...(studyChanged ? { study: { ...row?.study, filter: studyFilter, dueFirst: true } } : row?.study ? { study: row.study } : {}), ...(studyChanged && result.success ? { progression: result.data } : row?.progression ? { progression: row.progression } : {}) };
           const sort = row?.kind === 'dynamic' ? { ...(row.sort ? { sort: row.sort } : {}), ...(row.manualOrder ? { manualOrder: row.manualOrder } : {}) } : {};
           onApply(kind === 'custom' ? { ...base, kind: 'custom', items: row?.kind === 'custom' ? row.items : [] } : { ...base, kind: 'dynamic', ...sort, ...(group === 'folder' ? { group: 'folder' as const } : {}), source: filter ?? (kind === 'tag' ? { kind: 'tag', tag: tag.trim(), notebookId } : { kind: 'folder', notebookId: folderNotebookId, path: folder || nb!.root, recursive }) });
           onClose();
@@ -98,6 +114,12 @@ function CompilationRowDialog({ notebooks, assets, folders, selectedNotebookId, 
               {t('screen.recursive')}
             </label>
           </>
+        )}
+        {takesCardsFolder && (
+          <label>
+            {t('screen.cardsFolder')}
+            <Select aria-label={t('screen.cardsFolder')} value={cardsFolder} disabled={disabled} onValueChange={setCardsFolder} options={cardsOptions} />
+          </label>
         )}
         {kind !== 'custom' && (
           <label>

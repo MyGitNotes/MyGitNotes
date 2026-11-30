@@ -7,6 +7,7 @@ import { useContentsColumn } from '../lib/contents-column.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { BookContents, type BookContentsProps } from './BookContents.js';
 import { Button } from './Button.js';
+import { CardComposerSlot } from './CardComposer.js';
 
 const FOCUSABLE = 'button:not(:disabled),a[href],[tabindex]:not([tabindex="-1"])';
 
@@ -67,7 +68,8 @@ export function BookDrawer({ container, onClose, kind = 'contents', title, count
     panel.current?.querySelector<HTMLElement>('.compilation-book-drawer-close')?.focus();
     // Capture phase, so the drawer takes this Escape before the compilation behind it can.
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.isComposing || dragging.current) return;
+      // The card composer takes its own Escape: it asks before typed text would be lost.
+      if (event.key !== 'Escape' || event.isComposing || dragging.current || (event.target instanceof Element && event.target.closest('[data-card-composer]'))) return;
       event.preventDefault();
       event.stopPropagation();
       close.current();
@@ -107,6 +109,7 @@ export function BookDrawer({ container, onClose, kind = 'contents', title, count
             </Button>
           </Tooltip>
         </div>
+        <CardComposerSlot />
         {controls}
         <BookContents {...contents} />
       </div>

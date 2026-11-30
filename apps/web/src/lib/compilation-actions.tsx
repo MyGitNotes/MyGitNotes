@@ -22,6 +22,11 @@ export interface CompilationActions {
    * and rolls it back when the board cannot hold it.
    */
   createBoardNote?: (context: { notebookId: string; folder?: string; tag?: string; }) => Promise<BoardNoteReceipt>;
+  /**
+   * Writes a card (卡片盒筆記法) without opening it: named by the second it was written, in `folder` (a repository path inside the
+   * notebook, made with the card when new) or the notebook's inbox folder, with the tags given; rolled back like the 卡片 tool's note.
+   */
+  createCard?: (card: { notebookId: string; folder?: string; tags?: string[]; title: string; body: string; }) => Promise<BoardNoteReceipt>;
   /** Whether a notebook's new notes start as pending live notes, with no Git path until their first check-in. */
   newNotesLive?: (notebookId: string) => boolean;
 }

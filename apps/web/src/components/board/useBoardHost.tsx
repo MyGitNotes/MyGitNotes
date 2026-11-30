@@ -65,6 +65,8 @@ export function useBoardHost({ frame, row, notebooks, sidePanel }: Params) {
   };
   /** A note the 卡片 tool created opens in the side panel with its title selected, or, without a panel, through `open`. */
   const openCreated = <T extends NoteRef>(open: (note: T) => void) => (note: T) => enabled ? void panel.open(note, { title: true }) : open(note);
+  /** A note written whole (a card saved and opened) opens in the side panel, or, without a panel, through `open`. */
+  const openWritten = <T extends NoteRef>(open: (note: T) => void) => (note: T) => enabled ? void panel.open(note) : open(note);
   /** A note a link names opens in the note panel where there is one and it can show the note (one of the compilation's repository); false leaves the link to the page. */
   const openLink = (note: NoteListItem) => {
     if (!enabled || !row || !boardPanelNote(note.path, row, notebooks)) return false;
@@ -76,7 +78,7 @@ export function useBoardHost({ frame, row, notebooks, sidePanel }: Params) {
     if (!sidePanel) return display;
     return <NotePanelFrame open={Boolean(panel.note)}>{display} {panel.note && <BoardSidePanel key={panel.note.notebookId} note={panel.note} row={current} notebooks={notebooks} actions={sidePanel} leaving={panel.leaving} selectTitle={panel.selectTitle} onTitleSelected={panel.titleSelected} onClose={() => void panel.close()} />}</NotePanelFrame>;
   };
-  return { page, display, keepDisplay, visit, reveal, openCard, openCreated, openLink, links: enabled, withPanel, saved: panel.saved, panelNote: panel.note ? noteRefKey(panel.note) : undefined };
+  return { page, display, keepDisplay, visit, reveal, openCard, openCreated, openWritten, openLink, links: enabled, withPanel, saved: panel.saved, panelNote: panel.note ? noteRefKey(panel.note) : undefined };
 }
 
 /**

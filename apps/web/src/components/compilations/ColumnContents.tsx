@@ -6,6 +6,7 @@ import { useTranslation } from '../../lib/i18n/index.js';
 import { useStatusLabel } from '../../lib/status-color.js';
 import type { NotebookConfig } from '../../lib/types.js';
 import { BookContents, type BookContentsProps } from '../BookContents.js';
+import { CardComposerSlot } from '../CardComposer.js';
 import { FoldedBookDots } from '../FoldedNoteDots.js';
 import '../filter-chips.css';
 
@@ -39,8 +40,9 @@ export interface ColumnContentsProps extends Omit<BookContentsProps, 'onJump'> {
 }
 
 /**
- * A display's list in the 合輯 page's contents column: a dynamic compilation's filter as chips, the list's controls and the rows (the
- * book contents component), narrowed by the column's search; while the column is folded, a dot per row. Nothing outside the column.
+ * A display's list in the 合輯 page's contents column: the card composer while one is open, a dynamic compilation's filter as chips, the
+ * list's controls and the rows (the book contents component), narrowed by the column's search; while the column is folded, a dot per row.
+ * Nothing outside the column.
  */
 export function ColumnContents({ row, notebooks, controls, onJump, entries, dragItems, ...contents }: ColumnContentsProps) {
   const { t } = useTranslation();
@@ -56,6 +58,7 @@ export function ColumnContents({ row, notebooks, controls, onJump, entries, drag
   return createPortal(
     column.folded ? <FoldedBookDots entries={entries} active={contents.active} onJump={jump} /> : (
       <>
+        <CardComposerSlot />
         {row.kind === 'dynamic' && <SourceChips row={row} notebooks={notebooks} />}
         {controls}
         {/* A search narrows the rows to read, not to reorder: the rows it hides would move with them. */}

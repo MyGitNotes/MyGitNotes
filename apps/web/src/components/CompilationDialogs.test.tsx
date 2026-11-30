@@ -104,6 +104,39 @@ it('carries the cards folder of a compilation through an edit unchanged', () => 
   expect(onApply.mock.calls[0][0].cards).toEqual({ folder: 'notes/a/cards' });
 });
 
+it('sets where new cards go (新卡片放在) to a folder of the notebook, and clears it back to the inbox folder', () => {
+  const folders = [{ notebookId: 'r~a', path: 'zettel', title: 'zettel', order: 0 }, { notebookId: 'r~a', path: 'zettel/cards', title: 'cards', order: 0 }, { notebookId: 'r~b', path: 'elsewhere', title: 'elsewhere', order: 0 }];
+  const row: CompilationRow = { id: 'row', name: 'Box', view: 'small', notebookId: 'r~a', path: 'notes/a/box.compilation.yml', kind: 'custom', items: [] };
+  const onApply = vi.fn();
+  render(createElement(CompilationEditRow, { row, notebooks, assets: [], folders, selectedNotebookId: 'r~a', onApply, onRemove: () => {}, onClose: () => {} }), { wrapper });
+  const picker = screen.getByRole('combobox', { name: 'New cards go in' });
+  expect(picker).toHaveValue('');
+  expect(within(picker).getAllByRole('option').map(option => option.textContent)).toEqual(['Inbox folder', 'zettel', 'zettel/cards']);
+  fireEvent.change(picker, { target: { value: 'notes/a/zettel/cards' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  expect(onApply.mock.calls[0][0].cards).toEqual({ folder: 'notes/a/zettel/cards' });
+  cleanup();
+  const cleared = vi.fn();
+  render(createElement(CompilationEditRow, { row: { ...row, cards: { folder: 'notes/a/zettel/cards' } }, notebooks, assets: [], folders, selectedNotebookId: 'r~a', onApply: cleared, onRemove: () => {}, onClose: () => {} }), { wrapper });
+  const set = screen.getByRole('combobox', { name: 'New cards go in' });
+  expect(set).toHaveValue('notes/a/zettel/cards');
+  fireEvent.change(set, { target: { value: '' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  expect(cleared.mock.calls[0][0]).not.toHaveProperty('cards');
+});
+
+it('offers 新卡片放在 for a tag compilation, and not for a folder compilation (its cards go in its folder) or a general filter', () => {
+  const tagged: CompilationRow = { id: 'row', name: 'Habits', view: 'small', notebookId: 'r~a', path: 'notes/a/h.compilation.yml', kind: 'dynamic', source: { kind: 'tag', tag: 'habit', notebookId: 'r~a' } };
+  render(createElement(CompilationEditRow, { row: tagged, notebooks, assets: [], folders: [], selectedNotebookId: 'r~a', onApply: () => {}, onRemove: () => {}, onClose: () => {} }), { wrapper });
+  expect(screen.getByRole('combobox', { name: 'New cards go in' })).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('combobox', { name: 'Compilation type' }), { target: { value: 'folder' } });
+  expect(screen.queryByRole('combobox', { name: 'New cards go in' })).toBeNull();
+  cleanup();
+  const filtered: CompilationRow = { ...tagged, source: { kind: 'filter', tags: ['habit'], match: 'any', folders: [], recursive: true, type: 'note', hidden: false, notebookId: 'r~a' } };
+  render(createElement(CompilationEditRow, { row: filtered, notebooks, assets: [], folders: [], selectedNotebookId: 'r~a', onApply: () => {}, onRemove: () => {}, onClose: () => {} }), { wrapper });
+  expect(screen.queryByRole('combobox', { name: 'New cards go in' })).toBeNull();
+});
+
 it('keeps a filter source, which the dialog cannot edit yet, through an edit, and offers no source type for it', () => {
   const source = { kind: 'filter' as const, tags: ['seminar', 'reading'], match: 'all' as const, folders: ['notes/b/thesis'], recursive: false, status: 'doing', type: 'outline' as const, hidden: true, notebookId: 'r~b' };
   const row: CompilationRow = { id: 'row', name: 'Seminar', view: 'book', notebookId: 'r~a', path: 'notes/a/s.compilation.yml', kind: 'dynamic', source, group: 'folder' };

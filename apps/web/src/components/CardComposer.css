@@ -1,0 +1,9 @@
+/* The card composer (新增卡片): a title line, a body and its actions, at the top of a compilation's list. */
+.card-composer { display: flex; flex: none; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--color-line); border-radius: var(--radius-panel); background: var(--color-surface); box-shadow: var(--shadow-sm); }
+.card-composer-head { display: flex; align-items: center; gap: 4px; }
+.card-composer-title { flex: 1 1 auto; min-width: 0; font-weight: 600; }
+.card-composer-body { width: 100%; min-height: 5.5em; resize: vertical; font: inherit; line-height: 1.5; }
+.card-composer-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.card-composer-hint { margin-right: auto; color: var(--color-muted); font-size: 12px; }
+.card-composer-confirm { display: flex; flex-direction: column; gap: 6px; }
+.card-composer-confirm > p { margin: 0; color: var(--color-text); font-size: 13px; }

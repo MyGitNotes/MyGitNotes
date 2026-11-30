@@ -1,4 +1,7 @@
-import { inboxFolder } from '@mygitnotes/core/compilation-filing';
+import { type CompilationRow, notebookRootOf } from '@mygitnotes/core/compilation';
+import { cardFolder, inboxFolder } from '@mygitnotes/core/compilation-filing';
+import { repositoryNotebooks } from './compilation-rows.js';
+import type { NotebookConfig } from './types.js';
 
 /**
  * Names and places of a card (卡片盒筆記法): an ordinary note named by the moment it was written, so its address never
@@ -51,4 +54,22 @@ export function cardDirectory(notebook: { root: string; }, folder?: string): str
   if (named.split('/').some(segment => segment === '' || segment === '.' || segment === '..')) return undefined;
   const base = notebookBase(notebook.root);
   return !base || named === base || named.startsWith(`${base}/`) ? named : undefined;
+}
+
+/** Where a card made for a compilation goes and what it carries, or why the compilation takes none. */
+export type CardTarget = { notebookId: string; folder: string; tags: string[]; } | { refusal: 'filter'; };
+
+/**
+ * The card a compilation takes (卡片盒筆記法): written to `cardFolder` (a folder compilation's folder, else its `cards.folder`, else
+ * the inbox folder of its notebook) in the notebook of the compilation's repository that holds that folder, with a tag
+ * compilation's tag. A general filter decides its notes itself, so a new card would not show in it.
+ */
+export function cardTarget(row: CompilationRow, notebooks: readonly NotebookConfig[]): CardTarget {
+  if (row.kind === 'dynamic' && row.source.kind === 'filter') return { refusal: 'filter' };
+  const home = row.kind === 'dynamic' ? row.source.notebookId : row.notebookId;
+  const scope = repositoryNotebooks(notebooks, home);
+  const folder = cardFolder(row, scope.find(notebook => notebook.id === home) ?? { root: '' });
+  const root = notebookRootOf(folder, scope.map(notebook => notebook.root));
+  const notebookId = scope.find(notebook => notebookBase(notebook.root) === root)?.id ?? home;
+  return { notebookId, folder, tags: row.kind === 'dynamic' && row.source.kind === 'tag' ? [row.source.tag] : [] };
 }

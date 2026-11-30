@@ -7,7 +7,9 @@ import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { useCompilationPaneActions } from '../lib/inline-toolbar.js';
 import { useNoteEditing } from '../lib/note-editing.js';
 import { useCompilationActions } from '../lib/compilation-actions.js';
-import { chapterItem, type CompilationInsert, CompilationInsertContext, type InsertAt, insertIntoRow, insertionIndex, insertNewNote } from '../lib/compilation-insert.js';
+import { chapterItem, type CompilationInsert, CompilationInsertContext, type InsertAt, type InsertChoice, insertIntoRow, insertionIndex, insertNewNote } from '../lib/compilation-insert.js';
+import { CardComposerContext } from '../lib/card-composer.js';
+import { isCardBoxRow } from '@mygitnotes/core/compilation-filing';
 import { CompilationEditingProvider, useCompilationEditing } from '../lib/compilation-editing.js';
 import { useOutlineActions } from '../lib/outline-actions.js';
 import { planCompilationCopy } from '../lib/compilation-copy.js';
@@ -39,6 +41,7 @@ import type { BoardCardNote } from './board/useBoardAdding.js';
 import { useBoardHost } from './board/useBoardHost.js';
 import { LoadingStatus } from './LoadingStatus.js';
 import { useCompilationAssets, useCompilationItemOpen } from './useCompilationItemOpen.js';
+import { useCompilationCards } from './useCompilationCards.js';
 import { compilationNotebookIds } from '../lib/compilation-rows.js';
 import { WorkspaceDialog } from './WorkspaceDialog.js';
 
@@ -250,13 +253,23 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
       if (placed && !body && created) host.openCreated((note: NoteListItem) => onOpenNote(note))(created);
     });
   };
+  // 新增卡片: the 合輯 page's open compilation takes cards written in the composer at the top of its list.
+  const cards = useCompilationCards({ row, notebooks, offered: frame === 'page' && writable && !disabled, capture: compilation.capture, finish: slots.finish, current: () => latest.current?.row, change, save: compilation.save, onError: compilation.setError, onSaved: folder => setNotice(t('card.saved', { folder })), open: host.openWritten((note: NoteListItem) => onOpenNote(note)) });
+  const insertChoices = (current: CompilationRow): InsertChoice[] => {
+    const choices: InsertChoice[] = current.kind === 'custom' ? [...canCreateInPlace(current) ? ['note' as const] : [], 'existing', 'chapter', 'asset'] : canCreateInPlace(current) || actions.createNote ? ['note'] : [];
+    if (!cards.offered) return choices;
+    // A card comes first in a 卡片盒, else after a new note.
+    return isCardBoxRow(current) ? ['card', ...choices] : choices[0] === 'note' ? ['note', 'card', ...choices.slice(1)] : ['card', ...choices];
+  };
   const insert: CompilationInsert | undefined = row && writable && !disabled
     ? {
       gaps: row.kind === 'custom' && !row.study?.status,
       dragging: dragging !== undefined,
-      choices: row.kind === 'custom' ? [...canCreateInPlace(row) ? ['note' as const] : [], 'existing', 'chapter', 'asset'] : canCreateInPlace(row) || actions.createNote ? ['note'] : [],
+      choices: insertChoices(row),
+      ...(cards.refused ? { refused: { card: cards.refused } } : {}),
       choose: (choice, at) => {
-        if (choice === 'note') addNote(row, at);
+        if (choice === 'card') cards.start();
+        else if (choice === 'note') addNote(row, at);
         else if (choice === 'chapter') setDraftChapter(at);
         else {
           setAdding({ at, kind: choice === 'asset' ? 'asset' : 'note' });
@@ -388,7 +401,9 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
                 <CompilationMoveContext.Provider value={moveByKey}>
                   {/* eslint-disable-next-line react/refs -- The insert controls read the latest row from a ref only when a menu choice runs, never while rendering. */}
                   <CompilationInsertContext.Provider value={insert?.choices.length ? insert : undefined}>
-                    <DisplayForVisitContext.Provider value={frame === 'page'}>{view(row)}</DisplayForVisitContext.Provider>
+                    <CardComposerContext.Provider value={cards.value}>
+                      <DisplayForVisitContext.Provider value={frame === 'page'}>{view(row)}</DisplayForVisitContext.Provider>
+                    </CardComposerContext.Provider>
                   </CompilationInsertContext.Provider>
                 </CompilationMoveContext.Provider>
                 <DragOverlay dropAnimation={null} style={{ pointerEvents: 'none' }}>

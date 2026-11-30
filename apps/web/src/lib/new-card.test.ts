@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cardCandidates, cardDirectory, cardStem, cardTitle } from './new-card.js';
+import type { CompilationRow } from '@mygitnotes/core/compilation';
+import { cardCandidates, cardDirectory, cardStem, cardTarget, cardTitle } from './new-card.js';
 
 describe('cardStem', () => {
   it('is the local time to the second, digits only', () => {
@@ -67,5 +68,36 @@ describe('cardDirectory', () => {
     expect(cardDirectory({ root: 'notes/a' }, 'notes/b')).toBeUndefined();
     expect(cardDirectory({ root: 'notes/a' }, 'notes/a/../b')).toBeUndefined();
     expect(cardDirectory({ root: 'notes/a' }, 'notes/a//x')).toBeUndefined();
+  });
+});
+
+describe('cardTarget', () => {
+  const notebooks = [{ id: 'r~a', title: 'A', root: 'notes/a' }, { id: 'r~b', title: 'B', root: 'notes/b' }];
+  const base = { id: 'box', name: 'Box', view: 'small' as const, notebookId: 'r~a', path: 'notes/a/box.compilation.yml' };
+  const custom: CompilationRow = { ...base, kind: 'custom', items: [] };
+
+  it("is the compilation's notebook and inbox folder for a custom compilation without cards, with no tags", () => {
+    expect(cardTarget(custom, notebooks)).toEqual({ notebookId: 'r~a', folder: 'notes/a/inbox', tags: [] });
+  });
+
+  it('is cards.folder, in the notebook that holds it, for a custom compilation that names one', () => {
+    expect(cardTarget({ ...custom, cards: { folder: 'notes/a/zettel' } }, notebooks)).toEqual({ notebookId: 'r~a', folder: 'notes/a/zettel', tags: [] });
+    expect(cardTarget({ ...custom, cards: { folder: 'notes/b/zettel' } }, notebooks)).toEqual({ notebookId: 'r~b', folder: 'notes/b/zettel', tags: [] });
+  });
+
+  it("gives a tag compilation's card its tag, in its notebook's inbox or its cards folder", () => {
+    const tagged: CompilationRow = { ...base, kind: 'dynamic', source: { kind: 'tag', tag: 'habit', notebookId: 'r~b' } };
+    expect(cardTarget(tagged, notebooks)).toEqual({ notebookId: 'r~b', folder: 'notes/b/inbox', tags: ['habit'] });
+    expect(cardTarget({ ...tagged, cards: { folder: 'notes/b/cards' } }, notebooks)).toEqual({ notebookId: 'r~b', folder: 'notes/b/cards', tags: ['habit'] });
+  });
+
+  it("writes a folder compilation's card in its folder", () => {
+    const foldered: CompilationRow = { ...base, kind: 'dynamic', source: { kind: 'folder', notebookId: 'r~b', path: 'notes/b/drafts', recursive: true } };
+    expect(cardTarget(foldered, notebooks)).toEqual({ notebookId: 'r~b', folder: 'notes/b/drafts', tags: [] });
+  });
+
+  it('refuses a general filter, which decides its notes itself', () => {
+    const filtered: CompilationRow = { ...base, kind: 'dynamic', source: { kind: 'filter', tags: ['habit'], match: 'all', folders: [], recursive: true, type: 'note', hidden: false, notebookId: 'r~a' } };
+    expect(cardTarget(filtered, notebooks)).toEqual({ refusal: 'filter' });
   });
 });

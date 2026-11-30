@@ -103,8 +103,50 @@ export async function insertNewNote({ row, at, context, capture, finish, create,
   return editing;
 }
 
-/** What a menu of the insertion line or the end row can add. */
-export type InsertChoice = 'note' | 'existing' | 'chapter' | 'asset';
+/** What a card is: the composer's title line and body, the notebook and folder it is written to, and its tags. */
+export interface CardRequest {
+  notebookId: string;
+  folder: string;
+  tags: string[];
+  title: string;
+  body: string;
+}
+
+/** What adding a card to a compilation needs: `NewNoteInsert`'s writes, with the card's text and place instead of a blank note's. */
+export interface NewCardInsert extends Pick<NewNoteInsert, 'row' | 'at' | 'capture' | 'finish' | 'current' | 'change' | 'save' | 'onError' | 'newId'> {
+  card: CardRequest;
+  /** Writes the card without opening it. */
+  create: (card: CardRequest) => Promise<BoardNoteReceipt>;
+}
+
+/**
+ * Writes a card for a compilation (新增卡片): a custom compilation gains its `note` item where `at` points, and the card is taken away
+ * again when the compilation cannot hold it (it changed file, another write took it, or it refused the item); a dynamic one takes the
+ * card through its tag or folder, so nothing else is written. Resolves the card and its item, or undefined when nothing was added.
+ */
+export async function insertNewCard({ row, at, card, capture, finish, create, current, change, save, onError, newId = () => crypto.randomUUID() }: NewCardInsert): Promise<{ note: BoardNoteReceipt['note']; item?: string; } | undefined> {
+  const fresh = capture();
+  if (!fresh || !await finish()) return undefined;
+  let receipt: BoardNoteReceipt;
+  try {
+    receipt = await create(card);
+  } catch (error) {
+    onError(error instanceof Error ? error.message : String(error));
+    return undefined;
+  }
+  if (row.kind !== 'custom') return { note: receipt.note };
+  const now = current();
+  const item: CompilationItem = { id: newId(), kind: 'note', notebookId: receipt.note.notebookId, path: receipt.note.path };
+  if (!fresh() || now?.kind !== 'custom' || now.path !== row.path || !change(insertIntoRow(now, item, at))) {
+    await receipt.rollback().catch((error: unknown) => onError(error instanceof Error ? error.message : String(error)));
+    return undefined;
+  }
+  void save();
+  return { note: receipt.note, item: item.id };
+}
+
+/** What a menu of the insertion line or the end row can add; a card only from the list's ＋ on the 合輯 page, where its composer opens. */
+export type InsertChoice = 'card' | 'note' | 'existing' | 'chapter' | 'asset';
 
 /** The open compilation's insertion controls, for the book and its contents; absent where nothing may be added. */
 export interface CompilationInsert {
@@ -112,8 +154,10 @@ export interface CompilationInsert {
   gaps: boolean;
   /** Hides the lines while an item is dragged. */
   dragging: boolean;
-  /** What the menus offer; a dynamic compilation offers a new note only. */
+  /** What the menus offer; a dynamic compilation offers a new note and a card only. */
   choices: readonly InsertChoice[];
+  /** Choices shown disabled, with the reason they are not offered here. */
+  refused?: Partial<Record<InsertChoice, string>>;
   choose: (choice: InsertChoice, at: InsertAt) => void;
   /** The place a chapter heading is being titled at, if any. */
   draftChapter: InsertAt | null;
