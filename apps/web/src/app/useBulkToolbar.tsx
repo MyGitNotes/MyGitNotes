@@ -38,7 +38,7 @@ export function useBulkToolbar({ selection, config, remote, folders, repositorie
   const [bulkMoveOpen, setBulkMoveOpen] = useState(false);
   const bulkMoveNotebookId = selectedNotes.length > 0 && selectedNotes.every(note => note.notebookId === selectedNotes[0].notebookId) ? selectedNotes[0].notebookId : undefined;
   const bulkMoveNotebook = config?.notebooks.find(nb => nb.id === bulkMoveNotebookId);
-  const { bulkBusy, runBulkStatus, runBulkTag, runBulkMove } = useBulkNoteActions({ selectedNotes, clearSelection, onUpdateNoteStatus, beforeFileChange, onFilesChanged, repositories, remote, canWrite: canWriteFiles, t, invalidateNotes, setRepositoryRevision, setActionError, tagOperations, config });
+  const { bulkBusy, runBulkStatus, runBulkTag, runBulkMove, tagNotes, moveNotes } = useBulkNoteActions({ selectedNotes, clearSelection, onUpdateNoteStatus, beforeFileChange, onFilesChanged, repositories, remote, canWrite: canWriteFiles, t, invalidateNotes, setRepositoryRevision, setActionError, tagOperations, config });
   const toolbar = selectedNotes.length > 0 && <BulkActionsToolbar count={selectedNotes.length} statuses={statuses} availableTags={availableTags} busy={bulkBusy} readOnly={!canWriteFiles} canMove={Boolean(bulkMoveNotebookId)} liveNotes={selectedNotes.filter(note => liveActionLocked(note, 'other', liveDrafts)).map(note => note.title || note.path)} liveMovable={selectedNotes.every(note => !liveActionLocked(note, 'move', liveDrafts))} onSetStatus={status => void runBulkStatus(status)} onAddTag={tag => void runBulkTag('add', tag)} onRemoveTag={tag => void runBulkTag('remove', tag)} onMove={() => setBulkMoveOpen(true)} onClear={clearSelection} />;
   const moveDialog = bulkMoveOpen && bulkMoveNotebook && (
     <FolderPickerDialog
@@ -55,5 +55,6 @@ export function useBulkToolbar({ selection, config, remote, folders, repositorie
       }}
     />
   );
-  return { toolbar, moveDialog };
+  // The tag and move writes on any notes, for an action that tags or moves notes outside the selection (放進合輯).
+  return { toolbar, moveDialog, tagNotes, moveNotes };
 }

@@ -260,12 +260,12 @@ function useCompilationController({ entries, notebooks, loading, error: loadErro
 }
 
 /**
- * Every compilation of `notebookId` as one controller, which creates rows (new rows need a `path`): the rows
- * come from the same query as the left pane, with the files' content. No view draws several at once since the
- * graph page went; the controller's create and hold paths are tested through it.
+ * Every compilation of `notebookId` as one controller, which creates rows (new rows need a `path`): the rows come,
+ * newest edit first, from the query the 合輯 page's list reads (`useNotebookBoards`), with the files' content. The
+ * rows read in the order that list shows them; the controller's create and hold paths are tested through it.
  */
 export function useCompilations(notebookId: string, notebooks: readonly NotebookConfig[]): CompilationController {
-  const list = useNoteList({ notebookId, kind: 'compilation', showHidden: true, sort: 'title', order: 'asc' }, { content: true });
+  const list = useNoteList({ notebookId, kind: 'compilation', showHidden: true, sort: 'updated', order: 'desc' }, { content: true });
   const { hasMore, loadingMore, loadMore } = list;
   useEffect(() => {
     if (hasMore && !loadingMore) loadMore();
