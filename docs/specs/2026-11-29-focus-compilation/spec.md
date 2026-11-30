@@ -513,7 +513,7 @@ cards:
 
 ### Open questions (release E)
 
-Each has a default the slices implement unless the owner answers otherwise.
+The owner took all three defaults on 2026-11-30: `<notebook root>/inbox` with no setting, refuse with the reason in live repositories, the timestamp alone as the card name.
 
 1. **The inbox folder.** Default: `<notebook root>/inbox`, written with the first card, no setting. The alternative is a notebook setting in `.mygitnotes.yaml` naming the folder: a workspace file-format addition, which needs its own read-first release.
 2. **Live repositories.** A new note there is pending without a path until its first check-in, and the spec has no rule for it yet. Default: as the board's 卡片 tool does today (`board.cardLive`, `board.pendingNote`), refuse with the reason whenever the card or note must become a custom compilation's item (新增卡片 and 接續 in a custom compilation, 快速卡片 with a custom compilation picked, 放進合輯 of a pending note); a quick card to the inbox or a tag compilation is created as a live note by the repository's path rule, without a timestamp name. The alternative waits: the item is added at the card's first check-in.
