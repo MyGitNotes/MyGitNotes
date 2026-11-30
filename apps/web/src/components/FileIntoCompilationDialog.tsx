@@ -1,21 +1,18 @@
 import { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import type { CompilationRow } from '@mygitnotes/core/compilation';
-import { type CompilationSuggestion, filingPlan, suggestCompilations } from '@mygitnotes/core/compilation-filing';
+import { filingPlan, suggestCompilations } from '@mygitnotes/core/compilation-filing';
 import type { NoteRef } from '@mygitnotes/core/note-query';
 import { linkedCandidates } from '../lib/board/drawer.js';
 import { repositoryNotebooks } from '../lib/compilation-rows.js';
 import type { FilingNote } from '../lib/filing-actions.js';
-import { afterChoices, filingRefusalText, type FilingRowState, filingRowState, folderInNotebook } from '../lib/filing-rows.js';
+import { afterChoices, filingRefusalText, filingRowState, folderInNotebook } from '../lib/filing-rows.js';
 import { useTranslation } from '../lib/i18n/index.js';
-import { nestedCardDisplay } from '../lib/nested-compilation.js';
 import type { NotebookConfig } from '../lib/types.js';
 import { useCompilations } from '../lib/use-compilation.js';
 import { useNoteGraph, useNoteLookup } from '../lib/use-note-queries.js';
 import { Button } from './Button.js';
-import { LoadingStatus } from './LoadingStatus.js';
-import { DisplayIcon } from './NestedCompilation.js';
-import { Select } from './Select.js';
+import { CompilationPicker, type PickerEntry } from './CompilationPicker.js';
 import { WorkspaceDialog } from './WorkspaceDialog.js';
 
 /** Where filed notes went, for the notice: the compilation, how many notes it took and how many it held already. */
@@ -36,8 +33,6 @@ export interface FilingApply {
   move: (notes: FilingNote[], notebookId: string, folder: string | null) => Promise<boolean>;
 }
 
-/** The list shows a search field once it has more rows than this. */
-const SEARCH_FROM = 10;
 const NO_NOTE = { notebookId: '', path: '', tags: [] };
 
 interface Props {
@@ -69,15 +64,15 @@ export function FileIntoCompilationDialog({ notes, notebooks, canWrite, apply, o
   const linked = useMemo(() => single ? linkedCandidates(links, single, new Set()) : [], [single, links]);
   const members = useNoteLookup(linked, false).notes;
   const suggestions = suggestCompilations(single ?? NO_NOTE, rows, links, members);
-  const [query, setQuery] = useState('');
   const [chosenPath, setChosenPath] = useState<string | null>(null);
   const [after, setAfter] = useState('end');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const chosen = rows.find(row => row.path === chosenPath);
-  const states = new Map(rows.map(row => [row.path, filingRowState(row, notes, canWrite(row.notebookId))]));
-  const needle = query.trim().toLocaleLowerCase();
-  const shown = needle ? suggestions.filter(({ row }) => `${row.name}\n${row.description ?? ''}`.toLocaleLowerCase().includes(needle)) : suggestions;
+  const entries = suggestions.map((suggestion): PickerEntry => {
+    const state = filingRowState(suggestion.row, notes, canWrite(suggestion.row.notebookId));
+    return { suggestion, disabled: state.kind !== 'ok', note: state.kind === 'held' ? t('filing.held') : state.kind === 'refused' ? filingRefusalText(state.reason, suggestion.row, t) : '' };
+  });
   const itemRefs = useMemo<NoteRef[]>(() => chosen?.kind === 'custom' ? chosen.items.flatMap(item => item.kind === 'note' ? [{ notebookId: item.notebookId, path: item.path }] : []) : [], [chosen]);
   const titles = useNoteLookup(itemRefs, false).notes;
   const afterOptions = chosen?.kind === 'custom' ? afterChoices(chosen, titles, t) : [];
@@ -115,68 +110,11 @@ export function FileIntoCompilationDialog({ notes, notebooks, canWrite, apply, o
     <WorkspaceDialog title={t('filing.title')} onClose={onClose}>
       <div className='space-y-3'>
         <p className='text-sm text-muted break-all'>{subject}</p>
-        {chosen ? <FilingStep row={chosen} notebooks={notebooks} options={afterOptions} after={after} onAfter={setAfter} /> : (
-          <>
-            {choices.length > 1 && (
-              <label className='block text-sm'>
-                <span className='block mb-1.5'>{t('filing.notebook')}</span>
-                <Select aria-label={t('filing.notebook')} value={notebookId} onValueChange={setNotebookId} options={choices.map(notebook => ({ value: notebook.id, label: notebook.title }))} className='w-full' />
-              </label>
-            )}
-            {suggestions.length > SEARCH_FROM && (
-              <input
-                type='search'
-                className='ui-control w-full'
-                aria-label={t('filing.search')}
-                placeholder={t('filing.search')}
-                value={query}
-                onChange={event => setQuery(event.target.value)}
-              />
-            )}
-            {controller.loading ? <LoadingStatus>{t('notes.loading')}</LoadingStatus> : (
-              <ul aria-label={t('filing.list')} className='filing-list max-h-80 overflow-y-auto rounded-lg border border-line divide-y divide-line'>
-                {shown.map(suggestion => (
-                  <FilingRow
-                    key={suggestion.row.path}
-                    suggestion={suggestion}
-                    state={states.get(suggestion.row.path)!}
-                    onChoose={() => setChosenPath(suggestion.row.path)}
-                  />
-                ))}
-                {!shown.length && <li className='px-3 py-2 text-sm text-muted'>{t('filing.none')}</li>}
-              </ul>
-            )}
-          </>
-        )}
+        {chosen ? <FilingStep row={chosen} notebooks={notebooks} options={afterOptions} after={after} onAfter={setAfter} /> : <CompilationPicker notebooks={choices} notebookId={notebookId} onNotebook={setNotebookId} entries={entries} loading={controller.loading} onChoose={row => setChosenPath(row.path)} />}
         {(error || controller.error) && <p role='alert' className='text-sm text-danger'>{error || controller.error}</p>}
         <div className='flex flex-wrap justify-end gap-2'>{chosen ? <Button disabled={busy} onClick={() => setChosenPath(null)}>{t('filing.back')}</Button> : <Button onClick={onClose}>{t('common.cancel')}</Button>}{chosen && <Button variant='primary' disabled={busy} onClick={() => void file(chosen)}>{t('filing.file')}</Button>}</div>
       </div>
     </WorkspaceDialog>
-  );
-}
-
-/** One compilation of the list: its display icon, title, 卡片盒 mark and suggestion reason, or why it does not take the notes. */
-function FilingRow({ suggestion, state, onChoose }: { suggestion: CompilationSuggestion; state: FilingRowState; onChoose: () => void; }) {
-  const { t } = useTranslation();
-  const { row, box, linked, tags } = suggestion;
-  const reasons = [...(linked ? [t('filing.linked', { count: String(linked) })] : []), ...tags.map(tag => t('filing.sharedTag', { tag }))];
-  const note = state.kind === 'held' ? t('filing.held') : state.kind === 'refused' ? filingRefusalText(state.reason, row, t) : '';
-  return (
-    <li>
-      <button type='button' className='filing-row w-full text-left px-3 py-2 flex items-start gap-2 hover:bg-fg/5 disabled:opacity-60 disabled:hover:bg-transparent' disabled={state.kind !== 'ok'} onClick={onChoose}>
-        <span className='mt-0.5 text-muted shrink-0'>
-          <DisplayIcon display={nestedCardDisplay(row)} />
-        </span>
-        <span className='min-w-0 flex-1'>
-          <span className='flex items-center gap-2'>
-            <span className='filing-row-title font-medium truncate'>{row.name}</span>
-            {box && <span className='shrink-0 rounded px-1.5 text-xs bg-primary-soft text-primary'>{t('filing.box')}</span>}
-          </span>
-          {reasons.length > 0 && <span className='block text-xs text-muted'>{reasons.join(' · ')}</span>}
-          {note && <span className='block text-xs text-muted'>{note}</span>}
-        </span>
-      </button>
-    </li>
   );
 }
 
