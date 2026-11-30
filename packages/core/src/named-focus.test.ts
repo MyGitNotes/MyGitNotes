@@ -228,3 +228,14 @@ describe('note items that share a path', () => {
     expect(compilationFile(closed).items?.map(item => item.id)).toEqual(['n3']);
   });
 });
+
+describe('a pane with two tabs of one path', () => {
+  it('writes one item tab for them', () => {
+    const intro = { ...note('n1', 'notes/nb/a.md'), anchor: 'Intro' };
+    const method = { ...note('n2', 'notes/nb/a.md'), anchor: 'Method' };
+    const focus = compilationToFocus({ ...base, kind: 'custom', view: 'book', items: [intro, method, note('n3')] });
+    const written = withFocusPanes(focus, namedFocusPanes(focus), () => nb);
+    expect(written.focus).toEqual({ root: pane('p1', { item: 'n1' }, { item: 'n3' }) });
+    expect(written.items.map(item => item.id)).toEqual(['n1', 'n2', 'n3']);
+  });
+});

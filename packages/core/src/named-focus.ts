@@ -114,7 +114,9 @@ export function withFocusPanes(row: Custom, tree: FocusTreeLayout<{ path: string
     }
     return id;
   };
-  const focus: CompilationFocus = { root: retab(tree.root, tab => ({ item: itemAt(tab.path) })) };
+  // Two tabs of one path in a pane (items of one note with different anchors) name the same item: one tab is written.
+  const once = (node: CompilationFocusNode): CompilationFocusNode => node.kind === 'pane' ? { ...node, tabs: node.tabs.filter((tab, index) => node.tabs.findIndex(other => 'item' in tab && 'item' in other && other.item === tab.item) === index) } : { ...node, children: node.children.map(once) };
+  const focus: CompilationFocus = { root: once(retab(tree.root, tab => ({ item: itemAt(tab.path) }))) };
   return { ...row, items: fitFocusItems(added.length ? [...row.items, ...added] : row.items, focus), focus };
 }
 
