@@ -194,6 +194,14 @@ describe('the 合輯 page', () => {
     expect(redirect('/notebooks/thesis')).toBeNull();
   });
 
+  it("sends a Notes list of compilations that names no notebook (/notes, /) to the default notebook's 合輯 list", () => {
+    expect(redirect('/notes?kind=compilation', 'work')).toBe('/compilations?notebook=work');
+    expect(redirect('/?kind=compilation', 'work')).toBe('/compilations?notebook=work');
+    expect(redirect('/notes?kind=compilation&notebook=thesis', 'work')).toBe('/compilations?notebook=thesis');
+    expect(redirect('/notes', 'work')).toBeNull();
+    expect(redirect('/?kind=outline', 'work')).toBeNull();
+  });
+
   it("redirects /graph to the notebook's list of boards at once", () => {
     expect(legacyGraphRoute('?notebook=thesis', notebook, null)).toBe('/compilations?notebook=thesis&show=board');
     expect(legacyGraphRoute('?notebook=thesis&tag=demo&allNotebooks=true', notebook, null)).toBe('/compilations?notebook=thesis&show=board');

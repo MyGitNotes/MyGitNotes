@@ -245,13 +245,14 @@ export function compilationsRedirect(pathname: string, search: string, notebooks
     const { note, card } = compilationsQuery(search);
     return compilationsRoute(notebook, board, { display: 'board', note, card });
   }
-  if (route.tab !== 'notes' || route.study || !route.notebook) return null;
-  const notebook = notebooks.find(candidate => candidate.id === route.notebook);
+  if (route.tab !== 'notes' || route.study) return null;
   if (route.note) {
+    const notebook = notebooks.find(candidate => candidate.id === route.notebook);
     if (!notebook || !isCompilationPath(route.note)) return null;
     return compilationsRoute(notebook.id, `${notebook.root.replace(/\/$/, '')}/${route.note}`);
   }
-  return query.get('kind') === 'compilation' ? compilationsRoute(route.notebook) : null;
+  // A Notes list that names no notebook (`/notes`, `/`) is the default notebook's.
+  return query.get('kind') === 'compilation' ? compilationsRoute(route.notebook ?? defaultNotebook) : null;
 }
 
 /**
