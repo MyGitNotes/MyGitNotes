@@ -302,6 +302,8 @@ describe('a row of the contents column goes to its item in the display', () => {
     heading.getBoundingClientRect = () => ({ top: at, bottom: at + 20, left: 0, right: 0, width: 0, height: 20, x: 0, y: at, toJSON: () => ({}) });
     fireEvent.click(await row('Note B'));
     await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 900 })));
+    // The glide ends; the sections above it then settle shorter.
+    fireEvent(document.querySelector('.compilation-book')!, new Event('scrollend'));
     at = 550;
     act(() => made.forEach(callback => callback([], {} as ResizeObserver)));
     expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ top: 550 }));

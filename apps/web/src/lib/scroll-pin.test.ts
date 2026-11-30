@@ -63,16 +63,59 @@ function book() {
 
 it('scrolls the target to the top of the scroller, and back to it each time the sections settle a different height', () => {
   const { scroller, target, layout, scrolls } = book();
-  pinScroll(scroller, () => target, { behavior: 'smooth' });
-  expect(scrolls).toEqual([{ top: 5000, behavior: 'smooth' }]);
+  pinScroll(scroller, () => target, { behavior: 'auto' });
+  expect(scrolls).toEqual([{ top: 5000, behavior: 'auto' }]);
   // The sections above were laid out shorter than their placeholders: the target now starts 350px higher.
   layout.at = 4650;
   resize();
-  expect(scrolls.at(-1)).toEqual({ top: 4650, behavior: 'smooth' });
+  expect(scrolls.at(-1)).toEqual({ top: 4650, behavior: 'auto' });
   layout.at = 4700;
   resize();
-  expect(scrolls.at(-1)).toEqual({ top: 4700, behavior: 'smooth' });
+  expect(scrolls.at(-1)).toEqual({ top: 4700, behavior: 'auto' });
   expect(scroller.scrollTop).toBe(4700);
+});
+
+it('lets a glide run undisturbed, then puts the target back where it settled', () => {
+  const { scroller, target, layout, scrolls } = book();
+  pinScroll(scroller, () => target, { behavior: 'smooth' });
+  expect(scrolls).toEqual([{ top: 5000, behavior: 'smooth' }]);
+  layout.at = 4650;
+  resize();
+  expect(scrolls).toHaveLength(1);
+  scroller.dispatchEvent(new Event('scrollend'));
+  expect(scrolls.at(-1)).toEqual({ top: 4650, behavior: 'auto' });
+});
+
+it('puts the target back at the top at once when the glide stopped short of it, and after each later size change', () => {
+  const { scroller, target, layout, scrolls } = book();
+  pinScroll(scroller, () => target, { behavior: 'smooth' });
+  // The glide was cut short 2000px before the target.
+  scroller.scrollTop = 3000;
+  scroller.dispatchEvent(new Event('scrollend'));
+  expect(scrolls.at(-1)).toEqual({ top: 5000, behavior: 'auto' });
+  layout.at = 4800;
+  resize();
+  expect(scrolls.at(-1)).toEqual({ top: 4800, behavior: 'auto' });
+  // Where the target already is at the top, nothing scrolls.
+  resize();
+  expect(scrolls).toHaveLength(3);
+});
+
+it('puts the target back when the browser moves the scroll position itself (scroll anchoring), the person having done nothing', () => {
+  const { scroller, target, scrolls } = book();
+  pinScroll(scroller, () => target, { behavior: 'auto' });
+  scroller.scrollTop += 49;
+  scroller.dispatchEvent(new Event('scroll'));
+  expect(scrolls.at(-1)).toEqual({ top: 5000, behavior: 'auto' });
+  expect(scrolls).toHaveLength(2);
+});
+
+it('counts a glide that never says it ended as ended after a while', () => {
+  const { scroller, target, scrolls } = book();
+  pinScroll(scroller, () => target, { behavior: 'smooth' });
+  scroller.scrollTop = 4000;
+  vi.advanceTimersByTime(1500);
+  expect(scrolls.at(-1)).toEqual({ top: 5000, behavior: 'auto' });
 });
 
 it('watches every section of the scroller, those added later too', async () => {
@@ -99,7 +142,7 @@ it.each([['wheel', () => new WheelEvent('wheel')], ['touch', () => new Event('to
 
 it('lets go once the sections have kept their height for a while, or at the latest after a few seconds', () => {
   const { scroller, target, layout, scrolls } = book();
-  pinScroll(scroller, () => target, { behavior: 'smooth' });
+  pinScroll(scroller, () => target, { behavior: 'auto' });
   vi.advanceTimersByTime(900);
   layout.at = 4650;
   resize();
@@ -128,7 +171,7 @@ it('lets go once the sections have kept their height for a while, or at the late
 
 it('lets go when released, or when the target is gone', () => {
   const { scroller, target, layout, scrolls } = book();
-  const release = pinScroll(scroller, () => target, { behavior: 'smooth' });
+  const release = pinScroll(scroller, () => target, { behavior: 'auto' });
   release();
   layout.at = 4650;
   resize();
@@ -137,7 +180,7 @@ it('lets go when released, or when the target is gone', () => {
 
   const other = book();
   let shown: HTMLElement | null = other.target;
-  pinScroll(other.scroller, () => shown, { behavior: 'smooth' });
+  pinScroll(other.scroller, () => shown, { behavior: 'auto' });
   shown = null;
   resize();
   expect(other.scrolls).toHaveLength(1);
