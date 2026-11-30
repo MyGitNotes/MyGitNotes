@@ -1,10 +1,11 @@
 import { Tooltip } from '../Tooltip.js';
-import { Braces, ChevronDown, ChevronUp, History, ListTree, PanelRightClose, Search, SlidersHorizontal } from 'lucide-react';
+import { Braces, ChevronDown, ChevronUp, History, Link2, ListTree, PanelRightClose, Search, SlidersHorizontal } from 'lucide-react';
 import { NoteHistoryPanel, type NoteHistoryPanelProps } from '../NoteHistoryPanel.js';
 import { Button } from '../Button.js';
 import { NoteFrontmatterPanel } from './NoteFrontmatterPanel.js';
 import { NoteViewPanel } from './NoteViewPanel.js';
 import { NoteInfoPanel } from './NoteInfoPanel.js';
+import { NoteLinksPanel, type NoteLinksPanelProps } from './NoteLinksPanel.js';
 import type { OutlineHeading } from '../../lib/note-navigation.js';
 import type { NotebookMetadataField } from '../../lib/types.js';
 import type { NotePanelMode } from './types.js';
@@ -21,8 +22,11 @@ export interface NoteDocumentPanelProps {
   showFrontmatter: boolean;
   isViewPanelOpen: boolean;
   isHistoryOpen: boolean;
+  isLinksOpen: boolean;
   /** The note's history and versions; absent where the note has none to show. */
   history?: NoteHistoryPanelProps;
+  /** What the 「連結」 section needs besides the note; absent outside a workspace, which has no links to follow. */
+  links?: Omit<NoteLinksPanelProps, 'note'>;
   /** The note's repository-relative path, for the info under the frontmatter. */
   notePath: string;
   /** The editor's current body, which the info under the frontmatter publishes as a Gist. */
@@ -72,8 +76,8 @@ export interface NoteDocumentPanelProps {
   headed?: boolean;
 }
 
-/** The zoom/pane editor's document panel: its tab strip and the find, outline, frontmatter (with the note's info), view and history sections it switches between. */
-export function NoteDocumentPanel({ includeTabs, isMarkdown, setNotePanel, isFindOpen, isOutlineOpen, showFrontmatter, isViewPanelOpen, isHistoryOpen, history, notePath, content, findQuery, setFindQuery, findIndex, matches, stepFind, findInputRef, outline, lineNumberOffset, outlineIndex, setOutlineIndex, chooseOutline, openOutline, newFieldKey, setNewFieldKey, frontmatterViewMode, setFrontmatterViewMode, yamlText, setYamlText, yamlError, setYamlError, tagInput, setTagInput, isTagDropdownOpen, setIsTagDropdownOpen, metadata, setMetadata, statuses, metadataFields, availableTags, locked, notebookId, readOnly, onRename, yamlSource, frontmatterInvalid, liveNote, headed = false }: NoteDocumentPanelProps) {
+/** The zoom/pane editor's document panel: its tab strip and the find, outline, frontmatter (with the note's info), view, history and links sections it switches between. */
+export function NoteDocumentPanel({ includeTabs, isMarkdown, setNotePanel, isFindOpen, isOutlineOpen, showFrontmatter, isViewPanelOpen, isHistoryOpen, isLinksOpen, history, links, notePath, content, findQuery, setFindQuery, findIndex, matches, stepFind, findInputRef, outline, lineNumberOffset, outlineIndex, setOutlineIndex, chooseOutline, openOutline, newFieldKey, setNewFieldKey, frontmatterViewMode, setFrontmatterViewMode, yamlText, setYamlText, yamlError, setYamlError, tagInput, setTagInput, isTagDropdownOpen, setIsTagDropdownOpen, metadata, setMetadata, statuses, metadataFields, availableTags, locked, notebookId, readOnly, onRename, yamlSource, frontmatterInvalid, liveNote, headed = false }: NoteDocumentPanelProps) {
   const { t } = useTranslation();
   // On a phone the section is a sheet over the note, so choosing a heading closes it to show the heading.
   const phone = usePhone();
@@ -160,6 +164,22 @@ export function NoteDocumentPanel({ includeTabs, isMarkdown, setNotePanel, isFin
       )}
       {isViewPanelOpen && <NoteViewPanel />}
       {isHistoryOpen && history && <NoteHistoryPanel {...history} />}
+      {isLinksOpen && links && (
+        <NoteLinksPanel
+          note={{ notebookId, path: notePath }}
+          title={links.title}
+          notebooks={links.notebooks}
+          onOpen={note => {
+            links.onOpen(note);
+            // As choosing a heading: a phone's sheet covers the note, so it closes to show the note opened.
+            if (phone) setNotePanel(null);
+          }}
+          onLinkMention={links.onLinkMention && (note => {
+            links.onLinkMention!(note);
+            if (phone) setNotePanel(null);
+          })}
+        />
+      )}
     </>
   );
 
@@ -182,7 +202,7 @@ export function NoteDocumentPanel({ includeTabs, isMarkdown, setNotePanel, isFin
           }}
         >
           <Tooltip label={t('editor.findInNote')} detail={primaryShortcutHint('editor.leaderFind')}>
-            <Button type='button' role='tab' aria-selected={isFindOpen} tabIndex={isFindOpen || !((isMarkdown && isOutlineOpen) || showFrontmatter || isViewPanelOpen || (history && isHistoryOpen)) ? 0 : -1} aria-label={t('editor.findInNote')} onClick={() => setNotePanel(isFindOpen ? null : 'find')}>
+            <Button type='button' role='tab' aria-selected={isFindOpen} tabIndex={isFindOpen || !((isMarkdown && isOutlineOpen) || showFrontmatter || isViewPanelOpen || (history && isHistoryOpen) || (links && isLinksOpen)) ? 0 : -1} aria-label={t('editor.findInNote')} onClick={() => setNotePanel(isFindOpen ? null : 'find')}>
               <Search aria-hidden='true' />
             </Button>
           </Tooltip>
@@ -207,6 +227,13 @@ export function NoteDocumentPanel({ includeTabs, isMarkdown, setNotePanel, isFin
             <Tooltip label={t('history.open')}>
               <Button type='button' role='tab' aria-selected={isHistoryOpen} tabIndex={isHistoryOpen ? 0 : -1} aria-label={t('history.open')} onClick={() => setNotePanel(isHistoryOpen ? null : 'history')}>
                 <History aria-hidden='true' />
+              </Button>
+            </Tooltip>
+          )}
+          {links && (
+            <Tooltip label={t('editor.links')}>
+              <Button type='button' role='tab' aria-selected={isLinksOpen} tabIndex={isLinksOpen ? 0 : -1} aria-label={t('editor.links')} onClick={() => setNotePanel(isLinksOpen ? null : 'links')}>
+                <Link2 aria-hidden='true' />
               </Button>
             </Tooltip>
           )}

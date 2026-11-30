@@ -296,7 +296,7 @@ tr:hover .status-cell:not(:disabled) .select-chevron, .status-cell:not(:disabled
 .note-history-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 6px 6px; }
 .note-history-actions .ui-icon-button { margin-left: auto; }
 .note-history-panel svg { width: 14px; height: 14px; flex: none; }
-.note-history-panel h4 { padding: 12px 8px 4px; color: var(--color-muted); font-size: 11px; font-weight: 600; }
+.note-history-panel h4, .note-links h4 { padding: 12px 8px 4px; color: var(--color-muted); font-size: 11px; font-weight: 600; }
 .note-history-panel ul { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
 .note-history-row { display: flex; align-items: flex-start; gap: 2px; border-radius: var(--radius-control); }
 .note-history-row:hover, .note-history-row:focus-within { background: var(--color-sidebar); }
@@ -358,7 +358,10 @@ tr:hover .status-cell:not(:disabled) .select-chevron, .status-cell:not(:disabled
 .note-outline nav button[aria-current='true'] { color: var(--color-primary); }
 .note-outline nav span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note-outline nav small { color: var(--color-muted); font: 10px ui-monospace, monospace; }
-.note-outline > p { padding: 18px 14px; color: var(--color-muted); font-size: 12px; }
+.note-outline > p, .note-links section > p { padding: 18px 14px; color: var(--color-muted); font-size: 12px; }
+.note-links .note-mention { display: flex; align-items: center; gap: 4px; }
+.note-links .note-mention > button:first-child { flex: 1; min-width: 0; }
+.note-outline nav .note-mention-link { display: inline-flex; width: auto; flex: none; padding-inline: 8px; color: var(--color-primary); white-space: nowrap; }
 .note-metadata { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 14px; background: color-mix(in srgb, var(--color-sidebar) 55%, var(--color-surface)); }
 .note-panel-assets { padding: 12px; }
 .note-panel-assets .asset-library > .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

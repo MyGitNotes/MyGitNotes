@@ -2,7 +2,7 @@ import { Tooltip } from './Tooltip.js';
 import type { NoteRef } from '@mygitnotes/core/note-query';
 import { Button } from './Button.js';
 import { useLayoutEffect } from 'react';
-import { Braces, CalendarDays, GitBranch, History, ListTodo, ListTree, Search, Type } from 'lucide-react';
+import { Braces, CalendarDays, GitBranch, History, Link2, ListTodo, ListTree, Search, Type } from 'lucide-react';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import type { ChangeRequest, FileChange, GitStatus, NotebookConfig, NoteItem } from '../lib/types.js';
 import { useTranslation } from '../lib/i18n/index.js';
@@ -48,8 +48,8 @@ interface RightPanelProps {
 
 const WORKSPACE_TOOL_ICONS: Record<WorkspaceToolId, typeof CalendarDays> = { calendar: CalendarDays, todo: ListTodo, changes: GitBranch };
 const WORKSPACE_TOOL_LABELS: Record<WorkspaceToolId, 'panel.calendar' | 'panel.todo' | 'panel.changes'> = { calendar: 'panel.calendar', todo: 'panel.todo', changes: 'panel.changes' };
-const DOCUMENT_TOOL_ICONS: Record<DocumentToolId, typeof CalendarDays> = { outline: ListTree, find: Search, frontmatter: Braces, view: Type, history: History };
-const DOCUMENT_TOOL_LABELS: Record<DocumentToolId, 'editor.outline' | 'editor.findInNote' | 'editor.frontmatter' | 'editor.viewSettings' | 'history.open'> = { outline: 'editor.outline', find: 'editor.findInNote', frontmatter: 'editor.frontmatter', view: 'editor.viewSettings', history: 'history.open' };
+const DOCUMENT_TOOL_ICONS: Record<DocumentToolId, typeof CalendarDays> = { outline: ListTree, find: Search, frontmatter: Braces, view: Type, history: History, links: Link2 };
+const DOCUMENT_TOOL_LABELS: Record<DocumentToolId, 'editor.outline' | 'editor.findInNote' | 'editor.frontmatter' | 'editor.viewSettings' | 'history.open' | 'editor.links'> = { outline: 'editor.outline', find: 'editor.findInNote', frontmatter: 'editor.frontmatter', view: 'editor.viewSettings', history: 'history.open', links: 'editor.links' };
 
 /** The workspace-level Calendar/Todo/Changes panel. Hidden while a note is open — the editor has its own document panel. */
 export function RightPanel({ notebooks, selectedNotebookId, currentFolder, onOpenNote, onSaveNote, onReadNote, gitStatus, changeCount, deletedNotes, onRestoreNote, onOpenCommitModal, remoteChanges, getPreview, writable, onSynced, repoRoot, repositoryHeading, onWidthChange, documentPanel, phoneSheet = false }: RightPanelProps) {

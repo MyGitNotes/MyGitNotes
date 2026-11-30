@@ -3,11 +3,14 @@ import { Tooltip } from './Tooltip.js';
 import { EditorFooter } from './EditorFooter.js';
 import { useOutlineActions, useOutlineInsertion } from '../lib/outline-actions.js';
 import { useContinueAction, useFilingActions } from '../lib/filing-actions.js';
+import { useMentionLinking, useMentionLinks } from '../lib/mention-links.js';
+import type { EditorWriteState } from '../lib/editor-write.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { NoteQuickActions } from './note-editor/NoteQuickActions.js';
 import { forwardRef, type ReactNode, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { parseNoteFile } from '@mygitnotes/core/note-file';
 import type { NoteMetadata } from '@mygitnotes/core';
+import type { NoteRef } from '@mygitnotes/core/note-query';
 import { currentNoteFile } from '../lib/current-note-file.js';
 import { noteLanguageTag } from '../lib/note-language.js';
 import type { LiveEditorCarry, LiveMarkdownHandle } from './LiveMarkdownEditor.js';
@@ -50,6 +53,7 @@ import { LiveRestoreDialog } from './live/LiveRestoreDialog.js';
 import { useLiveEdit, useLiveTheme } from './live/useLiveEdit.js';
 import { useZoomToggle } from './note-editor/useZoomToggle.js';
 import { useOverviewRail } from './overview-rail/useOverviewRail.js';
+import { useWorkspaceLinks } from './WorkspaceLinks.js';
 
 export interface NoteEditorHandle {
   /** Inserts `text` at `at`, or at the caret; no-op while the session is locked. */
@@ -222,7 +226,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
     sessionRef.current = session;
   });
   const outlines = useOutlineActions();
-  const awaitingRecovery = useOutlineInsertion(note, session, editorRef);
+  const mentionLinks = useMentionLinks();
   const addToOutline = !template && outlines?.canAdd(note.notebookId) && !session.locked ? () => outlines.add({ ...note, title: session.title, content: session.content }) : undefined;
   const filing = useFilingActions();
   // 放進合輯 reads the note's tags and status as the editor holds them: a dynamic compilation's membership turns on them.
@@ -325,15 +329,43 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
   // An insert made while reading switches to editing first; the editor drops inserts while it is read-only,
   // so the text waits until the editor has become writable.
   const pendingInserts = useRef<(() => void)[]>([]);
-  const insert = (text: string, at?: number) => {
+  const insert = (text: string, at?: number, to?: number) => {
     if (session.locked) return;
-    if (!reading) return editorRef.current?.insert(text, at);
-    pendingInserts.current.push(() => editorRef.current?.insert(text, at));
+    if (!reading) return editorRef.current?.insert(text, at, to);
+    pendingInserts.current.push(() => editorRef.current?.insert(text, at, to));
     setEditing(true);
   };
   useEffect(() => {
     if (!reading) { for (const flush of pendingInserts.current.splice(0)) flush(); }
   }, [reading]);
+  // 加入大綱 and 加連結 edit through `insert`, so a phone's note opened for reading turns to editing first.
+  const insertRef = useRef(insert);
+  useEffect(() => {
+    insertRef.current = insert;
+  });
+  const directWriter = useRef({ ready: () => Boolean(editorRef.current?.ready()), insert: (text: string, at?: number, to?: number) => insertRef.current(text, at, to) });
+  // The collab editor holds the whole file: an edit at offsets of the body lands after the frontmatter.
+  const collabWriter = useRef({
+    ready: () => Boolean(collabEditorRef.current?.ready()),
+    insert: (text: string, at?: number, to?: number) => {
+      const start = liveOffsets.current.bodyStart;
+      collabEditorRef.current?.insert(text, at === undefined ? at : at + start, to === undefined ? to : to + start);
+    },
+  });
+  // 加入大綱 and 加連結 edit the live text in the collab editor once the note is checked out and its text synced; a note
+  // framed in another live editor, or checked in to one, is not written here.
+  const writeStateNow = (): EditorWriteState => {
+    if (givenReadOnly || (live && live.editor.kind !== 'builtin' && liveEdit.active)) return { kind: 'readOnly' };
+    if (collabShown) {
+      if (!shared?.online) return { kind: 'wait' };
+      return liveFrontmatter.valid ? { kind: 'write', content: liveBody } : { kind: 'readOnly' };
+    }
+    if (liveEdit.editorShown || !session.ready || session.recoveredDraft) return { kind: 'wait' };
+    return readOnly || session.locked ? { kind: 'readOnly' } : { kind: 'write', content: session.content };
+  };
+  const writeState = writeStateNow(), bodyEditor = collabShown ? collabWriter : directWriter;
+  const awaitingRecovery = useOutlineInsertion(note, writeState, bodyEditor, Boolean(session.recoveredDraft));
+  useMentionLinking(note, writeState, bodyEditor);
   // The toolbar's Edit on a phone, or for a live note that is not checked out, its 編輯.
   const phoneEditing = phone && directShown && !session.locked ? { editing, onEdit: () => setEditing(true), onDone: finishEditing } : liveEdit.edit ? { editing: false, onEdit: liveEdit.edit, onDone: liveEdit.edit } : undefined;
   // On a phone a double tap on the text does what Edit does. The direct editor turns writable with the caret where the
@@ -425,7 +457,13 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
   // A file whose block cannot be read is all body here, block included: its metadata, title and status are not written
   // (a block put in front would leave two) until the block is fixed in the text.
   const unreadable = Boolean(session.baseNote.frontmatterInvalid);
-  const directPanel = { ...docPanel, isMarkdown, history, onRename: readOnly || template || unreadable ? undefined : onRename, notePath: note.path, content: session.content, lineNumberOffset: session.baseNote.lineNumberOffset || 0, metadata: session.metadata, setMetadata: session.setMetadata, statuses, metadataFields, availableTags, locked: session.locked || unreadable, notebookId: note.notebookId, readOnly, ...(unreadable ? { frontmatterInvalid: '' } : {}) };
+  // 連到這裡 opens a note where a link followed in this note would: this pane, the 合輯 page's note panel, or zoom.
+  // 加連結 opens the mentioning note the same way; its editor then links the mention (`useMentionLinking`), so a reader is offered none.
+  const { notebooks, openNote } = useWorkspaceLinks();
+  const target = { notebookId: note.notebookId, path: note.path, title: session.title };
+  const onLinkMention = mentionLinks && !givenReadOnly && !template ? (ref: NoteRef) => mentionLinks.request(ref, target, rootElement ?? undefined) : undefined;
+  const links = openNote ? { title: session.title, notebooks: notebooks ?? [], onOpen: (ref: NoteRef) => openNote(ref, rootElement ?? undefined), onLinkMention } : undefined;
+  const directPanel = { ...docPanel, isMarkdown, history, links, onRename: readOnly || template || unreadable ? undefined : onRename, notePath: note.path, content: session.content, lineNumberOffset: session.baseNote.lineNumberOffset || 0, metadata: session.metadata, setMetadata: session.setMetadata, statuses, metadataFields, availableTags, locked: session.locked || unreadable, notebookId: note.notebookId, readOnly, ...(unreadable ? { frontmatterInvalid: '' } : {}) };
   // In the collab editor: the live text's history (read against the live text, restored into it after a confirm), the
   // title per Q3 (a filed note renames after checking in, a pending one writes `title:`), the Gist read-only (Q4).
   // The YAML view stays writable while the block does not parse, so it can be fixed there; the form is disabled by `frontmatterInvalid`.

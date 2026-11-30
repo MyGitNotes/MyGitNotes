@@ -170,3 +170,27 @@ it('leaves Escape to Vim outside normal mode and in its prompt, and closes the p
   expect(result.current.notePanel).toBeNull();
   editor.remove();
 });
+
+it('opens and closes the links tab like the others: remembered for zoom, reopened, and closed by Escape', () => {
+  const props = { frame: 'zoom' as const, active: true, isMarkdown: true, content: '# Alpha', editorMode: 'raw' as const, setEditorMode: vi.fn(), editorRef: createRef<MarkdownEditorHandle>(), metadata: {}, notePath: 'notes/a.md', branch: 'main', readOnly: false };
+  const first = renderHook(() => useNoteDocumentPanel(props));
+  act(() => first.result.current.setNotePanel('links'));
+  expect(first.result.current.isLinksOpen).toBe(true);
+  expect(first.result.current.isOutlineOpen).toBe(false);
+  first.unmount();
+  const second = renderHook(() => useNoteDocumentPanel({ ...props, notePath: 'notes/b.md' }));
+  expect(second.result.current.notePanel).toBe('links');
+  const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+  act(() => {
+    document.body.dispatchEvent(escape);
+  });
+  expect(escape.defaultPrevented).toBe(true);
+  expect(second.result.current.notePanel).toBeNull();
+  expect(second.result.current.isLinksOpen).toBe(false);
+  // A Focus pane follows the rail: choosing the tab asks the rail for it, and the rail's choice shows it.
+  const onChange = vi.fn();
+  const pane = renderHook(() => useNoteDocumentPanel({ ...props, frame: 'pane', documentPanel: { target: null, mode: 'links', onChange } }));
+  expect(pane.result.current.isLinksOpen).toBe(true);
+  act(() => pane.result.current.setNotePanel(null));
+  expect(onChange).toHaveBeenCalledWith(null);
+});

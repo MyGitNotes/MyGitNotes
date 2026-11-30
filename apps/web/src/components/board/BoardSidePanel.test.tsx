@@ -89,6 +89,14 @@ describe('the side panel of a board', () => {
     expect(shown()).toEqual({ board: BOARD, note: null, card: null });
   });
 
+  it("hands its editor the rail's document panel, as the active Focus pane's editor has it", async () => {
+    const rail = { target: document.createElement('div'), mode: 'links' as const, onChange: vi.fn() };
+    openBoard({ path: BOARD, notebookId: 'thesis', raw: example, notes: thesisNotes, compilations, view: { frame: 'page', sidePanel: { ...sidePanel, documentPanel: rail }, url: boardsRoute('thesis', BOARD) } });
+    fireEvent.click(await card('n1'));
+    await findPanel();
+    expect(hosted).toHaveBeenLastCalledWith(expect.objectContaining({ path: INTRO, frame: 'pane', documentPanel: rail }));
+  });
+
   it('saves the shown editor before switching cards, keeps the card on a failed save, and replaces the entry', async () => {
     open();
     fireEvent.click(await card('n1'));

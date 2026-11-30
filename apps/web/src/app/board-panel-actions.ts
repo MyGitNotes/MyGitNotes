@@ -18,14 +18,15 @@ interface Params {
   showFocus: () => void;
   setActionError: (message: string) => void;
   t: I18nContextValue['t'];
+  documentPanel?: BoardPanelActions['documentPanel'];
 }
 
 /**
  * The page's answers to a board's side panel: 「開進 Focus」 adds the note as a tab of the active pane of the notebook's
  * current Focus (the one the Notes page shows, else the one it showed last) and goes to the Notes page there;
- * 「全螢幕」 opens the note in zoom.
+ * 「全螢幕」 opens the note in zoom; the panel's editor shows its document tools in the rail's `documentPanel`.
  */
-export function boardPanelActions({ noteFocus, selectedNotebookId, flushEditors, navigate, handleOpenNote, closeZoomState, showFocus, setActionError, t }: Params): BoardPanelActions {
+export function boardPanelActions({ noteFocus, selectedNotebookId, flushEditors, navigate, handleOpenNote, closeZoomState, showFocus, setActionError, t, documentPanel }: Params): BoardPanelActions {
   const openInFocus = async (note: NoteListItem) => {
     if (note.notebookId !== selectedNotebookId || !await flushEditors()) return;
     const last = noteFocus.view.last;
@@ -44,5 +45,5 @@ export function boardPanelActions({ noteFocus, selectedNotebookId, flushEditors,
   const fullscreen = async (note: NoteListItem) => {
     if (await flushEditors()) await handleOpenNote(note);
   };
-  return { focusNotebook: selectedNotebookId, openInFocus: note => void openInFocus(note), fullscreen: note => void fullscreen(note) };
+  return { focusNotebook: selectedNotebookId, openInFocus: note => void openInFocus(note), fullscreen: note => void fullscreen(note), documentPanel };
 }

@@ -48,10 +48,10 @@ export const CollabSourceEditor = forwardRef<LiveMarkdownHandle, CollabSourceEdi
       const main = view.current?.state.selection.main;
       return main ? { from: main.from, to: main.to } : null;
     },
-    insert: (inserted, at) => {
+    insert: (inserted, at, to) => {
       const current = view.current;
       if (!current) return;
-      current.dispatch(at === undefined ? current.state.replaceSelection(inserted) : { changes: { from: at, insert: inserted } });
+      current.dispatch(at === undefined ? current.state.replaceSelection(inserted) : { changes: { from: at, to: to === undefined ? undefined : Math.max(at, to), insert: inserted } });
     },
     insertBlock: block => view.current?.dispatch(view.current.state.replaceSelection(block)),
     revealRange: (from, to, focus = false) => {

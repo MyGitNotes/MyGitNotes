@@ -7,6 +7,7 @@ import { useNoteEditing } from '../../lib/note-editing.js';
 import { usePopGuard } from '../../lib/pop-guard.js';
 import { compilationsQuery } from '../../lib/routes.js';
 import type { NotebookConfig } from '../../lib/types.js';
+import type { NotePanelMode } from '../note-editor/types.js';
 
 /** What a board's side panel asks of the page around it. */
 export interface BoardPanelActions {
@@ -16,6 +17,8 @@ export interface BoardPanelActions {
   openInFocus: (note: NoteListItem) => void;
   /** Opens the note in zoom (全螢幕). */
   fullscreen: (note: NoteListItem) => void;
+  /** The right rail's document panel, which the panel's editor shows its document tools in as a Focus pane's does. */
+  documentPanel?: { target: HTMLElement | null; mode: NotePanelMode | null; onChange: (mode: NotePanelMode | null) => void; };
 }
 
 /** The history state of the entry opening a card pushed, so ✕ goes back to the entry before it instead of adding one. */

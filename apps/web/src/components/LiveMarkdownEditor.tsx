@@ -57,8 +57,8 @@ import { codeMirrorRail } from './overview-rail/codemirror-adapter.js';
 import { OverviewRail, type OverviewRailOptions } from './overview-rail/OverviewRail.js';
 
 export interface LiveMarkdownHandle {
-  /** Inserts `text` at `at`, or in place of the selection. */
-  insert: (text: string, at?: number) => void;
+  /** Inserts `text` at `at`, in place of `at` to `to` when given, or in place of the selection. */
+  insert: (text: string, at?: number, to?: number) => void;
   /**
    * Puts `block` in place of the selection as a block of its own, with exactly one blank line on either side.
    * With `openEditor`, the block is an infographic and its data editor opens; with `annotate`, it is an annotate block and its widget starts in annotate mode.
@@ -217,12 +217,13 @@ export const LiveMarkdownEditor = forwardRef<LiveMarkdownHandle, Props>(({ conte
       const selection = editor.current?.state.selection.main;
       return selection ? { from: selection.from, to: selection.to } : null;
     },
-    insert(text, at) {
+    insert(text, at, to) {
       const view = editor.current;
       if (!view || view.state.readOnly) return;
       const from = at === undefined ? undefined : Math.max(0, Math.min(at, view.state.doc.length));
+      const end = from === undefined || to === undefined ? from : Math.max(from, Math.min(to, view.state.doc.length));
       const inserted = view.state.toText(text);
-      view.dispatch(from === undefined ? view.state.replaceSelection(inserted) : { changes: { from, insert: inserted }, selection: { anchor: from + inserted.length } }, { scrollIntoView: true, userEvent: 'input', annotations: isOutlinePath(notePath) ? isolateHistory.of('full') : undefined });
+      view.dispatch(from === undefined ? view.state.replaceSelection(inserted) : { changes: { from, to: end, insert: inserted }, selection: { anchor: from + inserted.length } }, { scrollIntoView: true, userEvent: 'input', annotations: isOutlinePath(notePath) ? isolateHistory.of('full') : undefined });
       view.focus();
     },
     insertBlock(block, options) {
