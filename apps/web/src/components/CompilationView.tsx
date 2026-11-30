@@ -238,7 +238,17 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
       if (current.kind === 'dynamic') actions.createNote?.(context);
       return;
     }
-    void insertNewNote({ row: current, at, context, capture: compilation.capture, finish: slots.finish, create: actions.createBoardNote, current: () => latest.current?.row, change, save: compilation.save, start: slots.start, select: t('createNote.body'), onError: compilation.setError });
+    // A book edits the new note in its section; a 卡片盒 or a board, which edit nothing in place, open it where a card's note opens.
+    const body = (host.display ?? shownView(current.view)) === 'book';
+    const create = actions.createBoardNote;
+    let created: NoteListItem | undefined;
+    const made = (receipt: Awaited<ReturnType<typeof create>>) => {
+      created = receipt.note;
+      return receipt;
+    };
+    void insertNewNote({ row: current, at, context, capture: compilation.capture, finish: slots.finish, create: next => create(next).then(made), current: () => latest.current?.row, change, save: compilation.save, start: body ? slots.start : async () => true, select: t('createNote.body'), onError: compilation.setError }).then(placed => {
+      if (placed && !body && created) host.openCreated((note: NoteListItem) => onOpenNote(note))(created);
+    });
   };
   const insert: CompilationInsert | undefined = row && writable && !disabled
     ? {

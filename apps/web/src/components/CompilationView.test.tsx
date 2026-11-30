@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import '@testing-library/jest-dom/vitest';
 import { type CompilationRow, parseCompilation } from '@mygitnotes/core/compilation';
 import type { NoteRef } from '@mygitnotes/core/note-query';
-import { CompilationActionsProvider } from '../lib/compilation-actions.js';
+import { type CompilationActions, CompilationActionsProvider } from '../lib/compilation-actions.js';
 import { compilationText } from '../lib/compilation-rows.js';
 import { PanelProvider } from '../lib/panel-context.js';
 import { setNoteQueryScope } from '../lib/use-note-queries.js';
@@ -78,7 +78,7 @@ function Probe() {
   return null;
 }
 
-function open(row: CompilationRow, visible = [noteA, noteB], all = visible, options: { readOnly?: boolean; failPaths?: boolean; missingFromLookup?: string; assets?: { path: string; name: string; }[]; raw?: string; active?: boolean; /** Where it opens: a Focus pane (its book's contents in a drawer), or the 合輯 page (its contents beside the book). */ frame?: 'pane' | 'page'; onOpenNote?: CompilationViewProps['onOpenNote']; } = {}) {
+function open(row: CompilationRow, visible = [noteA, noteB], all = visible, options: { readOnly?: boolean; failPaths?: boolean; missingFromLookup?: string; assets?: { path: string; name: string; }[]; raw?: string; active?: boolean; /** Where it opens: a Focus pane (its book's contents in a drawer), or the 合輯 page (its contents beside the book). */ frame?: 'pane' | 'page'; onOpenNote?: CompilationViewProps['onOpenNote']; createBoardNote?: CompilationActions['createBoardNote']; } = {}) {
   const stored = { id: row.id, path, notebookId, title: row.name, content: options.raw ?? compilationText(row), metadata: {}, tags: [] };
   const requests = vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, 'http://localhost');
@@ -95,7 +95,7 @@ function open(row: CompilationRow, visible = [noteA, noteB], all = visible, opti
   });
   vi.stubGlobal('fetch', requests);
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
-  const actions = { save, canWrite: () => !options.readOnly, remove: vi.fn(), create: vi.fn(), repository: () => undefined };
+  const actions = { save, canWrite: () => !options.readOnly, remove: vi.fn(), create: vi.fn(), repository: () => undefined, ...(options.createBoardNote ? { createBoardNote: options.createBoardNote } : {}) };
   const wrapper = ({ children }: { children: ReactNode; }) => (
     <MemoryRouter>
       <Probe />
@@ -294,6 +294,17 @@ describe("a Focus pane's list drawer of a 卡片盒 or a board is the book conte
     fireEvent.click(within(drawer).getByRole('button', { name: 'Remove from compilation: Note B' }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
     expect(ids()).toEqual(['heading', 'a']);
+  });
+
+  it.each([['卡片盒', 'small'], ['board', 'board']] as const)("opens a new note added from the %s's list where a card's note opens, there being no book section to edit it in", async (_, view) => {
+    const created = note('new', 'Untitled');
+    const onOpenNote = vi.fn();
+    open({ ...custom, view }, undefined, undefined, { onOpenNote, createBoardNote: async () => ({ note: created, rollback: async () => {} }) });
+    await waitFor(() => expect(document.querySelector('[data-screen-item="b"], [data-board-card="b"]')).not.toBeNull());
+    openMenu(within(showList()).getByRole('button', { name: 'Add a section' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /New note/ }));
+    await waitFor(() => expect(onOpenNote).toHaveBeenCalledWith(expect.objectContaining({ path: created.path })));
+    expect(written().items!.at(-1)).toMatchObject({ kind: 'note', path: created.path });
   });
 
   it('keeps a nested compilation one row, its items unexpanded (level 1)', async () => {
