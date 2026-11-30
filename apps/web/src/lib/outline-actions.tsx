@@ -27,7 +27,7 @@ export const OutlineActionsProvider = Context.Provider;
 export const useOutlineActions = () => useContext(Context);
 
 /** Only the mounted, initialized owner can edit the current body, including recovered drafts. */
-export function useOutlineInsertion(note: NoteItem, session: NoteEditorSessionState, editor: RefObject<MarkdownEditorHandle | null>) {
+export function useOutlineInsertion(note: NoteItem, session: NoteEditorSessionState, editor: RefObject<Pick<MarkdownEditorHandle, 'ready' | 'insert'> | null>) {
   const actions = useOutlineActions();
   const { t } = useTranslation();
   const pending = actions?.pending;

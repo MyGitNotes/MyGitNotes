@@ -224,7 +224,6 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
     sessionRef.current = session;
   });
   const outlines = useOutlineActions();
-  const awaitingRecovery = useOutlineInsertion(note, session, editorRef);
   const mentionLinks = useMentionLinks();
   const addToOutline = !template && outlines?.canAdd(note.notebookId) && !session.locked ? () => outlines.add({ ...note, title: session.title, content: session.content }) : undefined;
   // An inline note has no footer to show the counts in.
@@ -330,13 +329,14 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
   useEffect(() => {
     if (!reading) { for (const flush of pendingInserts.current.splice(0)) flush(); }
   }, [reading]);
-  // 加連結 edits through `insert`, so a phone's note opened for reading turns to editing first.
+  // 加入大綱 and 加連結 edit through `insert`, so a phone's note opened for reading turns to editing first.
   const insertRef = useRef(insert);
   useEffect(() => {
     insertRef.current = insert;
   });
-  const mentionEditor = useRef({ ready: () => Boolean(editorRef.current?.ready()), insert: (text: string, at?: number, to?: number) => insertRef.current(text, at, to) });
-  useMentionLinking(note, session, mentionEditor, readOnly);
+  const directWriter = useRef({ ready: () => Boolean(editorRef.current?.ready()), insert: (text: string, at?: number, to?: number) => insertRef.current(text, at, to) });
+  const awaitingRecovery = useOutlineInsertion(note, session, directWriter);
+  useMentionLinking(note, session, directWriter, readOnly);
   // The toolbar's Edit on a phone, or for a live note that is not checked out, its 編輯.
   const phoneEditing = phone && directShown && !session.locked ? { editing, onEdit: () => setEditing(true), onDone: finishEditing } : liveEdit.edit ? { editing: false, onEdit: liveEdit.edit, onDone: liveEdit.edit } : undefined;
   // On a phone a double tap on the text does what Edit does. The direct editor turns writable with the caret where the

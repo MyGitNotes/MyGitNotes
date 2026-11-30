@@ -6,6 +6,7 @@ import * as Y from 'yjs';
 import type { LiveCheckoutView, LiveNoteEditing } from '../lib/live-api.js';
 import { PanelProvider } from '../lib/panel-context.js';
 import { MentionLinksScope, useMentionLinks } from '../lib/mention-links.js';
+import { OutlineActionsProvider } from '../lib/outline-actions.js';
 import type { NoteItem } from '../lib/types.js';
 import { NoteEditor, type NoteEditorHandle, type NoteEditorProps } from './NoteEditor.js';
 import type { RenderLiveToolbar } from './live/LiveToolbarControls.js';
@@ -214,4 +215,15 @@ it('links the mention 加連結 asked for in a note opened for reading, switchin
   await waitFor(() => expect(inserted).toEqual(['[Target](target.md)']));
   expect(content().readOnly).toBe(false);
   expect(errors).toEqual([]);
+});
+
+it('adds the link 加入大綱 asked for to an outline opened for reading, switching to editing instead of dropping the edit', async () => {
+  const outline = { ...note, path: 'notes/plan.outline.md', title: 'Plan', content: '- Saved\n' };
+  const request = { id: 1, destination: outline, source: { notebookId: 'a', path: 'notes/source.md', title: 'Source' } };
+  let claimed = false;
+  const error = vi.fn();
+  render(<OutlineActionsProvider value={{ add: () => {}, canAdd: () => true, pending: claimed ? null : request, cancel: () => {}, error, consume: () => !claimed && (claimed = true) }}>{editor({ note: outline })}</OutlineActionsProvider>);
+  await waitFor(() => expect(inserted).toEqual(['\n- [Source](source.md)\n']));
+  expect(content().readOnly).toBe(false);
+  expect(error).not.toHaveBeenCalled();
 });
