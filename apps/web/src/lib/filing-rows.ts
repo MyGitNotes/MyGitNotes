@@ -68,6 +68,18 @@ export function afterChoices(row: Extract<CompilationRow, { kind: 'custom'; }>, 
   return choices;
 }
 
+/**
+ * The rows of a list in the order they were first shown (zk-F004②): those of `shown` (their keys, in that order) stay
+ * where they were and drop out when gone; rows not shown yet follow in the order of `next`. So suggestions that arrive
+ * later (the note graph) mark their rows without moving one under the pointer.
+ */
+export function keptOrder<T>(shown: readonly string[], next: readonly T[], key: (item: T) => string): T[] {
+  const byKey = new Map(next.map(item => [key(item), item]));
+  const kept = shown.flatMap(shownKey => byKey.has(shownKey) ? [byKey.get(shownKey)!] : []);
+  const old = new Set(shown);
+  return [...kept, ...next.filter(item => !old.has(key(item)))];
+}
+
 /** A folder compilation's folder, relative to its notebook's root (null for the root), as a move names it. */
 export function folderInNotebook(folder: string, root: string): string | null {
   const base = root.replace(/\/$/, '');
