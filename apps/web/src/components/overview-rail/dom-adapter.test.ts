@@ -202,3 +202,28 @@ it('has no scroller once the body leaves the page, and shows no caret', () => {
   scroller.remove();
   expect(adapter.scroller()).toBeNull();
 });
+
+// A long book (180 notes, 100,000 elements) measured every element on each height change while it scrolled, at under 20 frames a second.
+it("measures a note's elements again only once their section changes size, placing them where the section lies now", () => {
+  const scroller = mount();
+  const adapter = domRailAdapter(scroller, { entries: '[data-book-anchor]' });
+  const { headings } = adapter.landmarks();
+  place(scroller, 0);
+  const note = scroller.querySelector<HTMLElement>('[data-book-anchor="c1/a"]')!.closest('section')!;
+  const setup = [...scroller.querySelectorAll('h2')].find(element => element.textContent === 'Setup')!;
+  const line = headings.find(heading => heading.label === 'Setup')!.line;
+  place(note, 100, 500);
+  place(setup, 180);
+  const measured = vi.spyOn(setup, 'getBoundingClientRect');
+  expect(adapter.extents([line])).toEqual([{ top: 180, bottom: 200 }]);
+  // Scrolled, or moved by a section above that grew, the section keeps its size: the heading lies as far into it as before.
+  scroller.scrollTop = 1000;
+  place(note, -650, 500);
+  expect(adapter.extents([line])).toEqual([{ top: 430, bottom: 450 }]);
+  expect(adapter.tops([{ line, column: 0 }])).toEqual([430]);
+  expect(measured).toHaveBeenCalledTimes(1);
+  // The section grew (an image above the heading loaded): the heading is measured again.
+  place(note, -650, 800);
+  place(setup, -400);
+  expect(adapter.extents([line])).toEqual([{ top: 600, bottom: 620 }]);
+});

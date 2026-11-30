@@ -14,7 +14,13 @@ export interface DomRailOptions {
  * What a synthetic line of the reading view stands for: an element, the gap between two top-level entries (a rail break), or a line of
  * a note's own editor, which its rail places.
  */
-type Spot = { element: HTMLElement; } | { after: HTMLElement; before: HTMLElement; } | { rail: RailAdapter; line: number; };
+type Spot = { element: HTMLElement; unit?: HTMLElement; } | { after: HTMLElement; before: HTMLElement; } | { rail: RailAdapter; line: number; };
+
+/** Where a section's elements lie within it, while the section keeps the size it had when they were measured. */
+interface KeptPlaces {
+  size: string;
+  places: WeakMap<HTMLElement, Extent>;
+}
 
 /** The headings a note shows: rendered (`h1`–`h6`), or the live editor's heading lines while a section edits. */
 const NOTE_HEADINGS = 'h1,h2,h3,h4,h5,h6,.live-md-heading';
@@ -75,38 +81,68 @@ export function domRailAdapter(scroller: HTMLElement, { entries }: DomRailOption
     for (const listener of listeners) listener(change);
   };
 
-  /** An element's top and bottom within the scroller's content, as `scrollTop` counts them. */
-  const extentOf = (element: HTMLElement): Extent => {
-    if (!element.isConnected) return seen.get(element) ?? { top: 0, bottom: 0 };
+  /** By section: where its elements lie within it, kept while it keeps its size, so a long book is not measured again element by element. */
+  const kept = new WeakMap<HTMLElement, KeptPlaces>();
+  /**
+   * One reading of the view's geometry, for the spots of one call: the scroller, each section and each editor are measured once, and an
+   * element is measured only where its section changed size since it last was.
+   */
+  const measuring = () => {
     const origin = scroller.getBoundingClientRect().top + scroller.clientTop - scroller.scrollTop;
-    const box = element.getBoundingClientRect();
-    let bottom = box.bottom - origin;
-    // A list item's text ends where its nested list starts.
-    const nested = element.tagName === 'LI' ? [...element.children].find(child => /^(?:UL|OL)$/.test(child.tagName)) : undefined;
-    if (nested) bottom = Math.min(bottom, nested.getBoundingClientRect().top - origin);
-    const extent = { top: box.top - origin, bottom: Math.max(box.top - origin, bottom) };
-    seen.set(element, extent);
-    return extent;
-  };
-  /** A line of a note's editor: where its rail places it within the editor's own scroller, moved to where that scroller lies in the view. */
-  const editorLineExtent = (spot: { rail: RailAdapter; line: number; }): Extent => {
-    const own = spot.rail.scroller();
-    if (!own?.isConnected) return seen.get(spot) ?? { top: 0, bottom: 0 };
-    const origin = scroller.getBoundingClientRect().top + scroller.clientTop - scroller.scrollTop;
-    const shift = own.getBoundingClientRect().top + own.clientTop - own.scrollTop - origin;
-    const [line] = spot.rail.extents([spot.line]);
-    const extent = { top: line.top + shift, bottom: line.bottom + shift };
-    seen.set(spot, extent);
-    return extent;
+    const units = new Map<HTMLElement, { top: number; kept: KeptPlaces; }>();
+    const shifts = new Map<RailAdapter, number>();
+    /** An element's top and bottom below `base`, a height in the viewport. */
+    const measure = (element: HTMLElement, base: number): Extent => {
+      const box = element.getBoundingClientRect();
+      let bottom = box.bottom - base;
+      // A list item's text ends where its nested list starts.
+      const nested = element.tagName === 'LI' ? [...element.children].find(child => /^(?:UL|OL)$/.test(child.tagName)) : undefined;
+      if (nested) bottom = Math.min(bottom, nested.getBoundingClientRect().top - base);
+      return { top: box.top - base, bottom: Math.max(box.top - base, bottom) };
+    };
+    const unitOf = (unit: HTMLElement) => {
+      let found = units.get(unit);
+      if (!found) {
+        const box = unit.getBoundingClientRect(), size = `${box.width}:${box.height}`;
+        let places = kept.get(unit);
+        if (places?.size !== size) kept.set(unit, places = { size, places: new WeakMap() });
+        units.set(unit, found = { top: box.top - origin, kept: places });
+      }
+      return found;
+    };
+    /** An element's top and bottom within the scroller's content, as `scrollTop` counts them; `unit` is the section that holds it. */
+    const extentOf = (element: HTMLElement, unit?: HTMLElement): Extent => {
+      if (!element.isConnected) return seen.get(element) ?? { top: 0, bottom: 0 };
+      let extent: Extent;
+      if (unit?.isConnected) {
+        const { top, kept: { places } } = unitOf(unit);
+        let place = places.get(element);
+        if (!place) places.set(element, place = measure(element, top + origin));
+        extent = { top: top + place.top, bottom: top + place.bottom };
+      } else extent = measure(element, origin);
+      seen.set(element, extent);
+      return extent;
+    };
+    /** A line of a note's editor: where its rail places it within the editor's own scroller, moved to where that scroller lies in the view. */
+    const editorLineExtent = (spot: { rail: RailAdapter; line: number; }): Extent => {
+      const own = spot.rail.scroller();
+      if (!own?.isConnected) return seen.get(spot) ?? { top: 0, bottom: 0 };
+      let shift = shifts.get(spot.rail);
+      if (shift === undefined) shifts.set(spot.rail, shift = own.getBoundingClientRect().top + own.clientTop - own.scrollTop - origin);
+      const [line] = spot.rail.extents([spot.line]);
+      const extent = { top: line.top + shift, bottom: line.bottom + shift };
+      seen.set(spot, extent);
+      return extent;
+    };
+    return (spot: Spot | undefined): Extent => {
+      if (!spot) return { top: 0, bottom: 0 };
+      if ('rail' in spot) return editorLineExtent(spot);
+      if ('element' in spot) return extentOf(spot.element, spot.unit);
+      const y = (extentOf(spot.after).bottom + extentOf(spot.before).top) / 2;
+      return { top: y, bottom: y };
+    };
   };
   const sectionOf = (entry: HTMLElement) => entry.closest<HTMLElement>('section') ?? entry;
-  const spotExtent = (spot: Spot | undefined): Extent => {
-    if (!spot) return { top: 0, bottom: 0 };
-    if ('rail' in spot) return editorLineExtent(spot);
-    if ('element' in spot) return extentOf(spot.element);
-    const y = (extentOf(spot.after).bottom + extentOf(spot.before).top) / 2;
-    return { top: y, bottom: y };
-  };
 
   const landmarks = (): RailContent => {
     const found = [...scroller.querySelectorAll<HTMLElement>(`${entries},${BLOCKS},${EDITORS}`)];
@@ -142,7 +178,7 @@ export function domRailAdapter(scroller: HTMLElement, { entries }: DomRailOption
           if (topLevel) breaks.push({ line: line({ after: topLevel.section, before: section }), label: topLevel.label });
           topLevel = { section, label };
         }
-        headings.push({ line: line({ element }), depth, label });
+        headings.push({ line: line({ element, unit: section }), depth, label });
         open.push({ element, section, depth });
         continue;
       }
@@ -163,23 +199,25 @@ export function domRailAdapter(scroller: HTMLElement, { entries }: DomRailOption
         }
         continue;
       }
+      // What a note shows is measured within the innermost entry's section that holds it.
+      const unit = open.at(-1)?.section;
       if (element.matches(NOTE_HEADINGS)) {
-        noteHeading({ line: line({ element }), depth: 1, label: labelOf(element) }, Number(headingLevel(element)));
+        noteHeading({ line: line({ element, unit }), depth: 1, label: labelOf(element) }, Number(headingLevel(element)));
         continue;
       }
       const opaque = OPAQUE.find(([selector]) => element.matches(selector));
       if (opaque) {
-        const at = line({ element });
+        const at = line({ element, unit });
         blocks.push({ kind: opaque[1], line: at, endLine: at, depth: nesting(element, scroller), length: 0 });
       } else if (element.tagName === 'BLOCKQUOTE') {
-        const at = line({ element });
+        const at = line({ element, unit });
         blocks.push({ kind: 'quote', line: at, endLine: at, depth: nesting(element, scroller), length: 0 });
       } else {
         // A list item whose text sits in paragraphs is drawn by those paragraphs.
         if (element.tagName === 'LI' && [...element.children].some(child => child.tagName === 'P')) continue;
         const text = (element.tagName === 'LI' ? ownText(element) : element.textContent ?? '').replace(/\s+/g, ' ').trim();
         if (!text) continue;
-        const at = line({ element });
+        const at = line({ element, unit });
         blocks.push({ kind: 'text', line: at, endLine: at, depth: element.classList.contains('cm-line') ? 0 : nesting(element, scroller), length: displayWidth(text) });
       }
     }
@@ -204,13 +242,19 @@ export function domRailAdapter(scroller: HTMLElement, { entries }: DomRailOption
   return {
     scroller: () => scroller.isConnected ? scroller : null,
     landmarks,
-    tops: places => places.map(place => spotExtent(spots[place.line - 1]).top),
-    extents: lines => lines.map(line => spotExtent(spots[line - 1])),
+    tops(places) {
+      const extent = measuring();
+      return places.map(place => extent(spots[place.line - 1]).top);
+    },
+    extents(lines) {
+      const extent = measuring();
+      return lines.map(line => extent(spots[line - 1]));
+    },
     metrics,
     cursor: () => null,
     jumpTo(line) {
       // As the contents jump: the heading at the top of the body, smoothly unless the reader asked for less motion.
-      const top = Math.max(0, spotExtent(spots[line - 1]).top - JUMP_MARGIN);
+      const top = Math.max(0, measuring()(spots[line - 1]).top - JUMP_MARGIN);
       if (typeof scroller.scrollTo === 'function') scroller.scrollTo({ top, behavior: reducedMotion() ? 'auto' : 'smooth' });
       else scroller.scrollTop = top;
     },

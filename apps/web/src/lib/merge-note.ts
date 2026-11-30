@@ -34,6 +34,10 @@ function mergeValue(base: unknown, local: unknown, remote: unknown): { conflict:
 export function mergeNote(base: NoteDraft, local: NoteDraft, remote: NoteDraft): { conflict: true; } | { conflict: false; draft: NoteDraft; } {
   const metadata = mergeValue(base.metadata, local.metadata, remote.metadata);
   if (metadata.conflict) return { conflict: true };
+  // A side that did not change gives the other one: the line merge would say the same, and on a long note it takes seconds
+  // (every editor reads its note again when it mounts and once a minute, mostly unchanged on both sides).
+  if (local.content === remote.content || base.content === remote.content) return { conflict: false, draft: { content: local.content, metadata: metadata.value as Record<string, unknown> } };
+  if (base.content === local.content) return { conflict: false, draft: { content: remote.content, metadata: metadata.value as Record<string, unknown> } };
   // Retain line terminators, including CRLF and the final newline.
   const lines = (text: string) => text.match(/[^\n]*\n|[^\n]+$/g) || [];
   const blocks = diff3Merge(lines(local.content), lines(base.content), lines(remote.content), { excludeFalseConflicts: true });
