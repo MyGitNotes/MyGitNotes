@@ -55,12 +55,20 @@ export function packageJsonPaths(file: string): string[] {
 
 const isCss = (specifier: string) => /\.css(?:[?#].*)?$/i.test(specifier);
 
-/** The package and version a dependency spec names on npm: an `npm:` alias names another package; a path, a link, a workspace or a git spec names none. */
+/**
+ * The package and version a dependency spec names on npm: an `npm:` alias names another package, which must be a name `npmSpecifier`
+ * reads with no subpath, so nothing but a package name reaches the URL; a path, a link, a workspace or a git spec names none.
+ */
 function registrySpec(name: string, spec: string): { name: string; version: string; } | null {
-  const alias = /^npm:((?:@[^/@]+\/)?[^/@]+)@(.+)$/.exec(spec);
-  if (alias) return registrySpec(alias[1], alias[2]);
-  if (!spec.trim() || /^[a-z+]+:/i.test(spec) || spec.includes('/')) return null;
-  return { name, version: spec };
+  let target = name, version = spec;
+  const alias = /^npm:(@?[^@]+)@(.+)$/.exec(spec);
+  if (alias) {
+    const named = npmSpecifier(alias[1]);
+    if (!named || named.subpath) return null;
+    [target, version] = [named.name, alias[2]];
+  }
+  if (!version.trim() || /^[a-z+]+:/i.test(version) || version.includes('/')) return null;
+  return { name: target, version };
 }
 
 /** The dependency spec `entry` gives `name`: `dependencies`, then `peerDependencies`, then `devDependencies`. */
@@ -136,7 +144,10 @@ export async function linkComponent(code: string, file: string, read: ReadDepend
     if (isCss(specifier)) {
       stylesheets.push(target);
       edits.push({ from: entry.ss, to: entry.se, text: '' });
-    } else if (target !== specifier) edits.push({ from: entry.s, to: entry.e, text: dynamic ? JSON.stringify(target) : target });
+    } else if (target !== specifier) {
+      // The URL replaces the whole quoted specifier as a JSON string literal, so no character of it can end the string in the module.
+      edits.push(dynamic ? { from: entry.s, to: entry.e, text: JSON.stringify(target) } : { from: entry.s - 1, to: entry.e + 1, text: JSON.stringify(target) });
+    }
   }
   if (forbidden.length) return { error: 'imports', specifiers: [...new Set(forbidden)] };
   if (failure) return failure;

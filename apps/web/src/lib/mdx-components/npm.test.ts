@@ -77,6 +77,13 @@ describe('resolveNpm', () => {
     expect(resolveNpm('alias/sub', FILE, packages)).toEqual({ url: 'https://esm.sh/@scope/real@^4.1.0/sub?external=react,react-dom' });
   });
 
+  it('takes an npm: alias only to a package name npm can have, so nothing reaches the URL unescaped', () => {
+    const packages = answer({ 'notes/package.json': deps({ scoped: 'npm:@scope/pkg@^1', plain: 'npm:real@2', query: 'npm:a?target=es5&external=@1', code: "npm:a';globalThis.pwn=1;'@1", hash: 'npm:a#b@1', spaced: 'npm:a b@1', sub: 'npm:a/sub@1', bare: 'npm:a' }) });
+    expect(resolveNpm('scoped', FILE, packages)).toEqual({ url: 'https://esm.sh/@scope/pkg@^1?external=react,react-dom' });
+    expect(resolveNpm('plain/x', FILE, packages)).toEqual({ url: 'https://esm.sh/real@2/x?external=react,react-dom' });
+    for (const name of ['query', 'code', 'hash', 'spaced', 'sub', 'bare']) expect(resolveNpm(name, FILE, packages), name).toMatchObject({ error: 'npm-spec', package: name, packageJson: 'notes/package.json' });
+  });
+
   it('gives a stylesheet its raw URL, without ?external', () => {
     expect(resolveNpm('logic-atlas/causal/style.css', FILE, answer({ 'notes/package.json': deps({ 'logic-atlas': '0.27.0' }) }))).toEqual({ url: 'https://esm.sh/logic-atlas@0.27.0/causal/style.css' });
   });
@@ -111,7 +118,7 @@ describe('linkComponent', () => {
   it('points each npm import at esm.sh and leaves React and URL imports as they are', async () => {
     const code = "import { useState } from 'react';\nimport { jsx } from \"react/jsx-runtime\";\nimport { GroundChecker } from 'logic-atlas/ground';\nimport * as R from 'recharts';\nimport u from 'https://esm.sh/u@1';\nexport { getGroundCase } from 'logic-atlas/ground/cases';\nconst lazy = () => import('recharts');\n";
     const linked = await linkComponent(code, FILE, read());
-    expect(linked).toEqual({ stylesheets: [], code: "import { useState } from 'react';\nimport { jsx } from \"react/jsx-runtime\";\nimport { GroundChecker } from 'https://esm.sh/logic-atlas@0.27.0/ground?external=react,react-dom';\nimport * as R from 'https://esm.sh/recharts@^2.15.0?external=react,react-dom';\nimport u from 'https://esm.sh/u@1';\nexport { getGroundCase } from 'https://esm.sh/logic-atlas@0.27.0/ground/cases?external=react,react-dom';\nconst lazy = () => import(\"https://esm.sh/recharts@^2.15.0?external=react,react-dom\");\n" });
+    expect(linked).toEqual({ stylesheets: [], code: 'import { useState } from \'react\';\nimport { jsx } from "react/jsx-runtime";\nimport { GroundChecker } from "https://esm.sh/logic-atlas@0.27.0/ground?external=react,react-dom";\nimport * as R from "https://esm.sh/recharts@^2.15.0?external=react,react-dom";\nimport u from \'https://esm.sh/u@1\';\nexport { getGroundCase } from "https://esm.sh/logic-atlas@0.27.0/ground/cases?external=react,react-dom";\nconst lazy = () => import("https://esm.sh/recharts@^2.15.0?external=react,react-dom");\n' });
   });
 
   it('turns a CSS import, bare or by URL, into a stylesheet for the frame and drops it from the module', async () => {
@@ -122,6 +129,14 @@ describe('linkComponent', () => {
   it('lists relative, http:, node: and bound CSS imports as imports a frame may not load', async () => {
     const code = "import a from './a.tsx';\nimport b from 'http://example.com/b.js';\nimport fs from 'node:fs';\nimport styles from 'logic-atlas/causal/style.css';\nexport { e } from '../e.js';\n";
     expect(await linkComponent(code, FILE, read())).toEqual({ error: 'imports', specifiers: ['./a.tsx', 'http://example.com/b.js', 'node:fs', 'logic-atlas/causal/style.css', '../e.js'] });
+  });
+
+  it('writes each URL as a quoted literal over the whole specifier, and links no alias that would splice code into the module', async () => {
+    const linked = await linkComponent('import a from \'recharts\';\nimport b from "recharts";\n', FILE, read());
+    expect(linked).toEqual({ stylesheets: [], code: 'import a from "https://esm.sh/recharts@^2.15.0?external=react,react-dom";\nimport b from "https://esm.sh/recharts@^2.15.0?external=react,react-dom";\n' });
+    const evil = reader({ 'notes/package.json': deps({ x: "npm:a';globalThis.pwn=1;'@1", y: 'npm:a?target=es5&external=@1' }) });
+    expect(await linkComponent("import x from 'x';\n", FILE, evil)).toMatchObject({ error: 'npm-spec', package: 'x' });
+    expect(await linkComponent("import y from 'y';\n", FILE, evil)).toMatchObject({ error: 'npm-spec', package: 'y' });
   });
 
   it('answers the first npm failure', async () => {
