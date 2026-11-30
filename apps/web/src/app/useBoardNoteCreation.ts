@@ -4,7 +4,7 @@ import { withNoteStatus } from '@mygitnotes/core/note-status';
 import { deleteNote, fetchGitStatus, saveNote } from '../lib/api.js';
 import type { BoardNoteReceipt } from '../lib/compilation-actions.js';
 import type { I18nContextValue } from '../lib/i18n/index.js';
-import { buildNewNoteDraft } from '../lib/new-note.js';
+import { buildNewNoteDraft, type NewNoteDraft } from '../lib/new-note.js';
 import type { FolderItem, GitStatus, NotebookConfig, NoteItem } from '../lib/types.js';
 import { noteLookupOptions, type NoteQueryScope } from '../lib/use-note-queries.js';
 import { untitledCandidates } from './useCreateNote.js';
@@ -45,28 +45,30 @@ export function useBoardNoteCreation({ config, folders, foldersLoading, remote, 
     const repository = repositoryFor(notebookId);
     return Boolean(repository?.live && repository.write);
   };
-  const createBoardNote = async ({ notebookId, folder = '', tag }: { notebookId: string; folder?: string; tag?: string; }): Promise<BoardNoteReceipt> => {
+  const notebookFor = (notebookId: string) => {
     const notebook = config?.notebooks.find(candidate => candidate.id === notebookId);
     if (!notebook) throw new Error(t('outline.changed'));
     if (!canWriteNotebook(notebookId)) throw new Error(t('outline.readOnly'));
     if (newNotesLive(notebookId)) throw new Error(t('board.cardLive'));
-    const relative = folder.trim().replace(/^\/+|\/+$/g, '');
-    if (relative && foldersLoading) throw new Error(t('createNote.foldersLoading'));
-    if (relative && !folders.some(item => item.notebookId === notebookId && item.path === relative)) throw new Error(t('createNote.invalidFolder'));
-    const directory = [notebook.root.replace(/\/$/, ''), relative].filter(Boolean).join('/');
-    const candidates = untitledCandidates(directory, '.md');
+    return notebook;
+  };
+  /** The first of `candidates` no note of the notebook and, when hosted, no browser draft holds; undefined when all are taken. */
+  const freePath = async (notebookId: string, candidates: string[]) => {
     const existing = new Set((await queryClient.fetchQuery(noteLookupOptions(queryScope, candidates.map(path => ({ notebookId, path })), false))).notes.map(note => note.path));
-    const path = candidates.find(candidate => !existing.has(candidate) && !(remote && readDraft(notebookId, candidate)));
-    if (!path) throw new Error(t('createNote.tooManyUntitled'));
-    const slug = path.slice(path.lastIndexOf('/') + 1, -'.md'.length);
-    const title = t('createNote.untitled');
-    const status = noteQueryStatuses(config?.notebooks ?? [], notebookId, Object.keys(facets?.[notebookId]?.statuses ?? {}))[0];
-    const draft = buildNewNoteDraft({ slug, title, tags: tag ? [tag] : [], status, body: t('createNote.body') });
-    // A note takes its title from its heading, so editing the heading renames it.
+    return candidates.find(candidate => !existing.has(candidate) && !(remote && readDraft(notebookId, candidate)));
+  };
+  /** The notebook's initial status, as the New note action gives a new note. */
+  const firstStatus = (notebookId: string) => noteQueryStatuses(config?.notebooks ?? [], notebookId, Object.keys(facets?.[notebookId]?.statuses ?? {}))[0];
+  /**
+   * Writes a new note whose title is its heading (its metadata carries no `title`, so editing the heading renames it)
+   * and gives the receipt: hosted, a new browser draft that rollback drops; local, an uncommitted file that rollback deletes.
+   */
+  const writeNewNote = async ({ notebookId, path, title, draft }: { notebookId: string; path: string; title: string; draft: NewNoteDraft; }): Promise<BoardNoteReceipt> => {
     const { title: _title, ...untitled } = draft.metadata;
     const metadata = withNoteStatus(untitled, draft.status);
     if (remote) {
-      const note = stageWorkingNote({ id: slug, path, notebookId, title, content: draft.content, metadata, status: draft.status, tags: Array.isArray(metadata.tags) ? metadata.tags.map(String) : [], revision: revisionFor(notebookId) }, null);
+      const id = String(metadata.id);
+      const note = stageWorkingNote({ id, path, notebookId, title, content: draft.content, metadata, status: draft.status, tags: Array.isArray(metadata.tags) ? metadata.tags.map(String) : [], revision: revisionFor(notebookId) }, null);
       return { note, rollback: async () => updateDraft(notebookId, path, null) };
     }
     const { note } = await saveNote({ path, notebookId, createOnly: true, content: draft.content, metadata, noCommit: true });
@@ -80,6 +82,19 @@ export function useBoardNoteCreation({ config, folders, foldersLoading, remote, 
         refreshStatus();
       },
     };
+  };
+  const createBoardNote = async ({ notebookId, folder = '', tag }: { notebookId: string; folder?: string; tag?: string; }): Promise<BoardNoteReceipt> => {
+    const notebook = notebookFor(notebookId);
+    const relative = folder.trim().replace(/^\/+|\/+$/g, '');
+    if (relative && foldersLoading) throw new Error(t('createNote.foldersLoading'));
+    if (relative && !folders.some(item => item.notebookId === notebookId && item.path === relative)) throw new Error(t('createNote.invalidFolder'));
+    const directory = [notebook.root.replace(/\/$/, ''), relative].filter(Boolean).join('/');
+    const path = await freePath(notebookId, untitledCandidates(directory, '.md'));
+    if (!path) throw new Error(t('createNote.tooManyUntitled'));
+    const slug = path.slice(path.lastIndexOf('/') + 1, -'.md'.length);
+    const title = t('createNote.untitled');
+    const draft = buildNewNoteDraft({ slug, title, tags: tag ? [tag] : [], status: firstStatus(notebookId), body: t('createNote.body') });
+    return writeNewNote({ notebookId, path, title, draft });
   };
   return { createBoardNote, newNotesLive };
 }
