@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { X } from 'lucide-react';
 import type { CompilationRow } from '@mygitnotes/core/compilation';
 import { type CompilationSuggestion, filingPlan, suggestCompilations } from '@mygitnotes/core/compilation-filing';
 import type { NoteRef } from '@mygitnotes/core/note-query';
@@ -13,6 +12,7 @@ import { useCompilations } from '../lib/use-compilation.js';
 import { useNoteGraph, useNoteLookup } from '../lib/use-note-queries.js';
 import { Button } from './Button.js';
 import { CompilationPicker, type PickerEntry } from './CompilationPicker.js';
+import { CornerNotice } from './CornerNotice.js';
 import { WorkspaceDialog } from './WorkspaceDialog.js';
 
 /** Where filed notes went, for the notice: the compilation, how many notes it took and how many it held already. */
@@ -169,15 +169,5 @@ function FilingStep({ row, notebooks, options, after, onAfter }: { row: Compilat
 /** The notice after filing: 「已放進「X」」, how many notes it held already, and 打開, which opens the compilation on the 合輯 page. */
 export function FilingNotice({ result, onOpen, onDismiss }: { result: FilingResult; onOpen: () => void; onDismiss: () => void; }) {
   const { t } = useTranslation();
-  return (
-    <div className='fixed top-20 right-6 z-50'>
-      <div role='status' className='ui-glass text-fg px-4 py-3 rounded-xl shadow-xl border border-line/80 flex items-center gap-3 text-xs'>
-        <span>{t('filing.filed', { title: result.title })}{result.skipped > 0 && ` · ${t('filing.skipped', { count: String(result.skipped) })}`}</span>
-        <Button size='small' onClick={onOpen}>{t('filing.open')}</Button>
-        <button type='button' aria-label={t('common.close')} onClick={onDismiss} className='text-muted hover:text-fg p-1 rounded hover:bg-fg/10 transition'>
-          <X className='w-3.5 h-3.5' />
-        </button>
-      </div>
-    </div>
-  );
+  return <CornerNotice onOpen={onOpen} onDismiss={onDismiss}>{t('filing.filed', { title: result.title })}{result.skipped > 0 && ` · ${t('filing.skipped', { count: String(result.skipped) })}`}</CornerNotice>;
 }

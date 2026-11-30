@@ -1,4 +1,4 @@
-import { FilePlus, X } from 'lucide-react';
+import { FilePlus } from 'lucide-react';
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { COMPILATION_MAX_ITEMS, type CompilationRow, contentItems } from '@mygitnotes/core/compilation';
 import { suggestCompilations } from '@mygitnotes/core/compilation-filing';
@@ -12,6 +12,7 @@ import type { NotebookConfig } from '../lib/types.js';
 import { useCompilations } from '../lib/use-compilation.js';
 import { Button } from './Button.js';
 import { CardComposer, type CardComposerControls } from './CardComposer.js';
+import { CornerNotice } from './CornerNotice.js';
 import { PhoneSheet } from './PhoneSheet.js';
 import { CompilationPicker, type PickerEntry } from './CompilationPicker.js';
 
@@ -187,30 +188,11 @@ function QuickCardForm({ notebooks, notebookId: initialNotebook, first, canWrite
 export function QuickCardNotice({ result, drafts, onOpen, onDismiss }: { result: QuickCardResult; drafts?: number; onOpen: () => void; onDismiss: () => void; }) {
   const { t } = useTranslation();
   const where = result.compilation ? t('quickCard.savedInto', { folder: result.folder, title: result.compilation.title }) : t('card.saved', { folder: result.folder });
-  return (
-    <div className='fixed top-20 right-6 z-50'>
-      <div role='status' className='ui-glass text-fg px-4 py-3 rounded-xl shadow-xl border border-line/80 flex items-center gap-3 text-xs'>
-        <span>{where}{drafts ? ` · ${t('quickCard.drafts', { count: String(drafts) })}` : ''}</span>
-        <Button size='small' onClick={onOpen}>{t('filing.open')}</Button>
-        <button type='button' aria-label={t('common.close')} onClick={onDismiss} className='text-muted hover:text-fg p-1 rounded hover:bg-fg/10 transition'>
-          <X className='w-3.5 h-3.5' />
-        </button>
-      </div>
-    </div>
-  );
+  return <CornerNotice onOpen={onOpen} onDismiss={onDismiss}>{where}{drafts ? ` · ${t('quickCard.drafts', { count: String(drafts) })}` : ''}</CornerNotice>;
 }
 
 /** What a capture address (the home screen shortcut, a share) opened in a read-only workspace shows instead of the sheet. */
 export function QuickCardReadOnly({ onDismiss }: { onDismiss: () => void; }) {
   const { t } = useTranslation();
-  return (
-    <div className='fixed top-20 right-6 z-50'>
-      <div role='status' className='ui-glass text-fg px-4 py-3 rounded-xl shadow-xl border border-line/80 flex items-center gap-3 text-xs'>
-        <span>{t('quickCard.readOnly')}</span>
-        <button type='button' aria-label={t('common.close')} onClick={onDismiss} className='text-muted hover:text-fg p-1 rounded hover:bg-fg/10 transition'>
-          <X className='w-3.5 h-3.5' />
-        </button>
-      </div>
-    </div>
-  );
+  return <CornerNotice onDismiss={onDismiss}>{t('quickCard.readOnly')}</CornerNotice>;
 }
