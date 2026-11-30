@@ -153,7 +153,7 @@ export function CompilationLane({ row, nesting, disabled, study, facets, noteboo
         </div>
       </div>
       {drawer && <BookDrawer kind='list' container={drawer} title={row.name} count={count} controls={listControls(() => setDrawer(null))} entries={listEntries(items, content.notes, content.assets)} active={null} hasMore={laneNotes.hasMore} loadingMore={laneNotes.loadingMore} onLoadMore={laneNotes.loadMore} onJump={reveal} onClose={closeDrawer} />}
-      {column && <DisplayContents row={row} items={items} notes={content.notes} assets={content.assets} notebooks={content.notebooks} loading={laneNotes.loading} hasMore={laneNotes.hasMore} loadingMore={laneNotes.loadingMore} onLoadMore={laneNotes.loadMore} controls={listControls()} movable={editable && !dragDisabled} onReveal={item => reveal(item.id)} onOpen={onOpen} />}
+      {column && <DisplayContents row={row} items={items} notes={content.notes} assets={content.assets} notebooks={content.notebooks} loading={laneNotes.loading} hasMore={laneNotes.hasMore} loadingMore={laneNotes.loadingMore} onLoadMore={laneNotes.loadMore} controls={listControls()} movable={editable && !dragDisabled} onReveal={item => reveal(item.id)} onOpen={onOpen} onRemove={editable ? onRemove : undefined} />}
     </section>
   );
 }

@@ -47,7 +47,7 @@ type BoardHeader = Omit<CompilationHeaderProps, 'row' | 'count' | 'scrollButton'
  * arrival at an address that names it). On the 白板 page (`drawer`) an editable board has the 筆記庫 drawer on its
  * left, folded while a side panel is open (`drawer.panel` names its note); `cardNote` gives it the 卡片 tool.
  */
-export function CompilationBoard({ row, nesting, notebooks, assets, assetsLoading = false, dragDisabled = false, folders = [], onOpen, onChange, facets, reveal, drawer, cardNote, onStudyChange, onSort, onEditOrder, onEditFilter, onArrange, onAdd, onCreateInSource, menu, ...header }: Omit<CompilationContentProps, 'notes'> & BoardHeader & { row: CompilationRow; assetsLoading?: boolean; /** The contents column cannot reorder now (a folder source's assets are still read). */ dragDisabled?: boolean; facets?: Record<string, NotebookFacets>; folders?: FolderItem[]; onChange?: (row: CompilationRow) => void; reveal?: { card: string; key: string; }; drawer?: { panel?: string; }; cardNote?: BoardCardNote; }) {
+export function CompilationBoard({ row, nesting, notebooks, assets, assetsLoading = false, dragDisabled = false, folders = [], onOpen, onChange, onRemove, facets, reveal, drawer, cardNote, onStudyChange, onSort, onEditOrder, onEditFilter, onArrange, onAdd, onCreateInSource, menu, ...header }: Omit<CompilationContentProps, 'notes'> & BoardHeader & { row: CompilationRow; assetsLoading?: boolean; /** The contents column cannot reorder now (a folder source's assets are still read). */ dragDisabled?: boolean; /** Removes an item or a chapter heading from a custom board, from its row in the contents column. */ onRemove?: (id: string) => void; facets?: Record<string, NotebookFacets>; folders?: FolderItem[]; onChange?: (row: CompilationRow) => void; reveal?: { card: string; key: string; }; drawer?: { panel?: string; }; cardNote?: BoardCardNote; }) {
   const { t } = useTranslation();
   const phone = usePhone();
   // A board places every member, so it reads them all, with the body each card's first lines come from. The status
@@ -135,6 +135,8 @@ export function CompilationBoard({ row, nesting, notebooks, assets, assetsLoadin
     if (kind === 'card') setSelection(new Set([`card:${key}` as const]));
   };
   const column = useContentsColumn();
+  // What the contents column may change: the order and the items of a board that can be written now, on a page wider than a phone.
+  const columnWrites = !header.readOnly && !header.disabled && !adding.holding && !phone;
   const listControls = (onAction?: () => void) => <CompilationListControls row={row} disabled={header.disabled || adding.holding} readOnly={header.readOnly || phone} notebooks={notebooks} facets={facets} board onAction={onAction} onStudyChange={onStudyChange} onSort={onSort} onEditOrder={onEditOrder} onEditFilter={onEditFilter} onArrange={onArrange} onAdd={onAdd} onCreateInSource={onCreateInSource} />;
   // In the 合輯 page's contents column a row centres its item's card, or its chapter's section.
   const columnReveal = (item: CompilationItem) => {
@@ -168,7 +170,7 @@ export function CompilationBoard({ row, nesting, notebooks, assets, assetsLoadin
         </div>
       )}
       {list && <BookDrawer kind='list' container={list} title={row.name} count={board.cards.length} controls={listControls(() => setList(null))} entries={entries} active={null} hasMore={false} loadingMore={false} onLoadMore={() => {}} addRow={false} onJump={jump} onClose={closeList} />}
-      {column && <DisplayContents row={row} items={compilationRowItems(unfiltered, notes, assets, notebooks, folders)} notes={notes} assets={assets} notebooks={notebooks} loading={lane.loading} hasMore={false} loadingMore={false} onLoadMore={() => {}} controls={listControls()} movable={!header.readOnly && !header.disabled && !adding.holding && !phone && !dragDisabled} onReveal={columnReveal} onOpen={onOpen} />}
+      {column && <DisplayContents row={row} items={compilationRowItems(unfiltered, notes, assets, notebooks, folders)} notes={notes} assets={assets} notebooks={notebooks} loading={lane.loading} hasMore={false} loadingMore={false} onLoadMore={() => {}} controls={listControls()} movable={columnWrites && !dragDisabled} onReveal={columnReveal} onOpen={onOpen} onRemove={columnWrites ? onRemove : undefined} />}
     </section>
   );
   if (!drawer || !editable) return section;

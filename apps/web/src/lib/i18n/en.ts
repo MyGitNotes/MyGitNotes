@@ -926,6 +926,7 @@ export const en = {
   'compilation.movedBefore': '{title} moved before {target}',
   'compilation.movedAfter': '{title} moved after {target}',
   'compilation.removeChapter': 'Remove chapter heading (items stay)',
+  'compilation.removeItem': 'Remove from compilation',
   'compilation.arrange': 'Arrange contents',
   'compilation.arrangeHint': 'Starts from the current contents. Drag a row by its handle, or focus the handle and use Space and the arrow keys. A chapter holds the items after its heading, up to the next one.',
   'compilation.addChapter': 'Add chapter',

@@ -235,6 +235,37 @@ describe('the contents column is the book contents in every display', () => {
   });
 });
 
+describe("a row's 從合輯移除 in the contents column", () => {
+  const ids = () => written().items!.map(entry => entry.id);
+
+  it.each([['book', 'book'], ['卡片盒', 'small'], ['board', 'board']] as const)('removes an item from a custom compilation in the %s display, the note kept', async (_, view) => {
+    openPage(compilationsRoute(notebookId, READING), { files: [{ ...book, view }] });
+    await row('Note B');
+    fireEvent.click(within(await column()).getByRole('button', { name: 'Remove from compilation: Note A' }));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(ids()).toEqual(['heading', 'b']);
+    await waitFor(() => expect(within(screen.getByRole('complementary', { name: 'Contents of the compilation' })).queryByRole('button', { name: 'Note A' })).toBeNull());
+  });
+
+  it("removes a chapter's heading alone, its items kept", async () => {
+    openPage(compilationsRoute(notebookId, READING), { files: [{ ...book, view: 'small' }] });
+    await row('Note B');
+    fireEvent.click(within(await column()).getByRole('button', { name: 'Remove chapter heading (items stay): Chapter' }));
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(ids()).toEqual(['a', 'b']);
+  });
+
+  it('is not offered for a read-only or a dynamic compilation', async () => {
+    openPage(compilationsRoute(notebookId, READING), { readOnly: true });
+    await row('Note B');
+    expect(within(await column()).queryByRole('button', { name: /Remove/ })).toBeNull();
+    cleanup();
+    openPage(compilationsRoute(notebookId, READING), { files: [tagged] });
+    await row('Note B');
+    expect(within(await column()).queryByRole('button', { name: /Remove/ })).toBeNull();
+  });
+});
+
 describe('a row of the contents column goes to its item in the display', () => {
   it('scrolls the book to its book section', async () => {
     const scrollTo = vi.fn();

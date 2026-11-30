@@ -15,7 +15,7 @@ import { BookAgentContext, useSlotShown } from '../lib/pi-agent/book-target.js';
 import { useContentsColumn } from '../lib/contents-column.js';
 import { useCompilationEditingContext, useHeldNotes, useHeldOrder } from '../lib/compilation-editing.js';
 import { compilationRowItems, studyRowItems } from '../lib/compilation-content.js';
-import { contentsDragItems } from '../lib/book-contents.js';
+import { contentsDragItems, contentsRemovable } from '../lib/book-contents.js';
 import { useLaneNotes } from '../lib/compilation-queries.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { useScrollSpy } from '../lib/scroll-spy.js';
@@ -49,7 +49,7 @@ const headings = (root: HTMLElement | null, anchor: string) => [...(root?.queryS
  * full Markdown and edit in place; assets show a preview, YouTube the player and folders their notes as
  * sub-sections. The body scrolls inside the compilation and the contents follow it.
  */
-export function CompilationBook({ row, nesting, notebooks, assets, folders = [], onOpen, study, facets, dragDisabled, focusPane, onStudyChange, onSort, onEditOrder, onEditFilter, onArrange, onAdd, onCreateInSource, ...header }: Omit<CompilationContentProps, 'notes'> & BookHeader & { row: CompilationRow; study: StudyController; dragDisabled?: boolean; facets?: Record<string, NotebookFacets>; /** Names and orders the chapters of a dynamic compilation grouped by folder. */ folders?: FolderItem[]; /** The book fills a Focus pane, the active one when `active`: its contents open as a drawer from 目錄, never in the Notes page's list column. */ focusPane?: { active: boolean; }; }) {
+export function CompilationBook({ row, nesting, notebooks, assets, folders = [], onOpen, study, facets, dragDisabled, focusPane, onStudyChange, onSort, onEditOrder, onEditFilter, onArrange, onAdd, onCreateInSource, onRemove, ...header }: Omit<CompilationContentProps, 'notes'> & BookHeader & { row: CompilationRow; /** Removes an item or a chapter heading from a writable custom compilation, from its row in the 合輯 page's contents column. */ onRemove?: (id: string) => void; study: StudyController; dragDisabled?: boolean; facets?: Record<string, NotebookFacets>; /** Names and orders the chapters of a dynamic compilation grouped by folder. */ folders?: FolderItem[]; /** The book fills a Focus pane, the active one when `active`: its contents open as a drawer from 目錄, never in the Notes page's list column. */ focusPane?: { active: boolean; }; }) {
   const { t } = useTranslation();
   // In a Focus pane the book takes the pane's whole width and opens its contents as a drawer, so its width stays when its pane becomes the
   // active one; on the 合輯 page its contents are the page's contents column; elsewhere (a phone) they stand beside it until it is too
@@ -370,6 +370,8 @@ export function CompilationBook({ row, nesting, notebooks, assets, folders = [],
           row={row}
           notebooks={notebooks}
           controls={controls()}
+          removable={contentsRemovable(row, chapters, writable && !header.disabled && Boolean(onRemove))}
+          onRemove={onRemove}
           onJump={anchor => {
             const folder = itemChapters.find(chapter => chapter.anchor === anchor && chapter.kind === 'folder');
             if (folder) onOpen(folder.item);

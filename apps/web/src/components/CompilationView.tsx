@@ -320,6 +320,13 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
       onArrange: current.kind === 'custom' && writable ? () => setDialog('arrange') : undefined,
       onRename: rename(current),
       onCreateNote: actions.createNote,
+      // An item or a chapter heading leaves a custom compilation (a heading alone, its items staying); a section that edits it is saved first.
+      onRemove: (id: string) => {
+        if (current.kind !== 'custom') return;
+        const next = { ...current, items: current.items.filter(item => item.id !== id) };
+        if (slots.editing?.slot === id || slots.focused?.slot === id) void slots.finish().then(saved => saved && change(next));
+        else change(next);
+      },
     };
     // A `focus` arrangement reads as a book until the Notes page shows a compilation's own Focus.
     if (shown === 'book') return host.withPanel(<CompilationBook {...common} focusPane={frame === 'pane' ? { active } : undefined} />, current);
@@ -333,21 +340,10 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
       const context = current.kind === 'custom' ? { notebookId: current.notebookId, folder: '' } : createLaneNoteContext(current, notebooks);
       const cardNote: BoardCardNote | undefined = actions.createBoardNote && context ? { create: () => actions.createBoardNote!({ ...context, notebookId: context.notebookId ?? current.notebookId }), live: actions.newNotesLive?.(context.notebookId ?? current.notebookId) ?? false, open: host.openCreated((note: NoteListItem) => onOpenNote(note)), hold: compilation.hold } : undefined;
       const edit = drawn === current ? change : (next: CompilationRow) => change({ ...next, view: current.view });
-      const board = <CompilationBoard row={drawn} nesting={level} notebooks={notebooks} assets={assets} assetsLoading={assetsLoading} dragDisabled={Boolean(dragDisabled)} folders={folders} onOpen={host.openCard(open)} disabled={disabled} readOnly={common.readOnly} facets={common.facets} menu={common.menu} trailing={common.trailing} onView={common.onView} onAdd={common.onAdd} onEditOrder={common.onEditOrder} onEditFilter={common.onEditFilter} onArrange={common.onArrange} onRename={common.onRename} onCreateInSource={createInSource} onChange={writable ? edit : undefined} reveal={host.reveal} drawer={host.page ? host.panelNote ? { panel: host.panelNote } : {} : undefined} cardNote={cardNote} />;
+      const board = <CompilationBoard row={drawn} nesting={level} notebooks={notebooks} assets={assets} assetsLoading={assetsLoading} dragDisabled={Boolean(dragDisabled)} folders={folders} onOpen={host.openCard(open)} disabled={disabled} readOnly={common.readOnly} facets={common.facets} menu={common.menu} trailing={common.trailing} onView={common.onView} onAdd={common.onAdd} onEditOrder={common.onEditOrder} onEditFilter={common.onEditFilter} onArrange={common.onArrange} onRename={common.onRename} onCreateInSource={createInSource} onChange={writable ? edit : undefined} reveal={host.reveal} drawer={host.page ? host.panelNote ? { panel: host.panelNote } : {} : undefined} cardNote={cardNote} onRemove={common.onRemove} />;
       return host.withPanel(board, current);
     }
-    const lane = (
-      <CompilationLane
-        {...common}
-        onRemove={id => {
-          if (current.kind !== 'custom') return;
-          const next = { ...current, items: current.items.filter(item => item.id !== id) };
-          if (slots.editing?.slot === id || slots.focused?.slot === id) void slots.finish().then(saved => saved && change(next));
-          else change(next);
-        }}
-      />
-    );
-    return host.withPanel(lane, current);
+    return host.withPanel(<CompilationLane {...common} />, current);
   };
 
   return (

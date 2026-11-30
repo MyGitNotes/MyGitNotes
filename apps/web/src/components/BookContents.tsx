@@ -2,7 +2,7 @@ import { Tooltip } from './Tooltip.js';
 import { type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, X } from 'lucide-react';
 import type { BookEntry } from '../lib/book-chapters.js';
 import type { ContentsDragItem } from '../lib/book-contents.js';
 import { moveShortcuts, moveStep, moveTarget, useCompilationMove, useKeptFocus } from '../lib/compilation-move.js';
@@ -24,6 +24,9 @@ export interface BookContentsProps {
   addRow?: boolean;
   /** The 「＋ 新增一節」 row titles a chapter added at the end itself, where no book body beside the list does. */
   chapterTitle?: boolean;
+  /** The rows that may leave the compilation, by anchor, naming the item each removes; `onRemove` removes it. */
+  removable?: ReadonlyMap<string, string>;
+  onRemove?: (id: string) => void;
 }
 
 /** A movable row and the plain rows it carries: a folder's note sections move with their folder. */
@@ -47,7 +50,7 @@ function contentsGroups(entries: readonly BookEntry[], dragItems: ReadonlyMap<st
  * The contents keep the entry in view visible. Each entry jumps to its section; an orderable entry is dragged by its
  * whole row once the pointer moves (a long press on touch), or moved one place with Alt+Up/Down.
  */
-export function BookContents({ entries, dragItems, active, hasMore, loadingMore, onLoadMore, onJump, addRow = true, chapterTitle = false }: BookContentsProps) {
+export function BookContents({ entries, dragItems, active, hasMore, loadingMore, onLoadMore, onJump, addRow = true, chapterTitle = false, removable, onRemove }: BookContentsProps) {
   const { t } = useTranslation();
   const nav = useRef<HTMLElement>(null);
   const move = useCompilationMove();
@@ -75,14 +78,28 @@ export function BookContents({ entries, dragItems, active, hasMore, loadingMore,
     keep(event.currentTarget);
     move({ id: item.id, target: target.id, title: titles.get(item.id) ?? item.id, targetTitle: titles.get(target.id) ?? target.id, after: step > 0 });
   };
-  const jump = (entry: BookEntry, item?: ContentsDragItem) => (
-    <Tooltip label={entry.title}>
-      <button type='button' className='compilation-book-jump' aria-current={entry.anchor === active ? 'location' : undefined} aria-keyshortcuts={item && move ? moveShortcuts('vertical') : undefined} onClick={() => onJump(entry.anchor)} onKeyDown={item ? event => moveByKey(event, item) : undefined}>
-        <span>{entry.title}</span>
-        {entry.missing && <AlertCircle size={13} role='img' aria-label={t('screen.missing')} />}
-      </button>
-    </Tooltip>
-  );
+  const jump = (entry: BookEntry, item?: ContentsDragItem) => {
+    const removed = onRemove && removable?.get(entry.anchor);
+    // A heading leaves alone, its items staying in the chapter before; an item leaves the compilation, its note staying where it is.
+    const removeLabel = `${t(entry.heading ? 'compilation.removeChapter' : 'compilation.removeItem')}: ${entry.title}`;
+    return (
+      <>
+        <Tooltip label={entry.title}>
+          <button type='button' className='compilation-book-jump' aria-current={entry.anchor === active ? 'location' : undefined} aria-keyshortcuts={item && move ? moveShortcuts('vertical') : undefined} onClick={() => onJump(entry.anchor)} onKeyDown={item ? event => moveByKey(event, item) : undefined}>
+            <span>{entry.title}</span>
+            {entry.missing && <AlertCircle size={13} role='img' aria-label={t('screen.missing')} />}
+          </button>
+        </Tooltip>
+        {removed && (
+          <Tooltip label={removeLabel}>
+            <button type='button' className='ui-icon-button compilation-book-remove' aria-label={removeLabel} onClick={() => onRemove(removed)}>
+              <X size={14} aria-hidden='true' />
+            </button>
+          </Tooltip>
+        )}
+      </>
+    );
+  };
   return (
     <nav ref={nav} className='compilation-book-contents' aria-label={t('book.contents')}>
       <SortableContext items={order.map(item => item.id)} strategy={verticalListSortingStrategy}>

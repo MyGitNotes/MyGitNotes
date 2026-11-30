@@ -19,3 +19,12 @@ export function contentsDragItems(row: CompilationRow, items: readonly Compilati
   const chapterOf = dragChapters(items, grouped);
   return new Map(allChapters(chapters).flatMap(({ id, anchor, kind }) => (grouped && kind === 'heading') || editing === anchor || editing?.startsWith(`${anchor}/`) ? [] : [[anchor, { id, chapterId: chapterOf.get(id) }] as const]));
 }
+
+/**
+ * The rows of the contents a reader may remove from a writable custom compilation (`writable`), by anchor: every item and chapter heading
+ * the file lists (a heading goes alone, its items stay), not a folder's notes. None under a status filter, which shows only some items.
+ */
+export function contentsRemovable(row: CompilationRow, chapters: readonly BookChapter[], writable: boolean): ReadonlyMap<string, string> | undefined {
+  if (!writable || row.kind !== 'custom' || row.study?.status) return undefined;
+  return new Map(allChapters(chapters).map(chapter => [chapter.anchor, chapter.id] as const));
+}
