@@ -1498,6 +1498,8 @@ export const zhTW: Record<TranslationKey, string> = {
   'createNote.untitled': '未命名',
   'createNote.body': '在這裡寫下筆記。',
   'createNote.tooManyUntitled': '這裡已經有 20 篇未命名筆記，請先替其中幾篇重新命名。',
+  'card.invalidFolder': '新卡片的資料夾要在它的筆記本裡。',
+  'card.namesTaken': '這一秒寫了太多張卡片，請稍後再存一次。',
   'createNote.template': '範本',
   'createNote.noTemplate': '不使用範本',
   'createNote.initialStatus': '初始狀態',

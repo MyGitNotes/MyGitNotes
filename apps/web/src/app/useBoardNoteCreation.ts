@@ -4,6 +4,7 @@ import { withNoteStatus } from '@mygitnotes/core/note-status';
 import { deleteNote, fetchGitStatus, saveNote } from '../lib/api.js';
 import type { BoardNoteReceipt } from '../lib/compilation-actions.js';
 import type { I18nContextValue } from '../lib/i18n/index.js';
+import { cardCandidates, cardDirectory, cardStem, cardTitle } from '../lib/new-card.js';
 import { buildNewNoteDraft, type NewNoteDraft } from '../lib/new-note.js';
 import type { FolderItem, GitStatus, NotebookConfig, NoteItem } from '../lib/types.js';
 import { noteLookupOptions, type NoteQueryScope } from '../lib/use-note-queries.js';
@@ -38,6 +39,7 @@ interface Params {
  * its own new browser draft (the note was never in Git), a local one deletes the uncommitted file and says when it
  * could not. The receipt comes back once the note is written, whatever the page did meanwhile. `newNotesLive` says
  * where new notes start as pending live notes, which have no Git path a board item could name: the tool is off there.
+ * `createCard` writes a card the same way, under a timestamp name.
  */
 export function useBoardNoteCreation({ config, folders, foldersLoading, remote, canWriteNotebook, repositoryFor, readDraft, updateDraft, queryClient, queryScope, stageWorkingNote, revisionFor, invalidateNotes, setGitStatus, facets, t }: Params) {
   const refreshStatus = () => void fetchGitStatus().then(answer => setGitStatus(answer.status)).catch(() => {});
@@ -96,5 +98,25 @@ export function useBoardNoteCreation({ config, folders, foldersLoading, remote, 
     const draft = buildNewNoteDraft({ slug, title, tags: tag ? [tag] : [], status: firstStatus(notebookId), body: t('createNote.body') });
     return writeNewNote({ notebookId, path, title, draft });
   };
-  return { createBoardNote, newNotesLive };
+  /**
+   * A card (卡片盒筆記法): a note named by this second in local time (`-2` … when that second is taken, never the
+   * untitled names, so a burst of capture has no cap), its title as heading (`cardTitle`: the title typed, else the
+   * body's first line, else the untitled word), the body, the tags given and the notebook's initial status. It goes to
+   * `folder` (a repository path inside the notebook: a box's own folder, which need not exist yet) or the notebook's
+   * inbox folder. Not opened; the receipt is the board note's. Refused where new notes start live, since a pending
+   * live note has no path a compilation item could name.
+   */
+  const createCard = async ({ notebookId, folder, tags = [], title, body }: { notebookId: string; folder?: string; tags?: string[]; title: string; body: string; }): Promise<BoardNoteReceipt> => {
+    const notebook = notebookFor(notebookId);
+    const directory = cardDirectory(notebook, folder);
+    if (directory === undefined) throw new Error(t('card.invalidFolder'));
+    const path = await freePath(notebookId, cardCandidates(directory, cardStem(new Date())));
+    if (!path) throw new Error(t('card.namesTaken'));
+    const slug = path.slice(path.lastIndexOf('/') + 1, -'.md'.length);
+    const heading = cardTitle(title, body, t('createNote.untitled'));
+    const text = body.replace(/^(?:[ \t]*\n)+/, '').trimEnd();
+    const draft = buildNewNoteDraft({ slug, title: heading, tags: [...new Set(tags.map(tag => tag.trim()).filter(Boolean))], status: firstStatus(notebookId), body: text });
+    return writeNewNote({ notebookId, path, title: heading, draft: { ...draft, content: draft.content.replace(/\n+$/, '\n') } });
+  };
+  return { createBoardNote, createCard, newNotesLive };
 }

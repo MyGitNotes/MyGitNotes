@@ -1497,6 +1497,8 @@ export const en = {
   'createNote.untitled': 'Untitled',
   'createNote.body': 'Write your note here.',
   'createNote.tooManyUntitled': 'Twenty untitled notes already exist here. Rename some of them first.',
+  'card.invalidFolder': 'A new card’s folder must be inside its notebook.',
+  'card.namesTaken': 'Too many cards were written in this second. Save again in a moment.',
   'createNote.template': 'Template',
   'createNote.noTemplate': 'No template',
   'createNote.initialStatus': 'Initial Status',
