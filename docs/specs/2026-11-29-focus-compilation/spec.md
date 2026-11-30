@@ -1,9 +1,10 @@
-Status: approved (two pages; the owner answered open questions 1–5 on 2026-11-30)
+Status: approved (two pages; the owner answered open questions 1–5 on 2026-11-30); release E's features approved 2026-11-30, its open questions E1–E3 waiting
 Proposed at: 2026-11-29
 Approved at: 2026-11-29
 Revised at: 2026-11-30
 Implemented: slices 1–5 and 13 (0.52.0, 0.53.0)
 Design: three decision rounds with the owner on 2026-11-29 (`/tmp/design-focus-compilation/design.md`, `design2.md`, and a third round answered in conversation); the code map of base `38ce4091` (0.50.0); for the revision, the owner's report and choices of 2026-11-30 and the code at `304d0a3a` (0.55.1).
+Release E: the owner's 卡片盒筆記法 decisions of 2026-11-30 (decisions 12–18) on the research `/tmp/zettel/proposal.md`; files and symbols checked at `feat/cp-page` `fe81109d` (slices 17 and 18).
 Approved from: the owner's statements under [Owner decisions](#owner-decisions). Round 2's "pages are views" model is superseded by round 3; round 3's "the Notes page is the one place that displays compilations" is superseded by decision 9 (two pages).
 
 # Focus and compilations: one model, two pages
@@ -31,6 +32,10 @@ The Focus display is still the reference for every other display: the book, lane
 - **Note panel (筆記欄)**: the panel at the right of the 合輯 page's display that shows one note in the Focus pane's editor: today's 白板筆記欄, now also for the lane.
 - **轉換 (convert)**: the action that changes a compilation between Focus and another display, and so moves it between the two pages. Not to be confused with 轉換舊的具名 Focus, the one-time conversion of `.github-notes-focus.yaml`.
 - A *section* is still a board's 區塊 (whiteboard spec); a book's 節 is written *book section*.
+- **卡片盒 (Cards)**: the interface name of the lane display since `dc281cce` (decision 14). This spec's 河道 is the same display; the code keeps `lane`, `show=lane` and `arrangement: lane`. *A compilation shown as 卡片盒* is what release E calls a box.
+- **Card (卡片)**: a note made by 新增卡片, 快速卡片 or 接續這張卡 (release E). It is an ordinary note; only its name and folder differ ([Where a card is written](#where-a-card-is-written)). Not to be confused with a board's card (CONTEXT 卡片（白板）).
+- **Inbox folder (收件匣資料夾)**: the folder of a notebook where cards go when nothing else names one.
+- **放進合輯 (file)**: adding a note to a compilation. Filing never moves a note's file into a custom compilation; it adds an item (decision 12).
 
 ## Owner decisions
 
@@ -47,6 +52,16 @@ Verbatim, in order; a later statement wins where they differ.
 9. 2026-11-30, after opening the book 類屬立基與同一性 in a Focus pane on 0.55.1: the list column showed 「類屬立基與同一性 › 目錄」 and folder clicks in the left tree never brought the folder's notes back. 「所以我之前才說要把合輯和筆記分開兩頁放，因為我預期行為就有差異」. His choice: 「分開：合輯有自己的一頁」: a 合輯 top page, left the compilation's contents or list, right its display (書本、河道、白板、Focus); the Notes page is folders, filters and Focus, and a folder pick always shows notes.
 10. 2026-11-30: a compilation tab in a Focus pane counts as a nested level: its compilation items are not expanded.
 11. 2026-11-30: 「這會讓 focus 和其他種類的合輯的格式交換需要「轉換」按鈕，因為他會消失在現有清單上」.
+
+Decisions 12–18 answer 「也看看卡片盒筆記法，我們有沒有什麼可以方便人家使用的地方，譬如快速新增卡片、放到正確卡片盒等等」 (2026-11-30), as recorded at the end of `/tmp/zettel/proposal.md`:
+
+12. One archive. Each box is a custom compilation acting as a structure note. Filing adds an item, optionally after a chosen card; it moves no file.
+13. Quick cards go to the inbox folder by default; a box may name its own folder.
+14. The display keeps the name 卡片盒 (English "Cards").
+15. The phone ＋ opens the quick card sheet, with the box picker; a long-press makes a full new note.
+16. Build first: the filing dialog, box suggestions, adding a card in the open box, the quick card on desktop and phone, the 「整理收件匣」 skill, 接續這張卡, backlinks with unlinked mentions, timestamp card names.
+17. Focus and 卡片盒 do not conflict: no second mode, no separate page. Focus is the desk (the working set, which follows its tabs, on the Notes page); 卡片盒 is the box (kept and ordered, on the 合輯 page). The flow: quick card → inbox → open in Focus → 放進合輯 or 接續 → seen in the box; a box's card opens in the note panel, and 開進 Focus reworks it; 轉換 turns a desk into a box. The way in is the 合輯 page's filter 「卡片盒」; the quick card is global.
+18. The filing action is 「放進合輯」 and lists every custom compilation, those shown as 卡片盒 first and marked. Dynamic ones: a tag compilation adds the tag, a folder compilation moves the note within its notebook, a general-filter compilation refuses with the reason.
 
 ## What ships today (0.55.1, `304d0a3a`)
 
@@ -78,6 +93,7 @@ Not shipped: named Focuses as compilation files, the conversion of `.github-note
 - The Notes page never shows a compilation's list in its list column. A compilation shows there only as a tab in a Focus pane, framed as a pane, at nesting level 1.
 - The 合輯 page never shows Focus. Its display Select offers 書本, 白板 and the three lane sizes, as today.
 - A named Focus's note items follow its tabs: opening a note into it adds the note as its last item with an `{ item }` tab; closing the last tab of a note item removes the item, as closing a tab of a named Focus does today ([open question 3](#open-questions)). Its other items (headings, folders, assets, YouTube) are kept untouched and come back when it is converted to a compilation. A dynamic compilation is never a named Focus.
+- **Focus and 卡片盒** (decision 17) are the desk and the box of one model, not two modes. Focus holds what a person works on now and follows its tabs; a compilation shown as 卡片盒 keeps cards in order. A card moves between them by actions that already exist or release E adds: 快速卡片 writes it to the inbox folder, it opens in Focus, 放進合輯 or 接續這張卡 puts it in a box, the box's note panel shows it, 開進 Focus brings it back to the desk, and 轉換 turns a named Focus into a box. The boxes are the 合輯 page's 「卡片盒」 filter (`show=lane`); 快速卡片 works on every page.
 
 ## What a person sees
 
@@ -165,7 +181,7 @@ The top bar's 合輯 (replacing 白板). Without an open compilation it is a lis
 └───────────────────────────────────────────┴──────────────────┘
 ```
 
-- **Phone**: the bottom bar has 筆記, 合輯, 搜尋, 設定. The list is a column of rows (title, display icon, count) with search and the display filter; a row opens the compilation full screen with its header; 目錄 opens the contents as a drawer (the book's drawer, the list drawer of 0.53.0). A board can only be looked at (whiteboard decision 3). A tap on a lane or board card opens the note screen; Back returns.
+- **Phone**: the bottom bar has 筆記, 合輯, the centre ＋, 搜尋, 設定. The ＋ stays: it is the only way to add a note on a phone. Today a tap makes a full note; from release E a tap opens 快速卡片 and a long-press makes a full note (decision 15). The list is a column of rows (title, display icon, count) with search and the display filter; a row opens the compilation full screen with its header; 目錄 opens the contents as a drawer (the book's drawer, the list drawer of 0.53.0). A board can only be looked at (whiteboard decision 3). A tap on a lane or board card opens the note screen; Back returns.
 
 ```
 ┌ phone: list ───────┐   ┌ phone: open ───────┐
@@ -175,7 +191,7 @@ The top bar's 合輯 (replacing 白板). Without an open compilation it is a lis
 │ [板] title     12     │ → │                    │
 │ [河] title     23     │   │ ‹ 上一節   下一節 ›  │
 ├────────────────────┤   ├────────────────────┤
-│ 筆記 合輯 搜尋 設定   │   │ 筆記 合輯 搜尋 設定   │
+│ 筆記 合輯 ＋ 搜尋 設定 │   │ 筆記 合輯 ＋ 搜尋 設定 │
 └────────────────────┘   └────────────────────┘
 ```
 
@@ -377,6 +393,7 @@ A compilation item is a `note` item whose path ends in `.compilation.yml`: no ne
 | 合輯 page, compilation C | `/compilations?notebook=<nb>&compilation=<repository path of C>` |
 | … in a display other than its default, for this visit | plus `display=book|board|thumbnail|small|medium` |
 | … a note in the note panel, a card centred | plus `note=<repository path>` and `card=<card key>` (the 白板 page's parameters today) |
+| The 快速卡片 sheet, from the home-screen shortcut or a share (release E) | `/capture`, plus `title=`, `text=` and `url=`; replaced by the Notes page address once the sheet opens |
 
 - The book's reading place stays device state (0.54.0), not the address.
 - History on the 合輯 page: opening a compilation (tile, ▾ menu, a nested reference or card, 在合輯頁打開, a link) pushes; ← 合輯 and ✕ push the list; the Select replaces when it sets `display=` and changes no address when it writes the file; opening a note in the note panel pushes, as on the 白板 page today. 開進 Focus pushes a Notes page entry. 轉換 replaces (above).
@@ -425,6 +442,83 @@ The lane becomes a display only (owner decision 6b):
 - No in-place editing (gone in 0.52.0), no insertion lines, no drag to reorder or between compilations. Order and chapters are edited in the contents column and the book; a card's ⋯ keeps 從合輯移除.
 - A click on a card opens its note in the note panel on the 合輯 page; in a Focus pane it opens in another pane (D9); on a phone it opens the note screen.
 
+## 卡片盒筆記法 (release E)
+
+In the slip-box method there is one archive. A card is placed after the card it continues and linked to others; topics live in structure notes. Here a structure note is a custom compilation, usually shown as 卡片盒, and 「放到正確卡片盒」 means adding the card to the right compilation after the right card (decision 12). Release E adds capture, filing, continuation and links on top of releases A–D. It adds nothing inside the 卡片盒 display: the lane stays a display only (slice 20), and every new control sits in the contents column, the note panel, the note's ⋯, the phone sheets or the palette (the Focus-first rule of `docs/CONTEXT.md`).
+
+### Where a card is written
+
+- **Name**: `<YYYYMMDDHHmmss>.md` in this device's local time, then `-2`, `-3` … when that second is taken; frontmatter `id` is the stem. The name does not follow the title. This removes the 20-untitled cap (`untitledCandidates`, 「這裡已經有 20 篇未命名筆記」) for cards, which a burst of capture would hit on the first day. 新增筆記 and the board's 卡片 tool keep their `untitled` names ([open question E3](#open-questions-release-e)).
+- **Title and body**: the composer's title line becomes the heading (`buildNewNoteDraft`); an empty title takes the body's first line, cut at 60 characters, else 未命名.
+- **Folder**: the compilation's `cards.folder` when the card is made for a compilation that names one; a folder compilation's own folder; otherwise the notebook's inbox folder `<notebook root>/inbox` ([open question E1](#open-questions-release-e)). A folder that does not exist yet is written with the card.
+- **Status and tags**: the notebook's first status (`inbox` by default), as a new note gets; a tag compilation's tag, plus the tags typed.
+- **Joining the compilation**: a custom one gets a `note` item, at the end or right after the card it continues; a tag one gets the card through its tag; a folder one through its folder. A general-filter compilation takes no new card: 「這個合輯的筆記由篩選決定，新卡片不會出現在這裡。」
+- **Where it went**: the card is uncommitted (local) or a browser draft (hosted). The notice names the folder and, when hosted, how many drafts wait for Changes, with 打開.
+- **Live repositories**: a new note there has no path until its first check-in, so it cannot be an item yet; see [open question E2](#open-questions-release-e).
+
+### `cards` (file format)
+
+A new optional top-level field of the compilation file:
+
+```yaml
+cards:
+  folder: notes/zettel/cards
+```
+
+- `cards.folder` is a repository path inside a notebook of the compilation's repository, checked as a folder source's path is; a violation makes the file invalid with the field named. Read by custom and tag compilations; a folder compilation uses its own folder; a general-filter compilation ignores it.
+- Set in the compilation's 編輯 dialog: 「新卡片放在」, a folder picker whose empty choice reads 「收件匣資料夾」.
+- Wiring as `focus` ([Writing](#writing)): `knownCompilationFields`, `serializeCompilation` (after `focus`), `compilationRow`, `CompilationRowBase`, `compilationFile`, `CompilationEditRow`, `copyCompilation` (kept), `relocateCompilation` (rewritten when its folder moves), `mergeCompilationFiles` (one value).
+- **Rollout (a file-format addition).** Every Core since the compilation file began keeps an unknown top-level field as an external field and writes it back untouched (field-only writes since 0.55.1), as it kept a `focus` block alone. An older deployment therefore never refuses or drops `cards`; it only ignores it, so a card it makes goes to the inbox folder. Release E reads and writes `cards` in the same release, with no read-first release before it. The owner confirms this at release E's community push, as for release C.
+
+### 放進合輯
+
+- **Where**: the note's ⋯ (`NoteActionsMenu`, so Focus panes, zoom and the 合輯 page's note panel alike), the phone note sheet's ⋯, and the Notes list's multi-select bar.
+- **The dialog** (the `AddToOutlineDialog` pattern): a notebook select (the notebooks of the note's repository, the note's first, since items may cross notebooks of one repository), a search field once there are more than 10 rows, and every compilation of that notebook except named Focuses (`isNamedFocus`). Compilations shown as 卡片盒 come first, marked 「卡片盒」 (decision 18); within each group, by suggestion and then by last edit. A row shows title, display icon, the suggestion's reason and 「已在」 when it already holds the note (that row is disabled).
+- **Suggestions** (no extra step): a compilation scores one per member linked to or from the note (the note graph's links, either direction, as the board drawer's `linkedNotes`) and one per tag the note shares with the compilation's own `tags`. Reasons read 「3 張相連的卡片在這裡」 and 「標籤 #x」. Ties and zero scores keep the last-edit order.
+- **A custom compilation**: a second step 「接在哪張卡片後」 lists its chapters and items, 「最後」 chosen; a chapter puts the note at that chapter's end. It writes a `note` item and nothing else.
+- **A tag compilation**: 「會替筆記加上標籤 #x」, then the tag is added to the note (the bulk tag path). **A folder compilation** of the note's notebook: 「會把筆記移到 X」, then the move of `useNoteMove`; of another notebook, disabled: 「「X」在另一個筆記本，筆記不能跨筆記本移動。」 **A general filter**: disabled, 「這個合輯的筆記由篩選決定。」 A read-only compilation, a full one (`COMPILATION_MAX_ITEMS`) and a nesting refusal ([Nesting](#nesting)) are disabled with their reasons.
+- **Several notes**: the same list; a custom compilation gets their items in selection order (all after the chosen card), a tag one the tag on each, a folder one the bulk move. Notes already in it are skipped and counted in the notice.
+- **After**: a notice 「已放進「X」」 with 打開, which opens it on the 合輯 page. A pending live note: [open question E2](#open-questions-release-e).
+- **Core**: `compilationsContaining` (today's `boardsContaining` without the board filter; `boardsContaining` keeps its callers), `filingPlan` (the row to write, the tag to add, the folder to move to, or the refusal) and `suggestCompilations`, pure functions with unit tests.
+
+### 新增卡片
+
+- On the 合輯 page, a writable compilation's contents column: the list controls' ＋ menu gains 「新增卡片」, first for a compilation shown as 卡片盒. On a tablet and phone it is in the contents drawer's ＋.
+- It opens the **card composer** at the top of the contents column: a title line, a body, 存檔 and 存檔並打開. Mod+Enter saves and clears the composer for the next card, each new item after the previous one (burst capture); 存檔並打開 opens the card in the note panel; Esc closes it, asking first when typed text would be lost.
+- A general-filter compilation shows 「新增卡片」 disabled with the reason above.
+
+### 快速卡片
+
+- **Desktop**: the palette's 「快速卡片」 and Mod+Alt+N on every page open the **capture sheet**, a dialog over the page: the composer, a 「放進」 picker and a tags field. The picker's first entry, 「不放（收件匣）」, is chosen each time (decision 13); below it the compilations of the selected notebook that take cards, in the dialog's order of 放進合輯, the open compilation first on the 合輯 page. Mod+Enter or 存檔 saves and closes; the notice says where the card went, with 打開.
+- **Phone** (decision 15): a tap on the bar's centre ＋ opens the same sheet as a bottom `PhoneSheet`; a long-press (500 ms) makes a full note as the tap does today. The sheet also offers 「新增完整筆記」, for a person who cannot long-press.
+- **Home screen and share**: the manifest gains `shortcuts` ("Quick card", `./capture`; English, as the rest of `site.webmanifest`) and `share_target` (GET `./capture` with `title`, `text`, `url`). `/capture` opens the Notes page with the sheet: `title` fills the title line, `text` then `url` the body. The address is replaced by the Notes page's, so Back does not reopen the sheet. A read-only workspace shows the Notes page with 「這個工作區唯讀」.
+
+### 接續這張卡
+
+- **Where**: a note row's ⋯ in the contents column of a custom compilation; the note's ⋯ and the phone note sheet's ⋯. On the 合輯 page it continues in the open compilation. On the Notes page it uses the custom compilations holding the note: one, it goes there; several or none, it asks with the 放進合輯 list limited to custom compilations (those holding the note first), plus 「不放進合輯」.
+- **What it writes**: a card ([Where a card is written](#where-a-card-is-written)) whose body starts with 「接續：[A](…)」 (`noteMarkdownLink`), and its item right after A's item. A itself is not written.
+- **After**: the card opens for writing: in the note panel on the 合輯 page, in the active pane on the Notes page, as the note screen on a phone.
+
+### 連到這裡 and 提到但沒連
+
+- A document panel tab 「連結」 beside 大綱 and 歷史: in Focus panes and zoom, in the 合輯 page's note panel (its editor is the pane editor), as a rail tool and in the phone tool sheet.
+- **連到這裡**: the notes of the repository with a link to this note (the note graph's links whose target is it, `useNoteGraph`, drafts overlaid), title and notebook, by title. A click opens the note where a followed link would.
+- **提到但沒連**: notes whose text holds this note's title outside a link, code and frontmatter, other than itself and the notes above. Candidates come from the list search for the title in the note's repository (`NoteQuery.q`), at most 50, each confirmed on its text (`lookupNotes` with content). A title shorter than 2 characters lists none. Computed when the tab opens.
+- **加連結** on a mention opens that note and replaces its first unlinked mention with a link in its editor, as 加入大綱 inserts into the outline it opens (`lib/outline-actions.tsx`), so the change is that note's own draft. Not offered for a note the person cannot write.
+
+### 整理收件匣 (a skill, not app code)
+
+- A workspace skill in the owner's knowledge base (`~/knowledge-base`, `wayne930242/knowledge-base`): `.agents/skills/organizing-inbox/SKILL.md` at the repository root, so Pi in any of its notebooks loads it (Pi reads `.agents/skills/` up to the root; the web agent gets it through `mygitnotes_agent_system`).
+- In the agent panel, 「整理收件匣」 or 「整理這張」: Pi reads the inbox cards (the inbox folders, `status: inbox`, or the open note; for a daily batch file, each item), searches the repository, and answers per card: proposed cards (one idea each, in the person's words), the compilation to file each in and after which card, and links to existing cards. Asked to, it creates the new cards in the notebook in scope. It never edits a compilation file (outside the web agent's write scope unless kept editable); the person files with 放進合輯 and marks the source done.
+
+### Open questions (release E)
+
+Each has a default the slices implement unless the owner answers otherwise.
+
+1. **The inbox folder.** Default: `<notebook root>/inbox`, written with the first card, no setting. The alternative is a notebook setting in `.mygitnotes.yaml` naming the folder: a workspace file-format addition, which needs its own read-first release.
+2. **Live repositories.** A new note there is pending without a path until its first check-in, and the spec has no rule for it yet. Default: as the board's 卡片 tool does today (`board.cardLive`, `board.pendingNote`), refuse with the reason whenever the card or note must become a custom compilation's item (新增卡片 and 接續 in a custom compilation, 快速卡片 with a custom compilation picked, 放進合輯 of a pending note); a quick card to the inbox or a tag compilation is created as a live note by the repository's path rule, without a timestamp name. The alternative waits: the item is added at the card's first check-in.
+3. **The card name.** Default: the timestamp alone, so a card's address never changes with its title. The alternative `<timestamp> <title>.md` reads better in Files but changes when the title does.
+
 ## Moves, copies and concurrent edits
 
 - `relocateCompilation` also rewrites `focus` `{ path }` tabs and `filter` `folders`. `{ item }` tabs need nothing.
@@ -458,6 +552,7 @@ No server route or MCP tool is added. Compilations stay files; `docs/agent/mcp/i
 | **B. The 合輯 page** (0.56.0) | slices 18–20: the 合輯 page replacing the 白板 page, its contents column, display area and note panel, the redirects, the compilation zoom and the sidebar 合輯 row gone, the lane simplified. No new field written. | full gate; local check by the owner |
 | **C. Named Focuses are compilations; 轉換** (0.57.0) | slices 21–26: named Focus rules, the Notes Focus over compilation files, the Focus menu, 轉換 both ways, the conversion of old named Focuses and the owner's and demo's data; Pro demo and site test. First writer of `arrangement: focus`. | the owner confirms every deployment runs 0.52.0 or later |
 | **D. Outlines and docs** (0.58.0) | slices 27–28: outlines read as books on the 合輯 page, the 大綱 row gone, `docs/CONTEXT.md` and the agent docs | — |
+| **E. 卡片盒筆記法** (0.59.0) | slices 29–40: card names and folders, the `cards` field, 放進合輯 with suggestions, 新增卡片, 快速卡片 on desktop and phone (PWA shortcut and share), 接續這張卡, 連到這裡 and 提到但沒連, the 整理收件匣 skill in the knowledge base, docs. First writer of `cards`, with no read-first release ([`cards`](#cards-file-format)). | full gate; the owner confirms `cards` at the community push; local check by the owner |
 
 ## What is removed and what is reused
 
@@ -581,6 +676,109 @@ Each slice is one worker's change-set on its own branch, merged in order; slices
 - **Anchor:** `pnpm format:check && rg -n '三種排列|白板頁' docs/CONTEXT.md`
 - **Depends on:** slice 27. **Workspace:** sequential.
 
+### Release E
+
+Files named "from slice N" do not exist at `feat/cp-page` yet; that slice creates them. Every other path and symbol was checked there.
+
+| Slice | Feature (decision 16) | Depends on | Workspace |
+| --- | --- | --- | --- |
+| 29 Card names and the card writer | timestamp names | release D | parallel with 30, 37, 39 |
+| 30 Core: filing and suggestions | 放進合輯, suggestions | release D | parallel with 29, 37, 39 |
+| 31 Core: the `cards` field | a box's own folder | 30 | sequential after 30 |
+| 32 The 放進合輯 dialog | 放進合輯, suggestions | 30 | parallel with 33 |
+| 33 新增卡片 and the card composer | add a card in the open box | 29, 31 | parallel with 32 |
+| 34 快速卡片 on desktop | quick card | 32, 33 | parallel with 36 |
+| 35 快速卡片 on the phone, home screen and share | quick card | 34 | sequential |
+| 36 接續這張卡 | Folgezettel | 32, 33 | parallel with 34 |
+| 37 連到這裡 | backlinks | release D | parallel with 29, 30, 39 |
+| 38 提到但沒連 and 加連結 | unlinked mentions | 37 | sequential |
+| 39 The 整理收件匣 skill | inbox skill | release D (written); committed after release E installs locally | other repository |
+| 40 Documentation | — | 29–38 | sequential |
+
+#### 29. Card names and the card writer
+
+- **Files:** new `apps/web/src/lib/new-card.ts` (`cardStem(date)`: local `YYYYMMDDHHmmss`; `cardCandidates(directory, stem)`: `<stem>.md`, `<stem>-2.md` …; `INBOX_FOLDER = 'inbox'` and `inboxFolder(notebook)`; `cardTitle(title, body)` for the empty-title rule), `apps/web/src/app/useBoardNoteCreation.ts` (beside `createBoardNote`, `createCard({ notebookId, folder, tags, title, body })` with the same write, rollback receipt and git status refresh: the timestamp name, the title as heading through `buildNewNoteDraft`, the notebook's first status through `noteQueryStatuses`, and a folder accepted when it is the inbox folder or a `cards.folder` that is not in `folders` yet; in a live repository it refuses with `board.cardLive` per [open question E2](#open-questions-release-e)), i18n. `createBoardNote`, `useCreateNote` and `untitledCandidates` are unchanged.
+- **Fails without:** new `apps/web/src/lib/new-card.test.ts`: 2026-11-30 15:30:12 local gives `20261130153012`; candidates add `-2` …; an empty title takes the body's first line, cut at 60 characters, and an empty body gives 未命名. `apps/web/src/app/useBoardNoteCreation.test.tsx`: `createCard` writes `<root>/inbox/20261130153012.md` with `id: 20261130153012`, the heading and body given and the notebook's first status, though `inbox` is not among `folders`; a second card in the same second gets `-2`; 25 cards in one folder over 25 seconds all succeed (the untitled cap is not reached); a live repository refuses; hosted stages a draft and its rollback drops it.
+- **Anchor:** `pnpm exec vitest run apps/web/src/lib/new-card.test.ts apps/web/src/app/useBoardNoteCreation.test.tsx apps/web/src/app/useCreateNote.test.tsx apps/web/src/lib/new-note.test.ts`
+- **Depends on:** release D shipped. **Workspace:** isolated worktree `feat/zk-card-writer`, parallel with 30, 37 and 39.
+
+#### 30. Core: filing and suggestions
+
+- **Files:** new `packages/core/src/compilation-filing.ts`: `compilationsContaining(note, rows, notes)` (the body of today's `boardsContaining` without `isBoardRow`), `filingPlan(row, notes, notebooks, at?)` (custom: the row with `note` items added at the end, after an item id or at a chapter's end, notes already present skipped; tag: the tag to add; folder: the folder to move to when it is in the notes' notebook; refusals `filter`, `otherNotebook`, `readOnly`, `full` past `COMPILATION_MAX_ITEMS`, and the nesting refusals of `compilation-nesting.ts`), `suggestCompilations(note, rows, links, members)` (score and reasons, rows shown as 卡片盒 first, then score, then last edit). `packages/core/src/compilation.ts`: `boardsContaining` becomes `compilationsContaining(…).filter(isBoardRow)`; `packages/core/package.json` (a `./compilation-filing` export beside `./compilation`).
+- **Fails without:** new `packages/core/src/compilation-filing.test.ts`: a note in a custom compilation, in a tag one by its tag and in a folder one by its folder is contained in all three and in none other; `filingPlan` appends, inserts after a given item, lands at a chapter's end, skips a present note, refuses a general filter, a folder of another notebook, a full compilation and a compilation item that holds compilation items; a tag plan names the tag and a folder plan the folder; `suggestCompilations` ranks a compilation with two linked members above one with one, gives the reason counts and shared tags, and puts a 卡片盒 with score 0 above a book with score 2. `packages/core/src/compilation.test.ts`: `boardsContaining` gives what it gave before.
+- **Anchor:** `pnpm exec vitest run packages/core/src/compilation-filing.test.ts packages/core/src/compilation.test.ts packages/core/src/compilation-nesting.test.ts`
+- **Depends on:** release D shipped. **Workspace:** isolated worktree `feat/zk-filing-core`, parallel with 29, 37 and 39.
+
+#### 31. Core: the `cards` field
+
+- **Files:** `packages/core/src/compilation-format.ts` (`cards: { folder }` in `knownCompilationFields`, validated in `parseCompilation`), `compilation.ts` (`CompilationRowBase`, `compilationRow`, `compilationFile`, `copyCompilation`), `compilation-yaml.ts` (field order: after `focus`), `compilation-text-edits.ts` (`relocateCompilation` rewrites `cards.folder`), `compilation-merge.ts` (one value), `compilation-filing.ts` (`cardFolder(row, notebook)`: `cards.folder`, a folder source's folder, else the inbox folder).
+- **Fails without:** `packages/core/src/compilation.test.ts`: `cards.folder` reads, writes after `focus`, and survives `compilationFile(compilationRow(…))`; a folder outside every notebook makes the file invalid naming `cards`. `packages/core/tests/compilation-moves.test.ts`: moving the folder rewrites `cards.folder`. `packages/core/src/compilation-merge.test.ts`: one side's change wins, both changing it differently conflicts. `packages/core/tests/compilation-extensions.test.ts`: a file with `cards` read by a schema without the field keeps it as an external field (the rollout claim). `packages/core/src/compilation-filing.test.ts`: `cardFolder` for custom with and without `cards`, tag, folder and filter rows.
+- **Anchor:** `pnpm exec vitest run packages/core/src/compilation.test.ts packages/core/tests/compilation-moves.test.ts packages/core/src/compilation-merge.test.ts packages/core/tests/compilation-extensions.test.ts packages/core/tests/compilation-field-writes.test.ts packages/core/src/compilation-filing.test.ts`
+- **Depends on:** slice 30. **Workspace:** sequential after 30 (both edit `compilation.ts` and `compilation-filing.ts`).
+
+#### 32. The 放進合輯 dialog
+
+- **Files:** new `apps/web/src/components/FileIntoCompilationDialog.tsx` (the list, search, notebook select, 「接在哪張卡片後」 step; its list is exported as `CompilationPicker` for slices 34 and 36), new `apps/web/src/app/useFileIntoCompilation.ts` (the `useOutlineActions` pattern: one dialog at a time, writes through `useCompilations(notebookId, notebooks)` for items, the bulk tag path of `useBulkNoteActions` for tags, `useNoteMove` for folders), new `apps/web/src/lib/filing-actions.tsx` (a context like `lib/outline-actions.tsx`, read by `NoteEditor.tsx`), `components/note-editor/NoteActionsMenu.tsx` (`onFileInto`, 「放進合輯…」 beside 加入大綱), `components/note-editor/PhoneNoteChrome.tsx`, `app/useBulkToolbar.tsx` and `components/BulkActionsToolbar.tsx` (the multi-select entry), `App.tsx` (the dialog), i18n. The graph comes from `useNoteGraph`, the links' membership from `linkedNotes` (`lib/board/drawer.ts`).
+- **Fails without:** new `apps/web/src/components/FileIntoCompilationDialog.test.tsx`: lists every compilation of the notebook but named Focuses, 卡片盒 first and marked; a linked compilation shows its reason and ranks first in its group; one holding the note reads 「已在」 and is disabled; a general filter and a folder of another notebook are disabled with their reasons; choosing a custom compilation and an item writes one `note` item after it; a tag compilation adds the tag; a folder compilation moves the note. `apps/web/src/components/note-editor/NoteEditorToolbar.test.tsx`: the ⋯ has 「放進合輯…」 for a writable workspace and not for a reader. A multi-select test (new `apps/web/src/components/BulkActionsToolbar.test.tsx`): three notes filed into a custom compilation give three items in selection order, one already present skipped and counted.
+- **Anchor:** `pnpm exec vitest run apps/web/src/components/FileIntoCompilationDialog.test.tsx apps/web/src/components/note-editor/NoteEditorToolbar.test.tsx apps/web/src/components/BulkActionsToolbar.test.tsx apps/web/src/components/AddToOutlineDialog.test.tsx apps/web/src/app/useOutlineActions.test.tsx`
+- **Depends on:** slice 30. **Workspace:** isolated worktree `feat/zk-file-into`, parallel with 33.
+
+#### 33. 新增卡片 and the card composer
+
+- **Files:** new `apps/web/src/components/CardComposer.tsx` (title line, body, 存檔, 存檔並打開, Mod+Enter, Esc with the loss prompt; shared by slices 34 and 36), `components/compilations/ContentsColumn.tsx` (from slice 19: the ＋ menu's 「新增卡片」 and the composer at the top of the column), `components/CompilationListControls.tsx` (the choice in its ＋ menu), `lib/compilation-insert.ts` (`InsertChoice` gains `card`), `components/CompilationView.tsx` (its insert context creates a card through `createCard` into `cardFolder(row)` and appends the item with `insertIntoRow`, rolling back as `insertNewNote` does when the compilation cannot hold it; 存檔並打開 calls the page's `onOpenNote`), `components/CompilationDialogs.tsx` (`CompilationEditRow` and the 編輯 dialog's 「新卡片放在」), i18n.
+- **Fails without:** new `apps/web/src/components/CardComposer.test.tsx`: Mod+Enter calls save with title and body and clears; Esc with text asks first. `apps/web/src/components/compilations/ContentsColumn.test.tsx` (from slice 19): in a custom compilation 「新增卡片」 and two Mod+Enter saves write two cards into `cards.folder` and two items at the end in order; without `cards` they go to the inbox folder; in a tag compilation the card carries the tag and no item is written; a general filter shows it disabled with the reason; 存檔並打開 opens the note panel with `note=`. `apps/web/src/components/CompilationDialogs.test.tsx`: the 編輯 dialog writes and clears `cards.folder`. `apps/web/src/lib/compilation-insert.test.ts`: a card whose item cannot be placed is rolled back.
+- **Anchor:** `pnpm exec vitest run apps/web/src/components/CardComposer.test.tsx apps/web/src/components/compilations apps/web/src/components/CompilationDialogs.test.tsx apps/web/src/lib/compilation-insert.test.ts apps/web/src/components/CompilationView.test.tsx`
+- **Depends on:** slices 29 and 31. **Workspace:** isolated worktree `feat/zk-new-card`, parallel with 32.
+
+#### 34. 快速卡片 on desktop
+
+- **Files:** new `apps/web/src/components/QuickCardSheet.tsx` (`CardComposer`, the 「放進」 picker from `CompilationPicker` with 「不放（收件匣）」 first, the tags field, the notice), new `apps/web/src/app/useQuickCard.ts` (open state, the save: `createCard` into the inbox folder or `cardFolder` of the picked compilation, then the item, tag or nothing by `filingPlan`), `app/useAppCommands.ts` (command `card.quick`, 「快速卡片」, write access required), `lib/keyboard/keymap.ts` (`entry('card.quick', 'general', ['global'], 'dispatcher', ['Mod+Alt+N'], { phase: 'capture' })`), `App.tsx`, i18n.
+- **Fails without:** new `apps/web/src/components/QuickCardSheet.test.tsx`: Mod+Alt+N opens it on the Notes and 合輯 pages; 「不放（收件匣）」 is chosen on each opening; saving with it writes `<root>/inbox/<stamp>.md` with the first status and closes; picking a custom compilation also writes its item; picking a tag compilation adds the tag; the open compilation is the picker's first compilation on the 合輯 page; a hosted save's notice counts the waiting drafts; a reader gets no command. `apps/web/src/lib/keyboard/keymap.test.ts`: `Mod+Alt+N` is bound once. `apps/web/src/components/KeyboardShortcuts.test.tsx`: help lists 「快速卡片」.
+- **Anchor:** `pnpm exec vitest run apps/web/src/components/QuickCardSheet.test.tsx apps/web/src/lib/keyboard/keymap.test.ts apps/web/src/components/KeyboardShortcuts.test.tsx apps/web/src/lib/commands/registry.test.tsx`
+- **Depends on:** slices 32 and 33. **Workspace:** isolated worktree `feat/zk-quick-card`, parallel with 36.
+
+#### 35. 快速卡片 on the phone, home screen and share
+
+- **Files:** `components/Header.tsx` (`mobile-nav-create`: a tap calls a new `onQuickCard`, a 500 ms press or `contextmenu` calls `onCreateNote`), `components/QuickCardSheet.tsx` (the `PhoneSheet` variant and 「新增完整筆記」), `apps/web/public/site.webmanifest` (`shortcuts`, `share_target`), `lib/routes.ts` (`/capture` in `APP_ROUTE_PATHS`, so `capture` joins `APP_ROOT_SEGMENTS` and the demo's `RESERVED_SCENARIOS`; `parseCaptureRoute`), `app/useWorkspaceNavigation.ts` (opens the Notes page with the sheet and replaces the entry), `pwa/sw-routing.ts` if the app shell is not served for `/capture` already, i18n.
+- **Fails without:** `apps/web/src/components/Header.test.tsx`: a tap on ＋ opens the sheet and a long-press calls `onCreateNote`; a reader has no ＋. `apps/web/src/lib/routes.test.ts`: `/capture?title=a&text=b&url=https://x` parses into the sheet's title and body. New `apps/web/src/pwa/manifest.test.ts`: the manifest's shortcut and `share_target` point at `./capture` with `title`, `text`, `url`. `apps/web/src/pwa/sw-routing.test.ts`: `/capture` is served the app shell offline. `apps/web/src/app/useDemoScenario.test.tsx` stays green with `capture` reserved.
+- **Anchor:** `pnpm exec vitest run apps/web/src/components/Header.test.tsx apps/web/src/components/QuickCardSheet.test.tsx apps/web/src/lib/routes.test.ts apps/web/src/pwa apps/web/src/app/useDemoScenario.test.tsx apps/web/src/components/PhoneSheet.test.tsx`
+- **Depends on:** slice 34. **Workspace:** sequential.
+
+#### 36. 接續這張卡
+
+- **Files:** new `apps/web/src/app/useContinueCard.ts` (which compilation: the open one, the one holding the note, or `CompilationPicker` limited to custom compilations with 「不放進合輯」; `createCard` with the body 「接續：」 and `noteMarkdownLink(card, A.path, A.title)`; the item right after A's through `filingPlan`; then opens the card), `lib/filing-actions.tsx` (from slice 32: `continueCard`), `components/note-editor/NoteActionsMenu.tsx` and `PhoneNoteChrome.tsx` (「接續這張卡」), `components/compilations/ContentsColumn.tsx` (from slice 19: the note row's ⋯), i18n.
+- **Fails without:** new `apps/web/src/app/useContinueCard.test.tsx`: in the open custom compilation the card's item lands right after A's and its body starts with the link to A, while A's text is unchanged; on the Notes page a note in exactly one custom compilation continues there without asking; in two it asks; in none 「不放進合輯」 writes the card with the link and no item; the card opens in the note panel on the 合輯 page and in the active pane on the Notes page. `apps/web/src/components/compilations/ContentsColumn.test.tsx`: the row ⋯ offers it for a note row of a writable custom compilation only.
+- **Anchor:** `pnpm exec vitest run apps/web/src/app/useContinueCard.test.tsx apps/web/src/components/compilations apps/web/src/components/note-editor/NoteEditorToolbar.test.tsx`
+- **Depends on:** slices 32 and 33. **Workspace:** isolated worktree `feat/zk-continue`, parallel with 34.
+
+#### 37. 連到這裡
+
+- **Files:** `apps/web/src/lib/panel-context.tsx` (`DocumentToolId` and `DOCUMENT_TOOL_IDS` gain `links`), `components/note-editor/types.ts` (`NotePanelMode` gains `links`), `components/note-editor/NoteDocumentPanel.tsx` (the 「連結」 tab and its section), `components/note-editor/phone-tools.ts` (`PHONE_TOOLS`), new `components/note-editor/NoteLinksPanel.tsx`, new `apps/web/src/lib/backlinks.ts` (`backlinks(graph, noteRefKey)`), i18n.
+- **Fails without:** new `apps/web/src/lib/backlinks.test.ts`: links whose target is the note, without itself, one row per source, by title; a draft's new link counts (graph with drafts overlaid). New `apps/web/src/components/note-editor/NoteLinksPanel.test.tsx`: lists them with notebook; a click opens the note through the given opener; none reads 「還沒有筆記連到這裡」. `apps/web/src/components/note-editor/useNoteDocumentPanel.test.ts`: the `links` tab opens and closes like the others.
+- **Anchor:** `pnpm exec vitest run apps/web/src/lib/backlinks.test.ts apps/web/src/components/note-editor/NoteLinksPanel.test.tsx apps/web/src/components/note-editor/useNoteDocumentPanel.test.ts packages/core/tests/note-graph.test.ts`
+- **Depends on:** release D shipped. **Workspace:** isolated worktree `feat/zk-backlinks`, parallel with 29, 30 and 39.
+
+#### 38. 提到但沒連 and 加連結
+
+- **Files:** `apps/web/src/lib/backlinks.ts` (`findUnlinkedMention(content, title)`: the first occurrence outside links, wikilinks, code and frontmatter, or none; `linkMention(content, mention, link)`), `components/note-editor/NoteLinksPanel.tsx` (the second list: `fetchNoteQuery` with `q` set to the title in the note's repository, at most 50 candidates, confirmed with `lookupNotes(…, { content: true })`; 加連結), `lib/outline-actions.tsx` or a sibling (open the mentioning note, then replace in its editor once it is shown, as the outline insertion waits for its note), i18n.
+- **Fails without:** `apps/web/src/lib/backlinks.test.ts`: a mention in plain text is found; one inside `[…](…)`, `[[…]]`, inline or fenced code or frontmatter is not; a one-character title finds none; `linkMention` replaces only the first unlinked occurrence. `apps/web/src/components/note-editor/NoteLinksPanel.test.tsx`: a candidate whose text has the title only inside a link is dropped; backlinks are not repeated; 加連結 opens the note and its editor text then holds the link; a reader sees no 加連結.
+- **Anchor:** `pnpm exec vitest run apps/web/src/lib/backlinks.test.ts apps/web/src/components/note-editor/NoteLinksPanel.test.tsx apps/web/src/app/useOutlineActions.test.tsx`
+- **Depends on:** slice 37. **Workspace:** sequential.
+
+#### 39. The 整理收件匣 skill
+
+- **Files:** in `~/knowledge-base` (`wayne930242/knowledge-base`), new `.agents/skills/organizing-inbox/SKILL.md` (frontmatter `name: organizing-inbox` and a description that names 整理收件匣, 整理這張 and the inbox notebooks; the steps of [整理收件匣](#整理收件匣-a-skill-not-app-code); search with the checkout's files locally, `search_notes` and `list_notes` over MCP; no compilation edits). Written in the knowledge base's own skill language and style (its `AGENTS.md`, the other skills under `.agents/skills/`). No MyGitNotes code.
+- **Fails without:** none (a skill). Checked by hand: in a local Pi session of the knowledge base, 「整理這張」 on one `newsroom` inbox item gives proposed cards, a compilation and links, and writes nothing unless asked.
+- **Anchor:** `rg -n '^name: organizing-inbox$' ~/knowledge-base/.agents/skills/organizing-inbox/SKILL.md`, and the Agents page lists the skill for the knowledge base's root workspace.
+- **Depends on:** release D shipped to write it; committed to the knowledge base after release E is installed locally, since it names 放進合輯. **Workspace:** the knowledge base repository, parallel with 29, 30 and 37; never pushed without the owner.
+
+#### 40. Documentation
+
+- **Files:** `docs/CONTEXT.md` (卡片盒 for the 河道 entry with the code names kept, 卡片 (a card) beside 卡片（白板）, 收件匣資料夾, 快速卡片, 放進合輯, 接續這張卡, 連到這裡, and Focus as the desk and 卡片盒 as the box), `docs/agent/mcp/index.md` (the `cards` field), `docs/agent/product/index.md`, `README.md`, `README.zh-TW.md`, this spec's `Implemented` line.
+- **Fails without:** none; `rg -n 'cards:' docs/agent/mcp/index.md` lists the field.
+- **Anchor:** `pnpm format:check && rg -n 'cards' docs/agent/mcp/index.md && rg -n '快速卡片' docs/CONTEXT.md`
+- **Depends on:** slices 29–38. **Workspace:** sequential.
+
 ## Open questions
 
 **Decided 2026-11-30:** the owner chose the default of all five (1 replace the 白板 page, no 書本 page; 2 the default Focus has no display; 3 items follow tabs; 4 notes open in the note panel; 5 轉成合輯 moves the default Focus). Release A ships as 0.55.2 with the hotfix on `fix/contents-column` (the column is released on a list pick); slice 17's removal of the takeover ships with release B.
@@ -603,3 +801,4 @@ The 11/29 open questions 1 (no saved search), 2 (a hosted named Focus's tab edit
 - Editing an outline's structure from its book; outlines in the Focus, lane or board display.
 - Removing `/api/focus-page` and the Focus file reader (a later cleanup).
 - MCP tools specific to compilations or Focus.
+- Release E leaves out: 拆成卡片 (extract a selection into a card) and 逐張處理收件匣 (the proposal's 9 and 10); card templates with an `{{id}}` placeholder, and the web New honouring a template's `path`; a random card; an orphan-note chip; writing a back link into the card a 接續 continues; compilations defined by links; timestamp names for 新增筆記 and the board's 卡片 tool; remembering the last 快速卡片 destination.
