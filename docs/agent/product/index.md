@@ -102,6 +102,15 @@ App 儲存合輯時先寫已知欄位，再依原順序寫回不認得的欄位�
 舊版 `.github-notes-screen.yaml` 只由 `migrate-workspace`（schema 2 → 3）讀取：每條河道轉成 `<筆記本根目錄>/<slug(名稱)>.compilation.yml`，名稱衝突加 `-2`、`-3`，保留 `id`、排列、項目或來源、排序、學習設定與關聯圖位置（現在以白板讀取），並和新建合輯一樣帶入所屬筆記本的第一個狀態；Focus 的 `lane` 分頁改為指向新檔的路徑分頁，河道已不存在的分頁刪除；每個儲存庫提交一個遷移 commit。
 `SUPPORTED_SCHEMA_VERSION` 為 3，本機啟動遇到 schema 2 會拒絕並指向 `pnpm migrate-workspace`。
 
+### 卡片盒筆記法
+
+卡片是普通的 Markdown 筆記，寫入走 `useBoardNoteCreation` 的 `createCard`（和 `createBoardNote` 同一條寫入、回復收據與 git 狀態更新）。檔名是當地時間 `<YYYYMMDDHHmmss>.md`，同一秒已有就試 `-2`、`-3`……（`apps/web/src/lib/new-card.ts` 的 `cardStem`、`cardCandidates`），frontmatter `id` 等於檔名；不受未命名筆記 20 篇上限（`untitledCandidates`）限制。檔名不跟標題（擁有者決定 E3）：`isCardPath` 認得卡片檔名，`useNoteMove` 的改名對卡片只寫標題、不搬檔，標題欄位與「重新命名」對話框的「檔名」一行都經 `titledPath` 顯示實際檔名；其他筆記照舊檔名跟著標題。新增筆記與白板的卡片工具仍用 `untitled` 檔名。
+卡片寫到哪裡由 core 的 `cardFolder` 決定：資料夾合輯是它自己的資料夾，否則是合輯的 `cards.folder`，再否則是筆記本根目錄下的 `inbox`（`inboxFolder`）；資料夾不必先存在。一般篩選的合輯不收新卡片。即時編輯的儲存庫裡，卡片要成為自訂合輯項目時拒絕並說明原因（新筆記簽回前沒有路徑），寫進收件匣或標籤合輯則照該儲存庫的路徑規則建立，沒有時間檔名。
+`cards: { folder }` 是合輯檔最外層的選填欄位（`compilation-format.ts`），資料夾必須在合輯儲存庫的某個筆記本內，否則檔案無效並指出 `cards.folder`；寫在 `focus` 之後，搬移資料夾時 `relocateCompilation` 一併改寫，複製保留，合併時整個值當一個單位。欄位與範例見 [MCP 說明](../mcp/index.md#cards)。舊版 core 把它當作不認得的最外層欄位原樣寫回，不拒絕也不丟棄，只是新卡片一律進收件匣，所以沒有先讀後寫的發版。
+放進合輯、快速卡片與接續這張卡共用 core 的 `compilation-filing.ts`：`compilationsContaining`（筆記在哪些合輯）、`filingPlan`（要寫的項目、要加的標籤、要搬到的資料夾，或拒絕原因）與 `suggestCompilations`（卡片盒優先，再依連結與共同標籤計分）；web 的清單是 `CompilationPicker`。放進合輯只寫合輯檔、加標籤或搬筆記，接續這張卡不改被接續的筆記。
+快速卡片的快捷鍵是 `card.quick`：macOS 的 Mod+Alt+N（Cmd+Option+N），其他系統的 Alt+Shift+N，因為那裡的 Ctrl+Alt 是 AltGr。手機的「＋」點一下開快速卡片、長按 500ms 新增完整筆記；`site.webmanifest` 的 `shortcuts` 與 `share_target` 指向 `./capture`，路由打開筆記頁的表單後把網址換成筆記頁，上一頁不會重開表單。
+「連結」分頁（`NoteLinksPanel`）的連到這裡來自筆記連結圖（`backlinks`，疊上草稿）；提到但沒連先用清單搜尋找最多 50 則候選，再讀內文用 `findUnlinkedMention` 確認；加連結打開那則筆記，等編輯器就緒後在它的編輯器裡用 `linkMention` 替換（`lib/mention-links.tsx`、`lib/editor-write.ts`），和加入大綱一樣是那則筆記自己的草稿。
+
 ### 學習資料所有權
 
 工作區根目錄 `.github-notes-study.yaml` 保存使用者的卡片對應、排程與事件。Core 維護及更新保留此檔案；示範正文位於 `examples/study/`，測試學習紀錄建立於隔離工作區。使用方式見 [學習指南](../study.md)。

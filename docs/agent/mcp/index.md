@@ -12,7 +12,7 @@ Default transport is **stdio** for local agent integration (e.g. Claude Desktop,
 2. `list_notebooks`: Lists all configured notebooks and their root directories.
 3. `list_notes`: Lists note summaries within a notebook, paged by `offset` and `limit` (default 100), returning `total` and `nextOffset`. Each entry carries frontmatter, a file path, a bounded `description` in place of the Markdown body, and the note's edit dates `lastCommitAt` and `updated` (see Edit dates below).
 4. `read_note`: Reads a note file and parses its frontmatter and raw Markdown body (supports `metadataOnly: true` to return metadata without the markdown body). Both forms carry `lastCommitAt` and `updated`.
-5. `save_note`: Atomically creates or updates a note file with path traversal and branch checks, and commits to Git. A compilation (`*.compilation.yml`) is saved as its YAML like any note; its items are repository-relative paths in any notebook of the same repository, and a folder source must lie in one of them. A custom compilation's `items` may hold `{ id, kind: heading, title }` entries, each starting a chapter of the items after it up to the next heading. A note item may carry `anchor: <heading text>` and then shows only that heading's section, matched like a `#heading` link. A dynamic compilation may set `group: folder` for one chapter per folder. A compilation may also carry a `board` section that lays it out as a whiteboard (see Whiteboards below). If `content` is omitted, updates frontmatter metadata only. On an existing note, frontmatter keys left out of `metadata` keep their values, so a save without `metadata` keeps the frontmatter. The commit is marked as an agent edit (see below). Returns the note `path`. A creation (`createOnly`, as the web page's commit sends it) is refused with 409 when its name differs only in letter case or Unicode form (NFC, lower case) from another entry of the repository, or from another creation of the same commit, because a case-insensitive file system would make them one; the web chat agent's creations also refuse `AGENTS.md` and `CLAUDE.md` names in any folder. With `template` (a template id of the note's notebook) it creates a note from that template instead; see Note templates below.
+5. `save_note`: Atomically creates or updates a note file with path traversal and branch checks, and commits to Git. A compilation (`*.compilation.yml`) is saved as its YAML like any note; its items are repository-relative paths in any notebook of the same repository, and a folder source must lie in one of them. A custom compilation's `items` may hold `{ id, kind: heading, title }` entries, each starting a chapter of the items after it up to the next heading. A note item may carry `anchor: <heading text>` and then shows only that heading's section, matched like a `#heading` link. A dynamic compilation may set `group: folder` for one chapter per folder. A compilation may also carry a `board` section that lays it out as a whiteboard (see Whiteboards below), and a `cards` section naming the folder its new cards go to (see Cards below). If `content` is omitted, updates frontmatter metadata only. On an existing note, frontmatter keys left out of `metadata` keep their values, so a save without `metadata` keeps the frontmatter. The commit is marked as an agent edit (see below). Returns the note `path`. A creation (`createOnly`, as the web page's commit sends it) is refused with 409 when its name differs only in letter case or Unicode form (NFC, lower case) from another entry of the repository, or from another creation of the same commit, because a case-insensitive file system would make them one; the web chat agent's creations also refuse `AGENTS.md` and `CLAUDE.md` names in any folder. With `template` (a template id of the note's notebook) it creates a note from that template instead; see Note templates below.
    Compilation YAML may include `description` (a trimmed string, up to 500 characters) and additional top-level fields such as `translationKey`.
    Metadata-only updates preserve those fields.
    When replacing the entire YAML, include the extra fields you want to keep.
@@ -76,6 +76,26 @@ board:
 ```
 
 The note graph (`/api/notes/graph`, the links written inside notes) stays available to the API; the app draws it on a board as dashed lines and never turns it into arrows.
+
+## Cards
+
+The app's slip-box actions (卡片盒筆記法: 快速卡片, 新增卡片, 接續這張卡) write a card: an ordinary Markdown note named by the local time it was written, `<YYYYMMDDHHmmss>.md`, then `-2`, `-3` … when that second is taken, with frontmatter `id` equal to that stem. A card keeps its name: retitling it in the app changes its title only, never its file name. An agent that writes a card with `save_note` should name it the same way. No tool is specific to cards.
+
+A compilation may name the folder its new cards go to in the top-level `cards` field:
+
+```yaml
+cards:
+  folder: notes/zettel/cards
+```
+
+| Field | Shape | Rules |
+| --- | --- | --- |
+| `cards.folder` | a repository path | Required when `cards` is present. It must lie inside a notebook of the compilation's repository, as a folder source's path must, and need not exist yet: the first card's write makes it. A folder outside every notebook, `..`, or an empty `cards` makes the file invalid, with `cards.folder` named in the error. |
+
+- Custom and tag compilations read it; a folder compilation's cards always go to its own folder, and a general-filter compilation takes no new card and ignores the field.
+- Without `cards`, a card goes to the inbox folder of the notebook it is written in: `inbox` at the notebook's root.
+- The app writes `cards` after `focus`; moving or renaming the folder rewrites `cards.folder`, as it rewrites a folder source; a copied compilation keeps it; a concurrent edit takes one side's whole value, and two different changes conflict.
+- A core older than this field keeps `cards` as an unknown top-level field and writes it back untouched, so it never refuses or drops the field; such a core puts new cards in the inbox folder.
 
 ## Edit dates
 
