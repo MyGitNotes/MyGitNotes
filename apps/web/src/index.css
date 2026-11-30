@@ -358,7 +358,10 @@ tr:hover .status-cell:not(:disabled) .select-chevron, .status-cell:not(:disabled
 .note-outline nav button[aria-current='true'] { color: var(--color-primary); }
 .note-outline nav span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note-outline nav small { color: var(--color-muted); font: 10px ui-monospace, monospace; }
-.note-outline > p { padding: 18px 14px; color: var(--color-muted); font-size: 12px; }
+.note-outline > p, .note-links section > p { padding: 18px 14px; color: var(--color-muted); font-size: 12px; }
+.note-links .note-mention { display: flex; align-items: center; gap: 4px; }
+.note-links .note-mention > button:first-child { flex: 1; min-width: 0; }
+.note-outline nav .note-mention-link { display: inline-flex; width: auto; flex: none; padding-inline: 8px; color: var(--color-primary); white-space: nowrap; }
 .note-metadata { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 14px; background: color-mix(in srgb, var(--color-sidebar) 55%, var(--color-surface)); }
 .note-panel-assets { padding: 12px; }
 .note-panel-assets .asset-library > .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

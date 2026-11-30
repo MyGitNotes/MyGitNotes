@@ -167,12 +167,17 @@ export function NoteDocumentPanel({ includeTabs, isMarkdown, setNotePanel, isFin
       {isLinksOpen && links && (
         <NoteLinksPanel
           note={{ notebookId, path: notePath }}
+          title={links.title}
           notebooks={links.notebooks}
           onOpen={note => {
             links.onOpen(note);
             // As choosing a heading: a phone's sheet covers the note, so it closes to show the note opened.
             if (phone) setNotePanel(null);
           }}
+          onLinkMention={links.onLinkMention && (note => {
+            links.onLinkMention!(note);
+            if (phone) setNotePanel(null);
+          })}
         />
       )}
     </>

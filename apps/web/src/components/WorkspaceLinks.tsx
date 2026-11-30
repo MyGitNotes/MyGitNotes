@@ -15,6 +15,7 @@ import { useTranslation } from '../lib/i18n/index.js';
 import { keyedLink, linkAliases, linkedNote, linkScope, useLinkedNotePreload } from '../lib/use-linked-note-preload.js';
 import { DEMO_BASE, useDemo } from '../lib/demo.js';
 import { newTabRel } from '../lib/same-origin.js';
+import { MentionLinksScope } from '../lib/mention-links.js';
 import { useNoteYouTubeEmbed } from '../lib/use-note-youtube-embed.js';
 
 /** Characters of a linked text file the viewer shows; the original file holds the rest. */
@@ -80,7 +81,7 @@ export function WorkspaceLinks({ notebooks, folders, children, onOpenNote }: {
   useEffect(() => {
     latest.current = { onOpenNote, scope, t };
   });
-  /** Says whether the note opened. */
+  /** Says whether the note opened, so 加連結 drops its request for a note that did not. */
   const openRef = useCallback(async (ref: NoteRef, source?: HTMLElement) => {
     setError('');
     let note: NoteListItem | undefined;
@@ -254,7 +255,7 @@ export function WorkspaceLinks({ notebooks, folders, children, onOpenNote }: {
           }
         }}
       >
-        {children}
+        <MentionLinksScope open={openRef} onError={setError}>{children}</MentionLinksScope>
         {error && (
           <div role='alert' className='workspace-link-error'>
             {error}

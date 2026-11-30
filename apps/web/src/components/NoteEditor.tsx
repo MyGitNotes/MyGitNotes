@@ -2,6 +2,7 @@ import { createPortal } from 'react-dom';
 import { Tooltip } from './Tooltip.js';
 import { EditorFooter } from './EditorFooter.js';
 import { useOutlineActions, useOutlineInsertion } from '../lib/outline-actions.js';
+import { useMentionLinking, useMentionLinks } from '../lib/mention-links.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { NoteQuickActions } from './note-editor/NoteQuickActions.js';
 import { forwardRef, type ReactNode, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -224,6 +225,8 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
   });
   const outlines = useOutlineActions();
   const awaitingRecovery = useOutlineInsertion(note, session, editorRef);
+  const mentionLinks = useMentionLinks();
+  useMentionLinking(note, session, editorRef, readOnly);
   const addToOutline = !template && outlines?.canAdd(note.notebookId) && !session.locked ? () => outlines.add({ ...note, title: session.title, content: session.content }) : undefined;
   // An inline note has no footer to show the counts in.
   const { t } = useTranslation();
@@ -420,8 +423,11 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
   // (a block put in front would leave two) until the block is fixed in the text.
   const unreadable = Boolean(session.baseNote.frontmatterInvalid);
   // 連到這裡 opens a note where a link followed in this note would: this pane, the 合輯 page's note panel, or zoom.
+  // 加連結 opens the mentioning note the same way; its editor then links the mention (`useMentionLinking`), so a reader is offered none.
   const { notebooks, openNote } = useWorkspaceLinks();
-  const links = openNote ? { notebooks: notebooks ?? [], onOpen: (ref: NoteRef) => openNote(ref, rootElement ?? undefined) } : undefined;
+  const target = { notebookId: note.notebookId, path: note.path, title: session.title };
+  const onLinkMention = mentionLinks && !givenReadOnly && !template ? (ref: NoteRef) => mentionLinks.request(ref, target, rootElement ?? undefined) : undefined;
+  const links = openNote ? { title: session.title, notebooks: notebooks ?? [], onOpen: (ref: NoteRef) => openNote(ref, rootElement ?? undefined), onLinkMention } : undefined;
   const directPanel = { ...docPanel, isMarkdown, history, links, onRename: readOnly || template || unreadable ? undefined : onRename, notePath: note.path, content: session.content, lineNumberOffset: session.baseNote.lineNumberOffset || 0, metadata: session.metadata, setMetadata: session.setMetadata, statuses, metadataFields, availableTags, locked: session.locked || unreadable, notebookId: note.notebookId, readOnly, ...(unreadable ? { frontmatterInvalid: '' } : {}) };
   // In the collab editor: the live text's history (read against the live text, restored into it after a confirm), the
   // title per Q3 (a filed note renames after checking in, a pending one writes `title:`), the Gist read-only (Q4).
