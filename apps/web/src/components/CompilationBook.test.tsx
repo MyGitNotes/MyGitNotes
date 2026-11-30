@@ -602,11 +602,13 @@ it('moves the contents into a drawer behind a Contents button: choosing an entry
 });
 
 /** The Notes page's side of the list column, and a book in a Focus pane beside it. */
-function ColumnPage({ available = true, active = true, inPane = true, folded = false, bookRow = row, writable = false }: { available?: boolean; active?: boolean; inPane?: boolean; /** The column is folded to its dots, as the Notes page does at the Focus's top left. */ folded?: boolean; bookRow?: CompilationRow; writable?: boolean; }) {
+function ColumnPage({ available = true, active = true, inPane = true, folded = false, bookRow = row, writable = false, mount = 0 }: { available?: boolean; active?: boolean; inPane?: boolean; /** The column is folded to its dots, as the Notes page does at the Focus's top left. */ folded?: boolean; bookRow?: CompilationRow; writable?: boolean; /** A new value mounts the book afresh, as a notebook switch rebuilds the Focus. */ mount?: number; }) {
   const column = useBookColumn(available);
   const dots = folded && column.book ? column.book.dots : null;
   const body = folded ? dots && createElement(FoldedBookDots, dots) : column.book && createElement(Fragment, null, createElement('button', { type: 'button', onClick: column.book.onClose }, 'Close contents'), createElement('div', { ref: column.contentsRef }));
-  return createElement(BookColumnProvider, { value: column.value }, createElement('aside', { 'aria-label': 'List column', 'data-title': column.book?.title ?? '', 'data-showing': column.book ? 'contents' : '' }, body), book({ row: bookRow, focusPane: inPane ? { active } : undefined, readOnly: !writable, onAdd: () => {} }));
+  // The notebooks column beside the list: picking a notebook, folder, outlines or compilations there.
+  const tree = createElement('button', { type: 'button', onClick: column.showNotes }, 'Pick a folder');
+  return createElement(BookColumnProvider, { value: column.value }, tree, createElement('aside', { 'aria-label': 'List column', 'data-title': column.book?.title ?? '', 'data-showing': column.book ? 'contents' : '' }, body), createElement(Fragment, { key: mount }, book({ row: bookRow, focusPane: inPane ? { active } : undefined, readOnly: !writable, onAdd: () => {} })));
 }
 const listColumn = () => screen.getByRole('complementary', { name: 'List column' });
 
@@ -645,6 +647,31 @@ it('closes the contents for the note list from the column, brings them back from
   view.rerender(createElement(ColumnPage));
   await waitFor(() => expect(listColumn()).toHaveAttribute('data-showing', 'contents'));
   expect(within(listColumn()).getByRole('navigation', { name: 'Contents' })).toBeInTheDocument();
+});
+
+// Owner report (0.55.1): with a book's contents in the list column, picking a folder in the tree left the column on the contents, and
+// picking a notebook brought them back as the Focus rebuilt the book. A pick shows that list's notes, the book staying open in its pane,
+// until the person asks for the contents from the book.
+it('shows the note list when the person picks a notebook or folder, and keeps it while the pick rebuilds the book', async () => {
+  const view = render(createElement(ColumnPage), { wrapper });
+  await waitFor(() => expect(within(listColumn()).getByRole('navigation', { name: 'Contents' })).toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button', { name: 'Pick a folder' }));
+  await waitFor(() => expect(listColumn()).toHaveAttribute('data-showing', ''));
+  expect(document.querySelector('.compilation-book-view')).toHaveAttribute('data-contents', 'released');
+  // A notebook pick rebuilds the Focus, mounting the same book again: the column stays on the notes.
+  view.rerender(createElement(ColumnPage, { mount: 1 }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Show contents' })).toBeInTheDocument());
+  expect(listColumn()).toHaveAttribute('data-showing', '');
+  expect(document.querySelector('.compilation-book-view')).toHaveAttribute('data-contents', 'released');
+  // The book's own Contents button brings them back; a pick puts them away again.
+  fireEvent.click(screen.getByRole('button', { name: 'Show contents' }));
+  await waitFor(() => expect(listColumn()).toHaveAttribute('data-showing', 'contents'));
+  fireEvent.click(screen.getByRole('button', { name: 'Pick a folder' }));
+  await waitFor(() => expect(listColumn()).toHaveAttribute('data-showing', ''));
+  // Another book taking the active pane opens on its own contents.
+  view.rerender(createElement(ColumnPage, { mount: 2, bookRow: { ...row, id: 'other', path: 'notes/nb1/other.compilation.yml', name: 'Other' } }));
+  await waitFor(() => expect(listColumn()).toHaveAttribute('data-showing', 'contents'));
+  expect(listColumn()).toHaveAttribute('data-title', 'Other');
 });
 
 // Owner decision A1 (2026-11-29): the list's controls go with the list. On the Notes page the list column holds the contents, so the

@@ -2,13 +2,15 @@ import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffe
 import type { BookEntry } from './book-chapters.js';
 
 interface BookColumnValue {
-  /** Makes the book `id` the one whose contents the column shows, from the contents view; returns what lets it go. */
-  claim: (id: string) => () => void;
+  /** Makes the book `id` (the open book `book`) the one whose contents the column shows, from the contents view; returns what lets it go. */
+  claim: (id: string, book: string) => () => void;
+  /** The open book `book` stopped being the active pane: when it becomes active again, the column opens on its contents. */
+  leave: (book: string) => void;
   /** Names the book `id` in the column's header, while it holds the column. */
   describe: (id: string, title: string) => void;
   /** Where the book puts its contents: the column's body while it shows them, null while it shows the note list or has not mounted. */
   target: HTMLElement | null;
-  /** Whether the person closed the contents for the note list, which the book's Contents button puts back. */
+  /** Whether the person put the contents away for the note list (✕, or a pick of a notebook or folder), which the book's Contents button puts back. */
   released: boolean;
   /** Shows the book's contents in the column again. */
   reopen: () => void;
@@ -41,27 +43,33 @@ export interface BookColumnBook {
 /**
  * The Notes page's side of the list column a book takes over. `available` is false where the column is no list (the board spread beside
  * the Focus), which leaves each book its own contents. `book` is null while the column shows the note list (no book holds it, or the
- * person closed the contents); `contentsRef` takes the column's body.
+ * person put the contents away); `contentsRef` takes the column's body. `showNotes` is the person picking a list (a notebook, folder,
+ * outlines or compilations): the column shows its notes, the book staying open in its pane.
  */
 export function useBookColumn(available: boolean) {
-  const [held, setHeld] = useState<{ id: string; title: string; dots: BookColumnDots | null; } | null>(null);
-  const [showing, setShowing] = useState<'contents' | 'notes'>('contents');
+  const [held, setHeld] = useState<{ id: string; book: string; title: string; dots: BookColumnDots | null; } | null>(null);
+  // The open book whose contents the person put away for the note list. It outlasts the book's mount, so a pick that rebuilds the Focus
+  // (another notebook) does not bring the contents back; the book becoming the active pane again, or another book, does.
+  const [notesFor, setNotesFor] = useState<string | null>(null);
   const [body, setBody] = useState<HTMLElement | null>(null);
-  // Each time a book becomes the active pane, the column opens on its contents.
-  const claim = useCallback((id: string) => {
-    setHeld({ id, title: '', dots: null });
-    setShowing('contents');
+  const claim = useCallback((id: string, book: string) => {
+    setHeld({ id, book, title: '', dots: null });
+    setNotesFor(current => current === book ? current : null);
     return () => setHeld(current => current?.id === id ? null : current);
   }, []);
+  const leave = useCallback((book: string) => setNotesFor(current => current === book ? null : current), []);
   const describe = useCallback((id: string, title: string) => setHeld(current => current?.id === id && current.title !== title ? { ...current, title } : current), []);
   const publish = useCallback((id: string, dots: BookColumnDots) => setHeld(current => current?.id === id && !sameDots(current.dots, dots) ? { ...current, dots } : current), []);
-  const target = held && showing === 'contents' ? body : null;
-  const released = showing === 'notes';
-  const reopen = useCallback(() => setShowing('contents'), []);
-  const close = useCallback(() => setShowing('notes'), []);
-  const value = useMemo(() => available ? { claim, describe, target, publish, released, reopen } : null, [available, claim, describe, target, publish, released, reopen]);
-  const book: BookColumnBook | null = available && held && !released ? { title: held.title, onClose: close, dots: held.dots } : null;
-  return { value, book, contentsRef: setBody };
+  const heldBook = held?.book ?? null;
+  const released = heldBook !== null && notesFor === heldBook;
+  const target = held && !released ? body : null;
+  const reopen = useCallback(() => setNotesFor(null), []);
+  const showNotes = useCallback(() => {
+    if (heldBook !== null) setNotesFor(heldBook);
+  }, [heldBook]);
+  const value = useMemo(() => available ? { claim, leave, describe, target, publish, released, reopen } : null, [available, claim, leave, describe, target, publish, released, reopen]);
+  const book: BookColumnBook | null = available && held && !released ? { title: held.title, onClose: showNotes, dots: held.dots } : null;
+  return { value, book, contentsRef: setBody, showNotes };
 }
 
 export const BookColumnProvider = BookColumnContext.Provider;
@@ -74,16 +82,25 @@ export const BookColumnProvider = BookColumnContext.Provider;
  */
 export type BookContentsPlace = { kind: 'book'; } | { kind: 'drawer'; } | { kind: 'column'; target: HTMLElement | null; released: boolean; reopen: () => void; publish: (dots: BookColumnDots) => void; };
 
-/** The book's side: `pane` when the book fills a Focus pane, `active` when that pane is the active one. */
-export function useBookContentsPlace(pane: boolean, active: boolean, title: string): BookContentsPlace {
+/** The book's side: `pane` when the book fills a Focus pane, `active` when that pane is the active one; `book` names the open book across mounts. */
+export function useBookContentsPlace(pane: boolean, active: boolean, title: string, book: string): BookContentsPlace {
   const column = useContext(BookColumnContext);
   const id = useId();
   const holds = pane && active && column !== null;
-  const claim = column?.claim, describe = column?.describe, publishFor = column?.publish;
+  const claim = column?.claim, leave = column?.leave, describe = column?.describe, publishFor = column?.publish;
   const publish = useCallback((dots: BookColumnDots) => publishFor?.(id, dots), [publishFor, id]);
   useEffect(() => {
-    if (holds && claim) return claim(id);
-  }, [holds, claim, id]);
+    if (holds && claim) return claim(id, book);
+  }, [holds, claim, id, book]);
+  // Its pane stops being the active one while the book stays open; an unmount (a pick that rebuilds the Focus) is no leaving.
+  const holding = useRef(false);
+  useEffect(() => {
+    if (holds) holding.current = true;
+    else if (holding.current) {
+      holding.current = false;
+      leave?.(book);
+    }
+  }, [holds, leave, book]);
   useEffect(() => {
     if (holds && describe) describe(id, title);
   }, [holds, describe, id, title]);

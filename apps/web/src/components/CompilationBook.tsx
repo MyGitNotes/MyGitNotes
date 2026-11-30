@@ -51,7 +51,7 @@ const headings = (root: HTMLElement | null, anchor: string) => [...(root?.queryS
 export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, study, facets, dragDisabled, focusPane, onStudyChange, onSort, onEditOrder, onArrange, onAdd, onCreateInSource, ...header }: Omit<CompilationContentProps, 'notes'> & BookHeader & { row: CompilationRow; study: StudyController; dragDisabled?: boolean; facets?: Record<string, NotebookFacets>; /** Names and orders the chapters of a dynamic compilation grouped by folder. */ folders?: FolderItem[]; /** The book fills a Focus pane, the active one when `active`: its contents go to the Notes page's list column where the page has one. */ focusPane?: { active: boolean; }; }) {
   const { t } = useTranslation();
   // Holding the list column, the book shows its contents there (or nowhere, while the column shows the note list) and takes the whole width.
-  const place = useBookContentsPlace(Boolean(focusPane), focusPane?.active ?? false, row.name);
+  const place = useBookContentsPlace(Boolean(focusPane), focusPane?.active ?? false, row.name, `${row.notebookId}:${row.path}`);
   const column = place.kind === 'column' ? place : null;
   const laneNotes = useLaneNotes(row, { content: true });
   const ordinaryRow = { ...row, study: { ...row.study, filter: 'all' as const, dueFirst: false } };
