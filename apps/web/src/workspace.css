@@ -174,7 +174,7 @@
 .compilation-book-aside { display: flex; flex-direction: column; gap: 6px; min-height: 0; min-width: 0; }
 .compilation-book-aside > .compilation-book-contents { flex: 1 1 auto; }
 .compilation-book-view[data-contents] .compilation-book-layout { grid-template-columns: minmax(0, 1fr); }
-.compilation-book-view:is([data-contents='drawer'], [data-contents='released']) .compilation-book-contents-button { display: inline-flex; }
+.compilation-book-view[data-contents='drawer'] .compilation-book-contents-button { display: inline-flex; }
 .compilation-book-contents ol { display: flex; flex-direction: column; gap: 1px; margin: 0; padding: 0; list-style: none; }
 .compilation-book-contents li[data-level='1'] { padding-inline-start: 14px; }
 .compilation-book-contents li[data-level='2'] { padding-inline-start: 28px; }
@@ -235,7 +235,6 @@
 /* A compilation's list controls: the note list's chips, under the list's header wherever the list is (list column, drawer, beside the book). */
 .compilation-list-controls { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; padding: 4px 4px 8px; border-bottom: 1px solid var(--workspace-divider); }
 .compilation-list-controls .compilation-list-more { margin-left: auto; width: 28px; height: 28px; }
-.browse-book-contents > .compilation-list-controls { margin: 0 -6px 4px; padding: 2px 12px 10px 10px; }
 .compilation-book-drawer-panel > .compilation-book-contents { flex: 1 1 auto; }
 /* Under 720px (the compilation's own width, in zoom or in a Focus pane) the contents list gives its column to the book and opens as a drawer from the Contents button. */
 @container compilation-book (max-width: 719px) { .compilation-book-layout { grid-template-columns: minmax(0, 1fr); } .compilation-book-layout > .compilation-book-aside { display: none; } .compilation-book-view .compilation-book-contents-button { display: inline-flex; } .compilation-book { padding-right: calc(var(--overview-rail-space, 0px) + min(8px, var(--overview-rail-space, 0px))); } }

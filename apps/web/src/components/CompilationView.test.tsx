@@ -68,7 +68,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function open(row: CompilationRow, visible = [noteA, noteB], all = visible, options: { readOnly?: boolean; failPaths?: boolean; missingFromLookup?: string; assets?: { path: string; name: string; }[]; raw?: string; active?: boolean; } = {}) {
+function open(row: CompilationRow, visible = [noteA, noteB], all = visible, options: { readOnly?: boolean; failPaths?: boolean; missingFromLookup?: string; assets?: { path: string; name: string; }[]; raw?: string; active?: boolean; /** Where it opens: a Focus pane (its book's contents in a drawer), or zoom (its contents beside the book). */ frame?: 'pane' | 'zoom'; } = {}) {
   const stored = { id: row.id, path, notebookId, title: row.name, content: options.raw ?? compilationText(row), metadata: {}, tags: [] };
   const requests = vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, 'http://localhost');
@@ -94,7 +94,7 @@ function open(row: CompilationRow, visible = [noteA, noteB], all = visible, opti
       </QueryClientProvider>
     </MemoryRouter>
   );
-  render(createElement(CompilationView, { path, notebookId, notebooks, folders, frame: 'pane', onOpenNote: () => {}, ...(options.active ? { active: true } : {}) }), { wrapper });
+  render(createElement(CompilationView, { path, notebookId, notebooks, folders, frame: options.frame ?? 'pane', onOpenNote: () => {}, ...(options.active ? { active: true } : {}) }), { wrapper });
   const book = row.view === 'book';
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function(this: HTMLElement) {
     if (this.classList.contains('screen-drag-overlay-frame')) {
@@ -183,7 +183,7 @@ it("keeps the title row's ⋯ there, and no list control in the header", async (
 });
 
 it('leaves the second row to the note toolbar, and puts the list controls with the contents: status, add and the list ⋯ holding Arrange contents', async () => {
-  open(custom);
+  open(custom, undefined, undefined, { frame: 'zoom' });
   await screen.findByText('Body: Note A');
   const second = document.querySelector<HTMLElement>('.screen-lane-header .screen-lane-actions')!;
   expect(within(second).getByRole('group', { name: 'Reading mode' })).toBeInTheDocument();
@@ -284,7 +284,7 @@ it("keeps a dynamic compilation's Edit order in its list ⋯", async () => {
 });
 
 it.each([{ handle: 'Note A', expected: ['heading', 'b', 'a'] }, { handle: 'Chapter', expected: ['a', 'heading', 'b'] }])('saves a custom book contents move of $handle with Alt+Down, announcing it', async ({ handle, expected }) => {
-  open(custom);
+  open(custom, undefined, undefined, { frame: 'zoom' });
   await screen.findByText('Body: Note A');
   const contents = screen.getByRole('navigation', { name: 'Contents' });
   expect(within(contents).queryByRole('button', { name: /^Move (item|chapter heading):/ })).not.toBeInTheDocument();
@@ -297,7 +297,7 @@ it.each([{ handle: 'Note A', expected: ['heading', 'b', 'a'] }, { handle: 'Chapt
 });
 
 it('does not move the first contents row up, nor on a plain arrow', async () => {
-  open(custom);
+  open(custom, undefined, undefined, { frame: 'zoom' });
   await screen.findByText('Body: Note A');
   const contents = screen.getByRole('navigation', { name: 'Contents' });
   await drag('Chapter', 'ArrowUp', contents);
@@ -311,7 +311,7 @@ const pointer = (target: HTMLElement | Document, type: string, y: number, pointe
 };
 
 it('drags a contents row by the row itself, and a click without movement still jumps', async () => {
-  open(custom);
+  open(custom, undefined, undefined, { frame: 'zoom' });
   await screen.findByText('Body: Note A');
   const contents = screen.getByRole('navigation', { name: 'Contents' });
   const row = within(contents).getByRole('button', { name: 'Note A' });
@@ -336,7 +336,7 @@ it('drags a contents row by the row itself, and a click without movement still j
 });
 
 it('drags a contents row on touch after a long press, and a touch swipe starts no drag', async () => {
-  open(custom);
+  open(custom, undefined, undefined, { frame: 'zoom' });
   await screen.findByText('Body: Note A');
   const row = within(screen.getByRole('navigation', { name: 'Contents' })).getByRole('button', { name: 'Note A' });
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y: number) => fireEvent[type](row, { touches: type === 'touchEnd' ? [] : [{ clientX: 10, clientY: y }], changedTouches: [{ clientX: 10, clientY: y }] });
@@ -372,7 +372,7 @@ it('keeps the contents drawer open after moving a row', async () => {
 });
 
 it('leaves a pinned folder’s note sections as plain jump rows that travel with the folder row', async () => {
-  open({ ...custom, items: [{ id: 'folder', kind: 'folder', notebookId, path: `${root}/alpha` }] }, [noteA]);
+  open({ ...custom, items: [{ id: 'folder', kind: 'folder', notebookId, path: `${root}/alpha` }] }, [noteA], undefined, { frame: 'zoom' });
   const contents = await screen.findByRole('navigation', { name: 'Contents' });
   expect(await within(contents).findByRole('button', { name: 'Note A' })).not.toHaveAttribute('aria-keyshortcuts');
   expect(within(contents).getByRole('button', { name: 'alpha' })).toHaveAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
@@ -402,7 +402,8 @@ it('moves a lane card from its title with Alt+Right, with no grip or toggle in t
 });
 
 it.each(['small', 'book'] as const)('saves every dynamic member in manual order from %s, including the unloaded members', async view => {
-  const requests = open({ ...dynamic, view }, [noteA, noteC], [noteA, noteB, noteC, noteD]);
+  // A book's contents stand beside it in zoom, where the drag is.
+  const requests = open({ ...dynamic, view }, [noteA, noteC], [noteA, noteB, noteC, noteD], { frame: 'zoom' });
   await screen.findByText('Body: Note A');
   expect(screen.queryByText('Body: Note B')).not.toBeInTheDocument();
   await drag('Note A', view === 'book' ? 'ArrowDown' : 'ArrowRight');
@@ -412,7 +413,7 @@ it.each(['small', 'book'] as const)('saves every dynamic member in manual order 
 });
 
 it.each(['small', 'book'] as const)('refuses a %s drag from one folder chapter to another', async view => {
-  const requests = open({ ...dynamic, view, group: 'folder' }, [noteA, noteC]);
+  const requests = open({ ...dynamic, view, group: 'folder' }, [noteA, noteC], undefined, { frame: 'zoom' });
   await screen.findByText('Body: Note A');
   expect(screen.queryByRole('group', { name: /^Move chapter heading:/ })).not.toBeInTheDocument();
   await drag('Note A', view === 'book' ? 'ArrowDown' : 'ArrowRight');

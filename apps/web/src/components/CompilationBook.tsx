@@ -7,7 +7,6 @@ import { chapterOfAnchor, type PageStep } from '../lib/book-paging.js';
 import { bookPositionKey } from '../lib/book-position.js';
 import { type BookPage, type BookPart, pageIndexOf, partOfAnchor } from '../lib/book-scope.js';
 import { BOOK_SCOPE_ALL, BOOK_SCOPE_HIDDEN, BookScopeProvider } from '../lib/book-scope-context.js';
-import { useBookColumnDots, useBookContentsPlace } from '../lib/book-contents-column.js';
 import { useBookReadingMode, writeBookReadingMode } from '../lib/book-reading.js';
 import { noteViewStyle, useNoteViewPreferences } from '../lib/editor-preferences.js';
 import { InlineToolbarContext, useCompilationPaneActions } from '../lib/inline-toolbar.js';
@@ -48,11 +47,11 @@ const headings = (root: HTMLElement | null, anchor: string) => [...(root?.queryS
  * full Markdown and edit in place; assets show a preview, YouTube the player and folders their notes as
  * sub-sections. The body scrolls inside the compilation and the contents follow it.
  */
-export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, study, facets, dragDisabled, focusPane, onStudyChange, onSort, onEditOrder, onArrange, onAdd, onCreateInSource, ...header }: Omit<CompilationContentProps, 'notes'> & BookHeader & { row: CompilationRow; study: StudyController; dragDisabled?: boolean; facets?: Record<string, NotebookFacets>; /** Names and orders the chapters of a dynamic compilation grouped by folder. */ folders?: FolderItem[]; /** The book fills a Focus pane, the active one when `active`: its contents go to the Notes page's list column where the page has one. */ focusPane?: { active: boolean; }; }) {
+export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, study, facets, dragDisabled, focusPane, onStudyChange, onSort, onEditOrder, onArrange, onAdd, onCreateInSource, ...header }: Omit<CompilationContentProps, 'notes'> & BookHeader & { row: CompilationRow; study: StudyController; dragDisabled?: boolean; facets?: Record<string, NotebookFacets>; /** Names and orders the chapters of a dynamic compilation grouped by folder. */ folders?: FolderItem[]; /** The book fills a Focus pane, the active one when `active`: its contents open as a drawer from 目錄, never in the Notes page's list column. */ focusPane?: { active: boolean; }; }) {
   const { t } = useTranslation();
-  // Holding the list column, the book shows its contents there (or nowhere, while the column shows the note list) and takes the whole width.
-  const place = useBookContentsPlace(Boolean(focusPane), focusPane?.active ?? false, row.name, `${row.notebookId}:${row.path}`);
-  const column = place.kind === 'column' ? place : null;
+  // In a Focus pane the book takes the pane's whole width and opens its contents as a drawer, so its width stays when its pane becomes the
+  // active one; elsewhere (zoom, the 白板 page) its contents stand beside it until it is too narrow for them.
+  const ownContents = !focusPane;
   const laneNotes = useLaneNotes(row, { content: true });
   const ordinaryRow = { ...row, study: { ...row.study, filter: 'all' as const, dueFirst: false } };
   // While a section edits, its autosaves must not move or drop anything: the notes keep the copies they had, the items their order.
@@ -211,8 +210,6 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
     jump(paged ? atPage!.anchor : anchor, 'smooth', true, true);
     return true;
   };
-  // Folded, the list column it holds keeps a dot per entry that jumps as the contents do.
-  useBookColumnDots(place, entries, active, anchor => void jumpTo(anchor));
   useEffect(() => {
     if (!body) return;
     const modeChanged = shownBefore.current !== readingMode;
@@ -276,11 +273,7 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
     setDrawer(false);
     opener.current?.focus();
   };
-  // A drawer left open while the compilation widens would cover a list that is now beside the book, or one the list column now shows.
-  const ownContents = place.kind === 'book', inColumn = place.kind === 'column';
-  useEffect(() => {
-    if (inColumn) setDrawer(false);
-  }, [inColumn]);
+  // A drawer left open while the compilation widens would cover a list that is now beside the book.
   useEffect(() => {
     if (!drawer || !book || !ownContents || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(([entry]) => {
@@ -293,13 +286,13 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
   const dragChapter = dragChapters(items, grouped);
   const dragItems = writable && !header.disabled && !dragDisabled && !row.study?.status ? new Map(itemChapters.flatMap(({ id, anchor, kind }) => (grouped && kind === 'heading') || editingEntry === anchor || editingEntry?.startsWith(`${anchor}/`) ? [] : [[anchor, { id, chapterId: dragChapter.get(id) }] as const])) : undefined;
   const contents = { entries, dragItems, active, hasMore: laneNotes.hasMore, loadingMore: laneNotes.loadingMore, onLoadMore: laneNotes.loadMore };
-  // The list's controls go with the contents: under the list column's header, the drawer's header, or over the contents beside the book.
+  // The list's controls go with the contents: under the drawer's header, or over the contents beside the book.
   const listActions = { onStudyChange, onSort, onEditOrder, onArrange, onAdd, onCreateInSource };
   const controls = (onAction?: () => void) => <CompilationListControls row={row} disabled={header.disabled} readOnly={header.readOnly} notebooks={notebooks} facets={facets} onAction={onAction} {...listActions} />;
   const count = contentItems(items).length;
-  // The 目錄 button opens the drawer, or puts the contents back in the list column the person closed them in. On a desktop it leads the
-  // title row as in a Focus tab; on a phone the title row has no room for it, so it stays in the book's bar.
-  const listButton = (!column || column.released) && <ListButton kind='contents' compact={everyEditor} buttonRef={opener} className='compilation-book-contents-button' popup={!column} expanded={column ? false : drawer} onClick={() => column ? column.reopen() : setDrawer(true)} />;
+  // The 目錄 button opens the drawer. On a desktop it leads the title row as in a Focus tab; on a phone the title row has no room for it, so
+  // it stays in the book's bar.
+  const listButton = <ListButton kind='contents' compact={everyEditor} buttonRef={opener} className='compilation-book-contents-button' popup expanded={drawer} onClick={() => setDrawer(true)} />;
   // One toolbar for every section: the one that has or last had focus, else the one in view, puts the Focus pane's note actions there.
   // The reading modes are the book's own, a group of their own after the note's actions, never in the editor's mode group.
   const inView = useSlotInView(body);
@@ -324,7 +317,7 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
   );
 
   return (
-    <section ref={setBook} id={`screen-lane-${row.id}`} className='screen-lane compilation-book-view' data-reading={readingMode} data-contents={place.kind === 'book' ? undefined : column?.released ? 'released' : place.kind} aria-label={row.name} style={noteViewStyle(viewPreferences)}>
+    <section ref={setBook} id={`screen-lane-${row.id}`} className='screen-lane compilation-book-view' data-reading={readingMode} data-contents={ownContents ? undefined : 'drawer'} aria-label={row.name} style={noteViewStyle(viewPreferences)}>
       <CompilationHeader row={row} count={count} {...header} listButton={everyEditor && listButton} noteActions={everyEditor && !paneActions && <div className='focus-pane-note-actions'>{actions}</div>} />
       {everyEditor && paneActions && createPortal(actions, paneActions)}
       {everyEditor && <div className='note-format-toolbar' ref={setFormatTarget} />}
@@ -336,20 +329,12 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
         </div>
       )}
       <div className='compilation-book-layout'>
-        {place.kind === 'drawer' ? null : column
-          ? column.target && createPortal(
-            <>
-              {controls()}
-              <BookContents {...contents} onJump={anchor => void jumpTo(anchor)} />
-            </>,
-            column.target,
-          )
-          : !drawer && (
-            <div className='compilation-book-aside'>
-              {controls()}
-              <BookContents {...contents} onJump={anchor => void jumpTo(anchor)} />
-            </div>
-          )}
+        {ownContents && !drawer && (
+          <div className='compilation-book-aside'>
+            {controls()}
+            <BookContents {...contents} onJump={anchor => void jumpTo(anchor)} />
+          </div>
+        )}
         <div {...swipe} ref={setBody} className='compilation-book' aria-label={`${row.name} · ${t('screen.items')}`}>
           <BookAgentContext.Provider value={agentBook}>
             <InlineToolbarContext.Provider value={toolbar}>
@@ -376,7 +361,7 @@ export function CompilationBook({ row, notebooks, assets, folders = [], onOpen, 
         </div>
         <BookOverviewRail body={body} />
       </div>
-      {drawer && book && !column && (
+      {drawer && book && (
         <BookDrawer
           {...contents}
           container={book}

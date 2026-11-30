@@ -118,7 +118,7 @@ export interface FoldedBookDotsProps {
 }
 
 /**
- * A book's contents kept as {@link FoldedDots} while the list column that holds them is folded: a note's section is a dot in its status's
+ * A book's contents kept as {@link FoldedDots} while the column that holds them is folded: a note's section is a dot in its status's
  * colour, a chapter heading a short dash, the entry in view marked; a press jumps there as the contents list does.
  */
 export function FoldedBookDots({ entries, active, onJump }: FoldedBookDotsProps) {

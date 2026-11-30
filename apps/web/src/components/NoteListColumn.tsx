@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
-import { Columns3, Kanban, List, PanelLeft, X } from 'lucide-react';
-import type { BookColumnBook } from '../lib/book-contents-column.js';
+import { Columns3, Kanban, List, PanelLeft } from 'lucide-react';
 import type { BrowsePresentation } from '../lib/browse-columns.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { bindingsFor, keymapEntry } from '../lib/keyboard/keymap.js';
@@ -39,23 +38,17 @@ export interface NoteListColumnProps {
   chips: ReactNode;
   /** The list or the board. */
   children: ReactNode;
-  /** The book of the active Focus pane while the column shows its contents in place of the list, with ✕ back to the list. */
-  book?: BookColumnBook | null;
-  /** Takes the column's body while it shows the book's contents, where the book puts them. */
-  bookContentsRef?: (element: HTMLElement | null) => void;
 }
 
 const PRESENTATIONS = [{ value: 'list', label: 'browse.viewList', Icon: List }, { value: 'kanban', label: 'browse.viewKanban', Icon: Kanban }] as const;
 /**
  * Column 2 of the Notes page: a header naming where the list is (notebook › folder) and how many notes it holds, the switch between the
- * list and the board, and the toggle that folds the list away; then the Status, Tags and Sort buttons; then the list. While the book of the
- * active Focus pane shows its contents here, the header names the book and its ✕ closes the contents for the note list, whatever the
- * column showed before; there is no switch to be caught in. The book's own Contents button brings them back.
+ * list and the board, and the toggle that folds the list away; then the Status, Tags and Sort buttons; then the list. It is always the
+ * notes the folder and filters pick: a book in a Focus pane keeps its contents in its own drawer.
  */
-export function NoteListColumn({ columnId, notebookTitle, notebook, path, count, presentation, onPresentationChange, onCollapse, expandBoard, folderMenu, chips, children, book, bookContentsRef }: NoteListColumnProps): JSX.Element {
+export function NoteListColumn({ columnId, notebookTitle, notebook, path, count, presentation, onPresentationChange, onCollapse, expandBoard, folderMenu, chips, children }: NoteListColumnProps): JSX.Element {
   const { t } = useTranslation();
-  const contents = Boolean(book);
-  const collapseLabel = t(contents ? 'book.hideContents' : 'browse.collapseList');
+  const collapseLabel = t('browse.collapseList');
   const [collapseKeys] = bindingsFor(keymapEntry('browse.toggleList'), keyEnvironment);
   const collapse = onCollapse && (
     <Tooltip label={collapseLabel} detail={collapseKeys && formatKeys(collapseKeys, keyEnvironment).join(' ')}>
@@ -64,29 +57,6 @@ export function NoteListColumn({ columnId, notebookTitle, notebook, path, count,
       </button>
     </Tooltip>
   );
-  if (book) {
-    return (
-      <>
-        <header className='browse-list-header'>
-          <Tooltip label={`${book.title} › ${t('book.contents')}`}>
-            <h2 className='browse-list-path' data-browse-content=''>
-              <span>{book.title}</span>
-              <span className='browse-list-segment'>
-                <span className='browse-list-separator' aria-hidden='true'>›</span> {t('book.contents')}
-              </span>
-            </h2>
-          </Tooltip>
-          <Tooltip label={t('book.backToNotes')}>
-            <button type='button' className='ui-icon-button browse-book-close' aria-label={t('book.backToNotes')} onClick={book.onClose}>
-              <X size={16} aria-hidden='true' />
-            </button>
-          </Tooltip>
-          {collapse}
-        </header>
-        <div ref={bookContentsRef} className='browse-book-contents' data-browse-content='' />
-      </>
-    );
-  }
   return (
     <>
       <header className='browse-list-header' data-board-toolbar={presentation === 'kanban' || undefined}>

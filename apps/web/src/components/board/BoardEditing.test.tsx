@@ -105,7 +105,9 @@ describe('editing the board', () => {
     expect(file.board?.cards).toContainEqual({ item: 'n1', x: 424, y: 56 });
     expect(within(screen.getByRole('group', { name: '二、德性知識論' })).getByRole('button', { name: /^第三章導論/ })).toBeInTheDocument();
     await chooseDisplay('第三章：德性與依據', 'Book');
-    const contents = await screen.findByRole('navigation', { name: 'Contents' });
+    // In a Focus pane the book's contents open as a drawer.
+    fireEvent.click(await screen.findByRole('button', { name: 'Show contents' }));
+    const contents = within(screen.getByRole('dialog', { name: 'Contents' })).getByRole('navigation', { name: 'Contents' });
     await waitFor(() => expect([...contents.querySelectorAll('.compilation-book-jump')].map(button => button.textContent)).toEqual(['一、問題', '依據關係的因果條件', '二、德性知識論', '德性與能力的區分', 'Sosa 2007 第三講', 'gone.md', '第三章導論']));
   });
 

@@ -1,9 +1,17 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { type ReactNode, useState } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import type { NoteFilters } from '@mygitnotes/core/note-filters';
 import type { NotebookFacets } from '@mygitnotes/core/note-query';
+import type { CompilationRow } from '@mygitnotes/core/compilation';
+import { emptyStudyWorkspace } from '@mygitnotes/core/study';
+import { CompilationEditingProvider, useCompilationEditing } from '../lib/compilation-editing.js';
+import { setNoteQueryScope } from '../lib/use-note-queries.js';
+import type { StudyController } from '../lib/use-study-workspace.js';
+import { CompilationBook } from './CompilationBook.js';
 import type { FilterControls } from '../lib/filter-controls.js';
 import { I18nProvider } from '../lib/i18n/index.js';
 import { type BrowseColumnsLayout, type BrowsePresentation } from '../lib/browse-columns.js';
@@ -15,6 +23,8 @@ import { NotebookTree } from './NotebookTree.js';
 import { NoteListColumn } from './NoteListColumn.js';
 import { ListFilterButtons } from './ListFilterButtons.js';
 import type { FolderItem } from '../lib/types.js';
+
+vi.mock('../lib/note-editing.js', async importOriginal => ({ ...await importOriginal<typeof import('../lib/note-editing.js')>(), useNoteEditing: () => ({ flushEditors: async () => true, refreshNotes: async () => {}, editorProps: () => ({ readOnly: true }) }) }));
 
 const kind = { total: 0, statuses: {}, tags: {} };
 const facets: Record<string, NotebookFacets> = { life: { total: 7, hidden: 1, statuses: { todo: 3, done: 4 }, tags: { work: 2 }, directories: {}, outlines: kind, compilations: kind }, work: { total: 1, hidden: 0, statuses: {}, tags: {}, directories: {}, outlines: kind, compilations: kind } };
@@ -354,4 +364,82 @@ it('names the list toggle as a button with its state', () => {
   expect(toggle).toHaveAttribute('aria-expanded', 'true');
   fireEvent.click(toggle);
   expect(onToggle).toHaveBeenCalledOnce();
+});
+
+const bookRow: CompilationRow = { id: 'reading', path: 'notes/life/reading.compilation.yml', name: 'Reading', view: 'book', notebookId: 'life', kind: 'custom', items: [{ id: 'item-a', kind: 'note', notebookId: 'life', path: 'notes/life/a.md' }] };
+const study: StudyController = { study: emptyStudyWorkspace(), save: async () => false, action: async () => false, reload: async () => {}, loading: false, saving: false, error: '', writable: false };
+const folderNotes: Record<string, string[]> = { '': ['Note A', 'Note B'], projects: ['Plan'] };
+
+/** The Notes page as the app composes it, a book open in the active Focus pane, and the tree's folder pick choosing the list. */
+function BookPage() {
+  const [folder, setFolder] = useState<string | null>(null);
+  const notebook = notebooks[0];
+  const filters = controls({ folders: folder ? [`${notebook.root}/${folder}`] : [] });
+  const titles = folderNotes[folder ?? ''];
+  return (
+    <BrowseColumns
+      layout={{ notebooks: 'open', list: true }}
+      presentation='list'
+      focusOpen
+      fold={null}
+      notebooks={<NotebookColumn mode='open' columnId={NOTEBOOK_COLUMN_ID} notebooks={notebooks} selectedNotebookId='life' onSelectNotebook={() => {}} current={<NotebookTree notebook={notebook} filters={filters} facets={facets} folders={folders} foldersLoading={false} foldersWritable selectedFolder={folder} onSelectFolder={setFolder} onManageFiles={() => {}} expanded onToggleExpanded={() => {}} />} query='' onQueryChange={() => {}} onOpenSearch={() => {}} kind='note' onSelectKind={() => {}} />}
+      list={
+        <NoteListColumn columnId={LIST_COLUMN_ID} notebookTitle={notebook.title} path={folder ? [folder] : []} count={titles.length} presentation='list' onPresentationChange={() => {}} onCollapse={() => {}} chips={null}>
+          <ul aria-label='Notes'>{titles.map(title => <li key={title}>{title}</li>)}</ul>
+        </NoteListColumn>
+      }
+      note={<CompilationBook row={bookRow} study={study} notebooks={notebooks} assets={[]} onOpen={() => {}} disabled={false} readOnly focusPane={{ active: true }} />}
+      restore={null}
+    />
+  );
+}
+
+// Owner decisions 9 and 10 (2026-11-30): with the book 類屬立基與同一性 open in a Focus pane, the list column showed 「… › 目錄」 and a folder
+// pick never brought the folder's notes back. The list column is always the notes list; the book keeps its contents in its own drawer.
+describe('a book open in the active Focus pane', () => {
+  const REVISION = 'e'.repeat(40);
+  let client: QueryClient;
+  beforeEach(() => {
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ revision: REVISION, notes: [{ id: 'a', path: 'notes/life/a.md', notebookId: 'life', title: 'Note A', tags: [], metadata: {}, content: '# Chapter One\n\nBody.' }] })));
+    Element.prototype.scrollTo = vi.fn() as unknown as typeof Element.prototype.scrollTo;
+    client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+    setNoteQueryScope({ sourceId: 'github:me/notes', revisions: { 'github:me/notes': REVISION }, repositories: {}, drafts: {} });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const Editing = ({ children }: { children: ReactNode; }) => <CompilationEditingProvider value={useCompilationEditing()}>{children}</CompilationEditingProvider>;
+
+  it("leaves the list column the notes list with its path and count, and a folder pick lists that folder's notes; never 「… › Contents」", async () => {
+    render(
+      <QueryClientProvider client={client}>
+        <I18nProvider>
+          <Editing>
+            <BookPage />
+          </Editing>
+        </I18nProvider>
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Chapter One' })).toBeInTheDocument());
+    const list = within(listColumn());
+    const path = () => list.getByRole('heading', { level: 2 });
+    expect(path()).toHaveTextContent('Life');
+    expect(path()).not.toHaveTextContent('Contents');
+    expect(list.getByText('2 notes')).toBeInTheDocument();
+    expect(list.getAllByRole('listitem').map(item => item.textContent)).toEqual(['Note A', 'Note B']);
+    expect(list.queryByRole('navigation', { name: 'Contents' })).not.toBeInTheDocument();
+
+    fireEvent.click(within(notebooksColumn()).getByRole('button', { name: /^projects/ }));
+    await waitFor(() => expect(path()).toHaveTextContent('Life› projects'));
+    expect(list.getByText('1 note')).toBeInTheDocument();
+    expect(list.getAllByRole('listitem').map(item => item.textContent)).toEqual(['Plan']);
+    expect(path()).not.toHaveTextContent('Contents');
+    expect(list.queryByRole('navigation', { name: 'Contents' })).not.toBeInTheDocument();
+  });
 });
