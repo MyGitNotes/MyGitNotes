@@ -23,12 +23,13 @@ export function pinScroll(scroller: HTMLElement, target: () => HTMLElement | nul
     clearTimeout(settle);
     if (!gliding) settle = setTimeout(release, SETTLE_MS);
   };
-  const place = (glide: boolean) => {
+  // The first scroll is always sent; a later one only for a target off the top.
+  const place = (first: boolean) => {
     const element = target();
     if (!element) return release();
     const offset = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-    if (!glide && Math.abs(offset) < 1) return;
-    scroller.scrollTo({ top: scroller.scrollTop + offset, behavior: glide ? 'smooth' : 'auto' });
+    if (!first && Math.abs(offset) < 1) return;
+    scroller.scrollTo({ top: scroller.scrollTop + offset, behavior: first ? behavior : 'auto' });
   };
   const check = () => {
     if (released || gliding) return;
@@ -65,7 +66,7 @@ export function pinScroll(scroller: HTMLElement, target: () => HTMLElement | nul
   // The browser moves the scroll position itself to keep what is in view in place as content above it changes (scroll anchoring); the
   // person's own scrolling starts with one of the releasing events.
   scroller.addEventListener('scroll', check, { passive: true });
-  place(gliding);
+  place(true);
   if (released) return release;
   for (const child of scroller.children) resized?.observe(child);
   added?.observe(scroller, { childList: true });

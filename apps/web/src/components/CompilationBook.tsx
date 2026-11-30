@@ -172,15 +172,18 @@ export function CompilationBook({ row, nesting, notebooks, assets, folders = [],
   };
   // A jump puts the heading at the top of the body, smoothly unless the reader asked for less motion, and focuses it where it is unless `focus` is off.
   // A jump from the contents (`editor`) focuses a note section's editor, as a click in it would. The heading stays pinned there while the
-  // sections it passes and those above it settle their height (each laid out once near the view), until the reader scrolls or acts.
+  // sections it passes and those above it settle their height (each laid out once near the view), until the reader scrolls or acts; unless
+  // `pinned` is off, for a place kept across a change of mode, which the reader's own scrolling decides again (P7).
   const pin = useRef<(() => void) | null>(null);
   useEffect(() => () => pin.current?.(), []);
-  const jump = (anchor: string, behavior: 'smooth' | 'auto' = 'smooth', focus = true, editor = false) => {
+  const jump = (anchor: string, behavior: 'smooth' | 'auto' = 'smooth', focus = true, editor = false, pinned = true) => {
     const heading = headings(body, anchor);
     if (!body || !heading) return;
     const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     pin.current?.();
-    pin.current = pinScroll(body, () => heading.isConnected ? heading : headings(body, anchor) ?? null, { behavior: reduced ? 'auto' : behavior });
+    pin.current = null;
+    if (pinned) pin.current = pinScroll(body, () => heading.isConnected ? heading : headings(body, anchor) ?? null, { behavior: reduced ? 'auto' : behavior });
+    else body.scrollTo({ top: body.scrollTop + heading.getBoundingClientRect().top - body.getBoundingClientRect().top, behavior: reduced ? 'auto' : behavior });
     if (focus) focusEntry(heading, editor);
   };
   // A turn leaves the editors shown only once they are saved (P5); a failed save keeps the reader where they were with the editor's notice.
@@ -229,7 +232,7 @@ export function CompilationBook({ row, nesting, notebooks, assets, folders = [],
     if (!paged && modeChanged) {
       // Back to continuous, the reader is at the note the page showed, with focus left where it was.
       if (page) {
-        jump(page.anchor, 'auto', false);
+        jump(page.anchor, 'auto', false, false, false);
         jumped.current = body.scrollTop;
       }
       return;
