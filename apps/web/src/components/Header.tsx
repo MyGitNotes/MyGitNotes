@@ -1,5 +1,5 @@
 import { Button } from './Button.js';
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { BookOpen, Bot, GalleryHorizontalEnd, Keyboard, PanelLeft, Plus, Search, Settings } from 'lucide-react';
 import { useTranslation } from '../lib/i18n/index.js';
 import type { WorkspaceTab } from '../lib/routes.js';
@@ -13,6 +13,7 @@ import { AssistantDockToggle } from './assistant/AssistantDockToggle.js';
 import { usePiAgentOffer } from '../lib/pi-agent/session.js';
 import { type NewNoteActions, NewNoteMenu } from './NewNoteMenu.js';
 import { HeaderGitSync } from './HeaderGitSync.js';
+import { LONG_PRESS_MS, useLongPress } from '../lib/use-long-press.js';
 
 interface HeaderProps {
   /** Notebooks whose repository cannot serve them; the switcher marks them. */
@@ -29,6 +30,8 @@ interface HeaderProps {
   notebookDisabled?: boolean;
   /** The phone navigation's New Note button; absent for a read-only notebook, which then shows none. */
   onCreateNote?: () => void;
+  /** A tap on the phone navigation's New button: the quick card sheet (decision 15); a long press or a context menu then makes a full note through `onCreateNote`. */
+  onQuickCard?: () => void;
   /** The phone navigation's Search: opens the Notes page's list and puts the cursor in its search. */
   onSearch?: () => void;
   onOpenCommands: () => void;
@@ -72,23 +75,65 @@ export function HeaderUtilities({ activeTab, setActiveTab, navigationDisabled = 
   );
 }
 
-export function Header({ workspaceTitle, notebookGroups, unavailableNotebooks = [], accountControls, activeTab, setActiveTab, notebooks, selectedNotebookId, onSelectNotebook, notebookDisabled, onCreateNote, onSearch, onOpenCommands, navigationDisabled = false, navOnly = false, focusControls, newNote, notebooksToggle }: HeaderProps) {
+/**
+ * The phone bar's centre ＋. With `onQuickCard`, a tap opens the quick card sheet and a 500 ms press or a context menu (a right click,
+ * or the menu a phone raises as the press goes on) makes a full note, once; without it a tap makes the note, as before.
+ */
+function PhoneCreateButton({ disabled, onCreateNote, onQuickCard }: { disabled: boolean; onCreateNote: () => void; onQuickCard?: () => void; }) {
+  const { t } = useTranslation();
+  // When the press last made the note, so the context menu a phone sends during the same press does not make a second one.
+  const held = useRef(0);
+  const hold = () => {
+    held.current = Date.now();
+    onCreateNote();
+  };
+  const press = useLongPress(hold, Boolean(onQuickCard) && !disabled);
+  if (!onQuickCard) {
+    return (
+      <Button variant='primary' type='button' className='mobile-nav-create' aria-label={t('header.newNote')} disabled={disabled} onClick={onCreateNote}>
+        <Plus aria-hidden='true' />
+        <span>{t('header.newNote')}</span>
+      </Button>
+    );
+  }
+  return (
+    <Button
+      variant='primary'
+      type='button'
+      className='mobile-nav-create'
+      aria-label={t('quickCard.title')}
+      aria-description={t('quickCard.holdForNote')}
+      disabled={disabled}
+      onTouchStart={press.onTouchStart}
+      onTouchMove={press.onTouchMove}
+      onTouchEnd={press.onTouchEnd}
+      onTouchCancel={press.onTouchCancel}
+      onClick={press.onClick(() => onQuickCard())}
+      onContextMenu={event => {
+        event.preventDefault();
+        if (Date.now() - held.current < LONG_PRESS_MS * 2) return;
+        press.onTouchCancel();
+        hold();
+      }}
+    >
+      <Plus aria-hidden='true' />
+      <span>{t('quickCard.title')}</span>
+    </Button>
+  );
+}
+
+export function Header({ workspaceTitle, notebookGroups, unavailableNotebooks = [], accountControls, activeTab, setActiveTab, notebooks, selectedNotebookId, onSelectNotebook, notebookDisabled, onCreateNote, onQuickCard, onSearch, onOpenCommands, navigationDisabled = false, navOnly = false, focusControls, newNote, notebooksToggle }: HeaderProps) {
   const { t } = useTranslation();
   useEffect(() => {
     document.title = `${t(`nav.${activeTab}`)} · MyGitNotes`;
   }, [activeTab, t]);
-  // The pages 筆記・合輯・設定; a phone's bar adds New and Search, New in the middle. Search is an action, not a page, so it is never current, and wider screens search from the notebooks column instead.
+  // The pages 筆記・合輯・設定; a phone's bar adds New (快速卡片 on a tap) and Search, New in the middle. Search is an action, not a page, so it is never current, and wider screens search from the notebooks column instead.
   const items = [{ id: 'notes', label: t('nav.notes'), icon: BookOpen }, { id: 'compilations', label: t('nav.compilations'), icon: GalleryHorizontalEnd }, { id: 'search', label: t('nav.search'), icon: Search }, { id: 'settings', label: t('nav.settings'), icon: Settings }] as const;
   const nav = (
     <nav aria-label='Main navigation' className='header-nav'>
       {items.map(({ id, label, icon: Icon, ...item }, index) => (
         <React.Fragment key={id}>
-          {index === 2 && onCreateNote && (
-            <Button variant='primary' type='button' className='mobile-nav-create' aria-label={t('header.newNote')} disabled={navigationDisabled} onClick={onCreateNote}>
-              <Plus aria-hidden='true' />
-              <span>{t('header.newNote')}</span>
-            </Button>
-          )}
+          {index === 2 && onCreateNote && <PhoneCreateButton disabled={navigationDisabled} onCreateNote={onCreateNote} onQuickCard={onQuickCard} />}
           {id === 'search'
             ? onSearch && (
               <Tooltip label={label}>

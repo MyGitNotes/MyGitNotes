@@ -13,5 +13,19 @@
     { "src": "brand/github-notes-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "brand/github-notes-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
     { "src": "brand/github-notes-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
-  ]
+  ],
+  "shortcuts": [
+    {
+      "name": "Quick card",
+      "short_name": "Quick card",
+      "description": "Capture a card into the inbox.",
+      "url": "./capture",
+      "icons": [{ "src": "brand/github-notes-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
+  "share_target": {
+    "action": "./capture",
+    "method": "GET",
+    "params": { "title": "title", "text": "text", "url": "url" }
+  }
 }

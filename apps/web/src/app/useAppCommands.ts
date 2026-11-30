@@ -39,5 +39,5 @@ export function useAppCommands({ t, setActiveTab, openFiles, canCreateNote, crea
   // The editor's own keys act on the editor that has the caret; from the palette the element focused before it opened says which.
   useRegisterCommands([{ id: 'format.qrcode', run: ({ previousFocus }) => void (previousFocus && requestFormat(previousFocus, 'qrcode')) }]);
   // A quick card stays over the page it was written on, so a zoomed note does not take it away.
-  useRegisterCommands([{ id: 'card.quick', availability: () => available(quickCard.available, t('shortcuts.requiresWriteAccess')), run: quickCard.open }]);
+  useRegisterCommands([{ id: 'card.quick', availability: () => available(quickCard.available, t('shortcuts.requiresWriteAccess')), run: () => quickCard.open() }]);
 }

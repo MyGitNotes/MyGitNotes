@@ -21,31 +21,50 @@ export interface QuickCardResult {
 /** The open capture sheet; a new id each opening, so the sheet starts again from 「不放（收件匣）」. */
 export interface QuickCardRequest {
   id: number;
+  /** The text it opens with: a share's or the capture address's. */
+  card?: CardText;
 }
 
 /**
  * 快速卡片 (decision 13): the capture sheet's open state and the notice after a save. Opens only while `available` (the notebook may
  * be written); a second opening while the sheet is up keeps it as it is.
  */
-export function useQuickCard({ available }: { available: boolean; }) {
+export function useQuickCard({ available, capture = null, endCapture }: { available: boolean; capture?: CardText | null; endCapture?: () => void; }) {
   const [request, setRequest] = useState<QuickCardRequest | null>(null);
   const [notice, setNotice] = useState<QuickCardResult | null>(null);
+  // A capture address opened where the notebook cannot be written: the Notes page says so instead of opening the sheet.
+  const [readOnly, setReadOnly] = useState(false);
   const serial = useRef(0);
   useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(null), NOTICE_MS);
+    if (!notice && !readOnly) return;
+    const timer = setTimeout(() => {
+      setNotice(null);
+      setReadOnly(false);
+    }, NOTICE_MS);
     return () => clearTimeout(timer);
-  }, [notice]);
-  const open = () => {
+  }, [notice, readOnly]);
+  /** Opens the sheet, with `card` in its composer when given; a second opening while it is up keeps it as it is. */
+  const open = (card?: CardText) => {
     if (!available) return;
     setNotice(null);
-    setRequest(current => current ?? { id: ++serial.current });
+    setRequest(current => current ?? { id: ++serial.current, ...(card ? { card } : {}) });
   };
+  // The card a capture address carries (the home screen shortcut, a share) opens the sheet once.
+  /* eslint-disable react-hooks/exhaustive-deps -- One capture opens one sheet; `open` changes every render. */
+  useEffect(() => {
+    if (!capture) return;
+    if (available) open(capture);
+    /* eslint-disable react/set-state-in-effect -- The capture is consumed as it arrives, and the refusal outlives it. */
+    else setReadOnly(true);
+    /* eslint-enable react/set-state-in-effect */
+    endCapture?.();
+  }, [capture]);
+  /* eslint-enable react-hooks/exhaustive-deps */
   const saved = (result: QuickCardResult) => {
     setRequest(null);
     setNotice(result);
   };
-  return { request, open, close: () => setRequest(null), saved, notice, dismissNotice: () => setNotice(null) };
+  return { request, open, close: () => setRequest(null), saved, notice, dismissNotice: () => setNotice(null), readOnly, dismissReadOnly: () => setReadOnly(false) };
 }
 
 /** The picked compilation's item writes: its row as the sheet reads it now, and the write of a changed row, true once saved. */

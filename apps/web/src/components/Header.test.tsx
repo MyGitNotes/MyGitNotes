@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Header } from './Header.js';
 import { I18nProvider } from '../lib/i18n/index.js';
 import type { WorkspaceTab } from '../lib/routes.js';
@@ -55,5 +56,68 @@ describe('Header pages', () => {
     } finally {
       window.localStorage.clear();
     }
+  });
+});
+
+describe("the phone bar's centre ＋", () => {
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+  const bar = (props: { onCreateNote?: () => void; onQuickCard?: () => void; }) => {
+    render(createElement(Header, { workspaceTitle: 'Notes', activeTab: 'notes', setActiveTab: () => {}, selectedNotebookId: 'work', notebooks: [], onSelectNotebook: () => {}, onOpenCommands: () => {}, navOnly: true, ...props }));
+    return document.querySelector<HTMLButtonElement>('.mobile-nav-create');
+  };
+
+  it('opens the quick card sheet on a tap, and names the press that makes a full note', () => {
+    const onQuickCard = vi.fn(), onCreateNote = vi.fn();
+    const plus = bar({ onQuickCard, onCreateNote })!;
+    expect(plus.getAttribute('aria-label')).toBe('Quick card');
+    expect(plus.getAttribute('aria-description')).toBe('Press and hold for a full note');
+    fireEvent.click(plus);
+    expect(onQuickCard).toHaveBeenCalledTimes(1);
+    expect(onCreateNote).not.toHaveBeenCalled();
+  });
+
+  it('makes a full note on a 500 ms press, and the tap that ends it does not open the sheet', () => {
+    vi.useFakeTimers();
+    const onQuickCard = vi.fn(), onCreateNote = vi.fn();
+    const plus = bar({ onQuickCard, onCreateNote })!;
+    fireEvent.touchStart(plus, { touches: [{ clientX: 10, clientY: 10 }] });
+    act(() => void vi.advanceTimersByTime(499));
+    expect(onCreateNote).not.toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(1));
+    expect(onCreateNote).toHaveBeenCalledTimes(1);
+    // A phone sends its context menu as the press goes on: the note is made once.
+    expect(fireEvent.contextMenu(plus)).toBe(false);
+    fireEvent.touchEnd(plus);
+    fireEvent.click(plus);
+    expect(onCreateNote).toHaveBeenCalledTimes(1);
+    expect(onQuickCard).not.toHaveBeenCalled();
+  });
+
+  it('makes a full note on a context menu (a right click), without the browser menu', () => {
+    const onQuickCard = vi.fn(), onCreateNote = vi.fn();
+    const plus = bar({ onQuickCard, onCreateNote })!;
+    expect(fireEvent.contextMenu(plus)).toBe(false);
+    expect(onCreateNote).toHaveBeenCalledTimes(1);
+    expect(onQuickCard).not.toHaveBeenCalled();
+  });
+
+  it('a short touch is a tap', () => {
+    vi.useFakeTimers();
+    const onQuickCard = vi.fn(), onCreateNote = vi.fn();
+    const plus = bar({ onQuickCard, onCreateNote })!;
+    fireEvent.touchStart(plus, { touches: [{ clientX: 10, clientY: 10 }] });
+    act(() => void vi.advanceTimersByTime(200));
+    fireEvent.touchEnd(plus);
+    fireEvent.click(plus);
+    act(() => void vi.advanceTimersByTime(600));
+    expect(onQuickCard).toHaveBeenCalledTimes(1);
+    expect(onCreateNote).not.toHaveBeenCalled();
+  });
+
+  it('is absent for a reader', () => {
+    expect(bar({})).toBeNull();
   });
 });

@@ -21,7 +21,7 @@ const { useTranslation } = await import('../lib/i18n/index.js');
 const { useAppCommands } = await import('../app/useAppCommands.js');
 const { useBoardNoteCreation } = await import('../app/useBoardNoteCreation.js');
 const { useQuickCard } = await import('../app/useQuickCard.js');
-const { QuickCardNotice, QuickCardSheet } = await import('./QuickCardSheet.js');
+const { QuickCardNotice, QuickCardReadOnly, QuickCardSheet } = await import('./QuickCardSheet.js');
 
 const notebooks = [{ id: 'a', title: 'A', root: 'notes/a' }];
 const listed = (path: string, title: string, extra: Partial<NoteListItem> = {}): NoteListItem => ({ id: path, path, notebookId: 'a', title, tags: [], metadata: {}, ...extra });
@@ -37,17 +37,23 @@ interface HarnessProps {
   writable?: boolean;
   remote?: boolean;
   live?: boolean;
+  /** A phone: the sheet rises from the bottom, and offers 新增完整筆記. */
+  phone?: boolean;
+  onFullNote?: () => void;
+  /** The card a capture address carries (`useWorkspaceNavigation`'s `capture`). */
+  capture?: { title: string; body: string; } | null;
+  endCapture?: () => void;
 }
 
 /** The app's wiring of 快速卡片: the palette command and its key, the sheet over the page, and the notice after a save. */
-function Harness({ page, writable = true, remote = false, live = false }: HarnessProps) {
+function Harness({ page, writable = true, remote = false, live = false, phone = false, onFullNote, capture = null, endCapture = () => {} }: HarnessProps) {
   const { t } = useTranslation();
   const queryClient = new QueryClient();
   vi.spyOn(queryClient, 'fetchQuery').mockResolvedValue({ notes: [] });
   const cards = useBoardNoteCreation({ config: { notebooks }, folders: [], foldersLoading: false, remote, canWriteNotebook: () => writable, repositoryFor: (() => ({ id: 'repo', write: true, live })) as never, readDraft: ((notebookId: string, path: string) => drafts.get(`${notebookId}:${path}`)) as never, updateDraft: ((notebookId: string, path: string, entry: unknown) => void (entry ? undefined : drafts.delete(`${notebookId}:${path}`))) as never, queryClient, queryScope: { sourceId: 'local:a', revisions: {}, repositories: { a: 'repo' }, drafts: {} }, stageWorkingNote: (note: NoteItem) => (drafts.set(`${note.notebookId}:${note.path}`, note), note), revisionFor: () => 'head', invalidateNotes: () => {}, setGitStatus: () => {}, facets: undefined, t });
-  const quick = useQuickCard({ available: writable });
+  const quick = useQuickCard({ available: writable, capture, endCapture });
   useAppCommands({ t, setActiveTab: () => {}, openFiles: () => {}, canCreateNote: writable, createNote: () => {}, focusNoteSearch: () => {}, noteEditorOpen: false, pageCommands: [], quickCard: { available: writable, open: quick.open } });
-  return createElement(Fragment, null, quick.request && createElement(QuickCardSheet, { key: quick.request.id, notebooks, notebookId: 'a', first: page === 'compilations' ? 'notes/a/book.compilation.yml' : null, canWrite: () => writable, create: cards.createCard, newNotesLive: cards.newNotesLive, onSaved: quick.saved, onClose: quick.close }), quick.notice && createElement(QuickCardNotice, { result: quick.notice, drafts: remote ? drafts.size : undefined, onOpen: () => {}, onDismiss: quick.dismissNotice }));
+  return createElement(Fragment, null, createElement('button', { type: 'button', onClick: () => quick.open() }, 'Plus'), createElement('button', { type: 'button', onClick: () => quick.open({ title: 'a', body: 'b\n\nhttps://x' }) }, 'Shared'), quick.request && createElement(QuickCardSheet, { key: quick.request.id, phone, onFullNote, initial: quick.request.card, notebooks, notebookId: 'a', first: page === 'compilations' ? 'notes/a/book.compilation.yml' : null, canWrite: () => writable, create: cards.createCard, newNotesLive: cards.newNotesLive, onSaved: quick.saved, onClose: quick.close }), quick.notice && createElement(QuickCardNotice, { result: quick.notice, drafts: remote ? drafts.size : undefined, onOpen: () => {}, onDismiss: quick.dismissNotice }), quick.readOnly && createElement(QuickCardReadOnly, { onDismiss: quick.dismissReadOnly }));
 }
 
 const show = (props: HarnessProps) => render(createElement(KeyboardRoot, null, createElement(Harness, props)));
@@ -207,4 +213,77 @@ it('gives a reader no quick card: the key stays with the page', () => {
   show({ page: 'notes', writable: false });
   expect(pressQuickCard().defaultPrevented).toBe(false);
   expect(screen.queryByRole('dialog', { name: 'Quick card' })).toBeNull();
+});
+
+it("on a phone rises as a bottom sheet from the bar's ＋, and saves to the inbox as on a desktop", async () => {
+  show({ page: 'notes', phone: true, onFullNote: vi.fn() });
+  fireEvent.click(screen.getByRole('button', { name: 'Plus' }));
+  expect(sheet().classList).toContain('phone-sheet');
+  expect(sheet().closest('.phone-sheet-layer')).toHaveAttribute('data-variant', 'bottom');
+  expect(choice('None \\(inbox\\)')).toHaveAttribute('aria-checked', 'true');
+  write('On the bus', 'A thought');
+  await act(async () => {
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Save' }));
+  });
+  await waitFor(() => expect(api.saveNote).toHaveBeenCalledTimes(1));
+  expect(api.saveNote.mock.calls[0][0].path).toBe('notes/a/inbox/20261130153012.md');
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Quick card' })).toBeNull());
+});
+
+it('offers 新增完整筆記 on a phone: straight away when nothing is typed, after asking when text would be lost', () => {
+  const onFullNote = vi.fn();
+  show({ page: 'notes', phone: true, onFullNote });
+  fireEvent.click(screen.getByRole('button', { name: 'Plus' }));
+  fireEvent.click(within(sheet()).getByRole('button', { name: 'New full note' }));
+  expect(onFullNote).toHaveBeenCalledTimes(1);
+  onFullNote.mockClear();
+  fireEvent.click(screen.getByRole('button', { name: 'Plus' }));
+  write('Half a thought', '');
+  fireEvent.click(within(sheet()).getByRole('button', { name: 'New full note' }));
+  expect(onFullNote).not.toHaveBeenCalled();
+  const ask = within(sheet()).getByRole('alertdialog', { name: 'Discard this unsaved card?' });
+  fireEvent.click(within(ask).getByRole('button', { name: 'Discard' }));
+  expect(onFullNote).toHaveBeenCalledTimes(1);
+});
+
+it('asks before a tap outside the phone sheet loses typed text', () => {
+  show({ page: 'notes', phone: true, onFullNote: vi.fn() });
+  fireEvent.click(screen.getByRole('button', { name: 'Plus' }));
+  write('Typed', '');
+  fireEvent.click(document.querySelector('.phone-sheet-backdrop')!);
+  expect(within(sheet()).getByRole('alertdialog', { name: 'Discard this unsaved card?' })).toBeInTheDocument();
+  fireEvent.click(within(sheet()).getByRole('button', { name: 'Discard' }));
+  expect(screen.queryByRole('dialog', { name: 'Quick card' })).toBeNull();
+});
+
+it('a desktop sheet offers no 新增完整筆記', () => {
+  show({ page: 'notes' });
+  pressQuickCard();
+  expect(within(sheet()).queryByRole('button', { name: 'New full note' })).toBeNull();
+});
+
+it('opens filled from a share: the title line and the body', () => {
+  show({ page: 'notes', phone: true, onFullNote: vi.fn() });
+  fireEvent.click(screen.getByRole('button', { name: 'Shared' }));
+  expect(within(sheet()).getByRole('textbox', { name: 'Card title' })).toHaveValue('a');
+  expect(within(sheet()).getByRole('textbox', { name: 'Card text' })).toHaveValue('b\n\nhttps://x');
+  expect(within(sheet()).getByRole('button', { name: 'Save' })).toBeEnabled();
+});
+
+it('opens the sheet filled with the card a capture address carries, once', () => {
+  const endCapture = vi.fn();
+  show({ page: 'notes', phone: true, onFullNote: vi.fn(), capture: { title: 'Shared', body: 'https://x' }, endCapture });
+  expect(within(sheet()).getByRole('textbox', { name: 'Card title' })).toHaveValue('Shared');
+  expect(within(sheet()).getByRole('textbox', { name: 'Card text' })).toHaveValue('https://x');
+  expect(endCapture).toHaveBeenCalledTimes(1);
+});
+
+it('says the workspace is read-only for a capture address a reader opens, and opens no sheet', () => {
+  const endCapture = vi.fn();
+  show({ page: 'notes', writable: false, capture: { title: 'Shared', body: '' }, endCapture });
+  expect(screen.queryByRole('dialog', { name: 'Quick card' })).toBeNull();
+  expect(screen.getByRole('status')).toHaveTextContent('This workspace is read-only.');
+  expect(endCapture).toHaveBeenCalledTimes(1);
+  fireEvent.click(within(screen.getByRole('status')).getByRole('button', { name: 'Close' }));
+  expect(screen.queryByRole('status')).toBeNull();
 });

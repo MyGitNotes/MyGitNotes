@@ -6,7 +6,8 @@ import { filterParsers, type FilterQuery, writeFilterQuery } from '../lib/filter
 import { legacyFolderPaths } from '@mygitnotes/core/note-filters';
 import type { FilterControls } from '../lib/filter-controls.js';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { bareNotebookRoute, compilationsRedirect, compilationsRoute, filesRoute, isFocusNoteState, legacyAllNotebooksRoute, legacyFilesRoute, notebookRoute, parseWorkspaceRoute, WorkspaceTab } from '../lib/routes.js';
+import { bareNotebookRoute, compilationsRedirect, compilationsRoute, filesRoute, isFocusNoteState, legacyAllNotebooksRoute, legacyFilesRoute, notebookRoute, parseCaptureRoute, parseWorkspaceRoute, WorkspaceTab } from '../lib/routes.js';
+import type { CardText } from '../lib/card-composer.js';
 import React, { useEffect, useRef, useState } from 'react';
 import type { ViewMode } from '../lib/types.js';
 import { useNoteEditorRegistry } from '../lib/note-editing.js';
@@ -39,7 +40,7 @@ interface Params {
 export function useWorkspaceNavigation({ repositoryId, filterVocabulary, location, queryState, selectedFolders, setFilterQuery, navigate, route, activeTab, selectedNotebookId, folderRoot, viewMode, selectedFolder, config, editorRegistry, fileManagerRef, loading, editorRoute, resolveBareNotebook }: Params) {
   const currentEntry = useCurrentEntry();
   const editedEntry = useRef<string | undefined>();
-  const filterOwner = !loading && editorRoute.valid && activeTab === 'notes' && (!editorRoute.note || isFocusNoteState(location.state)) && !editorRoute.study && !editorRoute.legacyScreen && !editorRoute.legacyAllNotebooks && editorRoute.view !== 'graph' && (!editorRoute.notebook || editorRoute.notebook === selectedNotebookId) ? repositoryId : undefined;
+  const filterOwner = !loading && editorRoute.valid && activeTab === 'notes' && !editorRoute.capture && (!editorRoute.note || isFocusNoteState(location.state)) && !editorRoute.study && !editorRoute.legacyScreen && !editorRoute.legacyAllNotebooks && editorRoute.view !== 'graph' && (!editorRoute.notebook || editorRoute.notebook === selectedNotebookId) ? repositoryId : undefined;
   useEffect(() => {
     if (!currentEntry(location.key) || editedEntry.current === location.key) return;
     editedEntry.current = undefined;
@@ -178,9 +179,19 @@ export function useWorkspaceNavigation({ repositoryId, filterVocabulary, locatio
     saveEditedFilters(currentFilterSearch({ groupByFolder: value }));
     void setFilterQuery({ groupByFolder: value });
   };
+  /** The quick card a capture address asked for (the home screen shortcut, a share), until the page opens it. */
+  const [capture, setCapture] = useState<CardText | null>(null);
   /* eslint-disable react-hooks/exhaustive-deps -- Canonicalization runs on config or URL arrival; changing the current notebook or navigation helper alone must not replay the redirect. */
   useEffect(() => {
     if (!config) return;
+    // The capture address opens the Notes page with the quick card filled from it; the Notes page's address replaces it, so Back does not reopen the sheet.
+    const captured = parseCaptureRoute(location.pathname, location.search);
+    if (captured) {
+      /* eslint-disable react/set-state-in-effect -- The address is read once on arrival and replaced at once; the card it carries outlives it. */
+      setCapture(captured);
+      /* eslint-enable react/set-state-in-effect */
+      return void navigate(notebookRoute(selectedNotebookId), { replace: true });
+    }
     // An old URL naming a notebook by its bare local id moves to the notebook's key once, the former Files page to Settings → 檔案, and the
     // addresses the 合輯 page took over (the 白板 page, a compilation's note route, the Notes list of compilations) to it, replacing history.
     const legacy = legacyFilesRoute(location.pathname, location.search) ?? legacyAllNotebooksRoute(location.pathname, location.search, selectedNotebookId) ?? bareNotebookRoute(location.pathname, location.search, resolveBareNotebook);
@@ -200,5 +211,5 @@ export function useWorkspaceNavigation({ repositoryId, filterVocabulary, locatio
   }, [loading, config, editorRoute.note, route.tab, route.view]);
   /* eslint-enable react-hooks/exhaustive-deps */
 
-  return { changeFilters, clearFilters, changeAllNotebooks, setActiveTab, openFiles, navigateSettings, agentSystemRef, resourceNavigationBusy, setResourceNavigationBusy, notebookSwitchBusy, setSelectedNotebookId, setSelectedFolder, setViewMode, setGroupByFolder };
+  return { capture, endCapture: () => setCapture(null), changeFilters, clearFilters, changeAllNotebooks, setActiveTab, openFiles, navigateSettings, agentSystemRef, resourceNavigationBusy, setResourceNavigationBusy, notebookSwitchBusy, setSelectedNotebookId, setSelectedFolder, setViewMode, setGroupByFolder };
 }

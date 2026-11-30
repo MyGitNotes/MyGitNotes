@@ -9,3 +9,7 @@
 @media (pointer: coarse) { .card-composer-hint { display: none; } }
 .card-composer-confirm { display: flex; flex-direction: column; gap: 6px; }
 .card-composer-confirm > p { margin: 0; color: var(--color-text); font-size: 13px; }
+/* 快速卡片's 新增完整筆記 on a phone, under the card's place. */
+.quick-card-full-note { align-self: flex-start; gap: 6px; }
+/* On a phone the sheet's own close asks first as the composer's does, so the composer's close is not shown twice. */
+.phone-sheet.quick-card-sheet .card-composer-head > .ui-icon-button { display: none; }

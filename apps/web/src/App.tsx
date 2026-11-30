@@ -7,7 +7,7 @@ import { useWebAgentTools } from './app/useWebAgentTools.js';
 import { AddToOutlineDialog } from './components/AddToOutlineDialog.js';
 import { FileIntoCompilationDialog, FilingNotice } from './components/FileIntoCompilationDialog.js';
 import { useFileIntoCompilation } from './app/useFileIntoCompilation.js';
-import { QuickCardNotice, QuickCardSheet } from './components/QuickCardSheet.js';
+import { QuickCardNotice, QuickCardReadOnly, QuickCardSheet } from './components/QuickCardSheet.js';
 import { useQuickCard } from './app/useQuickCard.js';
 import { useFilterSidebar } from './app/useFilterSidebar.js';
 import { useTheme } from './app/useTheme.js';
@@ -285,8 +285,8 @@ export const AppContent: React.FC = () => {
   const board = useBoardPlacement({ presentation, focusOpen: Boolean(noteFocus.layout && !isEmptyFocus(noteFocus.layout)), panes: paneCount(focusDisplay?.root) });
   const { focusCommands, shortcutMode, setShortcutMode } = useShortcutSurface({ noteFocus, focusDisplay, t, showFocus, requestClear, zoomFocusNote, focusCapacity });
   const { noteSearch, focusNoteSearch } = useNoteSearchFocus({ notesColumns, columns, activeTab, phoneNoteScreen, setActiveTab, setFocusNarrowView });
-  // 快速卡片, from the palette or Mod+Alt+N on every page.
-  const quickCard = useQuickCard({ available: canWrite });
+  // 快速卡片, from the palette or Mod+Alt+N on every page, a tap on a phone's ＋, and the capture address of the home screen and a share.
+  const quickCard = useQuickCard({ available: canWrite, capture: navigation.capture, endCapture: navigation.endCapture });
   /** Opens a quick card as a new note opens: in the Focus on the Notes page, else in zoom. */
   const openQuickCard = (note: NoteListItem) => void (activeTab === 'notes' ? openFromBrowse(note) : handleOpenNote(note));
   useAppCommands({ quickCard: { available: canWrite, open: quickCard.open }, t, setActiveTab: tab => void setActiveTab(tab), openFiles: () => void openFiles(), canCreateNote: canWrite, createNote: () => void createNote(), focusNoteSearch, noteEditorOpen, pageCommands: notesColumns ? [...focusCommands, ...browseColumnCommands(columns, t, board.placement === 'folded' ? 'list' : presentation)] : focusCommands });
@@ -317,7 +317,7 @@ export const AppContent: React.FC = () => {
       <div className='app-shell h-dvh min-w-0 flex-1 overflow-hidden flex flex-col font-sans transition-colors duration-200' data-workspace-tab={activeTab} data-screen-focus={Boolean(route.study)} style={{ backgroundColor: 'var(--color-bg)', color: 'var(--color-text)' }}>
         <WorkspaceBanners coreBaseline={!remote && defaultRepositoryBranch === 'core'} legacyNotice={legacyImport.notice} defaultRepository={defaultRepository} manifestWritable={manifestWritable} onManifestCreated={() => refreshWorkspace(true)} />
         {/* Top Header */}
-        <Header unavailableNotebooks={unavailableNotebooks} workspaceTitle={currentRepository?.title || 'MyGitNotes'} notebookGroups={notebookGroups} accountControls={<AccountControls local={!remote} />} notebooks={config?.notebooks || []} selectedNotebookId={selectedNotebookId} onSelectNotebook={id => void setSelectedNotebookId(id)} notebookDisabled={loading || resourceNavigationBusy || notebookSwitchBusy} activeTab={activeTab} setActiveTab={setActiveTab} onCreateNote={canWrite ? () => void createNote() : undefined} onSearch={phone ? focusNoteSearch : undefined} onOpenCommands={() => setShortcutMode('palette')} navigationDisabled={noteEditorOpen || isCommitOpen} navOnly={phoneNotes} focusControls={focusControls} newNote={newNote} notebooksToggle={notesColumns ? { open: columns.layout.notebooks === 'open', controls: NOTEBOOK_COLUMN_ID, onToggle: columns.toggleNotebooks } : undefined} />
+        <Header unavailableNotebooks={unavailableNotebooks} workspaceTitle={currentRepository?.title || 'MyGitNotes'} notebookGroups={notebookGroups} accountControls={<AccountControls local={!remote} />} notebooks={config?.notebooks || []} selectedNotebookId={selectedNotebookId} onSelectNotebook={id => void setSelectedNotebookId(id)} notebookDisabled={loading || resourceNavigationBusy || notebookSwitchBusy} activeTab={activeTab} setActiveTab={setActiveTab} onCreateNote={canWrite ? () => void createNote() : undefined} onQuickCard={canWrite ? () => quickCard.open() : undefined} onSearch={phone ? focusNoteSearch : undefined} onOpenCommands={() => setShortcutMode('palette')} navigationDisabled={noteEditorOpen || isCommitOpen} navOnly={phoneNotes} focusControls={focusControls} newNote={newNote} notebooksToggle={notesColumns ? { open: columns.layout.notebooks === 'open', controls: NOTEBOOK_COLUMN_ID, onToggle: columns.toggleNotebooks } : undefined} />
         <KeyboardShortcuts mode={shortcutMode} onModeChange={setShortcutMode} suspended={isCommitOpen} selectedNotebookId={selectedNotebookId} onOpenNote={note => void handleOpenNote(note)} />
         {routeError && (
           <div role='alert' className='px-6 py-3 text-sm text-danger'>
@@ -393,6 +393,14 @@ export const AppContent: React.FC = () => {
       {quickCard.request && (
         <QuickCardSheet
           key={quickCard.request.id}
+          phone={phone}
+          initial={quickCard.request.card}
+          onFullNote={phone
+            ? () => {
+              quickCard.close();
+              void createNote();
+            }
+            : undefined}
           notebooks={config?.notebooks || []}
           notebookId={selectedNotebookId}
           first={activeTab === 'compilations' ? compilationsQuery(location.search).compilation : null}
@@ -417,6 +425,7 @@ export const AppContent: React.FC = () => {
           onDismiss={quickCard.dismissNotice}
         />
       )}
+      {quickCard.readOnly && <QuickCardReadOnly onDismiss={quickCard.dismissReadOnly} />}
       {filing.notice && <FilingNotice result={filing.notice} onOpen={() => void filing.openFiled()} onDismiss={filing.dismissNotice} />}
       {legacyImport.dialog}
     </WorkspaceProviders>

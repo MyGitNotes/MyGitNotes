@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, type ReactNode, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, type ReactNode, type Ref, useImperativeHandle, useRef, useState } from 'react';
 import { type CardText, useCardComposer } from '../lib/card-composer.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { ariaKeyShortcuts, formatKeys, parseKeys } from '../lib/keyboard/keys.js';
@@ -18,17 +18,26 @@ export interface CardComposerProps {
   children?: ReactNode;
   /** Says what Mod+Enter does when a save does not start the next card; `{keys}` is the shortcut. */
   saveHint?: (keys: string) => string;
+  /** The text it opens with (a share's title and text). */
+  initial?: CardText;
+  /** Leaving from outside the form (a sheet's backdrop, 新增完整筆記): asks first as Escape does, then goes on with `then`, else `onClose`. */
+  controls?: Ref<CardComposerControls>;
+}
+
+export interface CardComposerControls {
+  leave: (then?: () => void) => void;
 }
 
 /**
  * The card composer (卡片盒筆記法): a title line and a body, 存檔 and 存檔並打開. Mod+Enter saves and clears it for the next card, so
  * cards can be captured in a burst; Escape closes it, asking first when typed text would be lost. A failed save keeps the text.
  */
-export function CardComposer({ onSave, onClose, children, saveHint }: CardComposerProps) {
+export function CardComposer({ onSave, onClose, children, saveHint, initial, controls }: CardComposerProps) {
   const { t } = useTranslation();
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
-  const [confirming, setConfirming] = useState(false);
+  const [title, setTitle] = useState(initial?.title ?? '');
+  const [body, setBody] = useState(initial?.body ?? '');
+  // While asking, where leaving goes once the text is discarded.
+  const [confirming, setConfirming] = useState<{ next: () => void; } | null>(null);
   const [saving, setSaving] = useState(false);
   const titleField = useRef<HTMLInputElement>(null);
   const bodyField = useRef<HTMLTextAreaElement>(null);
@@ -49,16 +58,17 @@ export function CardComposer({ onSave, onClose, children, saveHint }: CardCompos
       setSaving(false);
     }
   };
-  const leave = () => {
-    if (typed) setConfirming(true);
-    else onClose();
+  const leave = (then: () => void = onClose) => {
+    if (typed) setConfirming({ next: then });
+    else then();
   };
+  useImperativeHandle(controls, () => ({ leave }));
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     if (event.nativeEvent.isComposing) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      if (confirming) setConfirming(false);
+      if (confirming) setConfirming(null);
       else leave();
     } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
@@ -74,7 +84,7 @@ export function CardComposer({ onSave, onClose, children, saveHint }: CardCompos
     void save(false);
   };
   const keep = () => {
-    setConfirming(false);
+    setConfirming(null);
     bodyField.current?.focus();
   };
   const keys = formatKeys(SAVE_KEYS, keyEnvironment).join('');
@@ -83,7 +93,7 @@ export function CardComposer({ onSave, onClose, children, saveHint }: CardCompos
       <div className='card-composer-head'>
         <input ref={titleField} className='ui-control card-composer-title' aria-label={t('card.titleLabel')} placeholder={t('card.titlePlaceholder')} maxLength={200} autoFocus value={title} onChange={event => setTitle(event.target.value)} />
         <Tooltip label={t('card.close')}>
-          <Button type='button' size='icon' aria-label={t('card.close')} onClick={leave}>
+          <Button type='button' size='icon' aria-label={t('card.close')} onClick={() => leave()}>
             <X size={14} aria-hidden='true' />
           </Button>
         </Tooltip>
@@ -96,7 +106,7 @@ export function CardComposer({ onSave, onClose, children, saveHint }: CardCompos
             <p>{t('card.discardPrompt')}</p>
             <div className='card-composer-actions'>
               <Button type='button' size='small' onClick={keep} autoFocus>{t('card.keepWriting')}</Button>
-              <Button type='button' size='small' variant='danger' onClick={onClose}>{t('card.discard')}</Button>
+              <Button type='button' size='small' variant='danger' onClick={() => confirming.next()}>{t('card.discard')}</Button>
             </div>
           </div>
         )
