@@ -75,7 +75,8 @@ export interface HostedConversion {
 
 /**
  * Online: every named Focus file staged as a draft, all or nothing (a draft that fails takes back the ones staged), then
- * the Focus file's deletion drafted against the file as the repository holds it, and this device's copy dropped.
+ * the Focus file's deletion drafted against the file as the repository holds it, when it holds named Focuses, and this
+ * device's copy dropped.
  */
 export async function convertHosted({ repository, page, notebooks, listCompilations, hasDraft, create, discard }: HostedConversion): Promise<ConvertedFile[]> {
   const ours = new Set(notebooks.map(notebook => notebook.id));
@@ -103,7 +104,8 @@ export async function convertHosted({ repository, page, notebooks, listCompilati
     for (const ref of staged) await discard(ref);
     throw error;
   }
-  writeDocumentDraft(focusDeletionClient, repository, { page: null, base: file.page, revision: file.revision, id: crypto.randomUUID(), ancestors: [] });
+  // Focuses kept only on this device leave no file in the repository to delete (a deletion of nothing could never be committed).
+  if (file.page.focuses.length) writeDocumentDraft(focusDeletionClient, repository, { page: null, base: file.page, revision: file.revision, id: crypto.randomUUID(), ancestors: [] });
   localStorage.removeItem(deviceDocumentKey(focusDocumentClient, repository.id));
   return conversion.files.map(converted => ({ focusId: converted.focusId, id: converted.file.id, path: converted.path }));
 }

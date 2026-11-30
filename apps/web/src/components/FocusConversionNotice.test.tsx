@@ -163,6 +163,19 @@ describe('the prompt to convert old named Focuses', () => {
     expect(screen.getByTestId('offer')).toHaveTextContent('none');
   });
 
+  // Review R-C003: Focuses kept only on this device have no file in the repository to delete; a deletion draft could never be committed.
+  it('online, drafts no deletion when the repository holds no Focus file with named Focuses, and drops this device’s copy', async () => {
+    window.localStorage.setItem(deviceDocumentKey(focusDocumentClient, REPOSITORY), JSON.stringify({ page: oldPage }));
+    vi.mocked(globalThis.fetch).mockImplementation(async () => json({ page: emptyFocusPage(), revision: 'r0', path: FOCUS_PAGE_FILE, writable: true, repository: REPOSITORY }));
+    renderHarness({ remote: true });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'menu convert' }));
+    });
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(window.localStorage.getItem(deviceDocumentKey(focusDocumentClient, REPOSITORY))).toBeNull());
+    expect(pendingDocumentDrafts(WORKSPACE_DOCUMENT_CLIENTS, [OWNER])).toEqual([]);
+  });
+
   it('online, takes back the drafts it staged when one cannot be staged, and drafts no deletion', async () => {
     create.mockImplementationOnce(async () => ({})).mockImplementationOnce(async () => {
       throw new Error('A note already exists at notes/work/desk.compilation.yml.');
