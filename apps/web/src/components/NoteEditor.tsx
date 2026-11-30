@@ -2,7 +2,8 @@ import { createPortal } from 'react-dom';
 import { Tooltip } from './Tooltip.js';
 import { EditorFooter } from './EditorFooter.js';
 import { useOutlineActions, useOutlineInsertion } from '../lib/outline-actions.js';
-import { type MentionEditorState, useMentionLinking, useMentionLinks } from '../lib/mention-links.js';
+import { useMentionLinking, useMentionLinks } from '../lib/mention-links.js';
+import type { EditorWriteState } from '../lib/editor-write.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { NoteQuickActions } from './note-editor/NoteQuickActions.js';
 import { forwardRef, type ReactNode, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -346,7 +347,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
   const awaitingRecovery = useOutlineInsertion(note, session, directWriter);
   // 加連結 edits the live text in the collab editor once the note is checked out and its text synced; a note framed in
   // another live editor, or checked in to one, is not written here.
-  const mentionState = (): MentionEditorState => {
+  const mentionState = (): EditorWriteState => {
     if (givenReadOnly || (live && live.editor.kind !== 'builtin' && liveEdit.active)) return { kind: 'readOnly' };
     if (collabShown) {
       if (!shared?.online) return { kind: 'wait' };
