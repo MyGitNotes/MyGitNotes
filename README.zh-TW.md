@@ -94,7 +94,7 @@ Shell 環境變數仍優先於 `.env`。
 - `:en[English]` 寫出雙語頁面的英文行：在 Chinese 之下的小字淺色一行（`0.62em`；單獨成段時 `0.8em`），一般筆記、投影片預覽與播放（contour-deck 0.6.0）都有，行內 Markdown 照常生效。在投影片筆記中，`::en`、`:::en` 與任何屬性都是錯誤；只含 `:en[…]` 的段落屬於上方標題，不算該頁內容。
 - 文字行中的 `:qrcode{url="https://…" size="200"}` 與獨占一行的 `::qrcode{url="https://…"}` 會畫出該網址的 QR code（未指定 `size` 時 128 px，與部落格一致），在預覽、投影片預覽、即時編輯與播放中都有；QR code 本身仍是指向該網址的連結。**轉成 QR code**（命令面板、工具列、Mod+Shift+L）會把選取的文字或游標所在的網址轉成 QR code：行內選取變成 `:qrcode{…}`，整行變成 `::qrcode{…}`，Markdown 連結則保留連結、把 QR code 放在該行下方。
 - 用 Markdown 清單可畫出帶回流標記的流程圖、判準問答圖及集合包含圖；這三種圖直接改 Markdown，不走資料表格。見[資訊圖語法（英文）](docs/infographics.md)。
-- `.mdx` 筆記可以匯入自己寫在筆記本裡的 React 元件（`import Chart from '../components/Chart.tsx'`，再寫 `<Chart data={[3, 1, 4]} />`），在標籤的位置畫出來：閱讀檢視、Split、書本與即時編輯器都有。每個元件在沙箱框架裡執行，顏色跟著主題，高度自動調整；可以匯入 React、`https://` 網址，以及筆記本裡 package.json 列出的 npm 套件（從 esm.sh 載入，CSS 匯入也行）。只在本機 App 與設了 `MYGITNOTES_MDX_COMPONENTS=on` 的自架部署執行；見[自訂元件](docs/CONTEXT.md#自訂元件)與[範例](examples/mdx-components/README.md)。
+- `.mdx` 筆記可以匯入自己寫在筆記本裡的 React 元件（`import Chart from '../components/Chart.tsx'`，再寫 `<Chart data={[3, 1, 4]} />`），在標籤的位置畫出來：閱讀檢視、Split、書本與即時編輯器都有。每個元件在沙箱框架裡執行，顏色跟著主題，高度自動調整；可以匯入 React、`https://` 網址，以及往上到儲存庫根目錄、最近一份 package.json 列出的 npm 套件（從 esm.sh 載入，CSS 匯入也行）。只在本機 App 與設了 `MYGITNOTES_MDX_COMPONENTS=on` 的自架部署執行；見[自訂元件](docs/CONTEXT.md#自訂元件)與[範例](examples/mdx-components/README.md)。
 - Agent 可透過本機 stdio 或遠端 Streamable HTTP MCP 連線，並使用具名唯讀或寫入授權。
 - 「檔案」頁可管理筆記本資料夾、筆記、文字檔與附件：上傳上限 3 MiB，讀取與修改上限 5 MiB，每次操作最多 200 個異動檔案。
 
