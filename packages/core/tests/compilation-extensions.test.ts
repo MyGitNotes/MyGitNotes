@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import YAML from 'yaml';
-import { compilationFields, compilationFile, compilationRow, copyCompilation, moveCompilationItem, parseCompilation, relocateCompilation, serializeCompilation } from '../src/compilation.js';
+import { compilationFields, compilationFile, compilationRow, copyCompilation, knownCompilationKeys, moveCompilationItem, parseCompilation, relocateCompilation, serializeCompilation, writtenCompilationFields } from '../src/compilation.js';
+import { takeCompilationExtensions, writeCompilationYaml } from '../src/compilation-yaml.js';
 import { replaceFileTags, serializeNoteFile } from '../src/note-file.js';
 
 const raw = readFileSync(new URL('./fixtures/causal-lessons.compilation.yml', import.meta.url), 'utf8');
@@ -104,4 +105,20 @@ it('starts a copy without the unknown fields, which may identify the original (a
   expect(parsed.get('description')).toBe(description);
   for (const key of ['translationKey', 'publisher', 'priority', 1, 2]) expect(parsed.has(key)).toBe(false);
   expect(parseCompilation(copy).title).toBe('因果模型講義 copy');
+});
+
+it('keeps cards as an external field in a Core that does not know it, writing it back untouched (release E has no read-first release)', () => {
+  const block = 'cards:\n  folder: blog/src/content/posts/causal/cards\n';
+  const withCards = raw.replace(translation, block + translation);
+  // An older Core: the same schema without the field.
+  const older = new Set([...knownCompilationKeys].filter(key => key !== 'cards'));
+  const document = YAML.parseDocument(withCards);
+  const extensions = takeCompilationExtensions(document, older);
+  expect(extensions?.entries.map(pair => String(pair.key))).toEqual(['cards', 'translationKey']);
+  const { cards, ...known } = writtenCompilationFields(parseCompilation(withCards));
+  expect(cards).toEqual({ folder: 'blog/src/content/posts/causal/cards' });
+  // What it writes after a change of its own keeps the block as it was; this Core reads it back.
+  const written = writeCompilationYaml({ ...known, title: '新版講義' }, extensions);
+  expect(written.endsWith(block + translation)).toBe(true);
+  expect(parseCompilation(written)).toMatchObject({ title: '新版講義', cards: { folder: 'blog/src/content/posts/causal/cards' } });
 });

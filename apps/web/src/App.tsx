@@ -5,6 +5,10 @@ import { AssistantDock } from './components/assistant/AssistantDock.js';
 import { TypstPreviewDock } from './components/typst-preview/TypstPreviewDock.js';
 import { useWebAgentTools } from './app/useWebAgentTools.js';
 import { AddToOutlineDialog } from './components/AddToOutlineDialog.js';
+import { FileIntoCompilationDialog, FilingNotice } from './components/FileIntoCompilationDialog.js';
+import { useFileIntoCompilation } from './app/useFileIntoCompilation.js';
+import { QuickCardNotice, QuickCardReadOnly, QuickCardSheet } from './components/QuickCardSheet.js';
+import { useQuickCard } from './app/useQuickCard.js';
 import { useFilterSidebar } from './app/useFilterSidebar.js';
 import { useTheme } from './app/useTheme.js';
 import { filesInitialPath } from './app/files-initial-path.js';
@@ -41,7 +45,7 @@ import { hasStoredFocusView, isEmptyFocus } from './lib/focus-view.js';
 import { noteLookupOptions, useNotebookTemplates } from './lib/use-note-queries.js';
 import { isTemplatePath } from './lib/note-templates.js';
 import { useTemplateActions } from './app/useTemplateActions.js';
-import { filesRoute, FOCUS_NOTE_STATE, notebookRoute, parseWorkspaceRoute } from './lib/routes.js';
+import { compilationsQuery, filesRoute, FOCUS_NOTE_STATE, notebookRoute, parseWorkspaceRoute } from './lib/routes.js';
 import { draftScope, legacyImportOffered, pageRepository } from './lib/workspace-repositories.js';
 import { demoFocusesOf, useDemoScenario } from './app/useDemoScenario.js';
 import { forgetNoteDrafts } from './lib/storage.js';
@@ -257,7 +261,9 @@ export const AppContent: React.FC = () => {
   const templateActions = useTemplateActions({ config, remote, canWriteNotebook, readDraft, updateDraft, stageWorkingNote, revisionFor, queryClient, queryScope, invalidateNotes, setGitStatus, openInZoom: handleOpenNote, deleteNote: note => handleDeleteNote(note), relocateFile: noteMove.relocateFile, t });
   const templateManager = useTemplateManager({ selectedNotebook, notebookTemplates, templateActions, canWrite, canWriteFiles, t });
   const movingNotebook = noteMove.request?.mode === 'move' ? config?.notebooks.find(nb => nb.id === noteMove.request?.note.notebookId) : undefined;
-  const { toolbar: bulkToolbar, moveDialog: bulkMoveDialog } = useBulkToolbar({ selection, config, remote, folders, repositories, setRepositoryRevision, setActionError, canWriteFiles, statuses: notebookStatuses, availableTags, liveDrafts, tagOperations, onUpdateNoteStatus: handleUpdateNoteStatus, beforeFileChange, onFilesChanged, invalidateNotes, t });
+  // 放進合輯, from a note's ⋯ or the multi-select bar.
+  const filing = useFileIntoCompilation({ config, canWriteNotebook, flushEditors: editorRegistry.flushEditors, relocateFile: noteMove.relocateFile, navigate });
+  const { toolbar: bulkToolbar, moveDialog: bulkMoveDialog, tagNotes, moveNotes } = useBulkToolbar({ selection, onFileInto: notes => filing.value.open(notes, selection.clearSelection), config, remote, folders, repositories, setRepositoryRevision, setActionError, canWriteFiles, statuses: notebookStatuses, availableTags, liveDrafts, tagOperations, onUpdateNoteStatus: handleUpdateNoteStatus, beforeFileChange, onFilesChanged, invalidateNotes, t });
 
   // A note the Focus shows, or a linked note waiting to open there, is not shown in zoom; nor is a compilation, whose route the 合輯 page replaces.
   const noteEditorOpen = (Boolean(routedNote) || routedLoading) && !routeError && !noteLink.inFocus && !(editorRoute.note && isCompilationPath(editorRoute.note));
@@ -279,7 +285,11 @@ export const AppContent: React.FC = () => {
   const board = useBoardPlacement({ presentation, focusOpen: Boolean(noteFocus.layout && !isEmptyFocus(noteFocus.layout)), panes: paneCount(focusDisplay?.root) });
   const { focusCommands, shortcutMode, setShortcutMode } = useShortcutSurface({ noteFocus, focusDisplay, t, showFocus, requestClear, zoomFocusNote, focusCapacity });
   const { noteSearch, focusNoteSearch } = useNoteSearchFocus({ notesColumns, columns, activeTab, phoneNoteScreen, setActiveTab, setFocusNarrowView });
-  useAppCommands({ t, setActiveTab: tab => void setActiveTab(tab), openFiles: () => void openFiles(), canCreateNote: canWrite, createNote: () => void createNote(), focusNoteSearch, noteEditorOpen, pageCommands: notesColumns ? [...focusCommands, ...browseColumnCommands(columns, t, board.placement === 'folded' ? 'list' : presentation)] : focusCommands });
+  // 快速卡片, from the palette or Mod+Alt+N on every page, a tap on a phone's ＋, and the capture address of the home screen and a share.
+  const quickCard = useQuickCard({ available: canWrite, capture: navigation.capture, endCapture: navigation.endCapture });
+  /** Opens a quick card as a new note opens: in the Focus on the Notes page, else in zoom. */
+  const openQuickCard = (note: NoteListItem) => void (activeTab === 'notes' ? openFromBrowse(note) : handleOpenNote(note));
+  useAppCommands({ quickCard: { available: canWrite, open: quickCard.open }, t, setActiveTab: tab => void setActiveTab(tab), openFiles: () => void openFiles(), canCreateNote: canWrite, createNote: () => void createNote(), focusNoteSearch, noteEditorOpen, pageCommands: notesColumns ? [...focusCommands, ...browseColumnCommands(columns, t, board.placement === 'folded' ? 'list' : presentation)] : focusCommands });
 
   // The toolbar search dims what the Focus shows that it does not match; on a phone it only filters the list.
   const focusMatches = useFocusSearch({ q: debouncedSearch, notebookId: selectedNotebookId, enabled: Boolean(noteFocus.layout) && !phone });
@@ -303,11 +313,11 @@ export const AppContent: React.FC = () => {
   const focusArea = <FocusArea focus={noteFocus} capacity={focusCapacity} notebookRoot={folderRoot ?? ''} notebook={selectedNotebook} folders={folders} renderCompilation={renderCompilation} searchMatches={focusMatches} onZoomNote={zoomFocusNote} documentPanel={focusDocumentPanel} />;
 
   return (
-    <WorkspaceProviders remote={remote} loading={loading} sourceId={sourceId} notebooks={config?.notebooks} folders={folders} repositories={repositories} agentEnabled={agentEnabled} webAgentTools={webAgentTools} outlineActions={outlineActions.value} statusEntries={statusEntries} phoneNotes={phoneNotesValue} syncTargets={syncTargets} onSynced={refreshAfterSync} liveEditTarget={liveEditTarget} compilationActions={compilationActions} liveDrafts={liveDrafts} openLink={(note, anchor, source) => void openLink(note, anchor, source)} locateNote={locateNote} noteEditing={{ register: editorRegistry.register, editorProps, flushEditors: editorRegistry.flushEditors, refreshNotes, closeZoom, addToFocus, moveNote: noteMove.moveNote, renameNote: noteMove.renameNote, renameNoteTo: noteMove.renameNoteTo }} noteSheet={noteSheetActions({ phone, notebooks: config?.notebooks, canWriteNotebook, updateStatus: handleUpdateNoteStatus, moveNote: noteMove.moveNote, deleteNote: handleDeleteNote })}>
+    <WorkspaceProviders remote={remote} loading={loading} sourceId={sourceId} notebooks={config?.notebooks} folders={folders} repositories={repositories} agentEnabled={agentEnabled} webAgentTools={webAgentTools} outlineActions={outlineActions.value} filingActions={filing.value} statusEntries={statusEntries} phoneNotes={phoneNotesValue} syncTargets={syncTargets} onSynced={refreshAfterSync} liveEditTarget={liveEditTarget} compilationActions={compilationActions} liveDrafts={liveDrafts} openLink={(note, anchor, source) => void openLink(note, anchor, source)} locateNote={locateNote} noteEditing={{ register: editorRegistry.register, editorProps, flushEditors: editorRegistry.flushEditors, refreshNotes, closeZoom, addToFocus, moveNote: noteMove.moveNote, renameNote: noteMove.renameNote, renameNoteTo: noteMove.renameNoteTo }} noteSheet={noteSheetActions({ phone, notebooks: config?.notebooks, canWriteNotebook, updateStatus: handleUpdateNoteStatus, moveNote: noteMove.moveNote, deleteNote: handleDeleteNote })}>
       <div className='app-shell h-dvh min-w-0 flex-1 overflow-hidden flex flex-col font-sans transition-colors duration-200' data-workspace-tab={activeTab} data-screen-focus={Boolean(route.study)} style={{ backgroundColor: 'var(--color-bg)', color: 'var(--color-text)' }}>
         <WorkspaceBanners coreBaseline={!remote && defaultRepositoryBranch === 'core'} legacyNotice={legacyImport.notice} defaultRepository={defaultRepository} manifestWritable={manifestWritable} onManifestCreated={() => refreshWorkspace(true)} />
         {/* Top Header */}
-        <Header unavailableNotebooks={unavailableNotebooks} workspaceTitle={currentRepository?.title || 'MyGitNotes'} notebookGroups={notebookGroups} accountControls={<AccountControls local={!remote} />} notebooks={config?.notebooks || []} selectedNotebookId={selectedNotebookId} onSelectNotebook={id => void setSelectedNotebookId(id)} notebookDisabled={loading || resourceNavigationBusy || notebookSwitchBusy} activeTab={activeTab} setActiveTab={setActiveTab} onCreateNote={canWrite ? () => void createNote() : undefined} onSearch={phone ? focusNoteSearch : undefined} onOpenCommands={() => setShortcutMode('palette')} navigationDisabled={noteEditorOpen || isCommitOpen} navOnly={phoneNotes} focusControls={focusControls} newNote={newNote} notebooksToggle={notesColumns ? { open: columns.layout.notebooks === 'open', controls: NOTEBOOK_COLUMN_ID, onToggle: columns.toggleNotebooks } : undefined} />
+        <Header unavailableNotebooks={unavailableNotebooks} workspaceTitle={currentRepository?.title || 'MyGitNotes'} notebookGroups={notebookGroups} accountControls={<AccountControls local={!remote} />} notebooks={config?.notebooks || []} selectedNotebookId={selectedNotebookId} onSelectNotebook={id => void setSelectedNotebookId(id)} notebookDisabled={loading || resourceNavigationBusy || notebookSwitchBusy} activeTab={activeTab} setActiveTab={setActiveTab} onCreateNote={canWrite ? () => void createNote() : undefined} onQuickCard={canWrite ? () => quickCard.open() : undefined} onSearch={phone ? focusNoteSearch : undefined} onOpenCommands={() => setShortcutMode('palette')} navigationDisabled={noteEditorOpen || isCommitOpen} navOnly={phoneNotes} focusControls={focusControls} newNote={newNote} notebooksToggle={notesColumns ? { open: columns.layout.notebooks === 'open', controls: NOTEBOOK_COLUMN_ID, onToggle: columns.toggleNotebooks } : undefined} />
         <KeyboardShortcuts mode={shortcutMode} onModeChange={setShortcutMode} suspended={isCommitOpen} selectedNotebookId={selectedNotebookId} onOpenNote={note => void handleOpenNote(note)} />
         {routeError && (
           <div role='alert' className='px-6 py-3 text-sm text-danger'>
@@ -379,6 +389,44 @@ export const AppContent: React.FC = () => {
       {gistConfirmDialog}
       <ImageLightbox />
       {outlineActions.dialog && <AddToOutlineDialog key={outlineActions.dialog.id} source={outlineActions.dialog.source} busy={outlineActions.busy} error={outlineActions.error} onChoose={outlineActions.choose} onClose={outlineActions.cancel} />}
+      {filing.request && <FileIntoCompilationDialog key={filing.request.id} notes={filing.request.notes} notebooks={config?.notebooks || []} canWrite={canWriteNotebook} apply={filing.apply({ tagNotes, moveNotes })} onFiled={filing.filed} onClose={filing.close} />}
+      {quickCard.request && (
+        <QuickCardSheet
+          key={quickCard.request.id}
+          phone={phone}
+          initial={quickCard.request.card}
+          onFullNote={phone
+            ? () => {
+              quickCard.close();
+              void createNote();
+            }
+            : undefined}
+          notebooks={config?.notebooks || []}
+          notebookId={selectedNotebookId}
+          first={activeTab === 'compilations' ? compilationsQuery(location.search).compilation : null}
+          canWrite={canWriteNotebook}
+          create={boardNotes.createCard}
+          newNotesLive={boardNotes.newNotesLive}
+          onSaved={(result, open) => {
+            quickCard.saved(result);
+            if (open) openQuickCard(result.note);
+          }}
+          onClose={quickCard.close}
+        />
+      )}
+      {quickCard.notice && (
+        <QuickCardNotice
+          result={quickCard.notice}
+          drafts={remote ? changeCount : undefined}
+          onOpen={() => {
+            quickCard.dismissNotice();
+            if (quickCard.notice) openQuickCard(quickCard.notice.note);
+          }}
+          onDismiss={quickCard.dismissNotice}
+        />
+      )}
+      {quickCard.readOnly && <QuickCardReadOnly onDismiss={quickCard.dismissReadOnly} />}
+      {filing.notice && <FilingNotice result={filing.notice} onOpen={() => void filing.openFiled()} onDismiss={filing.dismissNotice} />}
       {legacyImport.dialog}
     </WorkspaceProviders>
   );

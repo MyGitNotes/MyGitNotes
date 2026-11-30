@@ -593,6 +593,8 @@
   .workspace-header .header-nav .mobile-nav-create:hover:not(:disabled) { color: var(--button-hover-text); background: var(--button-hover-bg); }
   .workspace-header .header-nav .mobile-nav-create:disabled { opacity: 0.45; }
   .workspace-header .header-nav .mobile-nav-create svg { width: 24px; height: 24px; }
+  /* A long press makes a full note: no callout or text selection on the way. */
+  .workspace-header .header-nav .mobile-nav-create { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .workspace-header .header-nav .mobile-nav-create span { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
   .workspace-scroll { padding: 12px var(--workspace-padding) 20px; }
   .workspace-sidebar-scroll { padding-left: 12px; padding-right: 8px; }

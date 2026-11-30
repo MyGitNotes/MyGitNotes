@@ -4,16 +4,20 @@ import type { FilterableNote } from './note-query.js';
 import { compilationExtensions } from './compilation-yaml.js';
 import { type CompilationBoard, fitBoard, remapBoardItems } from './compilation-board.js';
 import { type CompilationFocus, fitFocus, remapFocusItems } from './compilation-focus.js';
-import { type CompilationSource, sourceFile, sourceRow, sourceTakes } from './compilation-source.js';
+import { type CompilationSource, sourceFile, sourceRow } from './compilation-source.js';
+import { contentItems } from './compilation-chapters.js';
+import { compilationsContaining } from './compilation-filing.js';
 import type { BuiltinSortField, MetadataSortField } from './note-sort.js';
 import { COMPILATION_MAX_HEADINGS, COMPILATION_MAX_ORDER } from './compilation-primitives.js';
-import { COMPILATION_MAX_ITEMS, COMPILATION_SUFFIX, type CompilationExtraFields, type CompilationFile, compilationFileStem, type CompilationItem, type GraphLayout, isHeadingItem, serializeCompilation } from './compilation-format.js';
+import { COMPILATION_MAX_ITEMS, COMPILATION_SUFFIX, type CompilationCards, type CompilationExtraFields, type CompilationFile, compilationFileStem, type CompilationItem, type GraphLayout, serializeCompilation } from './compilation-format.js';
 import { editCompilationText } from './compilation-text-edits.js';
 
 export * from './compilation-board.js';
 export * from './compilation-focus.js';
 export * from './board-placement.js';
+export * from './compilation-chapters.js';
 export * from './compilation-format.js';
+export * from './compilation-membership.js';
 export * from './compilation-nesting.js';
 export * from './compilation-source.js';
 export * from './compilation-text-edits.js';
@@ -21,39 +25,6 @@ export { COMPILATION_MAX_HEADINGS, COMPILATION_MAX_ORDER };
 
 /** The workspace `schema_version` that replaced the Screen file with compilation files. */
 export const COMPILATION_SCHEMA_VERSION = 3;
-
-/** The items that name content: every item but the chapter headings. */
-export function contentItems<T extends { kind: string; }>(items: readonly T[]): Exclude<T, { kind: 'heading'; }>[] {
-  return items.filter((item): item is Exclude<T, { kind: 'heading'; }> => item.kind !== 'heading');
-}
-/** One chapter of a compilation: a heading and the items up to the next one, or a single item before the first heading. */
-export interface CompilationChapter<T extends { kind: string; }> {
-  heading?: Extract<T, { kind: 'heading'; }>;
-  items: Exclude<T, { kind: 'heading'; }>[];
-}
-/**
- * The chapter structure of a flat item list: each heading collects the items after it up to the next heading,
- * and an item before the first heading is a chapter of its own. A list without headings gives one chapter per item.
- */
-export function compilationChapters<T extends { kind: string; }>(items: readonly T[]): CompilationChapter<T>[] {
-  const chapters: CompilationChapter<T>[] = [];
-  let current: CompilationChapter<T> | undefined;
-  for (const item of items) {
-    if (isHeadingItem(item)) chapters.push(current = { heading: item, items: [] });
-    else if (current) current.items.push(item as Exclude<T, { kind: 'heading'; }>);
-    else chapters.push({ items: [item as Exclude<T, { kind: 'heading'; }>] });
-  }
-  return chapters;
-}
-
-/** Inserts an item as the last item of the chapter a heading starts (before the next heading), or at the end when no heading is named or found. */
-export function addToChapter<T extends { id: string; kind: string; }>(items: readonly T[], item: T, headingId?: string): T[] {
-  const start = headingId === undefined ? -1 : items.findIndex(candidate => candidate.id === headingId && candidate.kind === 'heading');
-  if (start < 0) return [...items, item];
-  const next = items.findIndex((candidate, index) => index > start && candidate.kind === 'heading');
-  const at = next < 0 ? items.length : next;
-  return [...items.slice(0, at), item, ...items.slice(at)];
-}
 
 export type CompilationView = 'thumbnail' | 'small' | 'medium' | 'graph' | 'book' | 'board' | 'focus';
 export const COMPILATION_VIEWS: readonly CompilationView[] = ['thumbnail', 'small', 'medium', 'graph', 'book', 'board', 'focus'];
@@ -83,6 +54,8 @@ interface CompilationRowBase extends CompilationExtraFields {
   board?: CompilationBoard;
   /** The Focus display's panes and tabs; kept whatever the arrangement, as `board` is. */
   focus?: CompilationFocus;
+  /** Where a new card made for it is written; a folder compilation uses its own folder (`cardFolder`). Kept whatever the kind. */
+  cards?: CompilationCards;
   progression?: StudyProgression;
   study?: CompilationStudy;
 }
@@ -100,7 +73,7 @@ export interface CompilationPage {
 export function compilationRow(file: CompilationFile, owner: { notebookId: string; path: string; }, notebookOf: (path: string) => string | undefined = () => undefined): CompilationRow {
   const notebookAt = (path: string) => notebookOf(path) ?? owner.notebookId;
   const view: CompilationView = file.arrangement === 'lane' ? file.size ?? 'small' : file.arrangement;
-  const base = { ...compilationExtraFields(file), id: file.id, name: file.title, notebookId: owner.notebookId, path: owner.path, view, ...(file.size ? { size: file.size } : {}), ...(file.tags?.length ? { tags: file.tags } : {}), ...(file.status ? { status: file.status } : {}), ...(file.graph ? { graph: file.graph } : {}), ...(file.board ? { board: file.board } : {}), ...(file.focus ? { focus: file.focus } : {}), ...(file.progression ? { progression: file.progression } : {}), ...(file.study ? { study: file.study } : {}) };
+  const base = { ...compilationExtraFields(file), id: file.id, name: file.title, notebookId: owner.notebookId, path: owner.path, view, ...(file.size ? { size: file.size } : {}), ...(file.tags?.length ? { tags: file.tags } : {}), ...(file.status ? { status: file.status } : {}), ...(file.graph ? { graph: file.graph } : {}), ...(file.board ? { board: file.board } : {}), ...(file.focus ? { focus: file.focus } : {}), ...(file.cards ? { cards: file.cards } : {}), ...(file.progression ? { progression: file.progression } : {}), ...(file.study ? { study: file.study } : {}) };
   if (file.items) {
     return { ...base, kind: 'custom', items: file.items.map(item => item.kind === 'youtube' || item.kind === 'heading' ? item : { ...item, notebookId: notebookAt(item.path) }) };
   }
@@ -119,7 +92,7 @@ export function compilationExtraFields(value?: CompilationExtraFields): Compilat
 export function compilationFile(row: CompilationRow): CompilationFile {
   const lane = row.view !== 'graph' && row.view !== 'book' && row.view !== 'board' && row.view !== 'focus';
   const size = lane ? row.view as CompilationFile['size'] : row.size;
-  const common = { ...compilationExtraFields(row), version: 1 as const, id: row.id, title: row.name, arrangement: lane ? 'lane' as const : row.view as 'graph' | 'book' | 'board' | 'focus', ...(size ? { size } : {}), ...(row.tags?.length ? { tags: row.tags } : {}), ...(row.status ? { status: row.status } : {}), ...(row.study ? { study: row.study } : {}), ...(row.progression ? { progression: row.progression } : {}), ...(row.graph ? { graph: row.graph } : {}) };
+  const common = { ...compilationExtraFields(row), version: 1 as const, id: row.id, title: row.name, arrangement: lane ? 'lane' as const : row.view as 'graph' | 'book' | 'board' | 'focus', ...(size ? { size } : {}), ...(row.tags?.length ? { tags: row.tags } : {}), ...(row.status ? { status: row.status } : {}), ...(row.study ? { study: row.study } : {}), ...(row.progression ? { progression: row.progression } : {}), ...(row.graph ? { graph: row.graph } : {}), ...(row.cards ? { cards: row.cards } : {}) };
   // Every way the app removes an item writes through here, so a removed item's card, section and arrows go with it.
   const board = row.board && fitBoard(row.board, row.kind === 'custom' ? { items: row.items } : { group: row.group });
   // Likewise a removed item's tabs; its panes stay (D4).
@@ -175,23 +148,6 @@ export function compilationCopyPath(path: string, taken: (path: string) => boole
 }
 
 type MemberNote = FilterableNote;
-/**
- * Membership, the one test for every caller (lane cards, boards holding a note, study, the order dialog); folder
- * shortcuts stay shortcuts. A pinned note matches by its own notebook and path, a dynamic member by its source's
- * filter, read as the server reads it for the source's query (`sourceNoteQuery`).
- */
-export function compilationNotes<T extends MemberNote>(row: CompilationRow, notes: T[]): T[] {
-  const takes = row.kind === 'dynamic' ? sourceTakes(row.source) : undefined;
-  return notes.filter(note => {
-    if (row.study?.status && note.status !== row.study.status) return false;
-    if (row.kind === 'custom') return row.items.some(item => item.kind === 'note' && item.path === note.path && item.notebookId === note.notebookId);
-    // A filter that takes compilations takes its own file too; a compilation is never a member of itself.
-    return takes!(note) && !(note.path === row.path && note.notebookId === row.notebookId);
-  });
-}
-export function compilationNotePaths<T extends MemberNote>(row: CompilationRow, notes: T[]): string[] {
-  return compilationNotes(row, notes).map(note => note.path);
-}
 
 /** Whether a compilation is a whiteboard: arranged as one (the graph arrangement it replaces included) or holding board data. */
 export const isBoardRow = (row: CompilationRow) => row.view === 'board' || row.view === 'graph' || row.board !== undefined;
@@ -201,8 +157,7 @@ export const isBoardRow = (row: CompilationRow) => row.view === 'board' || row.v
  * where the note's tags, status and metadata are read for a dynamic board; a note missing from it is on custom boards only.
  */
 export function boardsContaining<T extends MemberNote>(note: { notebookId: string; path: string; }, rows: readonly CompilationRow[], notes: readonly T[]): CompilationRow[] {
-  const member = notes.find(candidate => candidate.notebookId === note.notebookId && candidate.path === note.path);
-  return rows.filter(row => isBoardRow(row) && (row.kind === 'custom' ? row.items.some(item => item.kind === 'note' && item.notebookId === note.notebookId && item.path === note.path) : member !== undefined && compilationNotes({ ...row, study: undefined }, [member]).length > 0));
+  return compilationsContaining(note, rows, notes).filter(isBoardRow);
 }
 
 /** The repository a notebook key names; a bare local id stands for itself. */

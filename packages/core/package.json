@@ -67,6 +67,10 @@
       "types": "./dist/compilation.d.ts",
       "import": "./dist/compilation.js"
     },
+    "./compilation-filing": {
+      "types": "./dist/compilation-filing.d.ts",
+      "import": "./dist/compilation-filing.js"
+    },
     "./compilation-merge": {
       "types": "./dist/compilation-merge.d.ts",
       "import": "./dist/compilation-merge.js"

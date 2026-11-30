@@ -165,8 +165,8 @@ function mergeExtensions(sides: (CompilationYamlExtensions | undefined)[]): Merg
   return { conflict: false, value: extensionsFromPairs(pairs.map(pair => pair.pair), sides[1] ?? sides[2]) };
 }
 
-/** The fields merged as values, `source` whole; `items` and `board` merge by entry, `focus` by node. */
-const FIELDS = ['version', 'id', 'title', 'description', 'arrangement', 'size', 'tags', 'status', 'source', 'sort', 'group', 'manualOrder', 'study', 'progression', 'graph'] as const;
+/** The fields merged as values, `source` and `cards` whole; `items` and `board` merge by entry, `focus` by node. */
+const FIELDS = ['version', 'id', 'title', 'description', 'arrangement', 'size', 'tags', 'status', 'source', 'sort', 'group', 'manualOrder', 'study', 'progression', 'graph', 'cards'] as const;
 
 /**
  * Merges two compilations made from `base` by entry: items by id; board cards by item or path, sections by heading or
@@ -178,8 +178,8 @@ const FIELDS = ['version', 'id', 'title', 'description', 'arrangement', 'size', 
 export function mergeCompilationFiles(base: CompilationFile, local: CompilationFile, remote: CompilationFile): { conflict: true; } | { conflict: false; file: CompilationFile; } {
   const file: Record<string | symbol, unknown> = {};
   for (const field of FIELDS) {
-    // A source is one filter: two different changes of it conflict rather than mix into a filter neither side chose.
-    const merged = field === 'source' ? mergeWhole(base[field], local[field], remote[field]) : mergeFields(base[field], local[field], remote[field]);
+    // A source is one filter: two different changes of it conflict rather than mix into a filter neither side chose. `cards` is one value too.
+    const merged = field === 'source' || field === 'cards' ? mergeWhole(base[field], local[field], remote[field]) : mergeFields(base[field], local[field], remote[field]);
     if (merged.conflict) return CONFLICT;
     if (merged.value !== undefined) file[field] = merged.value;
   }

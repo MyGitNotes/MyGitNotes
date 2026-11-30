@@ -3,7 +3,7 @@ import { ChevronDown, Filter, ListOrdered, MoreHorizontal, Plus, TableOfContents
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import type { CompilationRow, CompilationSort } from '@mygitnotes/core/compilation';
 import { type NotebookFacets, noteQueryStatuses } from '@mygitnotes/core/note-query';
-import { CompilationInsertContext, INSERT_END, useCompilationInsert } from '../lib/compilation-insert.js';
+import { type CompilationInsert, CompilationInsertContext, INSERT_END, useCompilationInsert } from '../lib/compilation-insert.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { useStatusLabel } from '../lib/status-color.js';
 import type { NotebookConfig } from '../lib/types.js';
@@ -62,13 +62,18 @@ export function CompilationListControls({ row, disabled, readOnly, notebooks, fa
       onAction?.();
       run();
     });
-  // A drawer closes before an insert choice opens its picker, or puts a chapter's title field in the body.
-  const choices = !board && insert?.choices.length ? insert : undefined;
+  const adding = row.kind === 'custom' ? onAdd : onCreateInSource;
+  const add = act(adding);
+  // A board's ＋ adds without the insert menu; where it offers a card (新增卡片), its menu holds the card and that add.
+  const boardMenu = board && insert?.choices.includes('card') ? insert : undefined;
+  const choices: CompilationInsert | undefined = boardMenu ? { ...boardMenu, choices: ['card', ...adding ? [row.kind === 'custom' ? 'existing' as const : 'note' as const] : []], choose: (choice, at) => choice === 'card' ? boardMenu.choose(choice, at) : adding?.() } : !board && insert?.choices.length ? insert : undefined;
+  // A drawer closes before an insert choice opens its picker, or puts a chapter's title field in the body; a card's composer opens at
+  // the top of the list, so the drawer stays.
   const scoped = choices && onAction
     ? {
       ...choices,
       choose: (...args: Parameters<typeof choices.choose>) => {
-        onAction();
+        if (args[0] !== 'card') onAction();
         choices.choose(...args);
       },
     }
@@ -80,7 +85,6 @@ export function CompilationListControls({ row, disabled, readOnly, notebooks, fa
       <span>{t('compilation.add')}</span>
     </>
   );
-  const add = act(row.kind === 'custom' ? onAdd : onCreateInSource);
   const more = [...(row.kind === 'custom' && onArrange ? [{ key: 'arrange', label: t('compilation.arrange'), icon: <TableOfContents size={14} aria-hidden='true' />, run: act(onArrange)! }] : []), ...(row.kind === 'dynamic' && onEditOrder ? [{ key: 'order', label: t('compilation.editOrder'), icon: <ListOrdered size={14} aria-hidden='true' />, run: act(onEditOrder)! }] : []), ...(row.kind === 'dynamic' && onEditFilter ? [{ key: 'filter', label: t('compilation.editFilter'), icon: <Filter size={14} aria-hidden='true' />, run: act(onEditFilter)! }] : [])];
   return (
     <div className='compilation-list-controls' role='group' aria-label={`${t('compilation.listControls')}: ${row.name}`}>
@@ -134,7 +138,7 @@ export function CompilationListControls({ row, disabled, readOnly, notebooks, fa
       {scoped
         ? (
           <CompilationInsertContext.Provider value={scoped}>
-            <InsertMenu at={INSERT_END}>
+            <InsertMenu at={INSERT_END} card>
               <button type='button' className='list-filter-button compilation-list-add' disabled={disabled} aria-label={addLabel}>
                 {addFace}
                 <ChevronDown aria-hidden='true' />

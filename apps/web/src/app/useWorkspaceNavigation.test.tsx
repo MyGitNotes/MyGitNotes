@@ -229,3 +229,22 @@ it('does not restore the last folder of a same-named notebook in another reposit
   expect(notesAt('/notebooks/life').result.current.selectedFolder).toBeNull();
   expect(localStorage.getItem(folderKey('life', 'other-repo'))).toBe('journal');
 });
+
+it('opens /capture as the Notes page with the quick card filled from the share, replacing the address so Back does not reopen it', async () => {
+  const { result } = notesAt('/capture?title=a&text=b&url=https%3A%2F%2Fx');
+  await waitFor(() => expect(result.current.location.pathname).toBe('/notebooks/life'));
+  expect(result.current.navigationType).toBe('REPLACE');
+  expect(result.current.route.tab).toBe('notes');
+  expect(result.current.navigation.capture).toEqual({ title: 'a', body: 'b\n\nhttps://x' });
+  act(() => result.current.navigation.endCapture());
+  expect(result.current.navigation.capture).toBeNull();
+  act(() => result.current.back());
+  await waitFor(() => expect(result.current.location.pathname).toBe('/settings'));
+  expect(result.current.navigation.capture).toBeNull();
+});
+
+it('opens the quick card of /capture in the notebook the address names', async () => {
+  const { result } = notesAt('/capture?notebook=thesis&text=b');
+  await waitFor(() => expect(result.current.location.pathname).toBe('/notebooks/thesis'));
+  expect(result.current.navigation.capture).toEqual({ title: '', body: 'b' });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compilationsQuery, compilationsRedirect, compilationsRoute, compilationStudyRoute, filesRoute, legacyAllNotebooksRoute, legacyFilesRoute, legacyGraphRoute, notebookRoute, noteReturnRoute, noteRoute, pageOf, parseWorkspaceRoute } from './routes.js';
+import { APP_ROOT_SEGMENTS, APP_ROUTE_PATHS, compilationsQuery, compilationsRedirect, compilationsRoute, compilationStudyRoute, filesRoute, legacyAllNotebooksRoute, legacyFilesRoute, legacyGraphRoute, notebookRoute, noteReturnRoute, noteRoute, pageOf, parseCaptureRoute, parseWorkspaceRoute } from './routes.js';
 describe('workspace URLs', () => {
   it('returns editors to their original workspace and preserves filters', () => {
     for (const origin of ['/boards?notebook=example', '/screen?notebook=work', '/notebooks/example/folders/projects?view=graph&tag=demo&q=hello']) {
@@ -212,5 +212,29 @@ describe('the 合輯 page', () => {
     expect(legacyGraphRoute('?notebook=thesis&lanes=kept', notebook, rows)).toBe(compilationsRoute('thesis', 'notes/thesis/kept.compilation.yml', { display: 'board' }));
     expect(legacyGraphRoute('?notebook=thesis&lanes=reading', notebook, rows)).toBe(compilationsRoute('thesis', 'notes/thesis/reading.compilation.yml'));
     expect(legacyGraphRoute('?notebook=thesis&lanes=missing', notebook, rows)).toBe('/compilations?notebook=thesis&show=board');
+  });
+});
+
+describe('the capture address (快速卡片 from the home screen and share)', () => {
+  it("reads /capture?title=a&text=b&url=https://x as the sheet's title and body: the text, then the address", () => {
+    expect(parseCaptureRoute('/capture', '?title=a&text=b&url=https://x')).toEqual({ title: 'a', body: 'b\n\nhttps://x' });
+    expect(parseCaptureRoute('/capture/', '?text=b')).toEqual({ title: '', body: 'b' });
+    expect(parseCaptureRoute('/capture', '?url=https://x')).toEqual({ title: '', body: 'https://x' });
+    expect(parseCaptureRoute('/capture', '')).toEqual({ title: '', body: '' });
+  });
+
+  it('does not repeat an address the shared text already holds', () => {
+    expect(parseCaptureRoute('/capture', `?${new URLSearchParams({ title: 'Page', text: 'Read this https://x', url: 'https://x' })}`)).toEqual({ title: 'Page', body: 'Read this https://x' });
+  });
+
+  it('names nothing on any other address, so a notebook or a folder called capture is not read as it', () => {
+    for (const path of ['/', '/notes', '/notebooks/capture', '/notebooks/work/folders/capture', '/capture/more', '/captured']) expect(parseCaptureRoute(path, '?title=a'), path).toBeNull();
+  });
+
+  it("is a page of the app: the Notes page, valid, and capture is one of the app's own first segments", () => {
+    expect(parseWorkspaceRoute('/capture', '?title=a')).toMatchObject({ valid: true, tab: 'notes', capture: true, note: null, notebook: null });
+    expect(parseWorkspaceRoute('/notebooks/capture', '')).toMatchObject({ valid: true, notebook: 'capture', capture: false });
+    expect(APP_ROUTE_PATHS).toContain('/capture');
+    expect(APP_ROOT_SEGMENTS).toContain('capture');
   });
 });

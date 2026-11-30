@@ -45,6 +45,14 @@ const tagged: CompilationRow = { id: 'reading', path: READING, notebookId, name:
 const sidePanel = { focusNotebook: notebookId, openInFocus: vi.fn(), fullscreen: vi.fn() };
 const onOpenNote = vi.fn();
 const save = vi.fn<(ref: NoteRef, text: string) => Promise<void>>();
+type CardRequest = { notebookId: string; folder?: string; tags?: string[]; title: string; body: string; };
+let cardCount = 0;
+/** The card writer: each card gets the next stamp in the folder asked, as `createCard` names them. */
+const createCard = vi.fn(async ({ notebookId, folder, tags = [], title }: CardRequest) => {
+  const stem = `2026113015301${cardCount++}`;
+  const note = { id: stem, path: `${folder}/${stem}.md`, notebookId, title, content: `# ${title}\n`, metadata: {}, tags };
+  return { note, rollback: vi.fn(async () => {}) };
+});
 
 const at: { location?: Location; type?: NavigationType; } = {};
 function Probe() {
@@ -62,7 +70,7 @@ const query = () => compilationsQuery(at.location!.search);
  * Opens the 合輯 page at `url`, its compilation files and notes answered by a stubbed fetch: `files` are the notebook's compilations (the
  * listing and their reads), `notes` every note a lookup or a member query finds.
  */
-function openPage(url: string, { files = [book, other], notes = [noteA, noteB, noteC], readOnly = false }: { files?: CompilationRow[]; notes?: NoteListItem[]; readOnly?: boolean; } = {}) {
+function openPage(url: string, { files = [book, other], notes = [noteA, noteB, noteC], readOnly = false, live = false }: { files?: CompilationRow[]; notes?: NoteListItem[]; readOnly?: boolean; live?: boolean; } = {}) {
   const stored = files.map(row => ({ id: row.path, path: row.path, notebookId, title: row.name, kind: 'compilation', content: compilationText(row), metadata: {}, tags: [] }));
   vi.stubGlobal(
     'fetch',
@@ -82,7 +90,7 @@ function openPage(url: string, { files = [book, other], notes = [noteA, noteB, n
     }),
   );
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
-  const actions = { save, canWrite: () => !readOnly, remove: vi.fn(), create: vi.fn(), repository: () => undefined };
+  const actions = { save, canWrite: () => !readOnly, remove: vi.fn(), create: vi.fn(), repository: () => undefined, createCard, newNotesLive: () => live };
   const wrapper = ({ children }: { children: ReactNode; }) => (
     <MemoryRouter initialEntries={[url]}>
       <Probe />
@@ -111,6 +119,8 @@ function viewport(width: number) {
 
 beforeEach(() => {
   save.mockReset().mockResolvedValue();
+  createCard.mockClear();
+  cardCount = 0;
   hosted.mockReset();
   onOpenNote.mockReset();
   sidePanel.openInFocus.mockReset();
@@ -263,6 +273,109 @@ describe("a row's 從合輯移除 in the contents column", () => {
     openPage(compilationsRoute(notebookId, READING), { files: [tagged] });
     await row('Note B');
     expect(within(await column()).queryByRole('button', { name: /Remove/ })).toBeNull();
+  });
+});
+
+describe('新增卡片 in the contents column', () => {
+  /** The list's ＋: 加入 in a custom compilation, a new note in a dynamic one. */
+  const ADD = /^(Add item|Create note in compilation): Reading$/;
+  const box: CompilationRow = { ...book, view: 'small', cards: { folder: `${root}/zettel` } };
+  /** Chooses 「新增卡片」 in the column's ＋ menu, which a 卡片盒 lists first. */
+  const startCard = async () => {
+    openMenu(within(await column()).getByRole('button', { name: ADD }));
+    const choices = await screen.findAllByRole('menuitem');
+    expect(choices[0]).toHaveTextContent('New card');
+    fireEvent.click(choices[0]);
+    return within(await column()).findByRole('textbox', { name: 'Card title' });
+  };
+  const paths = () => written().items!.filter(entry => entry.kind === 'note').map(entry => 'path' in entry ? entry.path : '');
+
+  it("writes two cards with two Mod+Enter saves into the compilation's cards folder, their items at the end in order", async () => {
+    openPage(compilationsRoute(notebookId, READING), { files: [box] });
+    await row('Note B');
+    const title = await startCard();
+    fireEvent.change(title, { target: { value: 'First card' } });
+    fireEvent.keyDown(title, { key: 'Enter', metaKey: true });
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(createCard).toHaveBeenLastCalledWith({ notebookId, folder: `${root}/zettel`, tags: [], title: 'First card', body: '' });
+    await waitFor(() => expect(title).toHaveValue(''));
+    fireEvent.change(within(await column()).getByRole('textbox', { name: 'Card text' }), { target: { value: 'Second thought' } });
+    fireEvent.keyDown(title, { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(createCard).toHaveBeenLastCalledWith({ notebookId, folder: `${root}/zettel`, tags: [], title: '', body: 'Second thought' });
+    expect(paths()).toEqual([noteA.path, noteB.path, `${root}/zettel/20261130153010.md`, `${root}/zettel/20261130153011.md`]);
+    // The composer stays for the next card.
+    expect(within(await column()).getByRole('textbox', { name: 'Card title' })).toBeInTheDocument();
+  });
+
+  it("writes a card of a compilation without cards to the notebook's inbox folder", async () => {
+    openPage(compilationsRoute(notebookId, READING), { files: [{ ...book, view: 'small' }] });
+    await row('Note B');
+    const title = await startCard();
+    fireEvent.change(title, { target: { value: 'Inboxed' } });
+    fireEvent.keyDown(title, { key: 'Enter', metaKey: true });
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(createCard).toHaveBeenCalledWith(expect.objectContaining({ folder: `${root}/inbox` }));
+    expect(paths().at(-1)).toBe(`${root}/inbox/20261130153010.md`);
+  });
+
+  it("gives a tag compilation's card its tag and writes no item", async () => {
+    openPage(compilationsRoute(notebookId, READING), { files: [tagged] });
+    await row('Note B');
+    const title = await startCard();
+    fireEvent.change(title, { target: { value: 'Tagged' } });
+    fireEvent.keyDown(title, { key: 'Enter', metaKey: true });
+    await waitFor(() => expect(createCard).toHaveBeenCalledWith({ notebookId, folder: `${root}/inbox`, tags: ['t'], title: 'Tagged', body: '' }));
+    await waitFor(() => expect(title).toHaveValue(''));
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('shows 「新增卡片」 disabled with the reason in a general-filter compilation', async () => {
+    const filtered: CompilationRow = { ...tagged, source: { kind: 'filter', tags: ['t', 'u'], match: 'any', folders: [], recursive: true, type: 'note', hidden: false, notebookId } };
+    openPage(compilationsRoute(notebookId, READING), { files: [filtered] });
+    await row('Note B');
+    openMenu(within(await column()).getByRole('button', { name: ADD }));
+    const card = await screen.findByRole('menuitem', { name: /New card/ });
+    expect(card).toHaveAttribute('aria-disabled', 'true');
+    expect(card).toHaveTextContent("This compilation's notes are chosen by its filter; a new card would not appear here.");
+    fireEvent.click(card);
+    expect(within(await column()).queryByRole('textbox', { name: 'Card title' })).toBeNull();
+  });
+
+  it('opens the card in the note panel (note=) with 存檔並打開', async () => {
+    openPage(compilationsRoute(notebookId, READING), { files: [box] });
+    await row('Note B');
+    const title = await startCard();
+    fireEvent.change(title, { target: { value: 'Open me' } });
+    fireEvent.click(within(await column()).getByRole('button', { name: 'Save and open' }));
+    await waitFor(() => expect(query().note).toBe(`${root}/zettel/20261130153010.md`));
+    expect(at.type).toBe('PUSH');
+    expect(await screen.findByRole('complementary', { name: 'Note panel' })).toBeInTheDocument();
+  });
+
+  it('refuses a card in a custom compilation where new notes start live, whose item would need a path, and writes one into a tag compilation there', async () => {
+    openPage(compilationsRoute(notebookId, READING), { files: [box], live: true });
+    await row('Note B');
+    openMenu(within(await column()).getByRole('button', { name: ADD }));
+    const card = await screen.findByRole('menuitem', { name: /New card/ });
+    expect(card).toHaveAttribute('aria-disabled', 'true');
+    expect(card).toHaveTextContent('In this repository a new card has no path until it is checked in, so it cannot join a custom compilation yet.');
+    fireEvent.click(card);
+    expect(within(await column()).queryByRole('textbox', { name: 'Card title' })).toBeNull();
+    expect(createCard).not.toHaveBeenCalled();
+    cleanup();
+    openPage(compilationsRoute(notebookId, READING), { files: [tagged], live: true });
+    await row('Note B');
+    const title = await startCard();
+    fireEvent.change(title, { target: { value: 'Live tagged' } });
+    fireEvent.keyDown(title, { key: 'Enter', metaKey: true });
+    await waitFor(() => expect(createCard).toHaveBeenCalledWith({ notebookId, folder: `${root}/inbox`, tags: ['t'], title: 'Live tagged', body: '' }));
+  });
+
+  it('is not offered for a read-only compilation', async () => {
+    openPage(compilationsRoute(notebookId, READING), { files: [box], readOnly: true });
+    await row('Note B');
+    expect(within(await column()).queryByRole('button', { name: ADD })).toBeNull();
   });
 });
 

@@ -125,6 +125,23 @@ it('offers Add to outline, Move and the export items in the ⋯ menu, with no bu
   expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Add to outline', 'Move note', 'Copy', 'Download (.md)', 'Download (PDF)']);
 });
 
+it('offers 「放進合輯…」 beside Add to outline in a writable workspace, and runs it', async () => {
+  const onFileInto = vi.fn();
+  render(toolbar(undefined, { onAddToOutline: vi.fn(), onFileInto }));
+  await openMore();
+  expect(screen.getAllByRole('menuitem').map(item => item.textContent).slice(0, 2)).toEqual(['Add to outline', 'File into compilation…']);
+  await act(async () => {
+    fireEvent.click(screen.getByRole('menuitem', { name: 'File into compilation…' }));
+  });
+  expect(onFileInto).toHaveBeenCalledOnce();
+});
+
+it('has no 「放進合輯…」 for a reader', async () => {
+  render(toolbar(undefined, { onFileInto: vi.fn(), readOnly: true }));
+  await openMore();
+  expect(screen.queryByRole('menuitem', { name: 'File into compilation…' })).toBeNull();
+});
+
 it('leaves out of the ⋯ menu what the note cannot do', async () => {
   render(toolbar());
   await openMore();

@@ -1,6 +1,6 @@
 import { Tooltip } from './Tooltip.js';
 import React, { useState } from 'react';
-import { FolderInput, X } from 'lucide-react';
+import { BookPlus, FolderInput, X } from 'lucide-react';
 import { Button } from './Button.js';
 import { Select } from './Select.js';
 import { useTranslation } from '../lib/i18n/index.js';
@@ -22,6 +22,8 @@ interface BulkActionsToolbarProps {
   onAddTag: (tag: string) => void;
   onRemoveTag: (tag: string) => void;
   onMove: () => void;
+  /** 放進合輯 for the selected notes: opens the dialog that lists the compilations. */
+  onFileInto?: () => void;
   onClear: () => void;
 }
 
@@ -29,7 +31,7 @@ interface BulkActionsToolbarProps {
  * so it adds no chrome when the selection is empty. Selecting itself happens on the rows/cards
  * (modifier-click or, once active, their checkbox), matching FolderTree's and the graph's
  * multi-select convention. */
-export const BulkActionsToolbar: React.FC<BulkActionsToolbarProps> = ({ count, statuses, availableTags, busy: working, readOnly, canMove, liveNotes = [], liveMovable = false, onSetStatus, onAddTag, onRemoveTag, onMove, onClear }) => {
+export const BulkActionsToolbar: React.FC<BulkActionsToolbarProps> = ({ count, statuses, availableTags, busy: working, readOnly, canMove, liveNotes = [], liveMovable = false, onSetStatus, onAddTag, onRemoveTag, onMove, onFileInto, onClear }) => {
   const { t } = useTranslation();
   const labelOf = useStatusLabel();
   const [tagInput, setTagInput] = useState('');
@@ -77,6 +79,12 @@ export const BulkActionsToolbar: React.FC<BulkActionsToolbarProps> = ({ count, s
               {t('bulk.moveToFolder')}
             </Button>
           </Tooltip>
+          {onFileInto && (
+            <Button type='button' size='small' disabled={working} onClick={onFileInto}>
+              <BookPlus className='w-3.5 h-3.5' />
+              {t('filing.action')}
+            </Button>
+          )}
         </>
       )}
       <Tooltip label={t('bulk.clearSelection')}>

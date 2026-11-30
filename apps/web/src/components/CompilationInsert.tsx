@@ -1,13 +1,16 @@
 import { type ReactNode, useRef, useState } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { ArrowDownRight, Heading, Play, Plus } from 'lucide-react';
+import { ArrowDownRight, Heading, Play, Plus, SquarePen } from 'lucide-react';
 import { INSERT_END, type InsertAt, type InsertChoice, insertKey, useCompilationInsert } from '../lib/compilation-insert.js';
 import { useTranslation } from '../lib/i18n/index.js';
 
-const CHOICE_ICONS: Record<InsertChoice, ReactNode> = { note: <Plus aria-hidden='true' />, existing: <ArrowDownRight aria-hidden='true' />, chapter: <Heading aria-hidden='true' />, asset: <Play aria-hidden='true' /> };
+const CHOICE_ICONS: Record<InsertChoice, ReactNode> = { card: <SquarePen aria-hidden='true' />, note: <Plus aria-hidden='true' />, existing: <ArrowDownRight aria-hidden='true' />, chapter: <Heading aria-hidden='true' />, asset: <Play aria-hidden='true' /> };
 
-/** The one menu every insertion line, 「＋ 新增一節」 row and the list's 「＋ 加入」 opens, its trigger being the line, the row or the button. */
-export function InsertMenu({ at, children }: { at: InsertAt; children: ReactNode; }) {
+/**
+ * The one menu every insertion line, 「＋ 新增一節」 row and the list's 「＋ 加入」 opens, its trigger being the line, the row or the button.
+ * Only the list's ＋ offers 「新增卡片」 (`card`), whose composer opens at the top of the list. A refused choice shows disabled, with why.
+ */
+export function InsertMenu({ at, card = false, children }: { at: InsertAt; card?: boolean; children: ReactNode; }) {
   const { t } = useTranslation();
   const insert = useCompilationInsert();
   // A choice moves focus on (the chapter title field, a picker, the new note's editor); only a menu dismissed returns it to the line.
@@ -29,21 +32,25 @@ export function InsertMenu({ at, children }: { at: InsertAt; children: ReactNode
             chosen.current = false;
           }}
         >
-          {insert.choices.map(choice => (
-            <DropdownMenu.Item
-              key={choice}
-              onSelect={() => {
-                chosen.current = true;
-                insert.choose(choice, at);
-              }}
-            >
-              {CHOICE_ICONS[choice]}
-              <span className='compilation-insert-choice'>
-                <span>{t(`book.insert.${choice}`)}</span>
-                <small>{t(`book.insert.${choice}Hint`)}</small>
-              </span>
-            </DropdownMenu.Item>
-          ))}
+          {insert.choices.filter(choice => card || choice !== 'card').map(choice => {
+            const refused = insert.refused?.[choice];
+            return (
+              <DropdownMenu.Item
+                key={choice}
+                disabled={Boolean(refused)}
+                onSelect={() => {
+                  chosen.current = true;
+                  insert.choose(choice, at);
+                }}
+              >
+                {CHOICE_ICONS[choice]}
+                <span className='compilation-insert-choice'>
+                  <span>{t(`book.insert.${choice}`)}</span>
+                  <small>{refused ?? t(`book.insert.${choice}Hint`)}</small>
+                </span>
+              </DropdownMenu.Item>
+            );
+          })}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
@@ -123,7 +130,8 @@ export function InsertGap({ at }: { at: InsertAt; }) {
 export function InsertEnd({ place, titled = false }: { place: 'book' | 'contents'; titled?: boolean; }) {
   const { t } = useTranslation();
   const insert = useCompilationInsert();
-  if (!insert) return null;
+  // A card is only the list's ＋: a row whose menu would offer nothing else is not drawn.
+  if (!insert?.choices.some(choice => choice !== 'card')) return null;
   // The body shows the title field of a chapter added at the end; the contents' row stays as it is unless no body is beside them.
   if ((place !== 'contents' || titled) && insert.draftChapter && 'end' in insert.draftChapter) return <ChapterDraft />;
   return (

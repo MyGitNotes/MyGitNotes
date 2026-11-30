@@ -75,6 +75,11 @@ export function orderedSource(source: CompilationFileSource): object {
 const within = (file: string, root: string) => file === root || file.startsWith(root + '/');
 const stripSlash = (value: string) => value.replace(/\/+$/, '');
 
+/** The root of the notebook, among `scope`'s roots, that holds a path: of nested roots the deepest, as the notebook a path belongs to is the closest. */
+export function notebookRootOf(path: string, scope: readonly string[]): string | undefined {
+  return scope.map(stripSlash).filter(candidate => within(path, candidate)).sort((a, b) => b.length - a.length)[0];
+}
+
 /**
  * Why a source cannot open in a repository whose notebooks have these roots: a folder outside every notebook, or a
  * filter whose folders lie in more than one.
@@ -82,11 +87,9 @@ const stripSlash = (value: string) => value.replace(/\/+$/, '');
 export function sourceScopeError(source: CompilationFileSource | undefined, scope: readonly string[]): string | undefined {
   const folders = source?.kind === 'folder' ? [source.path] : source?.kind === 'filter' ? source.folders ?? [] : [];
   if (!folders.length) return;
-  const roots = scope.map(stripSlash);
   let notebook: string | undefined;
   for (const folder of folders) {
-    // Of nested roots the deepest holds the folder, as the notebook a path belongs to is the closest.
-    const root = roots.filter(candidate => within(folder, candidate)).sort((a, b) => b.length - a.length)[0];
+    const root = notebookRootOf(folder, scope);
     if (root === undefined) return `${folder} is outside every notebook of the repository`;
     if (notebook !== undefined && root !== notebook) return `source.folders: ${folders[0]} and ${folder} lie in different notebooks`;
     notebook = root;

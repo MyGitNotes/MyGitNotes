@@ -12,6 +12,12 @@ describe('routeRequest', () => {
     expect(route('https://notes.example/index.html', { mode: 'navigate' })).toBe('navigate');
   });
 
+  it('answers the capture address of the home screen shortcut and of a share like any page: the cached shell when offline', () => {
+    expect(route('https://notes.example/capture', { mode: 'navigate' })).toBe('navigate');
+    expect(route('https://notes.example/capture?title=a&text=b&url=https%3A%2F%2Fx', { mode: 'navigate' })).toBe('navigate');
+    expect(route('https://notes.example/app/capture?text=b', { mode: 'navigate' }, new URL('https://notes.example/app/'))).toBe('navigate');
+  });
+
   it('keeps built files and the shell icons', () => {
     expect(route('https://notes.example/assets/index-abc.js')).toBe('asset');
     expect(route('https://notes.example/assets/chunk-never-precached.js')).toBe('asset');

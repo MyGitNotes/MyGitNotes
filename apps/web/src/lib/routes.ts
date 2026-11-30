@@ -5,7 +5,7 @@ import { isBareNotebookId } from '@mygitnotes/core/notebook-key';
 import { matchPath } from 'react-router-dom';
 import { isCompilationPath } from '@mygitnotes/core/compilation';
 /** The paths the router serves with the app itself, before any edition's routes. */
-export const APP_ROUTE_PATHS = ['/', '/notes', '/index.html', '/notebooks', '/notebooks/:notebook', '/notebooks/:notebook/folders/*', '/notebooks/:notebook/notes/*', '/assets', '/files', '/agent', '/compilations', '/boards', '/graph', '/settings', '/screen', '/screen/lanes/:lane', '/notes/study'];
+export const APP_ROUTE_PATHS = ['/', '/notes', '/index.html', '/notebooks', '/notebooks/:notebook', '/notebooks/:notebook/folders/*', '/notebooks/:notebook/notes/*', '/assets', '/files', '/agent', '/compilations', '/boards', '/graph', '/settings', '/screen', '/screen/lanes/:lane', '/notes/study', '/capture'];
 /** The first segment of each app path: a one-segment address starting with one is a page of the app, not something else's name. */
 export const APP_ROOT_SEGMENTS = [...new Set(APP_ROUTE_PATHS.map(path => path.split('/')[1]!).filter(Boolean))];
 export type WorkspaceTab = 'notes' | 'agent' | 'compilations' | 'settings';
@@ -23,6 +23,8 @@ export function parseWorkspaceRoute(pathname: string, search: string) {
   /** A former 白板 page address (`/boards`), which `compilationsRedirect` replaces. */
   let legacyBoards = false;
   let study = false;
+  /** The capture address of the home screen shortcut and of a share (`parseCaptureRoute`), which opens the Notes page with the quick card. */
+  let capture = false;
   let tab: WorkspaceTab = 'notes';
   let notebook: string | null = null;
   let folder: string | null = null;
@@ -36,6 +38,7 @@ export function parseWorkspaceRoute(pathname: string, search: string) {
       valid = /^[a-zA-Z0-9_-]{1,64}$/.test(legacyLane);
     } else if (pathname === '/screen') legacyScreen = true;
     else if (pathname === '/notes/study') study = true;
+    else if (pathname === '/capture') capture = true;
     else if (pathname === '/graph') {
       tab = 'compilations';
       legacyGraph = true;
@@ -75,7 +78,18 @@ export function parseWorkspaceRoute(pathname: string, search: string) {
   const studyPath = study ? query.get('path') : null;
   if (study && (!studyPath || !safeRelative(studyPath))) valid = false;
   const files = tab === 'settings' && (legacyFiles || query.get('section') === 'files');
-  return { valid, tab, files, legacyFiles, legacyScreen, legacyLane, legacyGraph, legacyBoards, study: study && studyPath ? studyPath : null, notebook, folder, note, ...filters, allNotebooks, legacyAllNotebooks, tag: filters.tag[0] || null, tags: filters.tag, focus };
+  return { valid, tab, files, capture, legacyFiles, legacyScreen, legacyLane, legacyGraph, legacyBoards, study: study && studyPath ? studyPath : null, notebook, folder, note, ...filters, allNotebooks, legacyAllNotebooks, tag: filters.tag[0] || null, tags: filters.tag, focus };
+}
+/**
+ * What the capture address (`/capture`, the home screen shortcut's and a share's) puts in the quick card: `title` in its title line, and
+ * `text` then `url` in its body, the address left out when the text already holds it; null for any other address.
+ */
+export function parseCaptureRoute(pathname: string, search: string): { title: string; body: string; } | null {
+  if ((pathname.replace(/\/+$/, '') || '/') !== '/capture') return null;
+  const query = new URLSearchParams(search);
+  const text = query.get('text')?.trim() ?? '';
+  const url = query.get('url')?.trim() ?? '';
+  return { title: query.get('title')?.trim() ?? '', body: [text, url && !text.includes(url) ? url : ''].filter(Boolean).join('\n\n') };
 }
 /** Settings → 檔案: a notebook's file manager, opened at a file or folder (`asset`, a repository path) or at a folder of the notebook's assets (`directory`). */
 export function filesRoute(notebook: string, open: { asset?: string; directory?: string; } = {}) {
