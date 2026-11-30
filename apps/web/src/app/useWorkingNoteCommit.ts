@@ -11,7 +11,7 @@ import { createdGistConfirmations, forgetCreatedGist } from '../lib/created-gist
 import { draftScope, draftStore, type WorkspaceRepository } from '../lib/workspace-repositories.js';
 import { appendLocalCommit, committedLayer, localCurrentRaw, localVersions, type NoteChangeInput, readLocalCommits } from '../lib/local-commits.js';
 import { readDocumentDraft, settleDocumentDraft, type WorkspaceDocumentClient } from '../lib/use-workspace-document.js';
-import { documentClientOf } from '../lib/workspace-document-clients.js';
+import { documentClientsOf } from '../lib/workspace-document-clients.js';
 import type { FileChange, NoteItem } from '../lib/types.js';
 import { announceHistoryChange, fetchHistoryContent, fetchServerVersions, type NewVersionRequest } from '../lib/history-api.js';
 import { useDemo } from '../lib/demo.js';
@@ -104,7 +104,7 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
     await appendLocalCommit(scope, repository.revision, { message, author: t('demo.author'), notes: changes, documents: pages, ...(version && onVersion ? { version: { path: version.path, numberVersion: ({ id, date, blob }) => addVersion({ versions: [...serverVersions, ...localVersions(scope, version.path)] }, { blob, commit: id, authored: date }, { name: version.name, note: version.note }, version.today) } } : {}) });
     for (const document of sentDocuments) {
       if (!settleDocumentDraft(document.client, repository, document, repository.revision)) setActionError(t('changes.reviewRequired'));
-      documents.find(live => live.client === document.client && live.repository === repository.id)?.refresh();
+      documents.find(live => live.file === document.path && live.repository === repository.id)?.refresh();
     }
     clearCommittedDrafts(repository, sent);
     announceHistoryChange({ repositories: [repository.id], paths: [...Object.keys(changes), ...Object.keys(pages)] });
@@ -189,8 +189,8 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
     for (const pushed of result.gists ?? []) if (!pushed.error && created.some(entry => entry.path === pushed.path && entry.gist === pushed.gist)) forgetCreatedGist(repository.id, pushed.path);
     for (const document of sentDocuments) {
       if (!settleDocumentDraft(document.client, repository, document, result.revision)) setActionError(t('changes.reviewRequired'));
-      // The open notebook's document shows the committed page and any edit made meanwhile.
-      documents.find(live => live.client === document.client && live.repository === repository.id)?.refresh();
+      // The open notebook's document shows the committed page and any edit made meanwhile (none, once its deletion is committed).
+      documents.find(live => live.file === document.path && live.repository === repository.id)?.refresh();
     }
     clearCommittedDrafts(repository, sent);
     setRepositoryRevision(repository.id, result.revision);
@@ -266,10 +266,11 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
       if (!repository) throw new Error('Pending files changed. Review the selection again.');
       const group = groups.get(repository.id) ?? { repository, entries: [], documents: [] };
       groups.set(repository.id, group);
-      const client = documentClientOf(file.path);
-      if (client) {
-        const draft = readDocumentDraft(client, repository, client.document.empty());
-        if (!draft) throw new Error('Pending files changed. Review the selection again.');
+      const clients = documentClientsOf(file.path);
+      if (clients.length) {
+        const drafted = clients.map(client => ({ client, draft: readDocumentDraft(client, repository, client.document.empty()) })).find(entry => entry.draft);
+        if (!drafted?.draft) throw new Error('Pending files changed. Review the selection again.');
+        const { client, draft } = drafted;
         group.documents.push({ client, path: file.path, page: draft.page, base: draft.base, id: draft.id });
         continue;
       }

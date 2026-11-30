@@ -67,7 +67,7 @@ export function readDocumentDraft<T>(client: WorkspaceDocumentClient<T>, reposit
 }
 
 /** Stores a draft whose notebooks are named by key with the repository's local ids. */
-function writeDocumentDraft<T>(client: WorkspaceDocumentClient<T>, repository: DocumentRepository, draft: WorkspaceDocumentDraft<T>) {
+export function writeDocumentDraft<T>(client: WorkspaceDocumentClient<T>, repository: DocumentRepository, draft: WorkspaceDocumentDraft<T>) {
   const { toLocal } = notebookIdCodec(repository.alias);
   const stored = (page: T) => client.document.mapNotebookIds(page, toLocal);
   if (!noteDemoWriteIn(repository.id)) return;

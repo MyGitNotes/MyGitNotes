@@ -5,4 +5,10 @@ import { focusDocumentClient } from './use-focus-page.js';
 export const WORKSPACE_DOCUMENT_CLIENTS = [focusDocumentClient] as WorkspaceDocumentClient<unknown>[];
 /** The workspace documents whose online drafts wait in Changes for a commit: every one but this device's own arrangements (`deviceKey`). */
 export const CHANGES_DOCUMENT_CLIENTS = WORKSPACE_DOCUMENT_CLIENTS.filter(client => !client.deviceKey);
-export const documentClientOf = (file: string) => WORKSPACE_DOCUMENT_CLIENTS.find(client => client.document.file === file);
+/**
+ * The clients whose drafts a file can have: the one Changes lists first, then a device document, whose draft an earlier
+ * version may have left.
+ */
+export const documentClientsOf = (file: string) => [...CHANGES_DOCUMENT_CLIENTS, ...WORKSPACE_DOCUMENT_CLIENTS.filter(client => client.deviceKey)].filter(client => client.document.file === file);
+/** The client of a document draft listed in Changes, by its file. */
+export const documentClientOf = (file: string) => documentClientsOf(file)[0];
