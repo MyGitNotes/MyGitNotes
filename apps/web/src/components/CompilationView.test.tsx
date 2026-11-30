@@ -3,7 +3,7 @@ import { createElement, type ReactNode, useLayoutEffect } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { type Location, MemoryRouter, useLocation } from 'react-router-dom';
-import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { type CompilationRow, parseCompilation } from '@mygitnotes/core/compilation';
 import type { NoteRef } from '@mygitnotes/core/note-query';
@@ -90,6 +90,7 @@ function open(row: CompilationRow, visible = [noteA, noteB], all = visible, opti
       if (url.searchParams.get('select') === 'paths' && options.failPaths) return Response.json({ error: 'Membership unavailable' }, { status: 503 });
       return Response.json(url.searchParams.get('select') === 'paths' ? { notes: all.map(({ notebookId, path }) => ({ notebookId, path })) } : { notes: visible, total: all.length, nextCursor: visible.length < all.length ? 'next' : null });
     }
+    if (url.pathname === '/api/notes/graph') return Response.json({ nodes: [], links: [], revisions: {} });
     return Response.json(url.pathname === '/api/assets' ? { assets: options.assets ?? [] } : {});
   });
   vi.stubGlobal('fetch', requests);
@@ -271,6 +272,49 @@ it("opens a lane's list from the title row, with its controls, and a row brings 
   expect(screen.queryByRole('dialog', { name: 'List' })).toBeNull();
   expect(scrollIntoView).toHaveBeenCalledTimes(1);
   expect(scrollIntoView.mock.contexts[0]).toHaveAttribute('data-screen-item', expect.stringContaining('b'));
+});
+
+describe("a Focus pane's list drawer of a 卡片盒 or a board is the book contents", () => {
+  const showList = () => {
+    fireEvent.click(within(document.querySelector<HTMLElement>('.screen-lane-heading')!).getByRole('button', { name: 'Show list' }));
+    return screen.getByRole('dialog', { name: 'List' });
+  };
+  const ids = () => written().items!.map(entry => entry.id);
+
+  it.each([['卡片盒', 'small'], ['board', 'board']] as const)('lists the chapters and items of a %s, reordered with Alt+arrows, added to and removed from', async (_, view) => {
+    open({ ...custom, view });
+    await waitFor(() => expect(document.querySelector('[data-screen-item="b"], [data-board-card="b"]')).not.toBeNull());
+    let drawer = showList();
+    expect(within(drawer).getByRole('button', { name: 'Chapter' })).toBeInTheDocument();
+    expect(within(drawer).getByRole('button', { name: 'Add a section' })).toBeInTheDocument();
+    fireEvent.keyDown(within(drawer).getByRole('button', { name: 'Note A' }), { key: 'ArrowDown', altKey: true });
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(ids()).toEqual(['heading', 'b', 'a']);
+    drawer = screen.getByRole('dialog', { name: 'List' });
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Remove from compilation: Note B' }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(ids()).toEqual(['heading', 'a']);
+  });
+
+  it('keeps a nested compilation one row, its items unexpanded (level 1)', async () => {
+    const inner: CompilationRow = { id: 'inner', path: `${root}/inner.compilation.yml`, notebookId, name: 'Inner', kind: 'custom', view: 'book', items: [item('c', noteC)] };
+    const nested = { id: inner.path, path: inner.path, notebookId, title: 'Inner', content: compilationText(inner), metadata: {}, tags: [] };
+    open({ ...custom, view: 'small', items: [{ id: 'n', kind: 'note', notebookId, path: inner.path }, item('a', noteA)] }, [noteA, nested]);
+    await waitFor(() => expect(document.querySelector('[data-screen-item="a"]')).not.toBeNull());
+    const drawer = showList();
+    expect(await within(drawer).findByRole('button', { name: 'Inner' })).toBeInTheDocument();
+    expect(within(drawer).queryByRole('button', { name: 'Note C' })).toBeNull();
+    expect(within(drawer).getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('offers nothing that writes for a read-only one', async () => {
+    open({ ...custom, view: 'small' }, undefined, undefined, { readOnly: true });
+    await waitFor(() => expect(document.querySelector('[data-screen-item="b"]')).not.toBeNull());
+    const drawer = showList();
+    expect(within(drawer).queryByRole('button', { name: /Remove/ })).toBeNull();
+    expect(within(drawer).queryByRole('button', { name: 'Add a section' })).toBeNull();
+    expect(within(drawer).getByRole('button', { name: 'Note A' })).not.toHaveAttribute('aria-keyshortcuts');
+  });
 });
 
 it("names a metadata sort in a dynamic list's sort chip, and labels a filter that names no tag, folder or status", async () => {

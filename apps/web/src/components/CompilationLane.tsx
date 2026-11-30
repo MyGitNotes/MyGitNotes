@@ -12,7 +12,6 @@ import { Button } from './Button.js';
 import { CompilationHeader, shownView } from './CompilationHeader.js';
 import { type CompilationListActions, CompilationListControls } from './CompilationListControls.js';
 import { BookDrawer, ListButton } from './BookDrawer.js';
-import { listEntries } from '../lib/compilation-list-entries.js';
 import { CompilationCard, type CompilationContentProps, compilationItemTitle, noteCardHtml } from './CompilationCard.js';
 import { useIdleWork } from '../lib/idle-work.js';
 import { RENDERED_NOTE_LIMIT } from '../lib/rendered-note-cache.js';
@@ -22,7 +21,8 @@ import { useHoldScroll } from '../lib/use-hold-scroll.js';
 import { useLaneOrientation } from '../lib/use-lane-orientation.js';
 import { LoadingStatus } from './LoadingStatus.js';
 import { useContentsColumn } from '../lib/contents-column.js';
-import { DisplayContents } from './compilations/DisplayContents.js';
+import { ColumnContents } from './compilations/ColumnContents.js';
+import { displayContents } from '../lib/book-contents.js';
 
 export function createLaneNoteContext(row: CompilationRow, notebooks: NotebookConfig[]): { notebookId?: string; folder?: string; tag?: string; } | null {
   if (row.kind !== 'dynamic') return null;
@@ -127,8 +127,11 @@ export function CompilationLane({ row, nesting, disabled, study, facets, noteboo
   };
   const count = contentItems(items).length;
   const listControls = (onAction?: () => void) => <CompilationListControls row={row} disabled={disabled} readOnly={readOnly} notebooks={content.notebooks} facets={facets} onAction={onAction} onStudyChange={onStudyChange} onSort={onSort} onEditOrder={onEditOrder} onEditFilter={onEditFilter} onArrange={onArrange} onAdd={onAdd} onCreateInSource={handleCreateInLane} />;
-  // On the 合輯 page the list is the contents column, the book's contents of these items: where the 卡片盒's order and chapters are edited.
+  // On the 合輯 page the list is the contents column; elsewhere a drawer over the lane.
   const column = useContentsColumn();
+  // The list, in the column or the drawer, is the book's contents of these items: where the 卡片盒's order and chapters are edited.
+  // eslint-disable-next-line react/refs -- A row's jump reads the lane's element when it is chosen, never while rendering.
+  const contents = { ...displayContents({ row, items, notes: content.notes, assets: content.assets, notebooks: content.notebooks, loading: laneNotes.loading, movable: editable && !dragDisabled, onReveal: item => reveal(item.id), onOpen, onRemove: editable ? onRemove : undefined }), hasMore: laneNotes.hasMore, loadingMore: laneNotes.loadingMore, onLoadMore: laneNotes.loadMore };
   return (
     <section id={`screen-lane-${row.id}`} ref={host} data-orientation={vertical ? 'vertical' : 'horizontal'} className={`screen-lane screen-view-${view} ${row.kind === 'dynamic' ? 'screen-lane-dynamic' : ''}`} aria-label={row.name}>
       <CompilationHeader row={row} count={count} disabled={disabled} readOnly={readOnly} onView={onView} onRename={onRename} menu={menu} trailing={trailing} listButton={<ListButton kind='list' compact buttonRef={opener} expanded={Boolean(drawer)} onClick={() => setDrawer(host.current)} />} scrollButton={vertical ? undefined : scrollButton} />
@@ -152,8 +155,8 @@ export function CompilationLane({ row, nesting, disabled, study, facets, noteboo
           )}
         </div>
       </div>
-      {drawer && <BookDrawer kind='list' container={drawer} title={row.name} count={count} controls={listControls(() => setDrawer(null))} entries={listEntries(items, content.notes, content.assets)} active={null} hasMore={laneNotes.hasMore} loadingMore={laneNotes.loadingMore} onLoadMore={laneNotes.loadMore} onJump={reveal} onClose={closeDrawer} />}
-      {column && <DisplayContents row={row} items={items} notes={content.notes} assets={content.assets} notebooks={content.notebooks} loading={laneNotes.loading} hasMore={laneNotes.hasMore} loadingMore={laneNotes.loadingMore} onLoadMore={laneNotes.loadMore} controls={listControls()} movable={editable && !dragDisabled} onReveal={item => reveal(item.id)} onOpen={onOpen} onRemove={editable ? onRemove : undefined} />}
+      {drawer && <BookDrawer kind='list' container={drawer} title={row.name} count={count} controls={listControls(() => setDrawer(null))} {...contents} onClose={closeDrawer} />}
+      {column && <ColumnContents row={row} notebooks={content.notebooks} controls={listControls()} {...contents} />}
     </section>
   );
 }

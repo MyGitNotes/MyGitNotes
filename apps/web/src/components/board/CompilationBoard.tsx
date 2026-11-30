@@ -23,9 +23,9 @@ import type { CompilationContentProps } from '../CompilationCard.js';
 import { CompilationHeader, type CompilationHeaderProps } from '../CompilationHeader.js';
 import { type CompilationListActions, CompilationListControls } from '../CompilationListControls.js';
 import { BookDrawer, ListButton } from '../BookDrawer.js';
-import { boardListEntries } from '../../lib/compilation-list-entries.js';
+import { displayContents } from '../../lib/book-contents.js';
 import { LoadingStatus } from '../LoadingStatus.js';
-import { DisplayContents } from '../compilations/DisplayContents.js';
+import { ColumnContents } from '../compilations/ColumnContents.js';
 import { BoardCanvas } from './BoardCanvas.js';
 import { BoardDrawer, useDrawerFold } from './BoardDrawer.js';
 import { BoardLinked } from './BoardLinked.js';
@@ -47,7 +47,7 @@ type BoardHeader = Omit<CompilationHeaderProps, 'row' | 'count' | 'scrollButton'
  * arrival at an address that names it). On the 白板 page (`drawer`) an editable board has the 筆記庫 drawer on its
  * left, folded while a side panel is open (`drawer.panel` names its note); `cardNote` gives it the 卡片 tool.
  */
-export function CompilationBoard({ row, nesting, notebooks, assets, assetsLoading = false, dragDisabled = false, folders = [], onOpen, onChange, onRemove, facets, reveal, drawer, cardNote, onStudyChange, onSort, onEditOrder, onEditFilter, onArrange, onAdd, onCreateInSource, menu, ...header }: Omit<CompilationContentProps, 'notes'> & BoardHeader & { row: CompilationRow; assetsLoading?: boolean; /** The contents column cannot reorder now (a folder source's assets are still read). */ dragDisabled?: boolean; /** Removes an item or a chapter heading from a custom board, from its row in the contents column. */ onRemove?: (id: string) => void; facets?: Record<string, NotebookFacets>; folders?: FolderItem[]; onChange?: (row: CompilationRow) => void; reveal?: { card: string; key: string; }; drawer?: { panel?: string; }; cardNote?: BoardCardNote; }) {
+export function CompilationBoard({ row, nesting, notebooks, assets, assetsLoading = false, dragDisabled = false, folders = [], onOpen, onChange, onRemove, facets, reveal, drawer, cardNote, onStudyChange, onSort, onEditOrder, onEditFilter, onArrange, onAdd, onCreateInSource, menu, ...header }: Omit<CompilationContentProps, 'notes'> & BoardHeader & { row: CompilationRow; assetsLoading?: boolean; /** The list cannot reorder now (a folder source's assets are still read). */ dragDisabled?: boolean; /** Removes an item or a chapter heading from a custom board, from its row in the list. */ onRemove?: (id: string) => void; facets?: Record<string, NotebookFacets>; folders?: FolderItem[]; onChange?: (row: CompilationRow) => void; reveal?: { card: string; key: string; }; drawer?: { panel?: string; }; cardNote?: BoardCardNote; }) {
   const { t } = useTranslation();
   const phone = usePhone();
   // A board places every member, so it reads them all, with the body each card's first lines come from. The status
@@ -135,22 +135,17 @@ export function CompilationBoard({ row, nesting, notebooks, assets, assetsLoadin
     if (kind === 'card') setSelection(new Set([`card:${key}` as const]));
   };
   const column = useContentsColumn();
-  // What the contents column may change: the order and the items of a board that can be written now, on a page wider than a phone.
-  const columnWrites = !header.readOnly && !header.disabled && !adding.holding && !phone;
+  // What the list may change: the order and the items of a board that can be written now, wider than a phone.
+  const listWrites = !header.readOnly && !header.disabled && !adding.holding && !phone;
   const listControls = (onAction?: () => void) => <CompilationListControls row={row} disabled={header.disabled || adding.holding} readOnly={header.readOnly || phone} notebooks={notebooks} facets={facets} board onAction={onAction} onStudyChange={onStudyChange} onSort={onSort} onEditOrder={onEditOrder} onEditFilter={onEditFilter} onArrange={onArrange} onAdd={onAdd} onCreateInSource={onCreateInSource} />;
-  // In the 合輯 page's contents column a row centres its item's card, or its chapter's section.
-  const columnReveal = (item: CompilationItem) => {
+  // A row of the list centres its item's card, or its chapter's section.
+  const goTo = (item: CompilationItem) => {
     const card = board.cards.find(candidate => candidate.item.id === item.id);
     if (card) jump(`card:${card.key}`);
     else if (board.sections.some(candidate => candidate.key === item.id)) jump(`section:${item.id}`);
   };
-  const entries = boardListEntries(
-    board.sections,
-    board.cards.map(card => {
-      const view = views.get(card.key);
-      return { key: card.key, section: card.section, title: view?.title ?? card.key, note: card.item.kind === 'note', status: view?.note?.status };
-    }),
-  );
+  // The list, in the 合輯 page's contents column or the drawer, is the book's contents of the board's items.
+  const contents = { ...displayContents({ row, items: compilationRowItems(unfiltered, notes, assets, notebooks, folders), notes, assets, notebooks, loading: lane.loading, movable: listWrites && !dragDisabled, onReveal: goTo, onOpen, onRemove: listWrites ? onRemove : undefined }), hasMore: false, loadingMore: false, onLoadMore: () => {} };
   const section = (
     <section ref={host} id={`screen-lane-${row.id}`} className={`screen-lane screen-view-board board-arrangement ${row.kind === 'dynamic' ? 'screen-lane-dynamic' : ''}`}>
       <CompilationHeader {...header} disabled={header.disabled || adding.holding} row={row} count={board.cards.length} menu={phone ? undefined : menu} hideArrangement={phone} listButton={<ListButton kind='list' compact buttonRef={opener} expanded={Boolean(list)} onClick={() => setList(host.current)} />} />
@@ -169,8 +164,8 @@ export function CompilationBoard({ row, nesting, notebooks, assets, assetsLoadin
           )}
         </div>
       )}
-      {list && <BookDrawer kind='list' container={list} title={row.name} count={board.cards.length} controls={listControls(() => setList(null))} entries={entries} active={null} hasMore={false} loadingMore={false} onLoadMore={() => {}} addRow={false} onJump={jump} onClose={closeList} />}
-      {column && <DisplayContents row={row} items={compilationRowItems(unfiltered, notes, assets, notebooks, folders)} notes={notes} assets={assets} notebooks={notebooks} loading={lane.loading} hasMore={false} loadingMore={false} onLoadMore={() => {}} controls={listControls()} movable={columnWrites && !dragDisabled} onReveal={columnReveal} onOpen={onOpen} onRemove={columnWrites ? onRemove : undefined} />}
+      {list && <BookDrawer kind='list' container={list} title={row.name} count={board.cards.length} controls={listControls(() => setList(null))} {...contents} onClose={closeList} />}
+      {column && <ColumnContents row={row} notebooks={notebooks} controls={listControls()} {...contents} />}
     </section>
   );
   if (!drawer || !editable) return section;

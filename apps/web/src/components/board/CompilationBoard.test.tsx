@@ -152,8 +152,8 @@ describe('the board, drawn', () => {
     // A board shows every member where it is placed: no status filter or sort.
     expect(within(controls).getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Add item: 第三章：德性與依據', 'List options: 第三章：德性與依據']);
     expect(within(list).getByRole('button', { name: '一、問題' })).toBeInTheDocument();
-    // A whiteboard's list has no 「＋ 新增一節」: a board has no body to put a section in.
-    expect(within(list).queryByRole('button', { name: 'Add a section' })).not.toBeInTheDocument();
+    // A whiteboard's list is the book contents of its items, ending with 「＋ 新增一節」 as every display's does.
+    expect(within(list).getByRole('button', { name: 'Add a section' })).toBeInTheDocument();
     // A card chosen in the list closes it, and the board centres and selects that card.
     fireEvent.click(within(list).getByRole('button', { name: '依據關係的因果條件' }));
     expect(screen.queryByRole('dialog', { name: 'List' })).not.toBeInTheDocument();
