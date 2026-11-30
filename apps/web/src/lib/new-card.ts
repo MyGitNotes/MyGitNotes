@@ -1,10 +1,9 @@
+import { inboxFolder } from '@mygitnotes/core/compilation-filing';
+
 /**
  * Names and places of a card (卡片盒筆記法): an ordinary note named by the moment it was written, so its address never
- * changes with its title, and written to the folder it is made for or the notebook's inbox folder.
+ * changes with its title, and written to the folder it is made for or the notebook's inbox folder (core's `inboxFolder`).
  */
-
-/** The folder under a notebook's root where a card goes when nothing else names one. */
-export const INBOX_FOLDER = 'inbox';
 
 /** How many names a card made in one second may try: the stem, then `-2` up to this many. */
 export const CARD_NAME_TRIES = 20;
@@ -16,11 +15,6 @@ export const CARD_TITLE_LENGTH = 60;
 export function notebookBase(root: string): string {
   const base = root.trim().replace(/\/+$/, '');
   return base === '.' ? '' : base;
-}
-
-/** The notebook's inbox folder, a repository path. */
-export function inboxFolder(notebook: { root: string; }): string {
-  return [notebookBase(notebook.root), INBOX_FOLDER].filter(Boolean).join('/');
 }
 
 /** The card name of `date` in this device's local time: `YYYYMMDDHHmmss`. */

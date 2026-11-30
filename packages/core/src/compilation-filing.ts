@@ -104,9 +104,10 @@ function itemsPlan<T extends FilterableNote>(row: CustomRow, added: T[], skipped
 
 /** The folder a notebook's cards go to when no compilation names one: `inbox` at the notebook's root (open question E1). */
 export const INBOX_FOLDER = 'inbox';
+/** The notebook's inbox folder, a repository path; a notebook at the repository's root (`''` or `.`) has `inbox`. */
 export const inboxFolder = (notebook: { root: string; }): string => {
-  const root = notebook.root.replace(/\/+$/, '');
-  return root ? `${root}/${INBOX_FOLDER}` : INBOX_FOLDER;
+  const root = notebook.root.trim().replace(/\/+$/, '');
+  return root && root !== '.' ? `${root}/${INBOX_FOLDER}` : INBOX_FOLDER;
 };
 
 /**

@@ -216,5 +216,6 @@ describe('cardFolder', () => {
     expect(inboxFolder({ root: 'notes/two' })).toBe('notes/two/inbox');
     expect(inboxFolder({ root: 'notes/two/' })).toBe('notes/two/inbox');
     expect(inboxFolder({ root: '' })).toBe('inbox');
+    expect(inboxFolder({ root: '.' })).toBe('inbox');
   });
 });

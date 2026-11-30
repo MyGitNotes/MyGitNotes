@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardCandidates, cardDirectory, cardStem, cardTitle, INBOX_FOLDER, inboxFolder } from './new-card.js';
+import { cardCandidates, cardDirectory, cardStem, cardTitle } from './new-card.js';
 
 describe('cardStem', () => {
   it('is the local time to the second, digits only', () => {
@@ -20,19 +20,6 @@ describe('cardCandidates', () => {
 
   it('names files at the repository root without a leading slash', () => {
     expect(cardCandidates('', '20261130153012')[0]).toBe('20261130153012.md');
-  });
-});
-
-describe('inboxFolder', () => {
-  it('is the inbox folder under the notebook root', () => {
-    expect(INBOX_FOLDER).toBe('inbox');
-    expect(inboxFolder({ root: 'notes/a' })).toBe('notes/a/inbox');
-    expect(inboxFolder({ root: 'notes/a/' })).toBe('notes/a/inbox');
-  });
-
-  it('is the repository’s inbox for a notebook at the repository root', () => {
-    expect(inboxFolder({ root: '' })).toBe('inbox');
-    expect(inboxFolder({ root: '.' })).toBe('inbox');
   });
 });
 
@@ -65,6 +52,8 @@ describe('cardDirectory', () => {
   it('is the inbox folder when no folder is named', () => {
     expect(cardDirectory({ root: 'notes/a' })).toBe('notes/a/inbox');
     expect(cardDirectory({ root: 'notes/a' }, '  ')).toBe('notes/a/inbox');
+    expect(cardDirectory({ root: '' })).toBe('inbox');
+    expect(cardDirectory({ root: '.' })).toBe('inbox');
   });
 
   it('is a folder inside the notebook, as a repository path, whether or not it exists yet', () => {
