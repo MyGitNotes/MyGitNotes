@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api.js';
 import type { FileRead } from '../files-api.js';
-import { componentSource, forgetComponentSources, type ReadComponentFile } from './source.js';
+import { componentSource, forgetComponentSources, packageDependencies, type ReadComponentFile, type ReadPackageDependencies } from './source.js';
 
 const answer = (path: string, content: string | null, hash = 'h1'): FileRead => ({ path, content, hash, revision: 'r' });
 
@@ -35,5 +35,27 @@ describe('componentSource', () => {
     await componentSource('nb', 'notes/B.tsx', 'r1', missing);
     await componentSource('nb', 'notes/B.tsx', 'r1', missing);
     expect(missing).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('packageDependencies', () => {
+  it('asks the server for the dependency maps above a component file only, and keeps the answer until the revision changes', async () => {
+    const fetch = vi.fn<ReadPackageDependencies>(async () => ({ packages: [{ path: 'package.json', dependencies: { a: '1' } }] }));
+    for (const file of ['../a.tsx', 'notes/../a.tsx', 'notes/package.json', '']) expect(await packageDependencies('nb', file, 'r', fetch)).toMatchObject({ error: 'unreadable' });
+    expect(await packageDependencies('', 'notes/A.tsx', 'r', fetch)).toMatchObject({ error: 'unreadable' });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await packageDependencies('nb', 'notes/A.tsx', 'r', fetch)).toEqual({ packages: [{ path: 'package.json', dependencies: { a: '1' } }] });
+    await packageDependencies('nb', 'notes/A.tsx', 'r', fetch);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith('nb', 'notes/A.tsx');
+    await packageDependencies('nb', 'notes/A.tsx', 'r2', fetch);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('says a refused or failed answer, and asks again next time', async () => {
+    const refuse = vi.fn<ReadPackageDependencies>(async () => Promise.reject(new ApiError('Path is outside this notebook.', 403)));
+    expect(await packageDependencies('nb', 'notes/B.tsx', 'r', refuse)).toEqual({ error: 'unreadable', message: 'Path is outside this notebook.' });
+    await packageDependencies('nb', 'notes/B.tsx', 'r', refuse);
+    expect(refuse).toHaveBeenCalledTimes(2);
   });
 });

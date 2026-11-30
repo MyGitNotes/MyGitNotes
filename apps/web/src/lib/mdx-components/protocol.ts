@@ -1,5 +1,8 @@
 /** The messages between the parent page and a component frame: `{ mgn: 'mdx', v: 1, frame: <id>, type, … }`. */
 
+/** The bare imports a frame maps to its own React. */
+export const FRAME_REACT_IMPORTS: readonly string[] = ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client'];
+
 /** The theme a frame draws with: the light or dark mode and the custom properties set on its `:root`. */
 export interface FrameTheme {
   mode: 'light' | 'dark';
@@ -22,6 +25,8 @@ export interface InitMessage extends Envelope {
   exported: string;
   /** The block's children, sanitised HTML; null for a self-closing block. */
   children: string | null;
+  /** The `https://` stylesheets the component's CSS imports name, linked before the component is imported. */
+  stylesheets: string[];
   theme: FrameTheme;
   lang: string;
 }

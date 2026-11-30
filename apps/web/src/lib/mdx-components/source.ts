@@ -1,5 +1,5 @@
 import { ApiError } from '../api.js';
-import { readFile } from '../files-api.js';
+import { type PackageJsonEntry, readFile, readPackageDependencies } from '../files-api.js';
 import { componentFilePath } from './placeholder.js';
 
 /** A component file's text and the hash the server answered for it. */
@@ -25,6 +25,42 @@ const cache = new Map<string, { revision: string; source: Promise<ComponentSourc
  */
 export function componentSource(notebookId: string, file: string, revision: string, read: ReadComponentFile = readFile): Promise<ComponentSource> {
   if (!notebookId || !componentFilePath(file)) return Promise.resolve({ error: 'outside-notebook' });
+  return keptText(notebookId, file, revision, read);
+}
+
+/** The package versions a component's npm imports read, or why they could not be read. */
+export type PackageDependencies = { packages: PackageJsonEntry[]; } | { error: 'unreadable'; message: string; };
+
+/** The dependency route's reader; a test passes its own. */
+export type ReadPackageDependencies = typeof readPackageDependencies;
+
+const dependencies = new Map<string, { revision: string; answer: Promise<PackageDependencies>; }>();
+
+/**
+ * The dependency maps of the package.json files from the component `file`'s folder up to the repository root, nearest first, as the
+ * server reads them for a reader of `notebookId`. Only a component file path is asked about. Kept by `notebookId:file` until `revision`
+ * changes; a failure is not kept.
+ */
+export function packageDependencies(notebookId: string, file: string, revision: string, read: ReadPackageDependencies = readPackageDependencies): Promise<PackageDependencies> {
+  if (!notebookId || !componentFilePath(file)) return Promise.resolve({ error: 'unreadable', message: 'Not a component file.' });
+  const key = `${notebookId}:${file}`;
+  const kept = dependencies.get(key);
+  if (kept && kept.revision === revision) return kept.answer;
+  const answer = read(notebookId, file).then((body): PackageDependencies => Array.isArray(body?.packages) ? { packages: body.packages } : { error: 'unreadable', message: 'The server gave no package versions.' }, (error: unknown): PackageDependencies => ({ error: 'unreadable', message: error instanceof Error ? error.message : String(error) }));
+  dependencies.set(key, { revision, answer });
+  void answer.then(result => {
+    if ('error' in result && dependencies.get(key)?.answer === answer) dependencies.delete(key);
+  });
+  return answer;
+}
+
+/** Forgets the kept package versions of one component file, so 「重新載入」 asks again. */
+export function forgetPackageDependencies(notebookId: string, file: string): void {
+  dependencies.delete(`${notebookId}:${file}`);
+}
+
+/** The text of `file` through the notebook-scoped route, kept by `notebookId:file` until `revision` changes; a failure is not kept. */
+function keptText(notebookId: string, file: string, revision: string, read: ReadComponentFile): Promise<ComponentSource> {
   const key = `${notebookId}:${file}`;
   const kept = cache.get(key);
   if (kept && kept.revision === revision) return kept.source;
@@ -48,6 +84,7 @@ export function componentSource(notebookId: string, file: string, revision: stri
 /** Forgets every kept source, so the next read fetches the file again. */
 export function forgetComponentSources(): void {
   cache.clear();
+  dependencies.clear();
 }
 
 /** Forgets one kept source, so 「重新載入」 reads the file again. */

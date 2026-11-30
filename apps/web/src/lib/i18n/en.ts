@@ -138,7 +138,12 @@ export const en = {
   'coreUpdate.check': 'Check again',
 
   'mermaid.error': 'Diagram could not be rendered',
-  'mdxComponent.error.imports': 'Components may import only react and https:// URLs: {specifiers}',
+  'mdxComponent.error.imports': 'Components may import only react, https:// URLs and packages listed in package.json: {specifiers}',
+  'mdxComponent.error.npmMissing': '{packageJson} does not list {package} in dependencies, peerDependencies or devDependencies',
+  'mdxComponent.error.npmNone': "No package.json from the component's folder up to the repository root lists {package}; looked for {searched}",
+  'mdxComponent.error.npmSpec': '{package} is "{spec}" in {packageJson}, which esm.sh cannot load: give a version or a range',
+  'mdxComponent.error.packageJson': '{packageJson} is not valid JSON, or too large to read',
+  'mdxComponent.error.npmRead': 'The package versions could not be read: {message}',
   'mdxComponent.error.outsideNotebook': 'The component file is not in this notebook',
   'mdxComponent.error.outsideRepository': 'The component file is outside the repository',
   'mdxComponent.error.missing': 'Component file not found: {file}',

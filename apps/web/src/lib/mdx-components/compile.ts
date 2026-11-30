@@ -6,9 +6,8 @@
 import { init, parse } from 'es-module-lexer';
 import { transform } from 'sucrase';
 import { componentBlocks } from './blocks.js';
-
-/** The bare imports a frame maps to its own React. */
-export const FRAME_REACT_IMPORTS: readonly string[] = ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client'];
+import { npmSpecifier } from './npm.js';
+import { FRAME_REACT_IMPORTS } from './protocol.js';
 /** The specifier an instance module imports its component from; the frame's import map points it at the compiled component file. */
 export const COMPONENT_MODULE = '@mgn/component';
 
@@ -22,15 +21,15 @@ export type CompileFailure = { error: 'compile'; message: string; } | { error: '
 
 export type CompileResult = CompiledModule | CompileFailure;
 
-const allowed = (specifier: string, extra?: string) => FRAME_REACT_IMPORTS.includes(specifier) || specifier.startsWith('https://') || specifier === extra;
+const allowed = (specifier: string, extra?: string, npm = false) => FRAME_REACT_IMPORTS.includes(specifier) || specifier.startsWith('https://') || specifier === extra || (npm && npmSpecifier(specifier) !== null);
 
-/** The imports of `code` a frame may not load: anything but React's four entries, `https://` URLs and `extra`. */
-async function forbiddenImports(code: string, extra?: string): Promise<string[]> {
+/** The imports of `code` a frame may not load: anything but React's four entries, `https://` URLs, `extra`, and with `npm` an npm package, which `linkComponent` resolves. */
+async function forbiddenImports(code: string, extra?: string, npm = false): Promise<string[]> {
   await init;
   const [imports] = parse(code);
   // `import.meta` (d -2) names no module; a dynamic import of a computed specifier (no `n`) is left to the frame's CSP.
   const named = imports.filter(entry => entry.d !== -2 && entry.n !== undefined).map(entry => entry.n!);
-  return [...new Set(named.filter(specifier => !allowed(specifier, extra)))];
+  return [...new Set(named.filter(specifier => !allowed(specifier, extra, npm)))];
 }
 
 /** `source` as JavaScript with React's automatic JSX runtime, or sucrase's message; `.jsx` is read as JavaScript, `.tsx` as TypeScript. */
@@ -53,7 +52,8 @@ const components = new Map<string, Promise<CompileResult>>();
 
 /**
  * The compiled component file, kept by `notebookId:file@hash`: a second compile of the same file at the same hash answers the same
- * result object. A module that imports anything but React and `https://` URLs is the `imports` failure, listing each such import.
+ * result object. A module that imports anything but React, `https://` URLs and npm packages is the `imports` failure, listing each such
+ * import; the npm packages are left for `linkComponent` (npm.ts), which reads their versions from package.json.
  */
 export function compileComponent(notebookId: string, file: string, source: { content: string; hash: string; }): Promise<CompileResult> {
   const key = `${notebookId}:${file}@${source.hash || `fnv:${digest(source.content)}`}`;
@@ -62,7 +62,7 @@ export function compileComponent(notebookId: string, file: string, source: { con
     result = (async () => {
       const compiled = compileText(source.content, !/\.jsx$/i.test(file));
       if ('error' in compiled) return compiled;
-      const specifiers = await forbiddenImports(compiled.code);
+      const specifiers = await forbiddenImports(compiled.code, undefined, true);
       return specifiers.length ? { error: 'imports' as const, specifiers } : compiled;
     })();
     components.set(key, result);

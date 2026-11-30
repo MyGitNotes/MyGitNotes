@@ -140,7 +140,12 @@ export const zhTW: Record<TranslationKey, string> = {
   'coreUpdate.check': '重新檢查',
 
   'mermaid.error': '無法繪製圖表',
-  'mdxComponent.error.imports': '元件只能匯入 react 和 https:// 網址：{specifiers}',
+  'mdxComponent.error.imports': '元件只能匯入 react、https:// 網址和 package.json 列出的套件：{specifiers}',
+  'mdxComponent.error.npmMissing': '{packageJson} 的 dependencies、peerDependencies、devDependencies 都沒有列出 {package}',
+  'mdxComponent.error.npmNone': '從元件所在資料夾到儲存庫根目錄，沒有 package.json 列出 {package}；找過 {searched}',
+  'mdxComponent.error.npmSpec': '{packageJson} 裡 {package} 的版本是「{spec}」，esm.sh 載入不了：請寫版本號或版本範圍',
+  'mdxComponent.error.packageJson': '{packageJson} 不是有效的 JSON，或太大讀不了',
+  'mdxComponent.error.npmRead': '讀不到套件版本：{message}',
   'mdxComponent.error.outsideNotebook': '元件檔不在這本筆記本',
   'mdxComponent.error.outsideRepository': '元件檔在儲存庫之外',
   'mdxComponent.error.missing': '找不到元件檔 {file}',

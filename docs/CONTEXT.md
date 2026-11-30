@@ -315,7 +315,10 @@ Markdown **children** 也可以。
 
 - 屬性是 JSX：`title="π"`、`data={[3, 1, 4]}`、布林的 `on`、`{...{ a: 1 }}`、箭頭函式都可以。運算式只看得到全域變數；MDX 的 `export const` 與本文裡的 `{運算式}` 不支援。
 - 子內容寫成 Markdown，元件以 `children` 收到一個畫好的區塊；子內容裡的元件區塊不執行，只顯示 chip。
-- 元件只能匯入 `react`、`react/jsx-runtime`、`react-dom`、`react-dom/client` 與 `https://` 網址，沒有 npm install，元件檔之間也不能互相匯入。網址匯入的套件若也匯入 React，必須用框架裡的同一份 React，例如 `https://esm.sh/recharts@2?external=react,react-dom`；少了 `?external` 會出現 React 的「Invalid hook call」，錯誤框會提示這件事。
+- 元件可以匯入 `react`、`react/jsx-runtime`、`react-dom`、`react-dom/client`、`https://` 網址，以及 package.json 列出的 npm 套件；相對路徑、`http:`、`node:` 都不行，元件檔之間也不能互相匯入。
+- npm 套件照名稱寫（`import { GroundChecker } from 'logic-atlas/ground'`、`recharts`、`@scope/pkg/sub`），不必 npm install：框架從 esm.sh 載入 `https://esm.sh/<套件>@<版本><子路徑>?external=react,react-dom`。版本取自離元件檔最近的 package.json（從元件所在資料夾往上找，依序看 `dependencies`、`peerDependencies`、`devDependencies`），範圍（`^0.27.0`）照寫。最近的 package.json 沒列這個套件就是錯誤，錯誤框寫出套件名稱與那個 package.json。package.json 可以在筆記本根目錄之上，一路找到儲存庫根目錄（例如部落格 `blog/package.json`，筆記本在 `blog/src/content/posts`）。伺服器只回傳這些 package.json 的 `dependencies`、`peerDependencies`、`devDependencies`，其他欄位不回傳；只有讀得到這本筆記本的人拿得到，部署沒打開自訂元件時也沒有這個功能。
+- CSS 匯入（`import 'logic-atlas/ground/style.css'`，或 `https://` 網址的 `.css`）會變成框架裡的樣式表，在元件載入前先套上。
+- 直接寫網址匯入的套件若也匯入 React，必須用框架裡的同一份 React，例如 `https://esm.sh/recharts@2?external=react,react-dom`；少了 `?external` 會出現 React 的「Invalid hook call」，錯誤框會提示這件事。照名稱匯入的 npm 套件會自動加上 `?external`。
 - 元件可以連到任何 `https:` 主機（載入圖片、字型、`fetch` 公開資料）。工作區裡的圖片（相對路徑、`/raw-assets`）在框架裡讀不到。
 - 不要用 `vh` 定高度：框架的高度跟著元件，元件又跟著框架長高，最後停在 20 000 px 的上限。
 - 顏色用 App 的主題變數（`var(--color-text)`、`var(--color-primary)`、`var(--color-border)` 等），字型與字級是 `--mgn-font-family`、`--mgn-font-size`；框架背景是透明的，亮色與暗色主題都一樣。
