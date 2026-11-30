@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { type CompilationRow, focusFromPanes, isNamedFocus, namedFocusPanes, withFocusPanes } from '@mygitnotes/core/compilation';
+import { type CompilationRow, focusFromPanes, isNamedFocus, namedFocusPanes, toFocusRefusal, withFocusPanes } from '@mygitnotes/core/compilation';
 import { type Focus, type FocusLayout, focusPanes, notebookFocuses, relocateFocusLayout } from '@mygitnotes/core/focus-page';
 import type { CompilationController } from './use-compilation.js';
 import type { FocusPageController } from './use-focus-page.js';
@@ -13,6 +13,11 @@ export interface NamedFocusEntry extends Focus {
    * named Focus file (a custom compilation arranged as Focus) at `path`.
    */
   legacy: boolean;
+  /**
+   * Shown but never written from the Notes page: an old named Focus, or a file whose tabs and untabbed note items pass
+   * the tab limit, whose panes show only some of its notes, so a write would drop the others.
+   */
+  readOnly: boolean;
   path?: string;
 }
 
@@ -65,9 +70,9 @@ export function useNamedFocuses({ compilations, legacy, notebookId, notebooks }:
     /* eslint-enable react/set-state-in-effect */
   }, [files]);
   const focuses = useMemo((): NamedFocusEntry[] => {
-    const own = files.map(row => ({ id: row.id, notebookId, name: row.name, legacy: false, path: row.path, ...panesOf(row) }));
+    const own = files.map(row => ({ id: row.id, notebookId, name: row.name, legacy: false, readOnly: toFocusRefusal(row) !== undefined, path: row.path, ...panesOf(row) }));
     const ids = new Set(own.map(focus => focus.id));
-    const old = legacyReady ? notebookFocuses(legacy.page, notebookId).filter(focus => !ids.has(focus.id)).map(focus => ({ ...focus, legacy: true })) : [];
+    const old = legacyReady ? notebookFocuses(legacy.page, notebookId).filter(focus => !ids.has(focus.id)).map(focus => ({ ...focus, legacy: true, readOnly: true })) : [];
     return [...own, ...old];
     // eslint-disable-next-line react-hooks/exhaustive-deps -- panesOf reads `moves`.
   }, [files, moves, notebookId, legacyReady, legacy.page]);
@@ -81,12 +86,12 @@ export function useNamedFocuses({ compilations, legacy, notebookId, notebooks }:
   };
   const fileOf = (id: string) => latest().find((row): row is Custom => row.id === id && row.notebookId === notebookId && isNamedFocus(row));
 
-  /** Whether `id` names a named Focus file, which may be written; an old named Focus never is. */
-  const isFile = (id: string) => focuses.some(focus => focus.id === id && !focus.legacy);
+  /** Whether `id` names a named Focus file that may be written; an old named Focus, or one over the tab limit, never is. */
+  const isFile = (id: string) => focuses.some(focus => focus.id === id && !focus.readOnly);
   /** Writes the named Focus `id` with `change` applied to its panes; false when it is no named Focus file or the write is refused. Throws what `change` throws. */
   const change = (id: string, edit: (layout: FocusLayout) => FocusLayout): boolean => {
     const row = fileOf(id);
-    if (!row) return false;
+    if (!row || toFocusRefusal(row)) return false;
     const next = withFocusPanes(row, edit(panesOf(row)), notebookOf);
     return write(latest().map(candidate => candidate === row ? next : candidate));
   };
@@ -96,9 +101,12 @@ export function useNamedFocuses({ compilations, legacy, notebookId, notebooks }:
     const row: Custom = { id: crypto.randomUUID(), name: label, notebookId, path: '', view: 'focus', kind: 'custom', items: items.map(item => ({ id: item.id, kind: 'note' as const, notebookId: notebookOf((item as { path: string; }).path), path: (item as { path: string; }).path })), focus };
     return write([...latest(), row]) ? row.id : undefined;
   };
+  /** Renames the named Focus file `id`; a note item no tab named yet becomes a tab, as it is shown, so the write keeps it. */
   const rename = (id: string, label: string): boolean => {
     const row = fileOf(id);
-    return row ? write(latest().map(candidate => candidate === row ? { ...row, name: label } : candidate)) : false;
+    if (!row || toFocusRefusal(row)) return false;
+    const next = { ...withFocusPanes(row, namedFocusPanes(row), notebookOf), name: label };
+    return write(latest().map(candidate => candidate === row ? next : candidate));
   };
   /** Deletes the named Focus file `id`; its notes stay. */
   const remove = (id: string): boolean => {

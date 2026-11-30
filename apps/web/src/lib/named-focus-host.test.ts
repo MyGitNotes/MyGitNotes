@@ -136,6 +136,40 @@ describe('a named Focus shown on the Notes page', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('opens a file whose tabs and untabbed note items pass 100 read-only: nothing is written, so no item is lost', async () => {
+    // 50 notes open in two panes (100 tabs) and one more note item no tab names: the first write would drop it.
+    const items = Array.from({ length: 51 }, (_, index) => `  - { id: n${index + 1}, kind: note, path: notes/life/n${index + 1}.md }\n`).join('');
+    const tabs = `[${Array.from({ length: 50 }, (_, index) => `{ item: n${index + 1} }`).join(', ')}]`;
+    lists.files = [file(DESK, `version: 1\nid: desk\ntitle: Desk\narrangement: focus\nitems:\n${items}focus:\n  root:\n    kind: split\n    id: s1\n    orientation: horizontal\n    children:\n      - { kind: pane, id: p1, tabs: ${tabs} }\n      - { kind: pane, id: p2, tabs: ${tabs} }\n`)];
+    const { result } = render();
+    expect(result.current.shown).toBe('desk');
+    expect(result.current.editable).toBe(false);
+    expect(result.current.focuses.find(focus => focus.id === 'desk')).toMatchObject({ legacy: false, readOnly: true });
+    await act(async () => expect(await result.current.openNote('notes/life/b.md')).toBe('readonly'));
+    await act(async () => {
+      await result.current.close('note:notes/life/n1.md', 'p1').catch(() => false);
+    });
+    await quiet(1000);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('shows a note item no stored tab names in the first pane, so the next write keeps it', async () => {
+    lists.files = [file(DESK, desk('[{ item: n1 }]', '  - { id: n1, kind: note, path: notes/life/a.md }\n  - { id: n2, kind: note, path: notes/life/b.md }\n'))];
+    const { result } = render();
+    expect(tabPaths(result.current.layout)).toEqual([['notes/life/a.md', 'notes/life/b.md']]);
+    await act(async () => expect(await result.current.openNote('notes/life/c.md')).toBe('opened'));
+    await quiet(350);
+    expect(written().items?.map(item => item.id)).toEqual(['n1', 'n2', 'n3']);
+  });
+
+  it('keeps a note item no stored tab names when the file is renamed', async () => {
+    lists.files = [file(DESK, desk('[{ item: n1 }]', '  - { id: n1, kind: note, path: notes/life/a.md }\n  - { id: n2, kind: note, path: notes/life/b.md }\n'))];
+    const { result } = render();
+    act(() => expect(result.current.rename('desk', 'Desk two')).toBe(true));
+    await quiet(350);
+    expect(written()).toMatchObject({ title: 'Desk two', items: [{ id: 'n1' }, { id: 'n2' }], focus: { root: { tabs: [{ item: 'n1' }, { item: 'n2' }] } } });
+  });
+
   it('keeps the view state of a named Focus by its compilation id', async () => {
     lists.files = [file(DESK, desk('[{ item: n1 }, { item: n2 }]', '  - { id: n1, kind: note, path: notes/life/a.md }\n  - { id: n2, kind: note, path: notes/life/b.md }\n'))];
     const { result } = render();

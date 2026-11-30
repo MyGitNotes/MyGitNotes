@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compilationFile, type CompilationRow, compilationRow, parseCompilation, serializeCompilation } from './compilation.js';
-import type { FocusLayout } from './focus-page.js';
+import { type FocusLayout, focusPanes } from './focus-page.js';
 import { compilationToFocus, fitFocusItems, focusFromPanes, focusToCompilation, isNamedFocus, NamedFocusError, namedFocusPanes, toFocusRefusal, withFocusPanes } from './named-focus.js';
 
 type Custom = Extract<CompilationRow, { kind: 'custom'; }>;
@@ -98,6 +98,20 @@ describe('the panes the Notes page edits', () => {
     const next = withFocusPanes(row, { root: { kind: 'split', id: 's1', orientation: 'vertical', children: [{ kind: 'pane', id: 'p1', tabs: tabs('notes/nb/new.md', 'notes/nb/n1.md') }, { kind: 'pane', id: 'p2', tabs: tabs('notes/nb/new.md', 'notes/nb/n3.md') }] } }, notebookOf);
     expect(next.items.map(item => item.id)).toEqual(['n1', 'n3', 'n2']);
     expect(next.focus).toEqual({ root: { kind: 'split', id: 's1', orientation: 'vertical', children: [pane('p1', { item: 'n2' }, { item: 'n1' }), pane('p2', { item: 'n2' }, { item: 'n3' })] } });
+  });
+  it('show a note item no stored tab names in the first pane, as 轉成 Focus would, so the next write keeps it', () => {
+    const row = named([note('n1'), heading, note('n2')], { root: { kind: 'split', id: 's1', orientation: 'horizontal', children: [pane('p1', { item: 'n1' }), pane('p2')] } });
+    expect(namedFocusPanes(row)).toEqual({ root: { kind: 'split', id: 's1', orientation: 'horizontal', children: [{ kind: 'pane', id: 'p1', tabs: tabs('notes/nb/n1.md', 'notes/nb/n2.md') }, { kind: 'pane', id: 'p2', tabs: [] }] } });
+    expect(compilationFile(withFocusPanes(row, namedFocusPanes(row), notebookOf)).items?.map(item => item.id)).toEqual(['n1', 'h1', 'n2']);
+  });
+  it('refuse to write a file whose stored tabs and untabbed note items pass the tab limit, rather than drop the untabbed ones', () => {
+    // 50 notes open in two panes (100 tabs) and one more note item no tab names: 101 tabs would be needed.
+    const many = Array.from({ length: 51 }, (_, index) => note(`n${index + 1}`));
+    const both = many.slice(0, 50).map(item => ({ item: item.id }));
+    const row = named([heading, ...many], { root: { kind: 'split', id: 's1', orientation: 'horizontal', children: [pane('p1', ...both), pane('p2', ...both)] } });
+    expect(toFocusRefusal(row)).toBe('tab-limit');
+    expect(focusPanes(namedFocusPanes(row)).flatMap(current => current.tabs)).toHaveLength(100);
+    expect(() => withFocusPanes(row, namedFocusPanes(row), notebookOf)).toThrow(NamedFocusError);
   });
   it('keep the same row when the panes name what the file names', () => {
     const row = named([note('n1'), heading], { root: pane('p1', { item: 'n1' }) });

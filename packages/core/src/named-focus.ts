@@ -62,12 +62,16 @@ function retab<From, To>(node: FocusTreeNode<From>, tab: (value: From) => To): F
 
 /**
  * A named Focus's panes as the Notes page shows and edits them: each tab names its note by path, an `{ item }` tab its
- * note item's, a hand-written `{ path }` tab as written. Without a stored tree it is one pane of its note items, as
- * 轉成 Focus builds it (the first `FOCUS_MAX_TABS`), so the first write keeps the notes a hand-written file lists.
+ * note item's, a hand-written `{ path }` tab as written. As 轉成 Focus builds them, a note item no stored tab names is a
+ * tab of the first pane, in item order, and without a stored tree it is one pane of its note items, so the first write
+ * keeps every note a hand-written file lists. A file over the tab limit (`toFocusRefusal`) shows its first
+ * `FOCUS_MAX_TABS` tabs and is never written from them (`withFocusPanes` refuses it).
  */
 export function namedFocusPanes(row: Custom): FocusTreeLayout<NoteTab> {
   const paths = new Map(row.items.flatMap(item => item.kind === 'note' ? [[item.id, item.path] as const] : []));
-  const tree: CompilationFocus = row.focus ? fitFocus(row.focus, { items: row.items }) : { root: { kind: 'pane', id: 'p1', tabs: [...paths.keys()].slice(0, FOCUS_MAX_TABS).map(item => ({ item })) } };
+  const { focus, added } = focusPlan(row);
+  const room = Math.max(0, FOCUS_MAX_TABS - focusTabCount(focus));
+  const tree = added.length && room ? compilationFocusTree.placeTabs(focus, added.slice(0, room), focusPanes(focus)[0].id).layout : focus;
   return { root: retab(tree.root, tab => ({ kind: 'note' as const, path: 'item' in tab ? paths.get(tab.item)! : tab.path })) };
 }
 
@@ -76,9 +80,12 @@ export function namedFocusPanes(row: Custom): FocusTreeLayout<NoteTab> {
  * its path, the one a stored tab names first, else the first in item order; a path no item holds gets a new note item
  * (the first free id `n<k>`, its notebook `notebookOf(path)`), appended in tree order. So a hand-written `{ path }` tab
  * becomes an `{ item }` tab, a note opened into it becomes its last item, and a note item no tab names any more is
- * dropped (`fitFocusItems`); its other items stay.
+ * dropped (`fitFocusItems`); its other items stay. Throws for a file over the tab limit, whose panes show only some of
+ * its notes.
  */
 export function withFocusPanes(row: Custom, tree: FocusTreeLayout<{ path: string; }>, notebookOf: (path: string) => string): Custom {
+  // Its panes hold only some of its notes, so a write would drop the others.
+  if (toFocusRefusal(row) === 'tab-limit') throw new NamedFocusError('tab-limit', `A Focus holds at most ${FOCUS_MAX_TABS} tabs; this one is shown read-only`);
   const paths = new Map(row.items.flatMap(item => item.kind === 'note' ? [[item.id, item.path] as const] : []));
   const byPath = new Map<string, string>();
   for (const pane of row.focus ? focusPanes(fitFocus(row.focus, { items: row.items })) : []) {
