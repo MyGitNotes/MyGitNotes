@@ -116,8 +116,8 @@ async function choose(trigger: HTMLElement, choice: string) {
 }
 /** The line just above the section titled `title` in the book body. */
 const lineBefore = (title: string) => {
-  const heading = screen.getAllByRole('button', { name: title }).find(button => button.matches('.compilation-book-title, .screen-card-title'))!;
-  const slot = heading.closest('.compilation-book-section, .screen-card-slot')!;
+  const heading = screen.getAllByRole('button', { name: title }).find(button => button.matches('.compilation-book-title'))!;
+  const slot = heading.closest('.compilation-book-section')!;
   const gap = slot.previousElementSibling!;
   expect(gap).toHaveClass('compilation-insert-gap');
   return within(gap as HTMLElement).getByRole('button', { name: 'Insert here' });
@@ -242,14 +242,10 @@ it('hides the insertion lines while a section is dragged', async () => {
   await waitFor(() => expect(lines()).toHaveLength(2));
 });
 
-it('shows the line between the cards of a lane, and adds at that place', async () => {
-  open({ ...custom, view: 'small' });
+// Spec slice 20: the lane is a display only. New cards come from the contents column and the note panel, never from a line among the cards.
+it.each(['pane', 'page'] as const)('shows no insertion line or end row among the cards of a lane in a %s', async frame => {
+  open({ ...custom, view: 'small' }, undefined, { frame });
   await screen.findByText('Body: Note B');
-  // Between the divider and the first card, and between the cards; the lane ends with its own row.
-  expect(lines()).toHaveLength(2);
-  expect(screen.getByRole('button', { name: 'Add a section' })).toBeInTheDocument();
-  await choose(lineBefore('Note B'), 'Add an existing note');
-  fireEvent.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: /Note C/ }));
-  await waitFor(() => expect(save).toHaveBeenCalled(), { timeout: 2000 });
-  expect(writtenIds()).toEqual(['#Chapter', 'a.md', 'c.md', 'b.md']);
+  expect(lines()).toHaveLength(0);
+  expect(document.querySelector('.screen-lane .compilation-insert-gap, .screen-lane .compilation-insert-end')).toBeNull();
 });

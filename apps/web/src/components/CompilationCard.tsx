@@ -1,6 +1,5 @@
 import { Tooltip } from './Tooltip.js';
-import { type KeyboardEvent, type ReactNode, useMemo, useState } from 'react';
-import type { useSortable } from '@dnd-kit/sortable';
+import { type ReactNode, useMemo, useState } from 'react';
 import { ExternalLink, FileText, Folder, Image as ImageIcon, Play, Youtube } from 'lucide-react';
 import { type CompilationItem, type CompilationRow, isCompilationItem, isFileItem, nestedItemShows } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
@@ -38,14 +37,6 @@ export function compilationItemTitle(item: CompilationItem, notes: NoteListItem[
   return notes.find(note => note.path === item.path && note.notebookId === item.notebookId)?.title || assets.find(asset => asset.path === item.path && asset.notebookId === item.notebookId)?.name || item.path.split('/').pop() || item.path;
 }
 
-/** A movable card is dragged by its header row, and its title takes Alt+arrows to move it one place. */
-export interface CardDrag {
-  ref: (element: HTMLElement | null) => void;
-  listeners: ReturnType<typeof useSortable>['listeners'];
-  shortcuts?: string;
-  onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
-}
-
 /** Where a click on a note card opens the note: anywhere but a control or a link. */
 const CHROME_SKIPPED = 'a,button,input,select,textarea,summary,[role="button"]';
 
@@ -73,7 +64,7 @@ export function noteCardHtml(item: CompilationItem, note: NoteListItem | undefin
  * lane makes their renderings in idle time (`noteCardHtml`), so a card that comes near shows its note at once. While the lane's notes
  * load, a note card says so.
  */
-export function CompilationCard({ item, view, controls, drag, loading = false, ...content }: CompilationContentProps & { item: CompilationItem; view: CompilationRow['view']; controls?: ReactNode; drag?: CardDrag; loading?: boolean; }) {
+export function CompilationCard({ item, view, controls, loading = false, ...content }: CompilationContentProps & { item: CompilationItem; view: CompilationRow['view']; controls?: ReactNode; loading?: boolean; }) {
   const { t } = useTranslation();
   const [playing, setPlaying] = useState(false);
   const [frame, setFrame] = useState<HTMLElement | null>(null);
@@ -119,11 +110,11 @@ export function CompilationCard({ item, view, controls, drag, loading = false, .
         if (note && !(event.target as HTMLElement).closest(CHROME_SKIPPED) && !window.getSelection()?.toString()) content.onOpen(item, note);
       }}
     >
-      <header ref={drag?.ref} {...drag?.listeners} className='screen-card-header' data-drag={drag ? '' : undefined} onKeyDown={drag?.onKeyDown}>
+      <header className='screen-card-header'>
         {controls}
         {icon}
         <Tooltip label={title}>
-          <button type='button' className='screen-card-title' aria-keyshortcuts={drag?.shortcuts} onClick={() => content.onOpen(item, note)}>{title}</button>
+          <button type='button' className='screen-card-title' onClick={() => content.onOpen(item, note)}>{title}</button>
         </Tooltip>
         {item.kind !== 'note' && (
           <button type='button' className='screen-open ui-icon-button' aria-label={`${t('links.open')}: ${title}`} onClick={() => content.onOpen(item, note)}>

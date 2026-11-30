@@ -11,7 +11,7 @@ import { CompilationActionsProvider } from '../lib/compilation-actions.js';
 import { compilationText } from '../lib/compilation-rows.js';
 import { PanelProvider } from '../lib/panel-context.js';
 import { setNoteQueryScope } from '../lib/use-note-queries.js';
-import { CompilationView } from './CompilationView.js';
+import { CompilationView, type CompilationViewProps } from './CompilationView.js';
 import { openMenu } from './compilation-test-helpers.js';
 
 /** Which note slots are near the part in view: none, so their editors stay out of these tests of the compilation's own controls. */
@@ -78,7 +78,7 @@ function Probe() {
   return null;
 }
 
-function open(row: CompilationRow, visible = [noteA, noteB], all = visible, options: { readOnly?: boolean; failPaths?: boolean; missingFromLookup?: string; assets?: { path: string; name: string; }[]; raw?: string; active?: boolean; /** Where it opens: a Focus pane (its book's contents in a drawer), or the 合輯 page (its contents beside the book). */ frame?: 'pane' | 'page'; } = {}) {
+function open(row: CompilationRow, visible = [noteA, noteB], all = visible, options: { readOnly?: boolean; failPaths?: boolean; missingFromLookup?: string; assets?: { path: string; name: string; }[]; raw?: string; active?: boolean; /** Where it opens: a Focus pane (its book's contents in a drawer), or the 合輯 page (its contents beside the book). */ frame?: 'pane' | 'page'; onOpenNote?: CompilationViewProps['onOpenNote']; } = {}) {
   const stored = { id: row.id, path, notebookId, title: row.name, content: options.raw ?? compilationText(row), metadata: {}, tags: [] };
   const requests = vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, 'http://localhost');
@@ -105,7 +105,7 @@ function open(row: CompilationRow, visible = [noteA, noteB], all = visible, opti
       </QueryClientProvider>
     </MemoryRouter>
   );
-  render(createElement(CompilationView, { path, notebookId, notebooks, folders, frame: options.frame ?? 'pane', level: options.frame === 'page' ? 0 : 1, onOpenNote: () => {}, ...(options.active ? { active: true } : {}) }), { wrapper });
+  render(createElement(CompilationView, { path, notebookId, notebooks, folders, frame: options.frame ?? 'pane', level: options.frame === 'page' ? 0 : 1, onOpenNote: options.onOpenNote ?? (() => {}), ...(options.active ? { active: true } : {}) }), { wrapper });
   const book = row.view === 'book';
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function(this: HTMLElement) {
     if (this.classList.contains('screen-drag-overlay-frame')) {
@@ -402,58 +402,66 @@ it.each(['small', 'book'] as const)('hides %s handles on read-only or study-filt
   expect(document.querySelector('[aria-keyshortcuts], [data-drag], .compilation-book-movable')).toBeNull();
 });
 
-it('moves a lane card from its title with Alt+Right, with no grip or toggle in the header', async () => {
-  open({ ...custom, view: 'small' });
+// Spec slice 20: a lane is a display only. Its cards neither drag nor move by key; a click opens the note through the page's onOpenNote,
+// which a Focus pane points at another pane (useCompilations) and the 合輯 page at its note panel.
+it.each(['pane', 'page'] as const)('moves no lane card in a %s, and opens its note through onOpenNote', async frame => {
+  const onOpenNote = vi.fn();
+  open({ ...custom, view: 'small' }, undefined, undefined, { frame, onOpenNote });
   await screen.findByText('Body: Note A');
-  expect(screen.queryByRole('button', { name: 'Toggle drag handles' })).not.toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: /^Move (item|chapter heading):/ })).not.toBeInTheDocument();
-  await drag('Note A', 'ArrowRight');
-  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
-  expect(written().items?.map(entry => entry.id)).toEqual(['heading', 'b', 'a']);
+  expect(document.querySelector('.screen-lane [aria-keyshortcuts], .screen-lane [data-drag]')).toBeNull();
+  const title = screen.getByRole('button', { name: 'Note A' });
+  title.focus();
+  fireEvent.keyDown(title, { key: 'ArrowRight', code: 'ArrowRight', altKey: true });
+  fireEvent.click(title);
+  await waitFor(() => expect(onOpenNote).toHaveBeenCalledTimes(1));
+  expect(onOpenNote.mock.calls[0][0]).toMatchObject({ path: noteA.path, notebookId });
+  expect(save).not.toHaveBeenCalled();
 });
 
-it.each(['small', 'book'] as const)('saves every dynamic member in manual order from %s, including the unloaded members', async view => {
+it('saves every dynamic member in manual order from the contents, including the unloaded members', async () => {
+  const view = 'book';
   // A book's contents stand beside it on the 合輯 page, where the drag is.
   const requests = open({ ...dynamic, view }, [noteA, noteC], [noteA, noteB, noteC, noteD], { frame: 'page' });
   await screen.findByText('Body: Note A');
   expect(screen.queryByText('Body: Note B')).not.toBeInTheDocument();
-  await drag('Note A', view === 'book' ? 'ArrowDown' : 'ArrowRight');
+  await drag('Note A', 'ArrowDown');
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
   expect(requests.mock.calls.some(([url]) => url.includes('select=paths'))).toBe(true);
   expect(written()).toMatchObject({ sort: { field: 'manual', order: 'asc' }, manualOrder: [noteB.path, noteC.path, noteA.path, noteD.path] });
 });
 
-it.each(['small', 'book'] as const)('refuses a %s drag from one folder chapter to another', async view => {
+it('refuses a contents drag from one folder chapter to another', async () => {
+  const view = 'book';
   const requests = open({ ...dynamic, view, group: 'folder' }, [noteA, noteC], undefined, { frame: 'page' });
   await screen.findByText('Body: Note A');
   expect(screen.queryByRole('group', { name: /^Move chapter heading:/ })).not.toBeInTheDocument();
-  await drag('Note A', view === 'book' ? 'ArrowDown' : 'ArrowRight');
+  await drag('Note A', 'ArrowDown');
   expect(requests.mock.calls.some(([url]) => url.includes('select=paths'))).toBe(false);
   expect(save).not.toHaveBeenCalled();
 });
 
 it('keeps folder chapters fixed but can move an asset ahead of a note in its own chapter', async () => {
   const asset = { path: `${root}/alpha/diagram.pdf`, name: 'diagram.pdf' };
-  open({ ...dynamic, group: 'folder' }, [noteA, noteB, noteC], undefined, { assets: [asset] });
+  open({ ...dynamic, view: 'book', group: 'folder' }, [noteA, noteB, noteC], undefined, { assets: [asset], frame: 'page' });
   await screen.findByText('Body: Note B');
-  await drag('diagram.pdf', 'ArrowLeft');
+  await drag('diagram.pdf', 'ArrowUp');
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
   expect(written().manualOrder).toEqual([noteA.path, asset.path, noteB.path, noteC.path]);
-  await waitFor(() => expect([...document.querySelectorAll('.screen-card-title')].map(card => card.textContent)).toEqual(['Note A', 'diagram.pdf', 'Note B', 'Note C']));
+  await waitFor(() => expect(within(screen.getByRole('navigation', { name: 'Contents' })).getAllByRole('button').map(button => button.textContent?.trim()).filter(text => ['Note A', 'diagram.pdf', 'Note B', 'Note C'].includes(text!))).toEqual(['Note A', 'diagram.pdf', 'Note B', 'Note C']));
 });
 
 it('reports a failed full-membership read without saving a partial order', async () => {
-  open(dynamic, [noteA, noteC], [noteA, noteB, noteC], { failPaths: true });
+  open({ ...dynamic, view: 'book' }, [noteA, noteC], [noteA, noteB, noteC], { failPaths: true, frame: 'page' });
   await screen.findByText('Body: Note A');
-  await drag('Note A', 'ArrowRight');
+  await drag('Note A', 'ArrowDown');
   expect(await screen.findByRole('alert')).toHaveTextContent('Membership unavailable');
   expect(save).not.toHaveBeenCalled();
 });
 
 it('does not write if a listed member disappears from the full lookup', async () => {
-  open(dynamic, [noteA, noteC], [noteA, noteB, noteC], { missingFromLookup: noteB.path });
+  open({ ...dynamic, view: 'book' }, [noteA, noteC], [noteA, noteB, noteC], { missingFromLookup: noteB.path, frame: 'page' });
   await screen.findByText('Body: Note A');
-  await drag('Note A', 'ArrowRight');
+  await drag('Note A', 'ArrowDown');
   expect(await screen.findByRole('alert')).toHaveTextContent('Drag the item again');
   expect(save).not.toHaveBeenCalled();
 });
