@@ -21,6 +21,8 @@ import { useAltWheelHorizontalScroll } from '../lib/use-alt-wheel-horizontal-scr
 import { useHoldScroll } from '../lib/use-hold-scroll.js';
 import { useLaneOrientation } from '../lib/use-lane-orientation.js';
 import { LoadingStatus } from './LoadingStatus.js';
+import { useContentsColumn } from '../lib/contents-column.js';
+import { DisplayContents } from './compilations/DisplayContents.js';
 
 export function createLaneNoteContext(row: CompilationRow, notebooks: NotebookConfig[]): { notebookId?: string; folder?: string; tag?: string; } | null {
   if (row.kind !== 'dynamic') return null;
@@ -72,7 +74,7 @@ function DividerRemove({ item, remove }: { item: CompilationHeadingItem; remove:
   );
 }
 
-export function CompilationLane({ row, nesting, disabled, study, facets, notebooks, assets, folders = [], onOpen, onStudyChange, onView, onSort, onEditOrder, onRename, onAdd, onRemove, onCreateNote, onArrange, readOnly, menu, trailing }: Omit<CompilationContentProps, 'notes'> & Omit<CompilationListActions, 'onCreateInSource'> & { /** The compilation's ⋯, and the lone pane's controls for the header. */ menu?: ReactNode; trailing?: ReactNode; facets?: Record<string, NotebookFacets>; /** Names and orders the chapters of a dynamic compilation grouped by folder. */ folders?: FolderItem[]; row: CompilationRow; disabled: boolean; study: StudyController; readOnly?: boolean; onView?: (view: CompilationRow['view']) => void; onRemove?: (id: string) => void; onRename?: () => void; onCreateNote?: (context?: { notebookId?: string; folder?: string; tag?: string; }) => void; }) {
+export function CompilationLane({ row, nesting, disabled, study, facets, notebooks, assets, folders = [], onOpen, onStudyChange, onView, onSort, onEditOrder, onRename, onAdd, onRemove, onCreateNote, onArrange, onEditFilter, readOnly, dragDisabled = false, menu, trailing }: Omit<CompilationContentProps, 'notes'> & Omit<CompilationListActions, 'onCreateInSource'> & { /** The compilation's ⋯, and the lone pane's controls for the header. */ menu?: ReactNode; trailing?: ReactNode; facets?: Record<string, NotebookFacets>; /** Names and orders the chapters of a dynamic compilation grouped by folder. */ folders?: FolderItem[]; row: CompilationRow; disabled: boolean; study: StudyController; readOnly?: boolean; /** The order cannot be changed now (a folder source's assets are still read). */ dragDisabled?: boolean; onView?: (view: CompilationRow['view']) => void; onRemove?: (id: string) => void; onRename?: () => void; onCreateNote?: (context?: { notebookId?: string; folder?: string; tag?: string; }) => void; }) {
   const { t } = useTranslation();
   const host = useRef<HTMLElement>(null), strip = useRef<HTMLDivElement | null>(null);
   const [clock, setClock] = useState(() => new Date());
@@ -124,6 +126,9 @@ export function CompilationLane({ row, nesting, disabled, study, facets, noteboo
     (element.querySelector<HTMLElement>('.screen-card-title') ?? element).focus({ preventScroll: true });
   };
   const count = contentItems(items).length;
+  const listControls = (onAction?: () => void) => <CompilationListControls row={row} disabled={disabled} readOnly={readOnly} notebooks={content.notebooks} facets={facets} onAction={onAction} onStudyChange={onStudyChange} onSort={onSort} onEditOrder={onEditOrder} onEditFilter={onEditFilter} onArrange={onArrange} onAdd={onAdd} onCreateInSource={handleCreateInLane} />;
+  // On the 合輯 page the list is the contents column, the book's contents of these items: where the 卡片盒's order and chapters are edited.
+  const column = useContentsColumn();
   return (
     <section id={`screen-lane-${row.id}`} ref={host} data-orientation={vertical ? 'vertical' : 'horizontal'} className={`screen-lane screen-view-${view} ${row.kind === 'dynamic' ? 'screen-lane-dynamic' : ''}`} aria-label={row.name}>
       <CompilationHeader row={row} count={count} disabled={disabled} readOnly={readOnly} onView={onView} onRename={onRename} menu={menu} trailing={trailing} listButton={<ListButton kind='list' compact buttonRef={opener} expanded={Boolean(drawer)} onClick={() => setDrawer(host.current)} />} scrollButton={vertical ? undefined : scrollButton} />
@@ -147,7 +152,8 @@ export function CompilationLane({ row, nesting, disabled, study, facets, noteboo
           )}
         </div>
       </div>
-      {drawer && <BookDrawer kind='list' container={drawer} title={row.name} count={count} controls={<CompilationListControls row={row} disabled={disabled} readOnly={readOnly} notebooks={content.notebooks} facets={facets} onAction={() => setDrawer(null)} onStudyChange={onStudyChange} onSort={onSort} onEditOrder={onEditOrder} onArrange={onArrange} onAdd={onAdd} onCreateInSource={handleCreateInLane} />} entries={listEntries(items, content.notes, content.assets)} active={null} hasMore={laneNotes.hasMore} loadingMore={laneNotes.loadingMore} onLoadMore={laneNotes.loadMore} onJump={reveal} onClose={closeDrawer} />}
+      {drawer && <BookDrawer kind='list' container={drawer} title={row.name} count={count} controls={listControls(() => setDrawer(null))} entries={listEntries(items, content.notes, content.assets)} active={null} hasMore={laneNotes.hasMore} loadingMore={laneNotes.loadingMore} onLoadMore={laneNotes.loadMore} onJump={reveal} onClose={closeDrawer} />}
+      {column && <DisplayContents row={row} items={items} notes={content.notes} assets={content.assets} notebooks={content.notebooks} loading={laneNotes.loading} hasMore={laneNotes.hasMore} loadingMore={laneNotes.loadingMore} onLoadMore={laneNotes.loadMore} controls={listControls()} movable={editable && !dragDisabled} onReveal={item => reveal(item.id)} onOpen={onOpen} />}
     </section>
   );
 }

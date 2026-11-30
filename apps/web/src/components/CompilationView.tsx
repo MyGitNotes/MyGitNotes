@@ -19,7 +19,6 @@ import { readLaneMembers } from '../lib/compilation-queries.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { compilationsRoute, compilationStudyRoute } from '../lib/routes.js';
 import type { FolderItem, NotebookConfig } from '../lib/types.js';
-import { useContentsColumn } from '../lib/contents-column.js';
 import { registerNotePanelLinks } from '../lib/note-panel-links.js';
 import { useNoteFacets, useNoteQueryScope } from '../lib/use-note-queries.js';
 import { useCompilation } from '../lib/use-compilation.js';
@@ -39,7 +38,6 @@ import type { BoardPanelActions } from './board/useBoardPanel.js';
 import type { BoardCardNote } from './board/useBoardAdding.js';
 import { useBoardHost } from './board/useBoardHost.js';
 import { LoadingStatus } from './LoadingStatus.js';
-import { LaneContents } from './compilations/LaneContents.js';
 import { useCompilationAssets, useCompilationItemOpen } from './useCompilationItemOpen.js';
 import { compilationNotebookIds } from '../lib/compilation-rows.js';
 import { WorkspaceDialog } from './WorkspaceDialog.js';
@@ -103,7 +101,6 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
   // On a phone a board is for looking: nothing there changes the compilation file, the outline or the compilation's place.
   const phone = usePhone();
   const host = useBoardHost({ frame, row, notebooks, sidePanel });
-  const column = useContentsColumn();
   // The 合輯 page draws a compilation in the display its address asks for this visit (the former 白板 page's addresses ask for the board),
   // whatever its default one.
   const drawnView = row && (host.display ?? shownView(row.view));
@@ -336,7 +333,7 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
       const context = current.kind === 'custom' ? { notebookId: current.notebookId, folder: '' } : createLaneNoteContext(current, notebooks);
       const cardNote: BoardCardNote | undefined = actions.createBoardNote && context ? { create: () => actions.createBoardNote!({ ...context, notebookId: context.notebookId ?? current.notebookId }), live: actions.newNotesLive?.(context.notebookId ?? current.notebookId) ?? false, open: host.openCreated((note: NoteListItem) => onOpenNote(note)), hold: compilation.hold } : undefined;
       const edit = drawn === current ? change : (next: CompilationRow) => change({ ...next, view: current.view });
-      const board = <CompilationBoard row={drawn} nesting={level} notebooks={notebooks} assets={assets} assetsLoading={assetsLoading} folders={folders} onOpen={host.openCard(open)} disabled={disabled} readOnly={common.readOnly} facets={common.facets} menu={common.menu} trailing={common.trailing} onView={common.onView} onAdd={common.onAdd} onEditOrder={common.onEditOrder} onEditFilter={common.onEditFilter} onArrange={common.onArrange} onRename={common.onRename} onCreateInSource={createInSource} onChange={writable ? edit : undefined} reveal={host.reveal} drawer={host.page ? host.panelNote ? { panel: host.panelNote } : {} : undefined} cardNote={cardNote} />;
+      const board = <CompilationBoard row={drawn} nesting={level} notebooks={notebooks} assets={assets} assetsLoading={assetsLoading} dragDisabled={Boolean(dragDisabled)} folders={folders} onOpen={host.openCard(open)} disabled={disabled} readOnly={common.readOnly} facets={common.facets} menu={common.menu} trailing={common.trailing} onView={common.onView} onAdd={common.onAdd} onEditOrder={common.onEditOrder} onEditFilter={common.onEditFilter} onArrange={common.onArrange} onRename={common.onRename} onCreateInSource={createInSource} onChange={writable ? edit : undefined} reveal={host.reveal} drawer={host.page ? host.panelNote ? { panel: host.panelNote } : {} : undefined} cardNote={cardNote} />;
       return host.withPanel(board, current);
     }
     const lane = (
@@ -350,7 +347,7 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
         }}
       />
     );
-    return <>{host.withPanel(lane, current)} {column && <LaneContents {...common} display={() => root.current} onCreateNote={actions.createNote} />}</>;
+    return host.withPanel(lane, current);
   };
 
   return (

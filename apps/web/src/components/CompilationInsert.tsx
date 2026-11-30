@@ -116,13 +116,16 @@ export function InsertGap({ at }: { at: InsertAt; }) {
   );
 }
 
-/** 「＋ 新增一節」 at the end of the book or its contents; it opens the same menu for the end. */
-export function InsertEnd({ place }: { place: 'book' | 'contents'; }) {
+/**
+ * 「＋ 新增一節」 at the end of the book or its contents; it opens the same menu for the end. A chapter added at the end is titled in the
+ * book's body, or in the contents where they are `titled` (no book body beside them).
+ */
+export function InsertEnd({ place, titled = false }: { place: 'book' | 'contents'; titled?: boolean; }) {
   const { t } = useTranslation();
   const insert = useCompilationInsert();
   if (!insert) return null;
-  // The body shows the title field of a chapter added at the end; the contents' row stays as it is.
-  if (place !== 'contents' && insert.draftChapter && 'end' in insert.draftChapter) return <ChapterDraft />;
+  // The body shows the title field of a chapter added at the end; the contents' row stays as it is unless no body is beside them.
+  if ((place !== 'contents' || titled) && insert.draftChapter && 'end' in insert.draftChapter) return <ChapterDraft />;
   return (
     <InsertMenu at={INSERT_END}>
       <button type='button' className='compilation-insert-end' data-place={place}>

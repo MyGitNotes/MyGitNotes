@@ -190,6 +190,51 @@ describe('the contents column', () => {
   });
 });
 
+describe('the contents column is the book contents in every display', () => {
+  const order = () => written().items!.map(entry => entry.id);
+
+  it('reorders a 卡片盒 from the column (Alt+ArrowDown), the only place its order is edited: the file and the lane follow', async () => {
+    openPage(compilationsRoute(notebookId, READING), { files: [{ ...book, view: 'small' }] });
+    await screen.findByText('Body: Note B');
+    const lane = () => [...document.querySelectorAll<HTMLElement>('[data-screen-item]')].map(card => card.dataset.screenItem);
+    expect(lane()).toEqual(['a', 'b']);
+    expect(within(await column()).getByRole('button', { name: 'Chapter' })).toBeInTheDocument();
+    fireEvent.keyDown(await row('Note A'), { key: 'ArrowDown', altKey: true });
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(order()).toEqual(['heading', 'b', 'a']);
+    await waitFor(() => expect(lane()).toEqual(['b', 'a']));
+  });
+
+  it("lists a board's chapters and items, reordered from the column too", async () => {
+    openPage(compilationsRoute(notebookId, READING), { files: [{ ...book, view: 'board' }] });
+    await waitFor(() => expect(document.querySelector('[data-board-card="b"]')).not.toBeNull());
+    expect(within(await column()).getByRole('button', { name: 'Chapter' })).toBeInTheDocument();
+    fireEvent.keyDown(await row('Note B'), { key: 'ArrowUp', altKey: true });
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(order()).toEqual(['heading', 'b', 'a']);
+  });
+
+  it('adds a chapter from the column of a 卡片盒, its title typed in the column', async () => {
+    openPage(compilationsRoute(notebookId, READING), { files: [{ ...book, view: 'small' }] });
+    await row('Note B');
+    openMenu(within(await column()).getByRole('button', { name: 'Add a section' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /New chapter/ }));
+    const title = await within(await column()).findByRole('textbox', { name: 'New chapter title' });
+    fireEvent.change(title, { target: { value: 'Part two' } });
+    fireEvent.keyDown(title, { key: 'Enter' });
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(written().items!.at(-1)).toMatchObject({ kind: 'heading', title: 'Part two' });
+  });
+
+  it('offers nothing that writes for a read-only compilation, in any display', async () => {
+    openPage(compilationsRoute(notebookId, READING), { files: [{ ...book, view: 'small' }], readOnly: true });
+    const contents = await column();
+    await row('Note B');
+    expect(within(contents).queryByRole('button', { name: 'Add a section' })).toBeNull();
+    expect(within(contents).getByRole('button', { name: 'Note A' })).not.toHaveAttribute('aria-keyshortcuts');
+  });
+});
+
 describe('a row of the contents column goes to its item in the display', () => {
   it('scrolls the book to its book section', async () => {
     const scrollTo = vi.fn();

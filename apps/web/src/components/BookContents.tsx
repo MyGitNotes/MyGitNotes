@@ -22,6 +22,8 @@ export interface BookContentsProps {
   onJump: (anchor: string) => void;
   /** Whether the list ends with 「＋ 新增一節」; a whiteboard's list has no body to put a new section in. */
   addRow?: boolean;
+  /** The 「＋ 新增一節」 row titles a chapter added at the end itself, where no book body beside the list does. */
+  chapterTitle?: boolean;
 }
 
 /** A movable row and the plain rows it carries: a folder's note sections move with their folder. */
@@ -45,7 +47,7 @@ function contentsGroups(entries: readonly BookEntry[], dragItems: ReadonlyMap<st
  * The contents keep the entry in view visible. Each entry jumps to its section; an orderable entry is dragged by its
  * whole row once the pointer moves (a long press on touch), or moved one place with Alt+Up/Down.
  */
-export function BookContents({ entries, dragItems, active, hasMore, loadingMore, onLoadMore, onJump, addRow = true }: BookContentsProps) {
+export function BookContents({ entries, dragItems, active, hasMore, loadingMore, onLoadMore, onJump, addRow = true, chapterTitle = false }: BookContentsProps) {
   const { t } = useTranslation();
   const nav = useRef<HTMLElement>(null);
   const move = useCompilationMove();
@@ -87,7 +89,7 @@ export function BookContents({ entries, dragItems, active, hasMore, loadingMore,
         <ol>{contentsGroups(entries, dragItems).map(({ entry, dragItem, sections }) => dragItem ? <SortableContentsRow key={entry.anchor} entry={entry} dragItem={dragItem} sections={sections} render={jump} /> : <li key={entry.anchor} data-level={entry.level} data-heading={entry.heading || undefined}>{jump(entry)}</li>)}</ol>
       </SortableContext>
       {hasMore && <Button type='button' className='compilation-book-load-more' disabled={loadingMore} onClick={onLoadMore}>{t('book.loadMore')}</Button>}
-      {addRow && <InsertEnd place='contents' />}
+      {addRow && <InsertEnd place='contents' titled={chapterTitle} />}
     </nav>
   );
 }
