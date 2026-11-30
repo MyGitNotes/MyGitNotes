@@ -4,7 +4,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { handleNoteQueryError, invalidateNoteQueries, LIVE_REFRESH_MS, noteLookupOptions, notePageOptions, notePathsOptions, resetStaleNoteQueries, scopedRevisions, setNoteQueryScope, useNoteList, useNotePaths, useStaleNoteQueries } from './use-note-queries.js';
+import { handleNoteQueryError, invalidateNoteQueries, LIVE_REFRESH_MS, noteLookupOptions, notePageOptions, notePathsOptions, resetStaleNoteQueries, scopedRevisions, setNoteQueryScope, settleNoteQueries, useNoteList, useNotePaths, useStaleNoteQueries } from './use-note-queries.js';
 import { ApiError } from './api.js';
 
 const REVISION = 'a'.repeat(40);
@@ -198,4 +198,17 @@ it('refreshes the paths of a live repository on focus and on an interval, as the
     expect(options(kind).refetchInterval).toBe(LIVE_REFRESH_MS);
     expect(options(kind).refetchOnWindowFocus).toBe('always');
   }
+});
+
+// Review R-C009: after a 轉換 only the concerned notebook's compilation lists are forgotten; other cached lists stay.
+it('forgets only the inactive compilation lists of the notebooks a conversion concerns', async () => {
+  const client = new QueryClient();
+  const key = (kind: string, params: unknown) => ['notes', 'source', [], kind, params, ''];
+  const life = key('query', { query: { notebookId: 'life', kind: 'compilation' }, limit: 50, content: false });
+  const lifePaths = key('paths', { notebookId: 'life', kind: 'compilation' });
+  const lifeNotes = key('query', { query: { notebookId: 'life', kind: 'note' }, limit: 50, content: false });
+  const work = key('page', { query: { notebookId: 'work', kind: 'compilation' }, limit: 50, content: false });
+  for (const queryKey of [life, lifePaths, lifeNotes, work]) client.setQueryData(queryKey, { notes: [] });
+  await settleNoteQueries(client, ['life']);
+  expect([life, lifePaths, lifeNotes, work].map(queryKey => client.getQueryData(queryKey) !== undefined)).toEqual([false, false, true, true]);
 });

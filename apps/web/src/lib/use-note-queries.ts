@@ -127,13 +127,28 @@ export const NOTE_QUERY_KEY = ['notes'] as const;
 export const NOTE_PAGE_SIZE = 50;
 /** Local writes keep the same (empty) revision, so their queries are refetched explicitly. */
 export const invalidateNoteQueries = (client: QueryClient) => client.invalidateQueries({ queryKey: NOTE_QUERY_KEY });
+/** The note query a list key reads (`query`, `page` and `paths` keys), or undefined for any other key. */
+function listedQuery(key: readonly unknown[]): { notebookId?: unknown; kind?: unknown; } | undefined {
+  const [, , , kind, params] = key as [unknown, unknown, unknown, string, { query?: { notebookId?: unknown; kind?: unknown; }; notebookId?: unknown; kind?: unknown; } | undefined];
+  if (kind === 'query' || kind === 'page') return params?.query;
+  if (kind === 'paths') return params;
+}
 /**
- * Resolves once the note queries answer what was just written: those on screen are read again, the others forgotten, so
- * a page opened next reads the files afresh instead of first showing what they held before (轉換 lands on the page the
- * file now belongs to, which decides by what the listing says).
+ * Resolves once the note queries answer what was just written: those on screen are read again, and the compilation lists
+ * of `notebookIds` (and of every notebook) not on screen forgotten, so a page opened next reads them afresh instead of
+ * first showing what they held before (轉換 lands on the page the file now belongs to, which decides by what the listing
+ * says). Other cached lists stay.
  */
-export async function settleNoteQueries(client: QueryClient) {
-  client.removeQueries({ queryKey: NOTE_QUERY_KEY, type: 'inactive' });
+export async function settleNoteQueries(client: QueryClient, notebookIds: readonly string[]) {
+  const concerned = new Set([...notebookIds, 'all']);
+  client.removeQueries({
+    queryKey: NOTE_QUERY_KEY,
+    type: 'inactive',
+    predicate: query => {
+      const listed = listedQuery(query.queryKey);
+      return listed?.kind === 'compilation' && typeof listed.notebookId === 'string' && concerned.has(listed.notebookId);
+    },
+  });
   await invalidateNoteQueries(client);
 }
 /** Restarts the note queries that read one of `repositories` from their first page, or every note query when the stale repositories are unknown. */

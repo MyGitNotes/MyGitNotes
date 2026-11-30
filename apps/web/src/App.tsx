@@ -327,7 +327,7 @@ export const AppContent: React.FC = () => {
     notesPage: activeTab === 'notes',
     after: async () => {
       invalidateNotes();
-      await settleNoteQueries(queryClient);
+      await settleNoteQueries(queryClient, (config?.notebooks ?? NO_NOTEBOOKS).filter(notebook => sameRepository(notebook.id)).map(notebook => notebook.id));
       if (!remote) setGitStatus((await fetchGitStatus()).status);
     },
   });

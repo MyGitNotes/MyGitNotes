@@ -52,7 +52,7 @@ interface Params {
   discard: (ref: NoteRef) => Promise<void>;
   flushEditors: () => Promise<boolean>;
   /** Resolves once the note queries answer what was written, so the page landed on lists the file where it belongs now. */
-  settle: () => Promise<void>;
+  settle: (notebookId: string) => Promise<void>;
   navigate: (to: string, options: { replace: true; }) => void;
   focus: ConversionFocus;
   /** The Notes filters in force, which 目前的篩選 stores. */
@@ -128,7 +128,7 @@ export function useCompilationConversion({ notebooks, actions, read, drafted, pl
       const undrafted = drafted?.(ref) === false;
       const after = await rewrite(ref, file, focusToCompilation(row, answer.display));
       focus.forget(row.id);
-      await settle();
+      await settle(notebookId);
       offer({ kind: 'compilation', name: row.name, ref, id: row.id, before: file, ...(undrafted ? { undrafted } : {}), after, back: focusRoute(notebookId, row.id) });
       navigate(compilationsRoute(notebookId, ref.path), { replace: true });
       return;
@@ -140,7 +140,7 @@ export function useCompilationConversion({ notebooks, actions, read, drafted, pl
     const ref = { notebookId, path: next.path };
     const after = (await read(ref))?.content ?? next.content;
     const snapshot = focus.releaseDefault(row.id);
-    await settle();
+    await settle(ref.notebookId);
     offer({ kind: 'compilation', name: row.name, ref, id: row.id, before: null, after, snapshot, back: notebookRoute(notebookId) });
     navigate(compilationsRoute(notebookId, next.path), { replace: true });
   };
@@ -164,7 +164,7 @@ export function useCompilationConversion({ notebooks, actions, read, drafted, pl
     }
     const undrafted = drafted?.(ref) === false;
     const after = await rewrite(ref, file, next);
-    await settle();
+    await settle(ref.notebookId);
     offer({ kind: 'focus', name: row.name, ref, id: row.id, before: file, ...(undrafted ? { undrafted } : {}), after, back: compilationsRoute(ref.notebookId, ref.path) });
     navigate(focusRoute(ref.notebookId, row.id), { replace: true });
   };
@@ -184,7 +184,7 @@ export function useCompilationConversion({ notebooks, actions, read, drafted, pl
       else await discard(last.ref);
       if (last.snapshot !== undefined) focus.restoreDefault(last.snapshot);
       if (last.kind === 'focus') focus.forget(last.id);
-      await settle();
+      await settle(last.ref.notebookId);
       setUndoable(null);
       navigate(last.back, { replace: true });
     } catch (error) {
