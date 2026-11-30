@@ -1,4 +1,4 @@
-Status: revised (two pages); waiting for the owner's answers to [open questions](#open-questions) 1–5
+Status: approved (two pages; the owner answered open questions 1–5 on 2026-11-30)
 Proposed at: 2026-11-29
 Approved at: 2026-11-29
 Revised at: 2026-11-30
@@ -582,6 +582,8 @@ Each slice is one worker's change-set on its own branch, merged in order; slices
 - **Depends on:** slice 27. **Workspace:** sequential.
 
 ## Open questions
+
+**Decided 2026-11-30:** the owner chose the default of all five (1 replace the 白板 page, no 書本 page; 2 the default Focus has no display; 3 items follow tabs; 4 notes open in the note panel; 5 轉成合輯 moves the default Focus). Release A ships as 0.55.2 with the hotfix on `fix/contents-column` (the column is released on a list pick); slice 17's removal of the takeover ships with release B.
 
 Each has a default the slices implement unless the owner answers otherwise.
 
