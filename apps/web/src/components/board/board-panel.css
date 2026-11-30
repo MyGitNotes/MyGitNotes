@@ -1,6 +1,6 @@
-/* The side panel (白板筆記欄): a resizable column on the right of the board, holding the note's hosted editor. */
+/* The note panel (筆記欄): a resizable column on the right of the display (board, book or lane), holding the note's hosted editor. */
 .board-with-panel { display: flex; flex: 1 1 auto; gap: 0; min-width: 0; min-height: 0; }
-.board-with-panel > .board-arrangement { flex: 1 1 auto; min-width: 0; }
+.board-with-panel > :is(.board-arrangement, .compilation-book-view, .screen-lane) { flex: 1 1 auto; min-width: 0; }
 .board-side-panel { position: relative; display: flex; flex: none; flex-direction: column; max-width: 70%; min-height: 0; margin-left: 12px; overflow: hidden; border: 1px solid var(--color-line); border-radius: var(--radius-panel); background: var(--color-surface); box-shadow: var(--shadow-sm); }
 .board-panel-divider { position: absolute; z-index: 2; top: 0; bottom: 0; left: 0; width: 8px; cursor: col-resize; touch-action: none; }
 .board-panel-divider:hover, .board-panel-divider:focus-visible { background: color-mix(in srgb, var(--color-primary) 24%, transparent); outline: none; }

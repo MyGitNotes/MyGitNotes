@@ -23,8 +23,8 @@ const KEY_STEP = 16;
 const TITLE_WAIT = 10_000;
 
 /**
- * The side panel of a board (白板筆記欄): the note of the card opened, in the hosted editor a Focus pane uses, so it is
- * edited in place with the same drafts, saving and live checkout. Its head has the note's path, 「開進 Focus」 (only for
+ * The note panel (筆記欄) of the 合輯 page's display: the note of the card opened or the link followed, in the hosted
+ * editor a Focus pane uses, so it is edited in place with the same drafts, saving and live checkout. Its head has the note's path, 「開進 Focus」 (only for
  * a note of the notebook whose Focus it is), 「全螢幕」 and ✕; under it the boards of the notebook that hold the note,
  * each opening that board with the note's card centred and selected. Its divider resizes it; the width is kept on this device.
  * With `selectTitle` (a note the 卡片 tool just created) it opens the editor's title for typing, its text selected, once the editor offers it.

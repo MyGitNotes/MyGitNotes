@@ -1,5 +1,5 @@
 import { Tooltip } from './Tooltip.js';
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { type ButtonHTMLAttributes, createContext, type ReactNode, useContext } from 'react';
 import { ChevronLeft, ChevronRight, Zap } from 'lucide-react';
 import { type CompilationRow, nestedDisplay } from '@mygitnotes/core/compilation';
 import { type I18nContextValue, useTranslation } from '../lib/i18n/index.js';
@@ -19,6 +19,12 @@ export const COMPILATION_SWITCH_VIEWS = ['book', 'board', 'thumbnail', 'small', 
 
 /** A display's name in the switch: 書本, 白板, or the lane with its card size (卡片盒・小). */
 export const displayLabel = (view: (typeof COMPILATION_SWITCH_VIEWS)[number], t: I18nContextValue['t']) => view === 'book' || view === 'board' ? t(`screen.${view}`) : t('screen.laneSize', { size: t(`screen.${view}`) });
+
+/**
+ * Whether the display Select of a compilation that cannot be written still shows, to choose the display for this visit only: on the
+ * 合輯 page it sets `display=` in the address and writes nothing.
+ */
+export const DisplayForVisitContext = createContext(false);
 
 export interface CompilationHeaderProps {
   row: CompilationRow;
@@ -59,6 +65,7 @@ export function CompilationHeader({ row, count, disabled, readOnly, onView, onRe
   const source = row.kind === 'dynamic' ? sourceSummary(row.source, t) : '';
   // A display with no note toolbar (a whiteboard) has no second row: the pane's controls end the title row.
   const toolbarRow = Boolean(noteActions);
+  const forVisit = useContext(DisplayForVisitContext) && Boolean(readOnly);
   return (
     <header className='screen-lane-header'>
       <div className='screen-lane-heading'>
@@ -91,7 +98,7 @@ export function CompilationHeader({ row, count, disabled, readOnly, onView, onRe
           </Tooltip>
         )}
         <div className='screen-lane-properties'>
-          {!readOnly && !hideArrangement && <Select className='screen-view-select' aria-label={`${t('screen.display')}: ${row.name}`} value={shownView(row.view)} disabled={disabled} onValueChange={value => onView?.(value as CompilationRow['view'])} options={COMPILATION_SWITCH_VIEWS.map(value => ({ value, label: displayLabel(value, t) }))} />}
+          {(!readOnly || forVisit) && !hideArrangement && <Select className='screen-view-select' aria-label={`${t('screen.display')}: ${row.name}`} value={shownView(row.view)} disabled={disabled && !forVisit} onValueChange={value => onView?.(value as CompilationRow['view'])} options={COMPILATION_SWITCH_VIEWS.map(value => ({ value, label: displayLabel(value, t) }))} />}
           {/* A lane that scrolls sideways goes with the display: after its switch. */}
           {scrollButton && (
             <>

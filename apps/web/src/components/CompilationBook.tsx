@@ -12,6 +12,7 @@ import { noteViewStyle, useNoteViewPreferences } from '../lib/editor-preferences
 import { InlineToolbarContext, useCompilationPaneActions } from '../lib/inline-toolbar.js';
 import { useSlotInView } from '../lib/near-viewport.js';
 import { BookAgentContext, useSlotShown } from '../lib/pi-agent/book-target.js';
+import { useContentsColumn } from '../lib/contents-column.js';
 import { useCompilationEditingContext, useHeldNotes, useHeldOrder } from '../lib/compilation-editing.js';
 import { compilationRowItems, studyRowItems } from '../lib/compilation-content.js';
 import { dragChapters } from '../lib/compilation-drag.js';
@@ -34,6 +35,7 @@ import { LoadingStatus } from './LoadingStatus.js';
 import { NoteListSentinel } from './NoteListSentinel.js';
 import { BookOverviewRail } from './overview-rail/BookOverviewRail.js';
 import { InsertEnd, InsertGap } from './CompilationInsert.js';
+import { ColumnContents } from './compilations/ColumnContents.js';
 
 type BookHeader = Omit<CompilationHeaderProps, 'row' | 'count' | 'scrollButton' | 'noteActions' | 'listButton'> & CompilationListActions;
 
@@ -47,11 +49,13 @@ const headings = (root: HTMLElement | null, anchor: string) => [...(root?.queryS
  * full Markdown and edit in place; assets show a preview, YouTube the player and folders their notes as
  * sub-sections. The body scrolls inside the compilation and the contents follow it.
  */
-export function CompilationBook({ row, nesting, notebooks, assets, folders = [], onOpen, study, facets, dragDisabled, focusPane, onStudyChange, onSort, onEditOrder, onArrange, onAdd, onCreateInSource, ...header }: Omit<CompilationContentProps, 'notes'> & BookHeader & { row: CompilationRow; study: StudyController; dragDisabled?: boolean; facets?: Record<string, NotebookFacets>; /** Names and orders the chapters of a dynamic compilation grouped by folder. */ folders?: FolderItem[]; /** The book fills a Focus pane, the active one when `active`: its contents open as a drawer from 目錄, never in the Notes page's list column. */ focusPane?: { active: boolean; }; }) {
+export function CompilationBook({ row, nesting, notebooks, assets, folders = [], onOpen, study, facets, dragDisabled, focusPane, onStudyChange, onSort, onEditOrder, onEditFilter, onArrange, onAdd, onCreateInSource, ...header }: Omit<CompilationContentProps, 'notes'> & BookHeader & { row: CompilationRow; study: StudyController; dragDisabled?: boolean; facets?: Record<string, NotebookFacets>; /** Names and orders the chapters of a dynamic compilation grouped by folder. */ folders?: FolderItem[]; /** The book fills a Focus pane, the active one when `active`: its contents open as a drawer from 目錄, never in the Notes page's list column. */ focusPane?: { active: boolean; }; }) {
   const { t } = useTranslation();
   // In a Focus pane the book takes the pane's whole width and opens its contents as a drawer, so its width stays when its pane becomes the
-  // active one; elsewhere (zoom, the 白板 page) its contents stand beside it until it is too narrow for them.
-  const ownContents = !focusPane;
+  // active one; on the 合輯 page its contents are the page's contents column; elsewhere (a phone) they stand beside it until it is too
+  // narrow for them.
+  const column = useContentsColumn();
+  const ownContents = !focusPane && !column;
   const laneNotes = useLaneNotes(row, { content: true });
   const ordinaryRow = { ...row, study: { ...row.study, filter: 'all' as const, dueFirst: false } };
   // While a section edits, its autosaves must not move or drop anything: the notes keep the copies they had, the items their order.
@@ -287,7 +291,7 @@ export function CompilationBook({ row, nesting, notebooks, assets, folders = [],
   const dragItems = writable && !header.disabled && !dragDisabled && !row.study?.status ? new Map(itemChapters.flatMap(({ id, anchor, kind }) => (grouped && kind === 'heading') || editingEntry === anchor || editingEntry?.startsWith(`${anchor}/`) ? [] : [[anchor, { id, chapterId: dragChapter.get(id) }] as const])) : undefined;
   const contents = { entries, dragItems, active, hasMore: laneNotes.hasMore, loadingMore: laneNotes.loadingMore, onLoadMore: laneNotes.loadMore };
   // The list's controls go with the contents: under the drawer's header, or over the contents beside the book.
-  const listActions = { onStudyChange, onSort, onEditOrder, onArrange, onAdd, onCreateInSource };
+  const listActions = { onStudyChange, onSort, onEditOrder, onEditFilter, onArrange, onAdd, onCreateInSource };
   const controls = (onAction?: () => void) => <CompilationListControls row={row} disabled={header.disabled} readOnly={header.readOnly} notebooks={notebooks} facets={facets} onAction={onAction} {...listActions} />;
   const count = contentItems(items).length;
   // The 目錄 button opens the drawer. On a desktop it leads the title row as in a Focus tab; on a phone the title row has no room for it, so
@@ -361,6 +365,20 @@ export function CompilationBook({ row, nesting, notebooks, assets, folders = [],
         </div>
         <BookOverviewRail body={body} />
       </div>
+      {/* In the 合輯 page's contents column a folder's row opens the Notes page on that folder; every other row goes to its entry. */}
+      {column && (
+        <ColumnContents
+          {...contents}
+          row={row}
+          notebooks={notebooks}
+          controls={controls()}
+          onJump={anchor => {
+            const folder = itemChapters.find(chapter => chapter.anchor === anchor && chapter.kind === 'folder');
+            if (folder) onOpen(folder.item);
+            else void jumpTo(anchor);
+          }}
+        />
+      )}
       {drawer && book && (
         <BookDrawer
           {...contents}

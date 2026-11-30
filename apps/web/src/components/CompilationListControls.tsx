@@ -1,5 +1,5 @@
 import { Tooltip } from './Tooltip.js';
-import { ChevronDown, ListOrdered, MoreHorizontal, Plus, TableOfContents } from 'lucide-react';
+import { ChevronDown, Filter, ListOrdered, MoreHorizontal, Plus, TableOfContents } from 'lucide-react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import type { CompilationRow, CompilationSort } from '@mygitnotes/core/compilation';
 import { type NotebookFacets, noteQueryStatuses } from '@mygitnotes/core/note-query';
@@ -16,6 +16,8 @@ export interface CompilationListActions {
   onSort?: (sort: CompilationSort) => void;
   /** Opens the dialog that sets a dynamic compilation's manual order. */
   onEditOrder?: () => void;
+  /** Opens the dialog that edits a dynamic compilation's filter, where the list shows that filter as chips (the 合輯 page's contents column). */
+  onEditFilter?: () => void;
   /** Opens the dialog that arranges a custom compilation's items and chapters. */
   onArrange?: () => void;
   /** Opens the picker that adds items to a custom compilation. */
@@ -43,7 +45,7 @@ const SORTS = [['updated:desc', 'sort.updatedDesc'], ['updated:asc', 'sort.updat
  * the list drawer of a compilation in a Focus tab): the status shown, a dynamic list's sort, 「＋ 加入」 and the list's ⋯, the same chips as the
  * note list's. Nothing here while the compilation cannot be written.
  */
-export function CompilationListControls({ row, disabled, readOnly, notebooks, facets, board = false, onAction, onStudyChange, onSort, onEditOrder, onArrange, onAdd, onCreateInSource }: CompilationListControlsProps) {
+export function CompilationListControls({ row, disabled, readOnly, notebooks, facets, board = false, onAction, onStudyChange, onSort, onEditOrder, onEditFilter, onArrange, onAdd, onCreateInSource }: CompilationListControlsProps) {
   const { t } = useTranslation();
   const insert = useCompilationInsert();
   const labelOf = useStatusLabel(notebooks.find(notebook => notebook.id === row.notebookId)?.statuses);
@@ -79,7 +81,7 @@ export function CompilationListControls({ row, disabled, readOnly, notebooks, fa
     </>
   );
   const add = act(row.kind === 'custom' ? onAdd : onCreateInSource);
-  const more = [...(row.kind === 'custom' && onArrange ? [{ key: 'arrange', label: t('compilation.arrange'), icon: <TableOfContents size={14} aria-hidden='true' />, run: act(onArrange)! }] : []), ...(row.kind === 'dynamic' && onEditOrder ? [{ key: 'order', label: t('compilation.editOrder'), icon: <ListOrdered size={14} aria-hidden='true' />, run: act(onEditOrder)! }] : [])];
+  const more = [...(row.kind === 'custom' && onArrange ? [{ key: 'arrange', label: t('compilation.arrange'), icon: <TableOfContents size={14} aria-hidden='true' />, run: act(onArrange)! }] : []), ...(row.kind === 'dynamic' && onEditOrder ? [{ key: 'order', label: t('compilation.editOrder'), icon: <ListOrdered size={14} aria-hidden='true' />, run: act(onEditOrder)! }] : []), ...(row.kind === 'dynamic' && onEditFilter ? [{ key: 'filter', label: t('compilation.editFilter'), icon: <Filter size={14} aria-hidden='true' />, run: act(onEditFilter)! }] : [])];
   return (
     <div className='compilation-list-controls' role='group' aria-label={`${t('compilation.listControls')}: ${row.name}`}>
       {!board && (

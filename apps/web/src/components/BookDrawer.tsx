@@ -3,6 +3,7 @@ import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref, use
 import { createPortal } from 'react-dom';
 import { useDndContext } from '@dnd-kit/core';
 import { List, X } from 'lucide-react';
+import { useContentsColumn } from '../lib/contents-column.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { BookContents, type BookContentsProps } from './BookContents.js';
 import { Button } from './Button.js';
@@ -27,13 +28,20 @@ export interface BookDrawerProps extends Omit<BookContentsProps, 'onJump'> {
   controls?: ReactNode;
 }
 
-/** The button that opens a compilation's list where the list column does not show it: 目錄 for a book, 清單 for a lane or a board. */
+/**
+ * The button that opens a compilation's list where the list column does not show it: 目錄 for a book, 清單 for a lane or a board. On the
+ * 合輯 page the list is in its contents column: none while the column stands beside the display, and below desktop width the button
+ * opens the column's drawer instead of the display's own.
+ */
 export function ListButton({ kind, expanded, popup = true, compact = false, className = '', buttonRef, onClick }: { kind: ListKind; expanded: boolean; /** False where the button puts the list back in the list column rather than opening a drawer. */ popup?: boolean; /** An icon button, as the title row's buttons are; a phone's book bar keeps the word. */ compact?: boolean; className?: string; buttonRef?: Ref<HTMLButtonElement>; onClick: () => void; }) {
   const { t } = useTranslation();
+  const column = useContentsColumn();
+  if (column && !column.drawer) return null;
+  const open = column ? column.show : onClick;
   const label = t(kind === 'contents' ? 'book.showContents' : 'compilation.showList');
   return (
     <Tooltip label={label}>
-      <Button ref={buttonRef} type='button' size={compact ? 'icon' : 'default'} className={`compilation-list-button ${className}`} aria-label={label} aria-haspopup={popup ? 'dialog' : undefined} aria-expanded={expanded} onClick={onClick}>
+      <Button ref={buttonRef} type='button' size={compact ? 'icon' : 'default'} className={`compilation-list-button ${className}`} aria-label={label} aria-haspopup={popup ? 'dialog' : undefined} aria-expanded={column ? column.open : expanded} onClick={open}>
         <List size={compact ? 16 : 14} aria-hidden='true' />
         {!compact && <span>{t(kind === 'contents' ? 'book.contents' : 'compilation.list')}</span>}
       </Button>

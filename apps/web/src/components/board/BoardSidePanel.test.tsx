@@ -53,7 +53,7 @@ const card = (key: string) =>
     expect(found?.querySelector('.board-card-excerpt')?.textContent).toBe(content);
     return found!;
   }, SLOW);
-const panel = () => screen.queryByRole('complementary', { name: 'Note beside the whiteboard' });
+const panel = () => screen.queryByRole('complementary', { name: 'Note panel' });
 const findPanel = () =>
   waitFor(() => {
     expect(panel()).not.toBeNull();

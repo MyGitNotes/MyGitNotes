@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { renderHook } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { registerNotePanelLinks } from '../lib/note-panel-links.js';
 import { useFocusNoteNavigation } from './useFocusNoteNavigation.js';
 
 const note = (notebookId: string) => ({ notebookId, path: 'notes/a.md', title: 'A' }) as never;
@@ -51,4 +52,18 @@ it('opens a link to a compilation, followed in a pane, where compilations open (
   await shown.openLink(compilation, undefined, link);
   expect(shown.openNote).not.toHaveBeenCalled();
   expect(shown.handleOpenNote).toHaveBeenCalledWith(compilation, undefined);
+});
+
+// Spec slice 19: on the 合輯 page a link followed in a book section or in the note panel opens in the note panel.
+it('opens a link followed inside the 合輯 page’s display in its note panel, not in zoom', async () => {
+  const shown = setup('current', 'opened');
+  const display = document.body.appendChild(document.createElement('div'));
+  onTestFinished(() => display.remove());
+  const open = vi.fn(() => true);
+  onTestFinished(registerNotePanelLinks(display, open));
+  const link = display.appendChild(document.createElement('a'));
+  await shown.openLink(note('life'), undefined, link);
+  expect(open).toHaveBeenCalledWith(note('life'));
+  expect(shown.handleOpenNote).not.toHaveBeenCalled();
+  expect(shown.openNote).not.toHaveBeenCalled();
 });

@@ -19,6 +19,8 @@ import { readLaneMembers } from '../lib/compilation-queries.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { compilationsRoute, compilationStudyRoute } from '../lib/routes.js';
 import type { FolderItem, NotebookConfig } from '../lib/types.js';
+import { useContentsColumn } from '../lib/contents-column.js';
+import { registerNotePanelLinks } from '../lib/note-panel-links.js';
 import { useNoteFacets, useNoteQueryScope } from '../lib/use-note-queries.js';
 import { useCompilation } from '../lib/use-compilation.js';
 import { useStudyWorkspace } from '../lib/use-study-workspace.js';
@@ -28,7 +30,7 @@ import type { CompilationContentProps } from './CompilationCard.js';
 import { CompilationActionsMenu } from './CompilationActionsMenu.js';
 import { CompilationAddItem, CompilationEditRow } from './CompilationDialogs.js';
 import { CompilationLane, createLaneNoteContext } from './CompilationLane.js';
-import { shownView } from './CompilationHeader.js';
+import { DisplayForVisitContext, shownView } from './CompilationHeader.js';
 import { CompilationOrderDialog } from './CompilationOrderDialog.js';
 import { CompilationBook } from './CompilationBook.js';
 import type { NestingLevel } from '../lib/nested-compilation.js';
@@ -37,6 +39,7 @@ import type { BoardPanelActions } from './board/useBoardPanel.js';
 import type { BoardCardNote } from './board/useBoardAdding.js';
 import { useBoardHost } from './board/useBoardHost.js';
 import { LoadingStatus } from './LoadingStatus.js';
+import { LaneContents } from './compilations/LaneContents.js';
 import { useCompilationAssets, useCompilationItemOpen } from './useCompilationItemOpen.js';
 import { compilationNotebookIds } from '../lib/compilation-rows.js';
 import { WorkspaceDialog } from './WorkspaceDialog.js';
@@ -48,7 +51,7 @@ export interface CompilationViewProps {
   path: string;
   notebooks: NotebookConfig[];
   folders: FolderItem[];
-  /** `pane` fills a Focus pane; `page` is the 合輯 page's open compilation, drawn as a board when its address asks for one (`display=board`). */
+  /** `pane` fills a Focus pane; `page` is the 合輯 page's open compilation, drawn in the display its address asks for this visit (`display=`), else its default one. */
   frame: 'pane' | 'page';
   /** Opens a pinned note where the host opens notes; with `anchor`, a heading-anchored item opens the whole note in zoom at that heading. */
   onOpenNote: (note: NoteListItem, anchor?: string) => void;
@@ -56,7 +59,7 @@ export interface CompilationViewProps {
   onOpenFolder?: (item: Extract<CompilationItem, { kind: 'folder'; }>) => boolean;
   /** Closes the view once the file is deleted: the 合輯 page goes back to its list. */
   onClose?: () => void;
-  /** Opens a board's note cards in its side panel (`&note=` in the address), wider than a phone; without it they open through `onOpenNote`. */
+  /** Opens note cards and followed links in the note panel (`&note=` in the address), wider than a phone; without it they open through `onOpenNote`. */
   sidePanel?: BoardPanelActions;
   /** What ends the header's actions: a lone Focus pane's menu and close button, or the 合輯 page's ✕ back to its list. */
   trailing?: ReactNode;
@@ -66,7 +69,10 @@ export interface CompilationViewProps {
   level: NestingLevel;
 }
 
-/** One open compilation: its header, then the lane, book or whiteboard arrangement. Edits write the file through the note actions. */
+/**
+ * One open compilation: its header, then the lane, book or whiteboard arrangement. Edits write the file through the note actions. On the
+ * 合輯 page its list goes to the page's contents column and its notes open in the note panel beside it.
+ */
 export function CompilationView({ notebookId, path, notebooks, folders, frame, onOpenNote, onOpenFolder, onClose, sidePanel, trailing, active = false, level }: CompilationViewProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -97,9 +103,11 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
   // On a phone a board is for looking: nothing there changes the compilation file, the outline or the compilation's place.
   const phone = usePhone();
   const host = useBoardHost({ frame, row, notebooks, sidePanel });
-  // The 合輯 page draws a compilation as a board, whatever its arrangement, when its address asks for one (the former 白板 page's addresses do).
-  const boardVisit = host.display === 'board';
-  const writable = compilation.writable && !(phone && row !== undefined && (boardVisit || shownView(row.view) === 'board'));
+  const column = useContentsColumn();
+  // The 合輯 page draws a compilation in the display its address asks for this visit (the former 白板 page's addresses ask for the board),
+  // whatever its default one.
+  const drawnView = row && (host.display ?? shownView(row.view));
+  const writable = compilation.writable && !(phone && drawnView === 'board');
   const disabled = !writable || compilation.loading;
   // A folder source includes assets, so an incomplete asset read must not become a saved manual order.
   const dragDisabled = row?.kind === 'dynamic' && row.source.kind === 'folder' && (assetsLoading || assetError);
@@ -113,6 +121,16 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
   // Focus that leaves the compilation (not for one of its menus, nor for the agent panel, which names that section and its caret) lets the
   // section it was in go: the order is no longer held for it, and the toolbar serves the section in view.
   const root = useRef<HTMLDivElement>(null);
+  // Links followed in the display or in its note panel open in the note panel, replacing its note.
+  const openLink = useRef(host.openLink);
+  useLayoutEffect(() => {
+    openLink.current = host.openLink;
+  });
+  const { links } = host;
+  useEffect(() => {
+    if (!links || !root.current) return;
+    return registerNotePanelLinks(root.current, note => openLink.current(note));
+  }, [links]);
   const { leave } = slots;
   const paneActions = useCompilationPaneActions();
   useEffect(() => {
@@ -272,20 +290,25 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
   };
 
   const view = (current: CompilationRow) => {
+    // A display asked for this visit draws the compilation in it; edits keep the default display the file stores.
+    const shown = host.display ?? shownView(current.view);
+    const drawn = shown === shownView(current.view) ? current : { ...current, view: shown };
     const common = {
-      row: current,
+      row: drawn,
       nesting: level,
       notebooks,
       assets,
       folders,
-      onOpen: open,
+      // A note card opens in the note panel where there is one.
+      onOpen: host.openCard(open),
       disabled,
       dragDisabled,
       readOnly: !writable,
       study,
       facets: facets.facets,
       // Choosing a display writes it as the default; on the 合輯 page the display the address asked for this visit then gives way to it.
-      onView: (next: CompilationRow['view']) => void rearrange(current, { ...current, view: next }).then(changed => changed && host.keepDisplay()),
+      // A compilation that cannot be written shows the one chosen for this visit.
+      onView: (next: CompilationRow['view']) => writable ? void rearrange(current, { ...current, view: next }).then(changed => changed && host.keepDisplay()) : host.visit(next),
       onStudyChange: (value: NonNullable<CompilationRow['study']>) => change({ ...current, study: value }),
       onAdd: () => {
         setAdding(null);
@@ -296,29 +319,27 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
       trailing,
       onSort: (sort: NonNullable<Extract<CompilationRow, { kind: 'dynamic'; }>['sort']>) => current.kind === 'dynamic' && change({ ...current, sort }),
       onEditOrder: current.kind === 'dynamic' && writable ? () => setDialog('order') : undefined,
+      onEditFilter: current.kind === 'dynamic' && writable ? () => setDialog('edit') : undefined,
       onArrange: current.kind === 'custom' && writable ? () => setDialog('arrange') : undefined,
       onRename: rename(current),
       onCreateNote: actions.createNote,
     };
-    // A board visit draws the compilation as a board, a book holding board data too. A `focus` arrangement reads as a book until the Notes
-    // page shows a compilation's own Focus.
-    if (shownView(current.view) === 'book' && !boardVisit) return <CompilationBook {...common} focusPane={frame === 'pane' ? { active } : undefined} />;
-    if (boardVisit || shownView(current.view) === 'board') {
+    // A `focus` arrangement reads as a book until the Notes page shows a compilation's own Focus.
+    if (shown === 'book') return host.withPanel(<CompilationBook {...common} focusPane={frame === 'pane' ? { active } : undefined} />, current);
+    if (shown === 'board') {
       // A board draws its items where the file places them; its status filter does not apply, and on a phone it is for looking.
       const createInSource = () => {
         const context = createLaneNoteContext(current, notebooks);
         if (context) actions.createNote?.(context);
       };
-      // A board visit draws a book or lane as its board, and its edits keep the stored arrangement.
-      const drawn = boardVisit && shownView(current.view) !== 'board' ? { ...current, view: 'board' as const } : current;
       // The 卡片 tool: a blank note at the notebook root, or in a dynamic board's folder or with its tag.
       const context = current.kind === 'custom' ? { notebookId: current.notebookId, folder: '' } : createLaneNoteContext(current, notebooks);
       const cardNote: BoardCardNote | undefined = actions.createBoardNote && context ? { create: () => actions.createBoardNote!({ ...context, notebookId: context.notebookId ?? current.notebookId }), live: actions.newNotesLive?.(context.notebookId ?? current.notebookId) ?? false, open: host.openCreated((note: NoteListItem) => onOpenNote(note)), hold: compilation.hold } : undefined;
       const edit = drawn === current ? change : (next: CompilationRow) => change({ ...next, view: current.view });
-      const board = <CompilationBoard row={drawn} nesting={level} notebooks={notebooks} assets={assets} assetsLoading={assetsLoading} folders={folders} onOpen={host.openCard(open)} disabled={disabled} readOnly={common.readOnly} facets={common.facets} menu={common.menu} trailing={common.trailing} onView={common.onView} onAdd={common.onAdd} onEditOrder={common.onEditOrder} onArrange={common.onArrange} onRename={common.onRename} onCreateInSource={createInSource} onChange={writable ? edit : undefined} reveal={host.reveal} drawer={host.page ? host.panelNote ? { panel: host.panelNote } : {} : undefined} cardNote={cardNote} />;
+      const board = <CompilationBoard row={drawn} nesting={level} notebooks={notebooks} assets={assets} assetsLoading={assetsLoading} folders={folders} onOpen={host.openCard(open)} disabled={disabled} readOnly={common.readOnly} facets={common.facets} menu={common.menu} trailing={common.trailing} onView={common.onView} onAdd={common.onAdd} onEditOrder={common.onEditOrder} onEditFilter={common.onEditFilter} onArrange={common.onArrange} onRename={common.onRename} onCreateInSource={createInSource} onChange={writable ? edit : undefined} reveal={host.reveal} drawer={host.page ? host.panelNote ? { panel: host.panelNote } : {} : undefined} cardNote={cardNote} />;
       return host.withPanel(board, current);
     }
-    return (
+    const lane = (
       <CompilationLane
         {...common}
         onRemove={id => {
@@ -329,11 +350,12 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
         }}
       />
     );
+    return <>{host.withPanel(lane, current)} {column && <LaneContents {...common} display={() => root.current} onCreateNote={actions.createNote} />}</>;
   };
 
   return (
     <CompilationEditingProvider value={slots}>
-      <div ref={root} className='compilation-view' data-frame={frame} data-arrangement={row && (boardVisit ? 'board' : shownView(row.view))}>
+      <div ref={root} className='compilation-view' data-frame={frame} data-arrangement={drawnView}>
         <div className='compilation-body'>
           {compilation.error && <p role='alert' className='screen-error'>{compilation.error}</p>}
           {assetError && <p role='alert' className='screen-error'>{t('screen.assetsError')}</p>}
@@ -362,7 +384,9 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
               >
                 <CompilationMoveContext.Provider value={moveByKey}>
                   {/* eslint-disable-next-line react/refs -- The insert controls read the latest row from a ref only when a menu choice runs, never while rendering. */}
-                  <CompilationInsertContext.Provider value={insert?.choices.length ? insert : undefined}>{view(row)}</CompilationInsertContext.Provider>
+                  <CompilationInsertContext.Provider value={insert?.choices.length ? insert : undefined}>
+                    <DisplayForVisitContext.Provider value={frame === 'page'}>{view(row)}</DisplayForVisitContext.Provider>
+                  </CompilationInsertContext.Provider>
                 </CompilationMoveContext.Provider>
                 <DragOverlay dropAnimation={null} style={{ pointerEvents: 'none' }}>
                   {dragging !== undefined && (

@@ -1,0 +1,327 @@
+// @vitest-environment jsdom
+import { createElement, type ReactNode, useLayoutEffect } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { type Location, MemoryRouter, type NavigationType, useLocation, useNavigationType } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import '@testing-library/jest-dom/vitest';
+import { type CompilationRow, parseCompilation } from '@mygitnotes/core/compilation';
+import type { NoteListItem, NoteRef } from '@mygitnotes/core/note-query';
+import { CompilationActionsProvider } from '../../lib/compilation-actions.js';
+import { compilationText } from '../../lib/compilation-rows.js';
+import { openInNotePanel } from '../../lib/note-panel-links.js';
+import { PanelProvider } from '../../lib/panel-context.js';
+import { compilationsQuery, compilationsRoute, notebookRoute } from '../../lib/routes.js';
+import { setNoteQueryScope } from '../../lib/use-note-queries.js';
+import { chooseDisplay, openMenu } from '../compilation-test-helpers.js';
+import { CompilationsPage } from './CompilationsPage.js';
+
+/** No section is near the view, so the book shows its notes' text and mounts no editor. */
+vi.mock('../../lib/near-viewport.js', async importOriginal => ({ ...await importOriginal<typeof import('../../lib/near-viewport.js')>(), useNearViewport: () => false }));
+const hosted = vi.fn<(props: { notebookId: string; path: string; }) => void>();
+vi.mock('../NoteEditorHost.js', () => ({
+  HostedNoteEditor: (props: { notebookId: string; path: string; }) => {
+    hosted(props);
+    return createElement('textarea', { 'aria-label': `Editor ${props.path}`, 'defaultValue': 'body' });
+  },
+}));
+const editing = { flushEditors: vi.fn(async () => true), refreshNotes: async () => {}, editorProps: () => ({ readOnly: false }), addToFocus: () => undefined };
+vi.mock('../../lib/note-editing.js', async importOriginal => ({ ...await importOriginal<typeof import('../../lib/note-editing.js')>(), useEditorRegistry: () => () => () => {}, useNoteEditing: () => editing }));
+
+const notebookId = 'nb1';
+const root = 'notes/nb1';
+const notebooks = [{ id: notebookId, title: 'NB1', root }];
+const READING = `${root}/reading.compilation.yml`;
+const OTHER = `${root}/other.compilation.yml`;
+const INNER = `${root}/inner.compilation.yml`;
+const note = (filename: string, title: string, tags: string[] = []): NoteListItem => ({ id: filename, path: `${root}/${filename}.md`, notebookId, title, content: `Body: ${title}`, metadata: {}, tags });
+const noteA = note('alpha/a', 'Note A', ['t']);
+const noteB = note('alpha/b', 'Note B', ['t']);
+const noteC = note('beta/c', 'Note C');
+const item = (id: string, ref: NoteRef) => ({ ...ref, kind: 'note' as const, id });
+const book: CompilationRow = { id: 'reading', path: READING, notebookId, name: 'Reading', kind: 'custom', view: 'book', items: [{ id: 'heading', kind: 'heading', title: 'Chapter' }, item('a', noteA), item('b', noteB)] };
+const other: CompilationRow = { id: 'other', path: OTHER, notebookId, name: 'Other', kind: 'custom', view: 'book', items: [item('c', noteC)] };
+const tagged: CompilationRow = { id: 'reading', path: READING, notebookId, name: 'Reading', kind: 'dynamic', view: 'small', source: { kind: 'tag', tag: 't', notebookId }, sort: { field: 'title', order: 'asc' } };
+const sidePanel = { focusNotebook: notebookId, openInFocus: vi.fn(), fullscreen: vi.fn() };
+const onOpenNote = vi.fn();
+const save = vi.fn<(ref: NoteRef, text: string) => Promise<void>>();
+
+const at: { location?: Location; type?: NavigationType; } = {};
+function Probe() {
+  const location = useLocation(), type = useNavigationType();
+  useLayoutEffect(() => {
+    at.location = location;
+    at.type = type;
+  }, [location, type]);
+  return null;
+}
+const address = () => at.location!.pathname + at.location!.search;
+const query = () => compilationsQuery(at.location!.search);
+
+/**
+ * Opens the 合輯 page at `url`, its compilation files and notes answered by a stubbed fetch: `files` are the notebook's compilations (the
+ * listing and their reads), `notes` every note a lookup or a member query finds.
+ */
+function openPage(url: string, { files = [book, other], notes = [noteA, noteB, noteC], readOnly = false }: { files?: CompilationRow[]; notes?: NoteListItem[]; readOnly?: boolean; } = {}) {
+  const stored = files.map(row => ({ id: row.path, path: row.path, notebookId, title: row.name, kind: 'compilation', content: compilationText(row), metadata: {}, tags: [] }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string, init?: RequestInit) => {
+      const url = new URL(input, 'http://localhost');
+      if (url.pathname === '/api/notes/lookup') {
+        const refs = JSON.parse(String(init?.body)).notes as NoteRef[];
+        return Response.json({ notes: [...stored, ...notes].filter(result => refs.some(ref => ref.path === result.path)) });
+      }
+      if (url.pathname === '/api/notes/query') {
+        if (url.searchParams.get('kind') === 'compilation') return Response.json({ notes: stored, total: stored.length, nextCursor: null });
+        const members = notes.filter(entry => entry.tags.includes('t'));
+        return Response.json(url.searchParams.get('select') === 'paths' ? { notes: members.map(({ notebookId, path }) => ({ notebookId, path })) } : { notes: members, total: members.length, nextCursor: null });
+      }
+      if (url.pathname === '/api/notes/graph') return Response.json({ nodes: [], links: [], revisions: {} });
+      return Response.json(url.pathname === '/api/assets' ? { assets: [] } : {});
+    }),
+  );
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+  const actions = { save, canWrite: () => !readOnly, remove: vi.fn(), create: vi.fn(), repository: () => undefined };
+  const wrapper = ({ children }: { children: ReactNode; }) => (
+    <MemoryRouter initialEntries={[url]}>
+      <Probe />
+      <QueryClientProvider client={client}>
+        <PanelProvider>
+          <CompilationActionsProvider value={actions}>{children}</CompilationActionsProvider>
+        </PanelProvider>
+      </QueryClientProvider>
+    </MemoryRouter>
+  );
+  return render(createElement(CompilationsPage, { notebookId, notebooks, folders: [], writable: !readOnly, sidePanel, onOpenNote, onCreate: vi.fn() }), { wrapper });
+}
+
+/** The contents column of the open compilation. */
+const column = () => screen.findByRole('complementary', { name: 'Contents of the compilation' });
+/** A row of the contents column, once the compilation's notes have loaded. */
+const row = async (title: string) => within(await column()).findByRole('button', { name: title });
+const written = () => parseCompilation(save.mock.calls.at(-1)![1], [root]);
+/** The media queries that match: a tablet is at most 1160px wide. */
+function viewport(width: number) {
+  vi.stubGlobal('matchMedia', (media: string) => {
+    const max = /max-width:\s*(\d+)px/.exec(media);
+    return { matches: max ? width <= Number(max[1]) : false, media, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} };
+  });
+}
+
+beforeEach(() => {
+  save.mockReset().mockResolvedValue();
+  hosted.mockReset();
+  onOpenNote.mockReset();
+  sidePanel.openInFocus.mockReset();
+  editing.flushEditors.mockClear();
+  localStorage.clear();
+  HTMLDialogElement.prototype.showModal ??= function(this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close ??= function(this: HTMLDialogElement) {
+    this.removeAttribute('open');
+  };
+  setNoteQueryScope({ sourceId: 'test', revisions: {}, repositories: {}, drafts: {} });
+  for (const name of ['ResizeObserver', 'IntersectionObserver']) {
+    vi.stubGlobal(
+      name,
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  }
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('the contents column', () => {
+  it("lists a custom compilation's chapters and items, under ← 合輯 and its title, and the book draws no contents of its own", async () => {
+    openPage(compilationsRoute(notebookId, READING));
+    const contents = await column();
+    expect(await within(contents).findByRole('button', { name: 'Note B' })).toBeInTheDocument();
+    expect(within(contents).getByRole('button', { name: 'Chapter' })).toBeInTheDocument();
+    expect(within(contents).getByRole('button', { name: 'Note A' })).toBeInTheDocument();
+    expect(await within(contents).findByRole('button', { name: 'Switch compilation: Reading' })).toBeInTheDocument();
+    expect(document.querySelector('.compilation-book-aside')).toBeNull();
+    fireEvent.click(within(contents).getByRole('button', { name: 'Compilations' }));
+    await waitFor(() => expect(address()).toBe(compilationsRoute(notebookId)));
+    expect(at.type).toBe('PUSH');
+  });
+
+  it("lists a dynamic compilation's members with its filter as chips that cannot be removed, and its list ⋯ edits the filter", async () => {
+    openPage(compilationsRoute(notebookId, READING), { files: [tagged] });
+    expect(await row('Note A')).toBeInTheDocument();
+    expect(await row('Note B')).toBeInTheDocument();
+    const chips = within(await column()).getByRole('group', { name: 'Filter of this compilation' });
+    expect(chips).toHaveTextContent('#t');
+    expect(within(chips).queryAllByRole('button')).toHaveLength(0);
+    openMenu(within(await column()).getByRole('button', { name: 'List options: Reading' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit filter' }));
+    expect(await screen.findByRole('dialog', { name: 'Edit compilation' })).toBeInTheDocument();
+  });
+
+  it('narrows its rows by a search for this visit, and folds to a dot per book section', async () => {
+    openPage(compilationsRoute(notebookId, READING));
+    await row('Note B');
+    fireEvent.change(within(await column()).getByRole('searchbox', { name: 'Search contents' }), { target: { value: 'b' } });
+    expect(within(await column()).queryByRole('button', { name: 'Note A' })).toBeNull();
+    expect(within(await column()).getByRole('button', { name: 'Note B' })).toBeInTheDocument();
+    fireEvent.click(within(await column()).getByRole('button', { name: 'Fold the contents column' }));
+    const dots = await screen.findByRole('list', { name: 'Sections of the book' });
+    expect(within(dots).getAllByRole('button').map(dot => dot.getAttribute('aria-label'))).toEqual(['Chapter', 'Note A', 'Note B']);
+    fireEvent.click(screen.getByRole('button', { name: 'Show the contents column' }));
+    // The search holds for the visit, folded or not.
+    expect(await row('Note B')).toBeInTheDocument();
+    expect(within(await column()).getByRole('searchbox', { name: 'Search contents' })).toHaveValue('b');
+    expect(within(await column()).queryByRole('button', { name: 'Note A' })).toBeNull();
+  });
+
+  it("switches to another compilation of the notebook from its title's menu, in a new history entry", async () => {
+    openPage(compilationsRoute(notebookId, READING));
+    openMenu(await within(await column()).findByRole('button', { name: 'Switch compilation: Reading' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Other/ }));
+    await waitFor(() => expect(query().compilation).toBe(OTHER));
+    expect(at.type).toBe('PUSH');
+  });
+});
+
+describe('a row of the contents column goes to its item in the display', () => {
+  it('scrolls the book to its book section', async () => {
+    const scrollTo = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scrollTo });
+    onTestFinished(() => void delete (HTMLElement.prototype as Partial<HTMLElement>).scrollTo);
+    openPage(compilationsRoute(notebookId, READING));
+    await screen.findByText('Body: Note B');
+    fireEvent.click(await row('Note B'));
+    await waitFor(() => expect(scrollTo).toHaveBeenCalled());
+    expect(scrollTo.mock.contexts.at(-1)).toHaveClass('compilation-book');
+  });
+
+  it('centres and selects the card on a board', async () => {
+    openPage(compilationsRoute(notebookId, READING), { files: [{ ...book, view: 'board' }] });
+    await waitFor(() => expect(document.querySelector('[data-board-card="b"]')).not.toBeNull());
+    fireEvent.click(await row('Note B'));
+    await waitFor(() => expect(document.querySelector('[data-board-card="b"]')).toHaveAttribute('data-selected', 'true'));
+  });
+
+  it('scrolls the lane to its card', async () => {
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView });
+    onTestFinished(() => void delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView);
+    openPage(compilationsRoute(notebookId, READING), { files: [{ ...book, view: 'small' }] });
+    await screen.findByText('Body: Note B');
+    fireEvent.click(await row('Note B'));
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+    expect(scrollIntoView.mock.contexts.at(-1)).toHaveAttribute('data-screen-item', 'b');
+  });
+
+  it('opens the Notes page on a folder item, in a new history entry', async () => {
+    const folder: CompilationRow = { ...book, items: [{ id: 'folder', kind: 'folder', notebookId, path: `${root}/alpha` }] };
+    openPage(compilationsRoute(notebookId, READING), { files: [folder] });
+    fireEvent.click(await row('alpha'));
+    await waitFor(() => expect(address()).toBe(notebookRoute(notebookId, 'alpha')));
+    expect(at.type).toBe('PUSH');
+  });
+});
+
+describe('the display area', () => {
+  it('writes the default display of a writable compilation from the Select, the address unchanged', async () => {
+    openPage(compilationsRoute(notebookId, READING));
+    await screen.findByText('Body: Note A');
+    await chooseDisplay('Reading', 'Whiteboard');
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(written().arrangement).toBe('board');
+    expect(query().display).toBeNull();
+  });
+
+  it('shows a read-only compilation in the display the Select chose for this visit (display=), writing nothing', async () => {
+    openPage(compilationsRoute(notebookId, READING), { readOnly: true });
+    await screen.findByText('Body: Note A');
+    await chooseDisplay('Reading', 'Cards · Small');
+    await waitFor(() => expect(query().display).toBe('small'));
+    expect(at.type).toBe('REPLACE');
+    await waitFor(() => expect(document.querySelector('.compilation-view')).toHaveAttribute('data-arrangement', 'small'));
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('draws the display the address asks for, any of them, without writing it', async () => {
+    openPage(compilationsRoute(notebookId, READING, { display: 'medium' }));
+    await waitFor(() => expect(document.querySelector('.compilation-view')).toHaveAttribute('data-arrangement', 'medium'));
+    expect(screen.getByRole('combobox', { name: 'Display: Reading' })).toHaveTextContent('Cards · Medium');
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('expands a compilation item of the open compilation (level 0) as a chapter of its items', async () => {
+    const inner: CompilationRow = { id: 'inner', path: INNER, notebookId, name: 'Inner', kind: 'custom', view: 'book', items: [item('c', noteC)] };
+    const outer: CompilationRow = { ...book, items: [{ id: 'nested', kind: 'note', notebookId, path: INNER }, item('a', noteA)] };
+    openPage(compilationsRoute(notebookId, READING), { files: [outer, inner] });
+    expect(await screen.findByText('Body: Note C')).toBeInTheDocument();
+    expect(await row('Inner')).toBeInTheDocument();
+  });
+});
+
+describe('the note panel', () => {
+  it('opens a board card in the note panel (note=), whose 開進 Focus hands the note to the Notes page', async () => {
+    openPage(compilationsRoute(notebookId, READING), { files: [{ ...book, view: 'board' }] });
+    await waitFor(() => expect(document.querySelector('[data-board-card="a"] .board-card-excerpt')).toHaveTextContent('Body: Note A'));
+    fireEvent.click(document.querySelector<HTMLElement>('[data-board-card="a"]')!);
+    const panel = await screen.findByRole('complementary', { name: 'Note panel' });
+    expect(query().note).toBe(noteA.path);
+    expect(at.type).toBe('PUSH');
+    expect(within(panel).getByRole('textbox', { name: `Editor ${noteA.path}` })).toBeInTheDocument();
+    const focus = within(panel).getByRole('button', { name: 'Open in Focus' });
+    await waitFor(() => expect(focus).toBeEnabled());
+    fireEvent.click(focus);
+    expect(sidePanel.openInFocus).toHaveBeenCalledWith(expect.objectContaining({ path: noteA.path }));
+  });
+
+  it('opens a lane card in the note panel too', async () => {
+    openPage(compilationsRoute(notebookId, READING), { files: [{ ...book, view: 'small' }] });
+    const title = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('[data-screen-item="b"] .screen-card-title');
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    fireEvent.click(title);
+    await screen.findByRole('complementary', { name: 'Note panel' });
+    expect(query().note).toBe(noteB.path);
+    expect(onOpenNote).not.toHaveBeenCalled();
+  });
+
+  it('opens a link followed in a book section in the note panel, and a link in the panel replaces its note', async () => {
+    openPage(compilationsRoute(notebookId, READING));
+    await screen.findByText('Body: Note A');
+    const section = document.querySelector<HTMLElement>('.compilation-book')!;
+    let taken = false;
+    act(() => void (taken = openInNotePanel(section, noteC)));
+    expect(taken).toBe(true);
+    const panel = await screen.findByRole('complementary', { name: 'Note panel' });
+    expect(query().note).toBe(noteC.path);
+    act(() => void openInNotePanel(within(panel).getByRole('textbox'), noteB));
+    await waitFor(() => expect(query().note).toBe(noteB.path));
+    // Outside the 合輯 page's display a link is left to the page that followed it.
+    expect(openInNotePanel(document.body, noteA)).toBe(false);
+  });
+});
+
+describe('a tablet', () => {
+  it("keeps the contents column folded, opened as a drawer from the header's 目錄 button; a row closes it", async () => {
+    viewport(1024);
+    const scrollTo = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scrollTo });
+    onTestFinished(() => void delete (HTMLElement.prototype as Partial<HTMLElement>).scrollTo);
+    openPage(compilationsRoute(notebookId, READING));
+    await screen.findByText('Body: Note B');
+    expect(screen.queryByRole('complementary', { name: 'Contents of the compilation' })).toBeNull();
+    fireEvent.click(within(document.querySelector<HTMLElement>('.screen-lane-heading')!).getByRole('button', { name: 'Show contents' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Contents of the compilation' });
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Note B' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Contents of the compilation' })).toBeNull());
+    await waitFor(() => expect(scrollTo).toHaveBeenCalled());
+  });
+});

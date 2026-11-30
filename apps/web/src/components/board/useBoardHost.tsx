@@ -1,8 +1,9 @@
 import { type ReactNode, useMemo } from 'react';
-import { type NoteRef, noteRefKey } from '@mygitnotes/core/note-query';
+import { type NoteListItem, type NoteRef, noteRefKey } from '@mygitnotes/core/note-query';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { type CompilationRow, isCompilationItem } from '@mygitnotes/core/compilation';
-import { compilationsQuery } from '../../lib/routes.js';
+import { type CompilationRow, isCompilationItem, nestedDisplay } from '@mygitnotes/core/compilation';
+import { boardPanelNote } from '../../lib/board/panel.js';
+import { type CompilationDisplay, compilationsQuery } from '../../lib/routes.js';
 import type { NotebookConfig } from '../../lib/types.js';
 import { usePhone } from '../../lib/use-phone.js';
 import type { CompilationContentProps } from '../CompilationCard.js';
@@ -19,9 +20,9 @@ interface Params {
 }
 
 /**
- * What a compilation view adds around its board: the side panel a note card opens in, the card an address names to
- * centre and select (`&card=`, on the 合輯 page), and the display the 合輯 page's address asks for this visit
- * (`&display=`), which `keepDisplay` drops once the person picks one.
+ * What a compilation view adds around its display on the 合輯 page: the note panel a card or a followed link opens a
+ * note in (`&note=`), the card an address names to centre and select (`&card=`), and the display the address asks for
+ * this visit (`&display=`), which `keepDisplay` drops once the person writes one and `visit` sets for one that cannot be written.
  */
 export function useBoardHost({ frame, row, notebooks, sidePanel }: Params) {
   const location = useLocation();
@@ -43,22 +44,37 @@ export function useBoardHost({ frame, row, notebooks, sidePanel }: Params) {
     next.delete('display');
     navigate({ pathname: location.pathname, search: `?${next}`, hash: location.hash }, { replace: true, state: location.state });
   };
+  /** Shows the compilation in `view` for this visit (a read-only one's Select), replacing the entry; its own default display drops the parameter. */
+  const visit = (view: CompilationRow['view']) => {
+    const next = new URLSearchParams(location.search);
+    const chosen = nestedDisplay(view) as CompilationDisplay;
+    if (row && chosen === nestedDisplay(row.view)) next.delete('display');
+    else next.set('display', chosen);
+    navigate({ pathname: location.pathname, search: `?${next}`, hash: location.hash }, { replace: true, state: location.state });
+  };
   /**
    * A note card opens in the side panel where there is one; a folder, asset or video, or a missing note, opens as in a
    * lane, once the panel's note is saved, since a folder or a note in zoom leaves the board.
    */
   const openCard = (open: CompilationContentProps['onOpen']): CompilationContentProps['onOpen'] => (item, note) => {
-    // A compilation card opens the compilation where the host opens it, never as a note in the side panel.
-    if (item.kind === 'note' && note && enabled && !isCompilationItem(item)) return void panel.open(note);
+    // A compilation card opens the compilation where the host opens it, never as a note in the side panel; a heading-anchored item opens
+    // the whole note in zoom at its heading.
+    if (item.kind === 'note' && note && enabled && !isCompilationItem(item) && !item.anchor) return void panel.open(note);
     if (!panel.note) return open(item, note);
     void panel.saved().then(saved => saved && open(item, note));
   };
   /** A note the 卡片 tool created opens in the side panel with its title selected, or, without a panel, through `open`. */
   const openCreated = <T extends NoteRef>(open: (note: T) => void) => (note: T) => enabled ? void panel.open(note, { title: true }) : open(note);
-  // The board keeps its place whether the panel is open, so opening a card keeps its selection, undo and camera.
-  const withPanel = (board: ReactNode, current: CompilationRow) => {
-    if (!sidePanel) return board;
-    return <div className='board-with-panel'>{board} {panel.note && <BoardSidePanel key={panel.note.notebookId} note={panel.note} row={current} notebooks={notebooks} actions={sidePanel} leaving={panel.leaving} selectTitle={panel.selectTitle} onTitleSelected={panel.titleSelected} onClose={() => void panel.close()} />}</div>;
+  /** A note a link names opens in the note panel where there is one and it can show the note (one of the compilation's repository); false leaves the link to the page. */
+  const openLink = (note: NoteListItem) => {
+    if (!enabled || !row || !boardPanelNote(note.path, row, notebooks)) return false;
+    void panel.open(note);
+    return true;
   };
-  return { page, display, keepDisplay, reveal, openCard, openCreated, withPanel, saved: panel.saved, panelNote: panel.note ? noteRefKey(panel.note) : undefined };
+  // The display keeps its place whether the panel is open, so opening a card keeps a board's selection, undo and camera, and a book's place.
+  const withPanel = (display: ReactNode, current: CompilationRow) => {
+    if (!sidePanel) return display;
+    return <div className='board-with-panel'>{display} {panel.note && <BoardSidePanel key={panel.note.notebookId} note={panel.note} row={current} notebooks={notebooks} actions={sidePanel} leaving={panel.leaving} selectTitle={panel.selectTitle} onTitleSelected={panel.titleSelected} onClose={() => void panel.close()} />}</div>;
+  };
+  return { page, display, keepDisplay, visit, reveal, openCard, openCreated, openLink, links: enabled, withPanel, saved: panel.saved, panelNote: panel.note ? noteRefKey(panel.note) : undefined };
 }

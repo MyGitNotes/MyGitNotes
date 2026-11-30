@@ -1,5 +1,6 @@
 import { isCompilationPath } from '@mygitnotes/core/compilation';
 import { type NoteListItem } from '@mygitnotes/core/note-query';
+import { openInNotePanel } from '../lib/note-panel-links.js';
 import type { NoteItem } from '../lib/types.js';
 import type { OpenPlacement, OpenResult } from '../lib/use-note-focus.js';
 import type { WorkspaceState } from './workspace-state.js';
@@ -30,6 +31,8 @@ export function useFocusNoteNavigation({ noteFocus, selectedNotebookId, setFocus
     if (!await openInFocus(note)) await handleOpenNote(note);
   };
   const openLink = async (note: NoteListItem, anchor?: string, source?: HTMLElement) => {
+    // On the 合輯 page a link followed in a book section or in the note panel opens in the note panel, replacing its note.
+    if (!isCompilationPath(note.path) && openInNotePanel(source, note)) return;
     const pane = source?.closest<HTMLElement>('[data-focus-pane]')?.dataset.focusPane;
     // A link opens as a tab of the pane it was clicked in; a link to a compilation opens it on the 合輯 page.
     if (pane === undefined || isCompilationPath(note.path) || !await openInFocus(note, pane, 'here')) await handleOpenNote(note, anchor);

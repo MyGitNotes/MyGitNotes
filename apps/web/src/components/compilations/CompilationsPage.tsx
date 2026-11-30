@@ -1,19 +1,21 @@
 import { X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { compilationIndex, compilationTiles } from '../../lib/board/listing.js';
+import { ContentsColumnContext, type ContentsColumnValue } from '../../lib/contents-column.js';
 import { useNotebookBoards } from '../../lib/board/use-notebook-boards.js';
 import { useTranslation } from '../../lib/i18n/index.js';
 import { useNoteEditing } from '../../lib/note-editing.js';
 import { compilationsQuery, compilationsRoute, legacyGraphRoute, parseWorkspaceRoute } from '../../lib/routes.js';
 import type { FolderItem, NotebookConfig } from '../../lib/types.js';
-import { usePhone } from '../../lib/use-phone.js';
+import { usePhone, useViewportMatch } from '../../lib/use-phone.js';
 import type { BoardPanelActions } from '../board/useBoardPanel.js';
 import { Button } from '../Button.js';
 import { CompilationView } from '../CompilationView.js';
 import { Tooltip } from '../Tooltip.js';
 import { CompilationTiles, type NewCompilationView } from './CompilationTiles.js';
+import { ContentsColumn } from './ContentsColumn.js';
 import './compilations.css';
 
 export interface CompilationsPageProps {
@@ -30,11 +32,15 @@ export interface CompilationsPageProps {
   onCreate: (view: NewCompilationView) => Promise<string | undefined>;
 }
 
+/** Below this width the contents column is a drawer over the display, as the header takes its two rows. */
+const TABLET = '(max-width: 1160px)';
+
 /**
  * The 合輯 page (`/compilations`): the notebook's compilations as tiles, narrowed by the display filter (`&show=`), or
- * one of them open (`&compilation=<repository path>`), drawn as a board for this visit when the address asks for one
- * (`&display=board`), with its note panel open on a card (`&note=`) and a card to centre (`&card=`). The open
- * compilation fills the page; its contents column and note panel for every display come with slice 19.
+ * one of them open (`&compilation=<repository path>`): its contents column on the left and its display on the right, in
+ * the display the address asks for this visit (`&display=`) or its default one, with the note panel open on a note
+ * (`&note=`) and a card to centre (`&card=`). Below desktop width the contents column is a drawer opened from the
+ * display's header; a phone has no column, each display keeping its own list drawer.
  */
 export function CompilationsPage({ notebookId, notebooks, folders, writable, sidePanel, onOpenNote, onCreate }: CompilationsPageProps) {
   const { t } = useTranslation();
@@ -46,6 +52,18 @@ export function CompilationsPage({ notebookId, notebooks, folders, writable, sid
   const { compilation, show } = compilationsQuery(location.search);
   const { entries, rows, error, retry } = useNotebookBoards(notebookId, notebooks);
   const tiles = useMemo(() => entries ? compilationTiles(entries) : null, [entries]);
+  const tablet = useViewportMatch(TABLET);
+  const [folded, setFolded] = useState(false);
+  // The drawer and the search belong to the compilation they were opened on: another starts closed, with every row.
+  const [drawer, setDrawer] = useState<string | null>(null);
+  const [search, setSearch] = useState({ path: compilation, text: '' });
+  const drawerOpen = drawer !== null && drawer === compilation;
+  const contentsQuery = search.path === compilation ? search.text : '';
+  const setContentsQuery = (text: string) => setSearch({ path: compilation, text });
+  const [target, setTarget] = useState<HTMLElement | null>(null);
+  const showDrawer = useCallback(() => setDrawer(compilation), [compilation]);
+  const closeDrawer = useCallback(() => setDrawer(null), []);
+  const contents = useMemo((): ContentsColumnValue => ({ target, folded: folded && !tablet, query: contentsQuery, drawer: tablet, open: drawerOpen, show: showDrawer, close: closeDrawer }), [target, folded, tablet, contentsQuery, drawerOpen, showDrawer, closeDrawer]);
   const [createError, setCreateError] = useState('');
   const [creating, setCreating] = useState(false);
 
@@ -59,6 +77,10 @@ export function CompilationsPage({ notebookId, notebooks, folders, writable, sid
   // ✕ saves the note panel's note, then goes back to the list in a new history entry.
   const toList = async () => {
     if (await editing.flushEditors()) navigate(compilationsRoute(notebookId));
+  };
+  // The title's menu opens another compilation of the notebook in a new history entry, once the note panel's note is saved.
+  const switchTo = async (path: string) => {
+    if (await editing.flushEditors()) navigate(compilationsRoute(notebookId, path));
   };
   const create = async (view: NewCompilationView) => {
     setCreating(true);
@@ -90,10 +112,18 @@ export function CompilationsPage({ notebookId, notebooks, folders, writable, sid
         </Button>
       </Tooltip>
     );
+    const view = <CompilationView key={`${notebookId}:${compilation}`} notebookId={notebookId} path={compilation} notebooks={notebooks} folders={folders} frame='page' level={0} onOpenNote={onOpenNote} onClose={() => navigate(compilationsRoute(notebookId), { replace: true })} sidePanel={sidePanel} trailing={close} />;
+    if (phone) {
+      return <div className='compilations-page' data-view='open'>{view}</div>;
+    }
+    const title = tiles?.find(tile => tile.path === compilation)?.title ?? compilation.split('/').pop()!.replace(/\.compilation\.ya?ml$/, '');
     return (
-      <div className='compilations-page' data-view='open'>
-        <CompilationView key={`${notebookId}:${compilation}`} notebookId={notebookId} path={compilation} notebooks={notebooks} folders={folders} frame='page' level={0} onOpenNote={onOpenNote} onClose={() => navigate(compilationsRoute(notebookId), { replace: true })} sidePanel={sidePanel} trailing={close} />
-      </div>
+      <ContentsColumnContext.Provider value={contents}>
+        <div className='compilations-page' data-view='open' data-contents={tablet ? 'drawer' : folded ? 'folded' : 'column'}>
+          <ContentsColumn path={compilation} title={title} tiles={tiles} folded={folded} drawer={tablet} open={drawerOpen} query={contentsQuery} onQuery={setContentsQuery} onFold={setFolded} onClose={closeDrawer} onList={() => void toList()} onSwitch={path => void switchTo(path)} targetRef={setTarget} />
+          <div className='compilations-display'>{view}</div>
+        </div>
+      </ContentsColumnContext.Provider>
     );
   }
   return (

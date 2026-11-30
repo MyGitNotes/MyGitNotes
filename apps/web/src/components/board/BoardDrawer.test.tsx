@@ -226,7 +226,7 @@ describe('the 卡片 tool', () => {
     const file = written();
     expect(chapters(file)[1]).toBe('二、德性知識論: 德性與能力的區分.md sosa-2007.md gone.md untitled.md');
     expect(file.board!.cards).toContainEqual({ item: idOf(file, created.path), x: 680, y: 236 });
-    const panel = await screen.findByRole('complementary', { name: 'Note beside the whiteboard' }, SLOW);
+    const panel = await screen.findByRole('complementary', { name: 'Note panel' }, SLOW);
     expect(panel).toHaveAttribute('data-board-panel', created.path);
     // Its title opens for typing, once; the board holds the note, so nothing is rolled back.
     await waitFor(() => expect(renaming).toHaveBeenCalledWith(created.path));
@@ -244,7 +244,7 @@ describe('the 卡片 tool', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Card' }, SLOW));
     press(region(), 800, 300);
     await waitFor(() => expect(createBoardNote).toHaveBeenCalledWith({ notebookId: 'reading', folder: '' }));
-    const panel = await screen.findByRole('complementary', { name: 'Note beside the whiteboard' }, SLOW);
+    const panel = await screen.findByRole('complementary', { name: 'Note panel' }, SLOW);
     expect(panel).toHaveAttribute('data-board-panel', created.path);
     expect(save).not.toHaveBeenCalled();
     expect(rollback).not.toHaveBeenCalled();
@@ -270,7 +270,7 @@ describe('the 卡片 tool', () => {
     await waitFor(() => expect(rollback).toHaveBeenCalledOnce(), SLOW);
     // The note's own rollback, not the trash.
     expect(remove).not.toHaveBeenCalled();
-    expect(screen.queryByRole('complementary', { name: 'Note beside the whiteboard' })).toBeNull();
+    expect(screen.queryByRole('complementary', { name: 'Note panel' })).toBeNull();
     expect(renaming).not.toHaveBeenCalled();
   });
 
@@ -341,7 +341,7 @@ describe('the 卡片 tool', () => {
     await ready({ actions: { createBoardNote: vi.fn(async () => ({ note: created, rollback })), newNotesLive: () => false } });
     // A note open beside the board, which a change of arrangement saves first.
     fireEvent.click(at('n1'));
-    await screen.findByRole('complementary', { name: 'Note beside the whiteboard' }, SLOW);
+    await screen.findByRole('complementary', { name: 'Note panel' }, SLOW);
     let fail!: (error: Error) => void;
     save.mockImplementationOnce(() => new Promise((_, reject) => fail = reject));
     fireEvent.click(screen.getByRole('button', { name: 'Card' }));

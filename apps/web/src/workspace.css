@@ -130,9 +130,9 @@
 .compilation-body { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 4px 12px 16px; }
 /* Lane: the size sets the card width only; cards always take the full height the view gives them, and their content scrolls inside. */
 .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .compilation-body { display: flex; flex-direction: column; padding-bottom: 8px; }
-.compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .compilation-body > .screen-lane { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; margin-bottom: 0; }
-.compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .compilation-body > .screen-lane > .screen-lane-header { flex: none; }
-.compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .compilation-body > .screen-lane > :not(.screen-lane-header) { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+.compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) :is(.compilation-body, .compilation-body > .board-with-panel) > .screen-lane { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; margin-bottom: 0; }
+.compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) :is(.compilation-body, .compilation-body > .board-with-panel) > .screen-lane > .screen-lane-header { flex: none; }
+.compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) :is(.compilation-body, .compilation-body > .board-with-panel) > .screen-lane > :not(.screen-lane-header) { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .screen-lane-strip { flex: 1 1 auto; min-height: 0; }
 .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .screen-card-slot { display: flex; flex-direction: column; min-height: 0; }
 .compilation-view:is([data-arrangement='thumbnail'], [data-arrangement='small'], [data-arrangement='medium']) .screen-card { flex: 1 1 auto; min-height: 0; }

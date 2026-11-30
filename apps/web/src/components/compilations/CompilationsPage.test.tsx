@@ -22,7 +22,7 @@ vi.mock('../CompilationView.js', () => ({
   },
 }));
 const phone = { current: false };
-vi.mock('../../lib/use-phone.js', () => ({ usePhone: () => phone.current }));
+vi.mock('../../lib/use-phone.js', async importOriginal => ({ ...await importOriginal<typeof import('../../lib/use-phone.js')>(), usePhone: () => phone.current }));
 
 const notebooks = [{ id: 'thesis', title: 'Thesis', root: 'notes/thesis' }];
 const items = 'items:\n  - id: h1\n    kind: heading\n    title: 一、問題\n  - id: n1\n    kind: note\n    path: notes/thesis/a.md\n  - id: n2\n    kind: note\n    path: notes/thesis/b.md\n';

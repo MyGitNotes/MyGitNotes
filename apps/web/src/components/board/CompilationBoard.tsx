@@ -12,6 +12,7 @@ import { placeBoard } from '../../lib/board/placement.js';
 import { readBoardNoteLinks, saveBoardNoteLinks } from '../../lib/board/storage.js';
 import { compilationRowItems } from '../../lib/compilation-content.js';
 import { useLaneNotes } from '../../lib/compilation-queries.js';
+import { useContentsColumn } from '../../lib/contents-column.js';
 import { useTranslation } from '../../lib/i18n/index.js';
 import { useStatusDotClass, useStatusLabel } from '../../lib/status-color.js';
 import type { FolderItem } from '../../lib/types.js';
@@ -24,6 +25,7 @@ import { type CompilationListActions, CompilationListControls } from '../Compila
 import { BookDrawer, ListButton } from '../BookDrawer.js';
 import { boardListEntries } from '../../lib/compilation-list-entries.js';
 import { LoadingStatus } from '../LoadingStatus.js';
+import { ColumnContents } from '../compilations/ColumnContents.js';
 import { BoardCanvas } from './BoardCanvas.js';
 import { BoardDrawer, useDrawerFold } from './BoardDrawer.js';
 import { BoardLinked } from './BoardLinked.js';
@@ -45,7 +47,7 @@ type BoardHeader = Omit<CompilationHeaderProps, 'row' | 'count' | 'scrollButton'
  * arrival at an address that names it). On the 白板 page (`drawer`) an editable board has the 筆記庫 drawer on its
  * left, folded while a side panel is open (`drawer.panel` names its note); `cardNote` gives it the 卡片 tool.
  */
-export function CompilationBoard({ row, nesting, notebooks, assets, assetsLoading = false, folders = [], onOpen, onChange, facets, reveal, drawer, cardNote, onStudyChange, onSort, onEditOrder, onArrange, onAdd, onCreateInSource, menu, ...header }: Omit<CompilationContentProps, 'notes'> & BoardHeader & { row: CompilationRow; assetsLoading?: boolean; facets?: Record<string, NotebookFacets>; folders?: FolderItem[]; onChange?: (row: CompilationRow) => void; reveal?: { card: string; key: string; }; drawer?: { panel?: string; }; cardNote?: BoardCardNote; }) {
+export function CompilationBoard({ row, nesting, notebooks, assets, assetsLoading = false, folders = [], onOpen, onChange, facets, reveal, drawer, cardNote, onStudyChange, onSort, onEditOrder, onEditFilter, onArrange, onAdd, onCreateInSource, menu, ...header }: Omit<CompilationContentProps, 'notes'> & BoardHeader & { row: CompilationRow; assetsLoading?: boolean; facets?: Record<string, NotebookFacets>; folders?: FolderItem[]; onChange?: (row: CompilationRow) => void; reveal?: { card: string; key: string; }; drawer?: { panel?: string; }; cardNote?: BoardCardNote; }) {
   const { t } = useTranslation();
   const phone = usePhone();
   // A board places every member, so it reads them all, with the body each card's first lines come from. The status
@@ -132,6 +134,14 @@ export function CompilationBoard({ row, nesting, notebooks, assets, assetsLoadin
     centreOn({ x: target.rect.x + target.rect.w / 2, y: target.rect.y + target.rect.h / 2 });
     if (kind === 'card') setSelection(new Set([`card:${key}` as const]));
   };
+  const column = useContentsColumn();
+  const listControls = (onAction?: () => void) => <CompilationListControls row={row} disabled={header.disabled || adding.holding} readOnly={header.readOnly || phone} notebooks={notebooks} facets={facets} board onAction={onAction} onStudyChange={onStudyChange} onSort={onSort} onEditOrder={onEditOrder} onEditFilter={onEditFilter} onArrange={onArrange} onAdd={onAdd} onCreateInSource={onCreateInSource} />;
+  // In the 合輯 page's contents column a folder card's row opens the Notes page on that folder, as the card does.
+  const columnJump = (anchor: string) => {
+    const folder = anchor.startsWith('card:') ? board.cards.find(candidate => `card:${candidate.key}` === anchor && candidate.item.kind === 'folder') : undefined;
+    if (folder) onOpen(folder.item);
+    else jump(anchor);
+  };
   const entries = boardListEntries(
     board.sections,
     board.cards.map(card => {
@@ -157,7 +167,8 @@ export function CompilationBoard({ row, nesting, notebooks, assets, assetsLoadin
           )}
         </div>
       )}
-      {list && <BookDrawer kind='list' container={list} title={row.name} count={board.cards.length} controls={<CompilationListControls row={row} disabled={header.disabled || adding.holding} readOnly={header.readOnly || phone} notebooks={notebooks} facets={facets} board onAction={() => setList(null)} onStudyChange={onStudyChange} onSort={onSort} onEditOrder={onEditOrder} onArrange={onArrange} onAdd={onAdd} onCreateInSource={onCreateInSource} />} entries={entries} active={null} hasMore={false} loadingMore={false} onLoadMore={() => {}} addRow={false} onJump={jump} onClose={closeList} />}
+      {list && <BookDrawer kind='list' container={list} title={row.name} count={board.cards.length} controls={listControls(() => setList(null))} entries={entries} active={null} hasMore={false} loadingMore={false} onLoadMore={() => {}} addRow={false} onJump={jump} onClose={closeList} />}
+      {column && <ColumnContents row={row} notebooks={notebooks} controls={listControls()} entries={entries} active={null} hasMore={false} loadingMore={false} onLoadMore={() => {}} addRow={false} onJump={columnJump} />}
     </section>
   );
   if (!drawer || !editable) return section;
