@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { COMPILATION_MAX_ITEMS, type CompilationRow } from '@mygitnotes/core/compilation';
 import { suggestCompilations } from '@mygitnotes/core/compilation-filing';
 import { type QuickCardResult, saveQuickCard } from '../app/useQuickCard.js';
@@ -38,10 +38,18 @@ export interface QuickCardSheetProps {
  * each time and whose other entries are the notebook's compilations that take cards in 放進合輯's order (the open compilation first
  * on the 合輯 page), and the tags. Mod+Enter or 存檔 saves and closes; Escape asks first when typed text would be lost.
  */
-export function QuickCardSheet({ notebooks, notebookId: initialNotebook, first, canWrite, create, newNotesLive, onSaved, onClose }: QuickCardSheetProps) {
+export function QuickCardSheet(props: QuickCardSheetProps) {
   const { t } = useTranslation();
+  return (
+    <QuickCardDialog label={t('quickCard.title')}>
+      <QuickCardForm {...props} />
+    </QuickCardDialog>
+  );
+}
+
+/** The sheet's native modal dialog; its content mounts once the dialog is modal, so the composer's title line takes the focus (as WorkspaceDialog does). */
+function QuickCardDialog({ label, children }: { label: string; children: ReactNode; }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  // The composer mounts once the dialog is modal, so its title line takes the focus (as WorkspaceDialog does).
   const [shown, setShown] = useState(false);
   useLayoutEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -57,6 +65,29 @@ export function QuickCardSheet({ notebooks, notebookId: initialNotebook, first, 
       if (restore) previous?.focus();
     };
   }, []);
+  return (
+    <dialog
+      ref={dialog}
+      aria-label={label}
+      className='workspace-dialog ui-dialog quick-card-sheet'
+      onCancel={event => {
+        // Escape outside the composer's fields: the composer's own Escape asks before typed text is lost, so the focus goes back there.
+        event.preventDefault();
+        event.stopPropagation();
+        dialog.current?.querySelector<HTMLInputElement>('.card-composer-title')?.focus();
+      }}
+    >
+      <div className='workspace-dialog-heading'>
+        <h2>{label}</h2>
+      </div>
+      {shown && children}
+    </dialog>
+  );
+}
+
+/** The sheet's content: the card composer with 「放進」 and the tags, and the save. */
+function QuickCardForm({ notebooks, notebookId: initialNotebook, first, canWrite, create, newNotesLive, onSaved, onClose }: QuickCardSheetProps) {
+  const { t } = useTranslation();
   const choices = repositoryNotebooks(notebooks, initialNotebook);
   const [notebookId, setNotebookId] = useState(choices[0]?.id ?? initialNotebook);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -100,45 +131,28 @@ export function QuickCardSheet({ notebooks, notebookId: initialNotebook, first, 
   };
 
   return (
-    <dialog
-      ref={dialog}
-      aria-label={t('quickCard.title')}
-      className='workspace-dialog ui-dialog quick-card-sheet'
-      onCancel={event => {
-        // Escape outside the composer's fields: the composer's own Escape asks before typed text is lost, so the focus goes back there.
-        event.preventDefault();
-        event.stopPropagation();
-        dialog.current?.querySelector<HTMLInputElement>('.card-composer-title')?.focus();
-      }}
-    >
-      <div className='workspace-dialog-heading'>
-        <h2>{t('quickCard.title')}</h2>
-      </div>
-      {shown && (
-        <CardComposer onSave={save} onClose={onClose} saveHint={keys => t('quickCard.saveHint', { keys })}>
-          <fieldset className='quick-card-place space-y-2'>
-            <legend className='text-xs font-semibold text-muted mb-1'>{t('quickCard.fileInto')}</legend>
-            <CompilationPicker
-              notebooks={choices}
-              notebookId={notebookId}
-              onNotebook={id => {
-                setNotebookId(id);
-                setChosen(null);
-              }}
-              entries={entries}
-              loading={controller.loading}
-              onChoose={row => setChosen(row.path)}
-              choice={{ chosen, none: t('quickCard.inbox'), onNone: () => setChosen(null) }}
-            />
-          </fieldset>
-          <label className='block text-sm'>
-            <span className='block mb-1 text-xs font-semibold text-muted'>{t('quickCard.tags')}</span>
-            <input className='ui-control w-full' aria-label={t('quickCard.tags')} placeholder={t('quickCard.tagsPlaceholder')} value={tagText} onChange={event => setTagText(event.target.value)} />
-          </label>
-          {(error || controller.error) && <p role='alert' className='text-sm text-danger'>{error || controller.error}</p>}
-        </CardComposer>
-      )}
-    </dialog>
+    <CardComposer onSave={save} onClose={onClose} saveHint={keys => t('quickCard.saveHint', { keys })}>
+      <fieldset className='quick-card-place space-y-2'>
+        <legend className='text-xs font-semibold text-muted mb-1'>{t('quickCard.fileInto')}</legend>
+        <CompilationPicker
+          notebooks={choices}
+          notebookId={notebookId}
+          onNotebook={id => {
+            setNotebookId(id);
+            setChosen(null);
+          }}
+          entries={entries}
+          loading={controller.loading}
+          onChoose={row => setChosen(row.path)}
+          choice={{ chosen, none: t('quickCard.inbox'), onNone: () => setChosen(null) }}
+        />
+      </fieldset>
+      <label className='block text-sm'>
+        <span className='block mb-1 text-xs font-semibold text-muted'>{t('quickCard.tags')}</span>
+        <input className='ui-control w-full' aria-label={t('quickCard.tags')} placeholder={t('quickCard.tagsPlaceholder')} value={tagText} onChange={event => setTagText(event.target.value)} />
+      </label>
+      {(error || controller.error) && <p role='alert' className='text-sm text-danger'>{error || controller.error}</p>}
+    </CardComposer>
   );
 }
 
