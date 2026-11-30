@@ -10,10 +10,10 @@ import type { FolderItem, NotebookConfig } from '../../lib/types.js';
 import { usePhone } from '../../lib/use-phone.js';
 import type { BoardPanelActions } from '../board/useBoardPanel.js';
 import { CompilationView } from '../CompilationView.js';
-import { BoardList } from './BoardList.js';
-import './boards.css';
+import { CompilationTiles } from './CompilationTiles.js';
+import './compilations.css';
 
-export interface BoardsPageProps {
+export interface CompilationsPageProps {
   notebookId: string;
   notebooks: NotebookConfig[];
   folders: FolderItem[];
@@ -31,7 +31,7 @@ export interface BoardsPageProps {
  * The 白板 page (`/boards`): the notebook's boards as tiles, or one board full-window (`&board=<repository path>`) with
  * the breadcrumb 「白板 / <title>」, its side panel open on a card (`&note=`) and a card to centre (`&card=`).
  */
-export function BoardsPage({ notebookId, notebooks, folders, writable, sidePanel, onOpenNote, onCreate }: BoardsPageProps) {
+export function CompilationsPage({ notebookId, notebooks, folders, writable, sidePanel, onOpenNote, onCreate }: CompilationsPageProps) {
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
@@ -91,7 +91,7 @@ export function BoardsPage({ notebookId, notebooks, folders, writable, sidePanel
   }
   return (
     <div className='boards-page' data-view='list'>
-      <BoardList rows={boards ?? []} notebooks={notebooks} folders={folders} tiles={tiles} error={createError || error} busy={creating} onOpen={tile => navigate(boardsRoute(notebookId, tile.path))} onCreate={writable && !phone ? () => void create() : undefined} />
+      <CompilationTiles rows={boards ?? []} notebooks={notebooks} folders={folders} tiles={tiles} error={createError || error} busy={creating} onOpen={tile => navigate(boardsRoute(notebookId, tile.path))} onCreate={writable && !phone ? () => void create() : undefined} />
     </div>
   );
 }

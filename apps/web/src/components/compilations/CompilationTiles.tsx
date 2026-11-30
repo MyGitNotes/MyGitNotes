@@ -31,7 +31,7 @@ function DynamicCounts({ row, notebooks, folders }: BoardScope & { row: Extract<
  * The 白板 page's list: one tile per board of the notebook (title, description, card and section counts, last edit),
  * newest edit first, and 「新增白板」 where the notebook is writable and the screen wider than a phone.
  */
-export function BoardList({ rows, notebooks, folders, tiles, error, busy = false, onOpen, onCreate }: BoardScope & { rows: CompilationRow[]; tiles: BoardTile[] | null; error: string; busy?: boolean; onOpen: (tile: BoardTile) => void; onCreate?: () => void; }) {
+export function CompilationTiles({ rows, notebooks, folders, tiles, error, busy = false, onOpen, onCreate }: BoardScope & { rows: CompilationRow[]; tiles: BoardTile[] | null; error: string; busy?: boolean; onOpen: (tile: BoardTile) => void; onCreate?: () => void; }) {
   const { t } = useTranslation();
   const dynamic = new Map(rows.flatMap(row => row.kind === 'dynamic' ? [[row.path, row] as const] : []));
   return (

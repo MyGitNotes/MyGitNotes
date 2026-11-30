@@ -9,7 +9,7 @@ import { compilationFields } from '@mygitnotes/core/compilation';
 import { boardsRoute } from '../../lib/routes.js';
 import { setNoteQueryScope } from '../../lib/use-note-queries.js';
 import type { CompilationViewProps } from '../CompilationView.js';
-import { BoardsPage } from './BoardsPage.js';
+import { CompilationsPage } from './CompilationsPage.js';
 
 const flushEditors = vi.fn<() => Promise<boolean>>();
 vi.mock('../../lib/note-editing.js', () => ({ useNoteEditing: () => ({ flushEditors }) }));
@@ -51,7 +51,7 @@ function page(url: string, { writable = true } = {}) {
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     </MemoryRouter>
   );
-  return render(createElement(BoardsPage, { notebookId: 'thesis', notebooks, folders: [], writable, sidePanel, onOpenNote: vi.fn(), onCreate }), { wrapper });
+  return render(createElement(CompilationsPage, { notebookId: 'thesis', notebooks, folders: [], writable, sidePanel, onOpenNote: vi.fn(), onCreate }), { wrapper });
 }
 const address = () => at.location!.pathname + at.location!.search;
 
