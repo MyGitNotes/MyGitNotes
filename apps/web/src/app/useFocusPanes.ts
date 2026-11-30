@@ -15,6 +15,7 @@ import { isCompilationPath } from '@mygitnotes/core/compilation';
 import type { NotePanelMode } from '../components/note-editor/types.js';
 import type { WorkspaceState } from './workspace-state.js';
 import { isPhoneViewport } from '../lib/use-phone.js';
+import type { FocusMenuDialog } from '../components/focus/FocusMenuDialogs.js';
 
 interface Params {
   selectedNotebookId: WorkspaceState['selectedNotebookId'];
@@ -91,12 +92,12 @@ export function useFocusPanes({ selectedNotebookId, notebookRepository, focusPag
     // The address of the Focus's note stays one until the Focus shown next names its own note.
     navigate({ pathname: location.pathname, search: query.toString() }, { state: focusNoteRoute ? FOCUS_NOTE_STATE : null });
   };
-  /** Whether the named Focus is waiting for the user to confirm clearing it. */
-  const [confirmingClear, setConfirmingClear] = useState(false);
+  /** The open dialog of the Focus menu, whichever surface (the header's menu, a phone's sheet, the palette) opened it. */
+  const [focusDialog, setFocusDialog] = useState<FocusMenuDialog | null>(null);
   /** Clears the default Focus at once and asks before clearing a named one. */
   const requestClear = () => {
     if (noteFocus.shown === CURRENT_FOCUS) void noteFocus.clear().catch(() => {});
-    else if (noteFocus.shown) setConfirmingClear(true);
+    else if (noteFocus.shown) setFocusDialog({ kind: 'clear' });
   };
-  return { requestClear, confirmingClear, setConfirmingClear, hasActiveTab, focusCapacity, noteFocus, focusDisplay, focusNarrowView, setFocusNarrowView, addingToFocus, setAddingToFocus, activePaneNote, activeNotePath, focusDocumentPanel, setDocumentContainer, showFocus };
+  return { requestClear, focusDialog, setFocusDialog, hasActiveTab, focusCapacity, noteFocus, focusDisplay, focusNarrowView, setFocusNarrowView, addingToFocus, setAddingToFocus, activePaneNote, activeNotePath, focusDocumentPanel, setDocumentContainer, showFocus };
 }

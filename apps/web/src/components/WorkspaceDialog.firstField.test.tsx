@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { ReactElement } from 'react';
+import { type ReactElement, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
@@ -10,6 +10,7 @@ import { FileOperation } from './files/FileOperation.js';
 import type { useFileManager } from './files/useFileManager.js';
 import { CompilationEditRow } from './CompilationDialogs.js';
 import { FocusControls } from './FocusControls.js';
+import { type FocusMenuDialog, FocusMenuDialogs } from './focus/FocusMenuDialogs.js';
 import type { NoteFocus } from '../lib/use-note-focus.js';
 import { CURRENT_FOCUS } from '../lib/focus-view.js';
 
@@ -105,7 +106,16 @@ describe('each dialog opens on its first field', () => {
 
   it('Name Focus focuses the name', async () => {
     const focus = { shown: CURRENT_FOCUS, focuses: [], canName: true, editable: false, loading: false, error: '', editableFocus: () => false, name: () => 'f' };
-    inApp(<FocusControls focus={focus as unknown as NoteFocus} onShow={() => undefined} onRequestClear={() => undefined} confirmingClear={false} onConfirmingClearChange={() => undefined} onReload={() => undefined} splittable={false} />);
+    const Menu = () => {
+      const [dialog, setDialog] = useState<FocusMenuDialog | null>(null);
+      return (
+        <>
+          <FocusControls focus={focus as unknown as NoteFocus} onShow={() => undefined} onRequestClear={() => undefined} onDialog={setDialog} onReload={() => undefined} splittable={false} />
+          <FocusMenuDialogs focus={focus as unknown as NoteFocus} dialog={dialog} onDialogChange={setDialog} onShow={() => undefined} />
+        </>
+      );
+    };
+    inApp(<Menu />);
     const trigger = screen.getByRole('button', { name: 'Switch Focus' });
     trigger.focus();
     await act(async () => {
