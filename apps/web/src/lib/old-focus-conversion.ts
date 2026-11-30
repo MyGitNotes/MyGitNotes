@@ -1,9 +1,9 @@
-import { compilationFields } from '@mygitnotes/core/compilation';
 import { convertFocusPage, FocusConversionError } from '@mygitnotes/core/focus-conversion';
 import { FOCUS_DOCUMENT, FOCUS_PAGE_FILE, type FocusPage, FocusPageSchema } from '@mygitnotes/core/focus-page';
 import type { NoteListItem, NoteRef } from '@mygitnotes/core/note-query';
 import { responseError } from './api.js';
 import { storageOwner } from './demo-storage.js';
+import { listedCompilationMetadata } from './staged-note.js';
 import { focusDocumentClient } from './use-focus-page.js';
 import { deviceDocumentKey, type DocumentRepository, readDocumentDraft, type WorkspaceDocumentClient, writeDocumentDraft } from './use-workspace-document.js';
 
@@ -96,7 +96,7 @@ export async function convertHosted({ repository, page, notebooks, listCompilati
     for (const converted of conversion.files) {
       const notebookId = notebookOf.get(converted.focusId)!;
       // The listing fields go with the draft, so the Focus menu lists it as a named Focus before it is committed.
-      await create(notebookId, converted.path, converted.text, { ...compilationFields(converted.text, converted.path).metadata, tags: [] });
+      await create(notebookId, converted.path, converted.text, listedCompilationMetadata(converted.path, converted.text, { title: converted.file.title, tags: [] }));
       staged.push({ notebookId, path: converted.path });
     }
   } catch (error) {
