@@ -97,7 +97,7 @@ describe('the 轉換 dialogs', () => {
 });
 
 /** The repository's files, written and read as the workspace's note actions would. */
-function workspace(files: Record<string, string>, { shown = 'current', layout = twoPanes, filter = NO_FILTER, writable = true } = {}) {
+function workspace(files: Record<string, string>, { shown = 'current', layout = twoPanes, filter = NO_FILTER, writable = true, drafted }: { shown?: string; layout?: FocusLayout; filter?: typeof NO_FILTER; writable?: boolean; drafted?: (ref: NoteRef) => boolean; } = {}) {
   const store = new Map<string, { content: string; metadata: Record<string, unknown>; }>(Object.entries(files).map(([path, content]) => [path, { content, metadata: { title: parseCompilation(content).title } }]));
   const save = vi.fn(async (ref: Pick<NoteRef, 'path'>, content: string, metadata: Record<string, unknown>) => void store.set(ref.path, { content, metadata }));
   const create = vi.fn(async (_notebookId: string, path: string, content: string, metadata: Record<string, unknown>) => {
@@ -111,7 +111,7 @@ function workspace(files: Record<string, string>, { shown = 'current', layout = 
     const path = `${ROOT}/${row.name.toLowerCase()}.compilation.yml`;
     return { path, content: writableCompilationText({ ...row, path }), metadata: compilationMetadata(row) };
   };
-  const hook = renderHook(() => useCompilationConversion({ notebooks, actions: { save, create, canWrite: () => writable }, read: async ref => store.get(ref.path) ?? null, plan, discard, flushEditors: async () => true, settle: async () => {}, navigate, focus, filter, t: useTranslation().t }), { wrapper });
+  const hook = renderHook(() => useCompilationConversion({ notebooks, actions: { save, create, canWrite: () => writable }, read: async ref => store.get(ref.path) ?? null, ...(drafted ? { drafted } : {}), plan, discard, flushEditors: async () => true, settle: async () => {}, navigate, focus, filter, t: useTranslation().t }), { wrapper });
   return { store, save, create, discard, navigate, focus, hook, text: (path: string) => store.get(path)!.content };
 }
 
@@ -202,6 +202,16 @@ describe('復原', () => {
     expect(files.text(shelfPath)).toBe(shelf);
     expect(files.navigate).toHaveBeenLastCalledWith(`/compilations?${new URLSearchParams({ notebook: NOTEBOOK, compilation: shelfPath })}`, { replace: true });
     expect(files.hook.result.current.notice).toBeNull();
+  });
+
+  // Review R-C005: online, a file converted without a draft goes back to no draft, not to a draft equal to its committed text.
+  it('drops the draft the conversion made online where the file had none before', async () => {
+    const files = workspace({ [shelfPath]: shelf }, { drafted: () => false });
+    await act(() => files.hook.result.current.toFocus({ notebookId: NOTEBOOK, path: shelfPath }));
+    files.save.mockClear();
+    await act(() => files.hook.result.current.undo());
+    expect(files.discard).toHaveBeenCalledWith({ notebookId: NOTEBOOK, path: shelfPath });
+    expect(files.save).not.toHaveBeenCalled();
   });
 
   it('takes a new file back and restores the default Focus’s tabs', async () => {

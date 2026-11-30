@@ -16,6 +16,7 @@ interface Params {
   remote: boolean;
   actions: CompilationActions;
   readNoteForChange: (note: NoteRef) => Promise<NoteItem>;
+  readDraft: WorkspaceState['readDraft'];
   updateDraft: WorkspaceState['updateDraft'];
   invalidateNotes: () => void;
   setGitStatus: (status: GitStatus) => void;
@@ -30,12 +31,13 @@ interface Params {
 }
 
 /** 轉換 wired to the workspace: files read with their drafts, a new compilation placed as 新增合輯 places one, taken back as the 卡片 tool's note is. */
-export function useWorkspaceConversion({ notebooks, remote, actions, readNoteForChange, updateDraft, invalidateNotes, setGitStatus, queryClient, flushEditors, navigate, noteFocus, query, facets, t }: Params) {
+export function useWorkspaceConversion({ notebooks, remote, actions, readNoteForChange, readDraft, updateDraft, invalidateNotes, setGitStatus, queryClient, flushEditors, navigate, noteFocus, query, facets, t }: Params) {
   const filter = { ...DEFAULT_NOTE_QUERY, ...query };
   return useCompilationConversion({
     notebooks,
     actions,
     read: ref => readNoteForChange(ref).catch(() => null),
+    ...(remote ? { drafted: ({ notebookId, path }: NoteRef) => readDraft(notebookId, path) !== undefined } : {}),
     plan: row => {
       const notebook = notebooks.find(candidate => candidate.id === row.notebookId);
       if (!notebook) throw new Error(`Notebook ${row.notebookId} is not configured.`);

@@ -153,7 +153,7 @@ describe('the prompt to convert old named Focuses', () => {
     expect(first.slice(0, 2)).toEqual([LIFE, 'notes/life/週報-2.compilation.yml']);
     expect(first[2]).toMatch(/^version: 1\nid: weekly\ntitle: 週報\narrangement: focus\n/);
     // The draft carries the listing fields a committed file would, so the Focus menu lists it as a named Focus.
-    expect(first[3]).toMatchObject({ id: 'weekly', title: '週報', arrangement: 'focus', tags: [] });
+    expect(first[3]).toMatchObject({ id: 'weekly', title: '週報', arrangement: 'focus' });
     expect(second.slice(0, 2)).toEqual([WORK, 'notes/work/desk.compilation.yml']);
     expect(second[2]).toContain('id: desk-2\n');
     const pending = pendingDocumentDrafts(WORKSPACE_DOCUMENT_CLIENTS, [OWNER]);

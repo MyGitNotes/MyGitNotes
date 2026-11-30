@@ -312,7 +312,7 @@ export const AppContent: React.FC = () => {
   /** Opens a quick card as a new note opens: in the Focus on the Notes page, else in zoom. */
   const openQuickCard = (note: NoteListItem) => void (activeTab === 'notes' ? openFromBrowse(note) : handleOpenNote(note));
   // 轉換: 轉成合輯 from the Focus menu, 轉成 Focus from the 合輯 page's open compilation, each with 復原.
-  const conversion = useWorkspaceConversion({ notebooks: config?.notebooks ?? NO_NOTEBOOKS, remote, actions: focusFileActions, readNoteForChange, updateDraft, invalidateNotes, setGitStatus, queryClient, flushEditors: () => editorRegistry.flushEditors(), navigate, noteFocus, query: browseNotes.baseQuery, facets: facetsQuery.facets, t });
+  const conversion = useWorkspaceConversion({ notebooks: config?.notebooks ?? NO_NOTEBOOKS, remote, actions: focusFileActions, readNoteForChange, readDraft, updateDraft, invalidateNotes, setGitStatus, queryClient, flushEditors: () => editorRegistry.flushEditors(), navigate, noteFocus, query: browseNotes.baseQuery, facets: facetsQuery.facets, t });
   // 轉換舊的具名 Focus: the open notebook's repository's old Focus file, asked about once per device and converted in one click.
   const focusRepository = repositoryFor(selectedNotebookId);
   const oldFocuses = useOldFocusConversion({

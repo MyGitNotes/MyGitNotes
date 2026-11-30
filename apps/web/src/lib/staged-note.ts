@@ -9,8 +9,10 @@ import type { NoteItem } from './types.js';
  */
 export function listedCompilationMetadata(path: string, content: string, metadata: Record<string, unknown> = {}): Record<string, unknown> {
   const { tags: _tags, status: _status, ...fields } = compilationFields(content, path).metadata;
-  const { status, ...given } = metadata;
-  return { ...given, ...fields, tags: Array.isArray(metadata.tags) ? metadata.tags.map(String) : [], ...(typeof status === 'string' && status ? { status } : {}) };
+  const { status, tags: _given, ...given } = metadata;
+  const tags = Array.isArray(metadata.tags) ? metadata.tags.map(String) : [];
+  // No tags are left out, as `compilationFields` leaves them out of a committed file's: a draft back at its base equals it.
+  return { ...given, ...fields, ...(tags.length ? { tags } : {}), ...(typeof status === 'string' && status ? { status } : {}) };
 }
 
 /**

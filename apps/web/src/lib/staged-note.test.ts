@@ -29,5 +29,8 @@ it('gives a compilation draft the listing fields its text names, as a committed 
   expect(book.metadata).toMatchObject({ arrangement: 'book' });
   expect(isListedNamedFocus(book.metadata)).toBe(false);
   // The tags and status the save names are the ones the commit writes.
-  expect(stagedNoteFields(compilation('focus', { title: 'Desk', tags: [], status: 'draft' })).metadata).toMatchObject({ tags: [], status: 'draft' });
+  const drafted = stagedNoteFields(compilation('focus', { title: 'Desk', tags: [], status: 'draft' })).metadata;
+  expect(drafted).toMatchObject({ status: 'draft' });
+  // Review R-C005: no tags are left out, as the committed file's fields leave them out, so a draft back at its base equals it.
+  expect(drafted).not.toHaveProperty('tags');
 });

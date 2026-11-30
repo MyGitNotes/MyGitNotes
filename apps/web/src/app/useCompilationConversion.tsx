@@ -46,6 +46,8 @@ interface Params {
   read: (ref: NoteRef) => Promise<ConvertedFile | null>;
   /** Where a new compilation is written, and its text: `planNewCompilation`. */
   plan: (row: CompilationRow) => Promise<NewCompilation>;
+  /** Online, whether this browser holds a draft at `ref`; absent locally, where every file is written in place. */
+  drafted?: (ref: NoteRef) => boolean;
   /** Takes a new file back: a hosted draft is dropped, a local uncommitted file deleted. */
   discard: (ref: NoteRef) => Promise<void>;
   flushEditors: () => Promise<boolean>;
@@ -65,6 +67,8 @@ interface Undoable {
   ref: NoteRef;
   id: string;
   before: ConvertedFile | null;
+  /** Online, the file had no draft before the conversion: 復原 drops the one it made rather than drafting its old text. */
+  undrafted?: boolean;
   after: string | undefined;
   snapshot?: DefaultFocusSnapshot;
   /** Where 復原 returns. */
@@ -85,7 +89,7 @@ export interface ToFocusRequest {
  * each one write of the file (a new file for the default Focus) that replaces the address with the page the
  * compilation now belongs to, then a notice whose 復原 takes it back for ten seconds, refused once the file changed.
  */
-export function useCompilationConversion({ notebooks, actions, read, plan, discard, flushEditors, settle, navigate, focus, filter, t }: Params) {
+export function useCompilationConversion({ notebooks, actions, read, drafted, plan, discard, flushEditors, settle, navigate, focus, filter, t }: Params) {
   const [undoable, setUndoable] = useState<Undoable | null>(null);
   const [asking, setAsking] = useState<ToFocusRequest | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -121,10 +125,11 @@ export function useCompilationConversion({ notebooks, actions, read, plan, disca
     if (named?.path) {
       const ref = { notebookId, path: named.path };
       const { file, row } = await stored(ref);
+      const undrafted = drafted?.(ref) === false;
       const after = await rewrite(ref, file, focusToCompilation(row, answer.display));
       focus.forget(row.id);
       await settle();
-      offer({ kind: 'compilation', name: row.name, ref, id: row.id, before: file, after, back: focusRoute(notebookId, row.id) });
+      offer({ kind: 'compilation', name: row.name, ref, id: row.id, before: file, ...(undrafted ? { undrafted } : {}), after, back: focusRoute(notebookId, row.id) });
       navigate(compilationsRoute(notebookId, ref.path), { replace: true });
       return;
     }
@@ -157,9 +162,10 @@ export function useCompilationConversion({ notebooks, actions, read, plan, disca
     } catch (error) {
       throw error instanceof NamedFocusError ? new Error(t(error.code === 'dynamic' ? 'convert.toFocusDynamic' : 'convert.toFocusTabLimit')) : error;
     }
+    const undrafted = drafted?.(ref) === false;
     const after = await rewrite(ref, file, next);
     await settle();
-    offer({ kind: 'focus', name: row.name, ref, id: row.id, before: file, after, back: compilationsRoute(ref.notebookId, ref.path) });
+    offer({ kind: 'focus', name: row.name, ref, id: row.id, before: file, ...(undrafted ? { undrafted } : {}), after, back: compilationsRoute(ref.notebookId, ref.path) });
     navigate(focusRoute(ref.notebookId, row.id), { replace: true });
   };
 
@@ -174,7 +180,7 @@ export function useCompilationConversion({ notebooks, actions, read, plan, disca
         setUndoable({ ...last, error: t('convert.changedSince', { name: last.name }) });
         return;
       }
-      if (last.before) await actions.save(last.ref, last.before.content ?? '', last.before.metadata);
+      if (last.before && !last.undrafted) await actions.save(last.ref, last.before.content ?? '', last.before.metadata);
       else await discard(last.ref);
       if (last.snapshot !== undefined) focus.restoreDefault(last.snapshot);
       if (last.kind === 'focus') focus.forget(last.id);
