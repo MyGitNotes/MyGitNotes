@@ -72,7 +72,12 @@ Browser QA scripts (`node scripts/qa-*.mjs`) drive the built `apps/local-server/
 `packages/core/src/compilation.ts` 定義檔案格式；筆記目錄把它索引為 `compilation` 種類，`/api/notes/facets` 回傳各筆記本的合輯數，`/api/notes/query` 接受 `kind=compilation`。
 搬移或重新命名筆記與資料夾時，`workspace-documents.ts` 與合輯模組一併改寫合輯內的參照，包括 `manualOrder`。
 動態合輯的 `sort.field: manual` 依 `manualOrder` 的成員路徑排列，沒列入的成員依更新時間由舊到新接在後面；手動模式一次載入全部成員，選其他排序時保留 `manualOrder`。
-檔案的 `arrangement` 是 `lane`、`book` 或 `board`；書本寫作 `book`，白板寫作 `board`。
+檔案的 `arrangement` 是 `lane`、`book`、`board` 或 `focus`；書本寫作 `book`，白板寫作 `board`。介面稱它「預設顯示方式」，它也決定合輯列在哪一頁：`focus` 的自訂合輯是具名 Focus（`named-focus.ts` 的 `isNamedFocus`），列在筆記頁的 Focus 選單；其他合輯列在合輯頁（`/compilations`），手寫成 `focus` 的動態合輯也是，讀成書本（`nestedDisplay`）。
+「轉換」在兩頁之間移動合輯：同一路徑、同一 `id`，只改 `arrangement`（與 `size`），`items` 與 `focus` 不動，所以轉回時窗格還原；預設 Focus 轉成合輯則寫一份新檔（`apps/web/src/app/useCompilationConversion.tsx`，10 秒內可復原，檔案之後又改過就拒絕）。轉成 Focus 只給可寫入的自訂合輯，筆記與合輯項目不超過 `FOCUS_MAX_TABS`（100）。
+合輯檔可帶 `focus` 區段：`focus-tree.ts` 的窗格分割樹（窗格最多 8 個、分割巢狀最多 4 層），自訂合輯的 tab 以 `{ item }` 指向筆記項目或以 `{ path }` 指向任何筆記，動態合輯只用 `{ path }`（`compilation-focus.ts`）；作用窗格、顯示的 tab 與分隔線比例只存在瀏覽器。
+動態合輯的 `source` 除了 `tag` 與 `folder`，還有一般篩選 `{ kind: filter }`（標籤與比對方式、資料夾、狀態、種類 `type`、隱藏筆記，`compilation-source.ts`）；寫入時用能表達它的最舊形狀，只有一個標籤或一個資料夾時仍寫成 `tag` 或 `folder`。
+路徑是 `*.compilation.yml` 的筆記項目就是合輯項目，只有一層（`compilation-nesting.ts`）：合輯頁打開的合輯是第 0 層，展開它收的合輯；第 1 層（被收的合輯、Focus 窗格裡的合輯分頁）只列出參照。不能加入自己，也不能加入本身收著合輯的合輯（`nestingRefusal`）；目錄摘要以 `compilations` 數量判斷。
+大綱筆記在合輯頁讀成唯讀的書（`compilation=<大綱路徑>`，`packages/core/src/outline-book.ts`）：沒有合輯檔、不能轉換、目錄不能排序，結構在大綱筆記裡改，各節的筆記照常可以編輯。
 舊版的 `stack` 仍可讀，當作書本開啟，開啟、列出、搜尋或學習都不會寫回。
 只有合輯自己被編輯（改名、項目、來源、排序、手動順序、排列、學習設定、複製）時才改寫成 `book`，`stack` 不再被寫出。
 搬移或重新命名筆記與資料夾、筆記的標籤與狀態編輯，保持檔案原本的 token。
@@ -117,19 +122,22 @@ App 儲存合輯時先寫已知欄位，再依原順序寫回不認得的欄位�
 
 ### Focus 配置所有權
 
-工作區根目錄 `.github-notes-focus.yaml` 保存使用者具名 Focus 的名稱，以及窗格分割樹：節點是窗格（`id`、tab）或分割（`id`、方向、子節點），節點 `id` 在一個 Focus 內不重複；窗格最多 8 個、分割巢狀最多 4 層。
+具名 Focus 是 `arrangement: focus` 的自訂合輯檔（見「合輯所有權」），和其他合輯一樣屬於筆記本、由 Git 追蹤；預設 Focus（程式內 `CURRENT_FOCUS`）與作用窗格等檢視狀態只存在瀏覽器。
+工作區根目錄的舊檔 `.github-notes-focus.yaml` 是轉換前的具名 Focus，只為「轉換舊的具名 Focus」與唯讀顯示保留讀取（`FOCUS_DOCUMENT`，三種 version 都讀）；`/api/focus-page` 仍保留（較舊的分頁可能還會寫入，未轉換的儲存庫要讀），收回是之後的清理，由使用者決定。
+轉換是 core 的純函式（`packages/core/src/focus-conversion.ts` 的 `convertFocusPage`），全部或全不做：每個 Focus 寫成它筆記本根目錄下的 `<名稱>.compilation.yml`（路徑不重複，`id` 沿用，已被占用才換新），tab 依窗格順序成為筆記項目 `n1`、`n2`⋯，再刪掉舊檔。本機模式由 `POST /api/focus-page/convert`（`apps/local-server/src/focus-conversion.ts`）先檢查所有目標再寫入工作目錄、不提交；遠端模式成為瀏覽器草稿與一筆刪除，從變更一起提交。
+以下是舊檔的格式。它保存具名 Focus 的名稱，以及窗格分割樹：節點是窗格（`id`、tab）或分割（`id`、方向、子節點），節點 `id` 在一個 Focus 內不重複；窗格最多 8 個、分割巢狀最多 4 層。
 窗格或分割節點可帶 `size`（1–100 的整數，是同一分割內兄弟節點的份額，只在每個兄弟都有時才生效，只存在 version 3）；平常拖曳出的大小是各裝置的檢視狀態，不存在檔案裡。App 內的結構編輯（例如拆分窗格）會丟掉它動到的分割的 `size`。
 檔案格式為 version 2，帶 `size` 時為 version 3（`size` 只在 version 3 讀入，version 1、2 維持嚴格；舊版 core 把 version 3 當成較新的版本而拒絕，需要 core 0.13.8 以上，否則該倉庫的筆記搬移也會被擋）；version 1（劃分加窗格清單）讀入時依劃分決定性地轉成樹（窗格 `p1`…，分割 `id` 取自劃分名稱），同一個檔案讀兩次結果相同。
 寫入時，只要每個 Focus 都剛好是七種舊劃分之一且沒有 `size`，仍寫成 version 1，讓只認得 version 1 的部署繼續運作；任何一個 Focus 成為其他形狀，整個檔案就寫成 version 2；任何一個節點有 `size`，整個檔案寫成 version 3。收回這個 version 1 寫入要等所有部署都跨過 phase 1，由使用者決定。
 Core 不得追蹤真實配置，工作區更新必須保留此檔案；測試配置只建立於隔離暫存工作區。
-每個 Focus 記錄 `notebookId`，tab 只參照該筆記本的筆記或合輯（路徑分頁）；預設 Focus（程式內 `CURRENT_FOCUS`）與作用窗格等檢視狀態只存在瀏覽器。
+舊檔的每個 Focus 記錄 `notebookId`，tab 以路徑參照筆記或合輯。
 
 ### Focus 顯示與開啟規則
 
-URL 的 `focus` 參數指定顯示的 Focus；沒有時，`useNoteFocus` 在 render 時改用該筆記本上次顯示的 Focus（`view.last`），沒有就用預設 Focus，不把它寫回 URL，避免先畫出瀏覽區再跳成 Focus。URL 指定的 Focus 已不存在時同樣改顯示預設。
+URL 的 `focus` 參數以 `id` 指定顯示的具名 Focus；沒有時，`useNoteFocus` 在 render 時改用該筆記本上次顯示的 Focus（`view.last`），沒有就用預設 Focus，不把它寫回 URL，避免先畫出瀏覽區再跳成 Focus。URL 指定的 Focus 已不存在時同樣改顯示預設。
 不要用 effect 補寫 URL 來決定畫面；react-router 與 nuqs 的更新都包在 `startTransition`，`useLayoutEffect` 也擋不住中間畫面。
 預設 Focus 不能關閉，只能清除（`clear`）：清成單一空窗格，立即清除；具名 Focus 可以關閉，關閉與刪除後都顯示預設，清除則先確認。偏好設定不再有 `defaultFocusMode`，舊清單留著該鍵仍可載入，儲存時不會寫回。
-窗格內點選的 `[[link]]` 開在同一窗格的 tab；河道卡片開在最近使用的另一窗格，只有一個窗格時，桌面改為向右分割出新窗格；瀏覽區點選開在作用窗格。
+窗格內點選的 `[[link]]` 開在同一窗格的 tab；合輯分頁裡卡片盒或白板的卡片開在最近使用的另一窗格，只有一個窗格時，桌面改為向右分割出新窗格；瀏覽區點選開在作用窗格。
 拖放到窗格主體的邊緣四分之一分割該窗格，中央與 tab 列則加入或搬動 tab；平板與手機只顯示部分窗格，不分割，只在中央與 tab 列放下。
 關閉窗格的最後一個 tab、或把它搬走，窗格就移除；清掉已不存在的筆記（`pruneFocus`）不移除窗格，避免筆記還在載入時窗格消失。
 平板顯示根分割的第一個子節點與其餘各窗格，手機把所有窗格併成一個顯示窗格；這只是顯示，不改檔案。

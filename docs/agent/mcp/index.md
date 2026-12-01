@@ -12,7 +12,7 @@ Default transport is **stdio** for local agent integration (e.g. Claude Desktop,
 2. `list_notebooks`: Lists all configured notebooks and their root directories.
 3. `list_notes`: Lists note summaries within a notebook, paged by `offset` and `limit` (default 100), returning `total` and `nextOffset`. Each entry carries frontmatter, a file path, a bounded `description` in place of the Markdown body, and the note's edit dates `lastCommitAt` and `updated` (see Edit dates below).
 4. `read_note`: Reads a note file and parses its frontmatter and raw Markdown body (supports `metadataOnly: true` to return metadata without the markdown body). Both forms carry `lastCommitAt` and `updated`.
-5. `save_note`: Atomically creates or updates a note file with path traversal and branch checks, and commits to Git. A compilation (`*.compilation.yml`) is saved as its YAML like any note; its items are repository-relative paths in any notebook of the same repository, and a folder source must lie in one of them. A custom compilation's `items` may hold `{ id, kind: heading, title }` entries, each starting a chapter of the items after it up to the next heading. A note item may carry `anchor: <heading text>` and then shows only that heading's section, matched like a `#heading` link. A dynamic compilation may set `group: folder` for one chapter per folder. A compilation may also carry a `board` section that lays it out as a whiteboard (see Whiteboards below), and a `cards` section naming the folder its new cards go to (see Cards below). If `content` is omitted, updates frontmatter metadata only. On an existing note, frontmatter keys left out of `metadata` keep their values, so a save without `metadata` keeps the frontmatter. The commit is marked as an agent edit (see below). Returns the note `path`. A creation (`createOnly`, as the web page's commit sends it) is refused with 409 when its name differs only in letter case or Unicode form (NFC, lower case) from another entry of the repository, or from another creation of the same commit, because a case-insensitive file system would make them one; the web chat agent's creations also refuse `AGENTS.md` and `CLAUDE.md` names in any folder. With `template` (a template id of the note's notebook) it creates a note from that template instead; see Note templates below.
+5. `save_note`: Atomically creates or updates a note file with path traversal and branch checks, and commits to Git. A compilation (`*.compilation.yml`) is saved as its YAML like any note; its items are repository-relative paths in any notebook of the same repository, and a folder source must lie in one of them. A custom compilation's `items` may hold `{ id, kind: heading, title }` entries, each starting a chapter of the items after it up to the next heading. A note item may carry `anchor: <heading text>` and then shows only that heading's section, matched like a `#heading` link. A dynamic compilation may set `group: folder` for one chapter per folder. A compilation may also carry a `board` section that lays it out as a whiteboard (see Whiteboards below), a `cards` section naming the folder its new cards go to (see Cards below), and a `focus` section, a `filter` source and compilation items (see Compilations, named Focuses and nesting below). If `content` is omitted, updates frontmatter metadata only. On an existing note, frontmatter keys left out of `metadata` keep their values, so a save without `metadata` keeps the frontmatter. The commit is marked as an agent edit (see below). Returns the note `path`. A creation (`createOnly`, as the web page's commit sends it) is refused with 409 when its name differs only in letter case or Unicode form (NFC, lower case) from another entry of the repository, or from another creation of the same commit, because a case-insensitive file system would make them one; the web chat agent's creations also refuse `AGENTS.md` and `CLAUDE.md` names in any folder. With `template` (a template id of the note's notebook) it creates a note from that template instead; see Note templates below.
    Compilation YAML may include `description` (a trimmed string, up to 500 characters) and additional top-level fields such as `translationKey`.
    Metadata-only updates preserve those fields.
    When replacing the entire YAML, include the extra fields you want to keep.
@@ -34,6 +34,39 @@ Default transport is **stdio** for local agent integration (e.g. Claude Desktop,
 
 > [!NOTE]
 > Backward Compatibility: Redundant endpoints (`get_note_metadata`, `update_note_metadata`, `get_folder_metadata`, `update_folder_metadata`, `list_agent_resources`, `check_core_update`) remain supported via tool dispatch aliases for backward compatibility with existing callers.
+
+## Compilations, named Focuses and nesting
+
+A compilation's `arrangement` is its default display: `book`, `lane` (with `size: thumbnail | small | medium`), `board` or `focus`. It also decides where the app lists it: a custom compilation with `arrangement: focus` is a **named Focus**, listed in the Notes page's Focus menu and shown only there; every other compilation is listed on the 合輯 (Compilations) page. A dynamic compilation with `arrangement: focus` is not a named Focus: it stays on the 合輯 page and reads as a book. Named Focuses replace the named Focuses of `.github-notes-focus.yaml`; that file is still read so the app can convert it, and nothing new is written there. No tool is specific to Focuses: an agent reads and writes them with `read_note` and `save_note` like any compilation.
+
+```yaml
+version: 1
+id: session-prep
+title: 當次團務
+arrangement: focus
+items:
+  - { id: n1, kind: note, path: trpg/sessions/2026-11-30.md }
+  - { id: n2, kind: note, path: trpg/npcs/innkeeper.md }
+focus:
+  root:
+    kind: split
+    id: s1
+    orientation: horizontal
+    children:
+      - { kind: pane, id: p1, tabs: [{ item: n1 }] }
+      - { kind: pane, id: p2, tabs: [{ item: n2 }, { path: trpg/rules/combat.md }] }
+```
+
+| Field | Shape | Rules |
+| --- | --- | --- |
+| `focus.root` | a pane `{ kind: pane, id, tabs }` or a split `{ kind: split, id, orientation, children }` (`horizontal` left to right, `vertical` top to bottom), with an optional `size` on any node | The Focus split tree: at most 8 panes, splits nested at most 4 deep, node ids unique. A custom compilation's tab is `{ item: <id> }`, naming one of its note items, or `{ path: <repository path> }`, any note; a dynamic compilation's tabs are `{ path }` only. Any compilation may carry `focus`; only a named Focus shows it. The active pane, shown tab and splitter ratios stay on the device. |
+| `source: { kind: filter, … }` | `tags`, `match` (`any` or `all`), `folders`, `recursive`, `status`, `type` (`note`, `outline`, `compilation` or `all`), `hidden` | The general filter of a dynamic compilation, beside `{ kind: tag }` and `{ kind: folder }`: absent fields keep every note; at most 20 tags and 20 folders, the folders in one notebook. The app writes the oldest shape that says the same thing, so one tag or one folder alone stays `kind: tag` or `kind: folder`. |
+| a compilation item | a `note` item whose `path` ends in `.compilation.yml` | One level of nesting: the compilation open on the 合輯 page expands its compilation items in their own default display; theirs are only named, never expanded. The app refuses to add a compilation to itself or to add one that itself holds compilation items. A hand-written file that nests deeper or forms a cycle is read; rendering stops at one level. |
+
+- A named Focus's note items follow its tabs in the app: opening a note into it adds a note item, and closing the last tab of a note item removes the item. Its headings, folders, assets and videos stay untouched.
+- 轉換 in the app moves a compilation between the two pages by changing `arrangement` (and `size`) in the same file, keeping its path, `id`, `items` and `focus`. An agent may do the same with `save_note`. Only a custom compilation with at most 100 note and compilation items can become a named Focus.
+- `list_notes` reports each compilation's `arrangement`, and a custom one's `compilations` count when it holds compilation items.
+- An outline note (`*.outline.md`) can be read as a book on the 合輯 page; it has no compilation file, and its structure is edited in the outline note itself.
 
 ## Whiteboards
 
