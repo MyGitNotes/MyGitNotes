@@ -1554,6 +1554,8 @@ export const en = {
 
   // Toast Notifications
   'toast.noteMovedToTrash': 'Note "{title}" moved to trash.',
+  'toast.focusMovedToTrash': 'Focus "{title}" moved to trash.',
+  'toast.compilationMovedToTrash': 'Compilation "{title}" moved to trash.',
 
   // Editor Modal & Toolbar
   'editor.untitled': 'Untitled',

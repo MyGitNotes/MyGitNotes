@@ -1555,6 +1555,8 @@ export const zhTW: Record<TranslationKey, string> = {
 
   // Toast Notifications
   'toast.noteMovedToTrash': '筆記「{title}」已移至垃圾桶。',
+  'toast.focusMovedToTrash': 'Focus「{title}」已移至垃圾桶。',
+  'toast.compilationMovedToTrash': '合輯「{title}」已移至垃圾桶。',
 
   // Editor Modal & Toolbar
   'editor.untitled': '無標題',

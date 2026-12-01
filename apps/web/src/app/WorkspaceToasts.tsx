@@ -1,5 +1,8 @@
 import { X } from 'lucide-react';
+import { compilationFields, isCompilationPath } from '@mygitnotes/core/compilation';
+import { isListedNamedFocus } from '../lib/board/listing.js';
 import { useTranslation } from '../lib/i18n/index.js';
+import type { NoteItem } from '../lib/types.js';
 import type { useTagOperations } from '../lib/use-tag-operations.js';
 import type { useDeletionUndo } from './useDeletionUndo.js';
 
@@ -11,6 +14,12 @@ interface Props {
   handleUndoTagOperation: (id: string) => Promise<void>;
 }
 
+/** What the trash notice calls the deleted file: a named Focus, another compilation, or a note. */
+function trashedNotice(note: NoteItem): 'toast.focusMovedToTrash' | 'toast.compilationMovedToTrash' | 'toast.noteMovedToTrash' {
+  if (!isCompilationPath(note.path)) return 'toast.noteMovedToTrash';
+  return isListedNamedFocus(compilationFields(note.content, note.path).metadata) ? 'toast.focusMovedToTrash' : 'toast.compilationMovedToTrash';
+}
+
 /** The undo toasts: a note moved to the trash, and the workspace's recent tag changes. */
 export function WorkspaceToasts({ undoToast, setUndoToast, handleRestoreNote, tagOperations, handleUndoTagOperation }: Props) {
   const { t } = useTranslation();
@@ -20,7 +29,7 @@ export function WorkspaceToasts({ undoToast, setUndoToast, handleRestoreNote, ta
       {undoToast && (
         <div className='fixed top-20 right-6 z-50 animate-in fade-in slide-in-from-top-3 duration-200'>
           <div className='ui-glass text-fg px-4 py-3 rounded-xl shadow-xl border border-line/80 flex items-center gap-3 text-xs'>
-            <span>{t('toast.noteMovedToTrash', { title: undoToast.note.title })}</span>
+            <span>{t(trashedNotice(undoToast.note), { title: undoToast.note.title })}</span>
             <button onClick={() => handleRestoreNote(undoToast.note)} className='px-2.5 py-1 bg-warning hover:bg-warning/90 active:scale-95 text-on-warning font-semibold rounded-md transition'>{t('common.undo')}</button>
             <button onClick={() => setUndoToast(null)} className='text-muted hover:text-fg p-1 rounded hover:bg-fg/10 transition ml-1'>
               <X className='w-3.5 h-3.5' />
