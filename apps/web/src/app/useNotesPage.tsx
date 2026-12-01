@@ -174,7 +174,7 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
           <Select aria-label={t('filters.noteView')} value={viewMode} onValueChange={next => setViewMode(next as ViewMode)} options={[{ value: 'flat', label: t('view.flat') }, { value: 'list', label: t('layout.list') }, { value: 'kanban', label: t('layout.kanban') }]} />
         </div>
       )}
-      <ListKindOptions kind={route.kind} onChange={kind => changeFilters({ kind })} />
+      <ListKindOptions kind={route.kind} onChange={kind => changeFilters({ kind, folders: [] })} />
       <label className='list-display-option'>
         <input type='checkbox' checked={showHidden} onChange={event => changeFilters({ showHidden: event.target.checked })} />
         <span>{t('filters.hidden')}{' ('}{facetsQuery.facets ? notebookFacets.hidden : '—'})</span>
@@ -388,6 +388,6 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
         </main>
       ));
   };
-  const phoneFilterSheet = phoneNotes && phoneFilterOpen && <PhoneFilterSheet onClose={() => setPhoneFilterOpen(false)} sortField={sortField} sortOrder={sortOrder} onSortChange={handleSortChange} metadataSortFields={metadataSortFields} viewMode={viewMode} setViewMode={setViewMode} showHidden={showHidden} hiddenNoteCount={facetsQuery.facets ? notebookFacets.hidden : null} onShowHiddenChange={value => changeFilters({ showHidden: value })} groupByFolder={groupable ? { value: route.groupByFolder, onChange: setGroupByFolder } : undefined} kind={{ value: route.kind, onChange: kind => changeFilters({ kind }) }}>{renderSidebar(true)}</PhoneFilterSheet>;
+  const phoneFilterSheet = phoneNotes && phoneFilterOpen && <PhoneFilterSheet onClose={() => setPhoneFilterOpen(false)} sortField={sortField} sortOrder={sortOrder} onSortChange={handleSortChange} metadataSortFields={metadataSortFields} viewMode={viewMode} setViewMode={setViewMode} showHidden={showHidden} hiddenNoteCount={facetsQuery.facets ? notebookFacets.hidden : null} onShowHiddenChange={value => changeFilters({ showHidden: value })} groupByFolder={groupable ? { value: route.groupByFolder, onChange: setGroupByFolder } : undefined} kind={{ value: route.kind, onChange: kind => changeFilters({ kind, folders: [] }) }}>{renderSidebar(true)}</PhoneFilterSheet>;
   return { renderNotesPage, phoneFilterSheet };
 }

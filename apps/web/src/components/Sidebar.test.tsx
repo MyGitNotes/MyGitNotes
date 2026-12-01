@@ -138,9 +138,9 @@ it('chooses the kind (筆記・大綱・全部) in the list options menu, beside
   const kind = within(panel).getByRole('group', { name: 'Kind' });
   expect(within(kind).getAllByRole('button').map(button => [button.textContent, button.getAttribute('aria-pressed')])).toEqual([['Notes', 'false'], ['Outlines', 'true'], ['All', 'false']]);
   fireEvent.click(within(kind).getByRole('button', { name: 'All' }));
-  expect(onChange).toHaveBeenLastCalledWith({ kind: 'all' });
+  expect(onChange).toHaveBeenLastCalledWith({ kind: 'all', folders: [] });
   fireEvent.click(within(kind).getByRole('button', { name: 'Notes' }));
-  expect(onChange).toHaveBeenLastCalledWith({ kind: 'note' });
+  expect(onChange).toHaveBeenLastCalledWith({ kind: 'note', folders: [] });
 });
 
 it.each(['Delete', 'Move', 'Open file browser'])('puts %s on the folder dropdown, never the notebook, and forwards its nested path', async label => {

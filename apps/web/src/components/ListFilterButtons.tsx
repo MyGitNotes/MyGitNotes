@@ -144,7 +144,7 @@ export function ListFilterButtons({ filters, counts, notebookId, tagManagement, 
             {sortable && <div className='list-display-separator' role='presentation' />}
             <ListKindOptions
               kind={value.kind ?? 'note'}
-              onChange={kind => filters.onChange({ kind })}
+              onChange={kind => filters.onChange({ kind, folders: [] })}
             />
             <label className='list-display-option'>
               <input type='checkbox' checked={showHidden} onChange={event => onShowHiddenChange(event.target.checked)} />
