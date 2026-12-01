@@ -3,7 +3,6 @@ import { ListTree } from 'lucide-react';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { emptyStudyWorkspace } from '@mygitnotes/core/study';
 import { CompilationEditingProvider, useCompilationEditing } from '../../lib/compilation-editing.js';
-import { compilationNotebookIds } from '../../lib/compilation-rows.js';
 import { useTranslation } from '../../lib/i18n/index.js';
 import { useCompilationPaneActions } from '../../lib/inline-toolbar.js';
 import { registerNotePanelLinks } from '../../lib/note-panel-links.js';
@@ -51,7 +50,7 @@ export function OutlineBookView({ notebookId, path, notebooks, folders, onOpenNo
   const outline = lookup.notes[0];
   const model = useMemo(() => outline && typeof outline.content === 'string' ? outlineBookModel(outline, notebooks) : undefined, [outline, notebooks]);
   const row = model?.row;
-  const { assets, error: assetError } = useCompilationAssets(notebooks, compilationNotebookIds(row, notebookId));
+  const { assets, error: assetError } = useCompilationAssets(notebooks, model?.notebookIds ?? [notebookId]);
   const [missing, setMissing] = useState(false);
   const itemOpen = useCompilationItemOpen({ notebooks, assets, onOpenNote, onMissing: () => setMissing(true), beforeLeave: () => editing.flushEditors() });
   const host = useBoardHost({ frame: 'page', row, notebooks, sidePanel });

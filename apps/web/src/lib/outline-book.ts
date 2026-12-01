@@ -28,6 +28,8 @@ export interface OutlineNode {
 export interface OutlineBookModel {
   row: Extract<CompilationRow, { kind: 'custom'; }>;
   nodes: OutlineNode[];
+  /** Every notebook the book reads from: the outline's, its notes' and its asset link rows' (what its assets are fetched for). */
+  notebookIds: string[];
 }
 
 /** What a heading entry is titled with when the item has no text (an empty list item). */
@@ -41,19 +43,22 @@ export function outlineBookModel(outline: Pick<NoteListItem, 'notebookId' | 'pat
   const scope = repositoryNotebooks(notebooks, outline.notebookId);
   const notebookOf = (path: string) => [...scope].sort((a, b) => b.root.length - a.root.length).find(notebook => path === notebook.root || path.startsWith(`${notebook.root}/`))?.id ?? outline.notebookId;
   const items: NoteItem[] = [];
+  const ids = new Set([outline.notebookId]);
   const node = (entry: OutlineBookEntry): OutlineNode => {
     const links = entry.links.map((link, index): BookLinkRow => link.kind === 'external' ? { label: link.label, url: link.target } : { label: link.label, item: { id: `${entry.id}-a${index + 1}`, kind: 'asset', notebookId: notebookOf(link.target), path: link.target } });
+    for (const link of links) if ('item' in link) ids.add(link.item.notebookId);
     let item: OutlineNode['item'];
     if (entry.note) {
       item = { id: entry.id, kind: 'note', notebookId: notebookOf(entry.note.path), path: entry.note.path, ...(entry.note.anchor ? { anchor: entry.note.anchor } : {}) };
       items.push(item);
+      ids.add(item.notebookId);
     } else {
       item = { id: entry.id, kind: 'heading', title: entry.title || UNTITLED };
     }
     return { item, ...(entry.title ? { title: entry.title } : {}), ...(entry.annotation ? { annotation: entry.annotation } : {}), links, children: entry.children.map(node) };
   };
   const nodes = outlineBook(outline.content ?? '', outline.path, scope).map(node);
-  return { row: { id: `outline:${outline.path}`, kind: 'custom', name: outline.title, notebookId: outline.notebookId, path: outline.path, view: 'book', items }, nodes };
+  return { row: { id: `outline:${outline.path}`, kind: 'custom', name: outline.title, notebookId: outline.notebookId, path: outline.path, view: 'book', items }, nodes, notebookIds: [...ids] };
 }
 
 /**
