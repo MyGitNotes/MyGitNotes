@@ -65,8 +65,11 @@ export function CompilationsPage({ notebookId, notebooks, folders, writable, sid
   const outlines = useMemo(() => outlineList.entries ? outlineTiles(outlineList.entries) : null, [outlineList.entries]);
   const [compilationQuery, setCompilationQuery] = useState('');
   const words = compilationQuery.trim().toLocaleLowerCase();
-  const narrow = (list: CompilationTile[] | null) => list?.filter(tile => tile.path === compilation || (showsTile(tile, show) && `${tile.title}\n${tile.description ?? ''}`.toLocaleLowerCase().includes(words))) ?? null;
-  const shown = narrow(tiles), shownOutlines = narrow(outlines);
+  // The search and the display filter narrow the column and the overview alike; the open compilation's row always stays.
+  const [shown, shownOutlines] = useMemo(() => {
+    const narrow = (list: CompilationTile[] | null) => list?.filter(tile => tile.path === compilation || (showsTile(tile, show) && `${tile.title}\n${tile.description ?? ''}`.toLocaleLowerCase().includes(words))) ?? null;
+    return [narrow(tiles), narrow(outlines)] as const;
+  }, [tiles, outlines, compilation, show, words]);
   const tablet = useViewportMatch(TABLET);
   const [folded, setFolded] = useState(false);
   // The drawer and the search belong to the compilation they were opened on: another starts closed, with every row.
