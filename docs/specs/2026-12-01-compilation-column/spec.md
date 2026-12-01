@@ -1,7 +1,7 @@
 Status: approved (the owner chose the design on 2026-12-01)
 Proposed at: 2026-12-01
 Approved at: 2026-12-01
-Implemented:
+Implemented: slices 1 and 2 (0.60.0)
 Design: the code at `52a96454` (0.59.0).
 Approved from: the owner's answers of 2026-12-01 under [Owner decisions](#owner-decisions).
 
