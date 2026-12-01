@@ -63,6 +63,10 @@
       "types": "./dist/outline.d.ts",
       "import": "./dist/outline.js"
     },
+    "./outline-book": {
+      "types": "./dist/outline-book.d.ts",
+      "import": "./dist/outline-book.js"
+    },
     "./compilation": {
       "types": "./dist/compilation.d.ts",
       "import": "./dist/compilation.js"
