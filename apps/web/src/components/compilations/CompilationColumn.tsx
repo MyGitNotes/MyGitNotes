@@ -7,7 +7,7 @@ import { Button } from '../Button.js';
 import { DisplayIcon } from '../NestedCompilation.js';
 import { Tooltip } from '../Tooltip.js';
 
-export interface ContentsColumnProps {
+export interface CompilationColumnProps {
   /** The open compilation's repository path and title (its file name until its tile is read). */
   path: string;
   title: string;
@@ -35,7 +35,7 @@ export interface ContentsColumnProps {
  * that narrows the rows for this visit, then whatever the display puts in it (its filter, list controls and rows). It folds to the left
  * edge, keeping a dot per row; below desktop width it is a drawer over the display.
  */
-export function ContentsColumn({ path, title, tiles, folded, drawer, open, query, onQuery, onFold, onClose, onList, onSwitch, targetRef }: ContentsColumnProps) {
+export function CompilationColumn({ path, title, tiles, folded, drawer, open, query, onQuery, onFold, onClose, onList, onSwitch, targetRef }: CompilationColumnProps) {
   const { t } = useTranslation();
   const panel = useRef<HTMLElement>(null);
   // An opened drawer takes the keyboard to its search; Escape closes it.

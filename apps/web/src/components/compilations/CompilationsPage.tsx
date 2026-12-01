@@ -17,7 +17,7 @@ import { Button } from '../Button.js';
 import { CompilationView } from '../CompilationView.js';
 import { Tooltip } from '../Tooltip.js';
 import { CompilationTiles, type NewCompilationView } from './CompilationTiles.js';
-import { ContentsColumn } from './ContentsColumn.js';
+import { CompilationColumn } from './CompilationColumn.js';
 import { OutlineBookView } from './OutlineBookView.js';
 import './compilations.css';
 
@@ -131,7 +131,7 @@ export function CompilationsPage({ notebookId, notebooks, folders, writable, sid
     return (
       <ContentsColumnContext.Provider value={contents}>
         <div className='compilations-page' data-view='open' data-contents={tablet ? 'drawer' : folded ? 'folded' : 'column'}>
-          <ContentsColumn path={compilation} title={title} tiles={everyTile} folded={folded} drawer={tablet} open={drawerOpen} query={contentsQuery} onQuery={setContentsQuery} onFold={setFolded} onClose={closeDrawer} onList={() => void toList()} onSwitch={path => void switchTo(path)} targetRef={setTarget} />
+          <CompilationColumn path={compilation} title={title} tiles={everyTile} folded={folded} drawer={tablet} open={drawerOpen} query={contentsQuery} onQuery={setContentsQuery} onFold={setFolded} onClose={closeDrawer} onList={() => void toList()} onSwitch={path => void switchTo(path)} targetRef={setTarget} />
           <div className='compilations-display'>{view}</div>
         </div>
       </ContentsColumnContext.Provider>
