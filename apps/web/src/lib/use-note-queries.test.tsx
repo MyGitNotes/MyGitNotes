@@ -212,3 +212,35 @@ it('forgets only the inactive compilation lists of the notebooks a conversion co
   await settleNoteQueries(client, ['life']);
   expect([life, lifePaths, lifeNotes, work].map(queryKey => client.getQueryData(queryKey) !== undefined)).toEqual([false, false, true, true]);
 });
+
+// 轉換 lands on the page the file now belongs to at once: the lists read the written file before they are read again.
+it('shows a written compilation in the cached lists at once, and reads them again in the background', async () => {
+  const desk = 'notes/life/desk.compilation.yml';
+  const text = (arrangement: string) => `version: 1\nid: desk\ntitle: Desk\narrangement: ${arrangement}\nitems:\n  - { id: n1, kind: note, path: notes/life/a.md }\n`;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((url: string) => {
+      requests.push(url);
+      // Only the first answer comes: the refresh after the write is still on its way when the page is landed on.
+      if (requests.length > 1) return new Promise(() => {});
+      const note = { id: desk, path: desk, notebookId: 'life', title: 'Desk', tags: [], kind: 'compilation', content: text('focus'), metadata: { id: 'desk', title: 'Desk', arrangement: 'focus', itemCount: 1 } };
+      return Promise.resolve(new Response(JSON.stringify({ revision: REVISION, total: 1, nextCursor: null, notes: [note] }), { headers: { 'Content-Type': 'application/json' } }));
+    }),
+  );
+  function Listed() {
+    const list = useNoteList({ notebookId: 'life', kind: 'compilation' }, { content: true });
+    return createElement('p', { 'data-testid': 'listed' }, list.notes.map(note => `${String(note.metadata.arrangement)}:${note.content?.includes('arrangement: book') ? 'book-text' : 'old-text'}`).join(','));
+  }
+  render(createElement(Listed), { wrapper });
+  await waitFor(() => expect(screen.getByTestId('listed')).toHaveTextContent('focus:old-text'));
+  void settleNoteQueries(client, ['life'], { notebookId: 'life', path: desk, content: text('book') });
+  await waitFor(() => expect(screen.getByTestId('listed')).toHaveTextContent('book:book-text'));
+  expect(requests).toHaveLength(2);
+});
+
+it('takes a file a conversion took back out of the cached reads', () => {
+  const key = ['notes', 'source', [], 'lookup', { notes: ['life:notes/life/a.compilation.yml', 'life:notes/life/b.compilation.yml'], content: true }, ''];
+  client.setQueryData(key, { notes: [{ id: 'a', path: 'notes/life/a.compilation.yml', notebookId: 'life', title: 'A', tags: [], metadata: {} }, { id: 'b', path: 'notes/life/b.compilation.yml', notebookId: 'life', title: 'B', tags: [], metadata: {} }] });
+  void settleNoteQueries(client, ['life'], { notebookId: 'life', path: 'notes/life/a.compilation.yml', content: null });
+  expect(client.getQueryData<{ notes: { path: string; }[]; }>(key)?.notes.map(note => note.path)).toEqual(['notes/life/b.compilation.yml']);
+});

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { keepPreviousData, type QueryClient, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { compilationFields } from '@mygitnotes/core/compilation';
 import { DEFAULT_NOTE_QUERY } from '@mygitnotes/core/note-query';
 import type { NoteAgenda, NotebookFacets, NoteFacets, NoteListItem, NoteQuery, NoteQueryPage, NoteRef } from '@mygitnotes/core/note-query';
 import { noteRefKey } from '@mygitnotes/core/note-query';
@@ -133,13 +134,45 @@ function listedQuery(key: readonly unknown[]): { notebookId?: unknown; kind?: un
   if (kind === 'query' || kind === 'page') return params?.query;
   if (kind === 'paths') return params;
 }
+/** A compilation file as a conversion left it: its text, or null once it is gone. */
+export interface WrittenNote extends NoteRef {
+  content: string | null;
+}
+
+/** `item` as its listing reads `written`: title, tags, status and listing metadata from the text, which it carries where it carried text. */
+function writtenItem(item: NoteListItem, written: WrittenNote & { content: string; }): NoteListItem {
+  const fields = compilationFields(written.content, written.path);
+  const { status: _status, invalid: _invalid, ...rest } = item;
+  return { ...rest, title: fields.title, tags: fields.tags, metadata: fields.metadata, ...(fields.status ? { status: fields.status } : {}), ...(fields.invalid ? { invalid: fields.invalid } : {}), ...(typeof item.content === 'string' ? { content: written.content } : {}) };
+}
+
+/** A cached answer's notes with `written` in place of its row (gone where it is gone), or `data` itself where it holds no row of it. */
+function withWritten(data: unknown, written: WrittenNote): unknown {
+  const patch = (page: { notes?: unknown; total?: unknown; }) => {
+    if (!Array.isArray(page.notes)) return page;
+    const notes = page.notes as NoteListItem[];
+    const at = notes.findIndex(item => item.notebookId === written.notebookId && item.path === written.path);
+    if (at < 0) return page;
+    if (written.content === null) return { ...page, notes: notes.filter((_, index) => index !== at), ...(typeof page.total === 'number' ? { total: page.total - 1 } : {}) };
+    return { ...page, notes: notes.map((item, index) => index === at ? writtenItem(item, written as WrittenNote & { content: string; }) : item) };
+  };
+  if (!data || typeof data !== 'object') return data;
+  const pages = (data as { pages?: unknown; }).pages;
+  if (Array.isArray(pages)) {
+    const next = pages.map(page => patch(page as { notes?: unknown; }));
+    return next.some((page, index) => page !== pages[index]) ? { ...data, pages: next } : data;
+  }
+  return patch(data as { notes?: unknown; });
+}
+
 /**
- * Resolves once the note queries answer what was just written: those on screen are read again, and the compilation lists
- * of `notebookIds` (and of every notebook) not on screen forgotten, so a page opened next reads them afresh instead of
- * first showing what they held before (轉換 lands on the page the file now belongs to, which decides by what the listing
- * says). Other cached lists stay.
+ * Shows `written`, the file a conversion just wrote, in the note queries at once and reads them again in the background,
+ * so the page the conversion lands on decides by what the file says now, not by what the lists held (轉換 lands on the
+ * page the file now belongs to, which redirects by what the listing says). The compilation lists of `notebookIds` (and of
+ * every notebook) not on screen are forgotten, so a page opened next reads them afresh; other cached lists stay. Resolves
+ * once the queries on screen were read again; nothing needs to wait for that.
  */
-export async function settleNoteQueries(client: QueryClient, notebookIds: readonly string[]) {
+export function settleNoteQueries(client: QueryClient, notebookIds: readonly string[], written?: WrittenNote) {
   const concerned = new Set([...notebookIds, 'all']);
   client.removeQueries({
     queryKey: NOTE_QUERY_KEY,
@@ -149,7 +182,16 @@ export async function settleNoteQueries(client: QueryClient, notebookIds: readon
       return listed?.kind === 'compilation' && typeof listed.notebookId === 'string' && concerned.has(listed.notebookId);
     },
   });
-  await invalidateNoteQueries(client);
+  if (written) {
+    for (const query of client.getQueryCache().findAll({ queryKey: NOTE_QUERY_KEY })) {
+      const kind = query.queryKey[3];
+      if (kind !== 'query' && kind !== 'page' && kind !== 'lookup') continue;
+      const data = query.state.data;
+      const next = withWritten(data, written);
+      if (next !== data) client.setQueryData(query.queryKey, next);
+    }
+  }
+  return invalidateNoteQueries(client);
 }
 /** Restarts the note queries that read one of `repositories` from their first page, or every note query when the stale repositories are unknown. */
 export const resetStaleNoteQueries = (client: QueryClient, repositories?: RepositoryId[]) => client.resetQueries({ queryKey: NOTE_QUERY_KEY, predicate: query => !repositories || (query.queryKey[2] as [RepositoryId, string][]).some(([id]) => repositories.includes(id)) });

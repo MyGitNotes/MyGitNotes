@@ -9,6 +9,7 @@ import type { NoteRef } from '@mygitnotes/core/note-query';
 import { compilationMetadata, writableCompilationText } from '../lib/compilation-rows.js';
 import { I18nProvider, useTranslation } from '../lib/i18n/index.js';
 import type { NotesFilter } from '../lib/focus-convert.js';
+import type { WrittenNote } from '../lib/use-note-queries.js';
 import { CONVERSION_UNDO_MS, type ConversionFocus, useCompilationConversion } from '../app/useCompilationConversion.js';
 import { ToCompilationDialog, ToFocusDialog } from './ConvertDialogs.js';
 
@@ -98,6 +99,8 @@ describe('the 轉換 dialogs', () => {
 
 /** The repository's files, written and read as the workspace's note actions would. */
 function workspace(files: Record<string, string>, { shown = 'current', layout = twoPanes, filter = NO_FILTER, writable = true, drafted }: { shown?: string; layout?: FocusLayout; filter?: typeof NO_FILTER; writable?: boolean; drafted?: (ref: NoteRef) => boolean; } = {}) {
+  // The note queries' refresh never answers here: a conversion lands without waiting for it.
+  const settle = vi.fn((_written: WrittenNote) => {});
   const store = new Map<string, { content: string; metadata: Record<string, unknown>; }>(Object.entries(files).map(([path, content]) => [path, { content, metadata: { title: parseCompilation(content).title } }]));
   const save = vi.fn(async (ref: Pick<NoteRef, 'path'>, content: string, metadata: Record<string, unknown>) => void store.set(ref.path, { content, metadata }));
   const create = vi.fn(async (_notebookId: string, path: string, content: string, metadata: Record<string, unknown>) => {
@@ -111,8 +114,8 @@ function workspace(files: Record<string, string>, { shown = 'current', layout = 
     const path = `${ROOT}/${row.name.toLowerCase()}.compilation.yml`;
     return { path, content: writableCompilationText({ ...row, path }), metadata: compilationMetadata(row) };
   };
-  const hook = renderHook(() => useCompilationConversion({ notebooks, actions: { save, create, canWrite: () => writable }, read: async ref => store.get(ref.path) ?? null, ...(drafted ? { drafted } : {}), plan, discard, flushEditors: async () => true, settle: async () => {}, navigate, focus, filter, t: useTranslation().t }), { wrapper });
-  return { store, save, create, discard, navigate, focus, hook, text: (path: string) => store.get(path)!.content };
+  const hook = renderHook(() => useCompilationConversion({ notebooks, actions: { save, create, canWrite: () => writable }, read: async ref => store.get(ref.path) ?? null, ...(drafted ? { drafted } : {}), plan, discard, flushEditors: async () => true, settle, navigate, focus, filter, t: useTranslation().t }), { wrapper });
+  return { store, save, create, discard, navigate, settle, focus, hook, text: (path: string) => store.get(path)!.content };
 }
 
 describe('轉成合輯', () => {
@@ -123,6 +126,21 @@ describe('轉成合輯', () => {
     expect(files.navigate).toHaveBeenCalledWith(`/compilations?${new URLSearchParams({ notebook: NOTEBOOK, compilation: deskPath })}`, { replace: true });
     expect(files.focus.forget).toHaveBeenCalledWith('desk');
     expect(files.hook.result.current.notice).toMatchObject({ kind: 'compilation', name: 'Desk' });
+  });
+
+  // The page landed on reads the written file from the cached lists, so it neither waits for them nor redirects on what they held.
+  it('shows the written file in the note queries before it lands, without waiting for them to be read again', async () => {
+    const files = workspace({ [deskPath]: desk }, { shown: 'desk' });
+    files.settle.mockImplementation(() => new Promise<void>(() => {}));
+    void files.hook.result.current.toCompilation({ display: 'book' });
+    await vi.waitFor(() => expect(files.navigate).toHaveBeenCalledOnce());
+    expect(files.settle).toHaveBeenCalledWith({ notebookId: NOTEBOOK, path: deskPath, content: files.text(deskPath) });
+    expect(files.settle.mock.invocationCallOrder[0]).toBeLessThan(files.navigate.mock.invocationCallOrder[0]);
+    const shelfFiles = workspace({ [shelfPath]: shelf });
+    shelfFiles.settle.mockImplementation(() => new Promise<void>(() => {}));
+    void shelfFiles.hook.result.current.toFocus({ notebookId: NOTEBOOK, path: shelfPath });
+    await vi.waitFor(() => expect(shelfFiles.navigate).toHaveBeenCalledWith(`/notebooks/${NOTEBOOK}?focus=shelf`, { replace: true }));
+    expect(shelfFiles.settle).toHaveBeenCalledWith({ notebookId: NOTEBOOK, path: shelfPath, content: shelfFiles.text(shelfPath) });
   });
 
   it('writes a lane’s size with its arrangement', async () => {
@@ -200,6 +218,7 @@ describe('復原', () => {
     await act(() => files.hook.result.current.toFocus({ notebookId: NOTEBOOK, path: shelfPath }));
     await act(() => files.hook.result.current.undo());
     expect(files.text(shelfPath)).toBe(shelf);
+    expect(files.settle).toHaveBeenLastCalledWith({ notebookId: NOTEBOOK, path: shelfPath, content: shelf });
     expect(files.navigate).toHaveBeenLastCalledWith(`/compilations?${new URLSearchParams({ notebook: NOTEBOOK, compilation: shelfPath })}`, { replace: true });
     expect(files.hook.result.current.notice).toBeNull();
   });
@@ -220,6 +239,7 @@ describe('復原', () => {
     await act(() => files.hook.result.current.undo());
     expect(files.discard).toHaveBeenCalledWith({ notebookId: NOTEBOOK, path: `${ROOT}/reading.compilation.yml` });
     expect(files.store.has(`${ROOT}/reading.compilation.yml`)).toBe(false);
+    expect(files.settle).toHaveBeenLastCalledWith({ notebookId: NOTEBOOK, path: `${ROOT}/reading.compilation.yml`, content: null });
     expect(files.focus.restoreDefault).toHaveBeenCalledWith({ layout: twoPanes, id: 'released' });
     expect(files.navigate).toHaveBeenLastCalledWith(`/notebooks/${NOTEBOOK}`, { replace: true });
   });

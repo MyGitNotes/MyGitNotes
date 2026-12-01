@@ -10,6 +10,7 @@ import { CURRENT_FOCUS } from '../lib/focus-view.js';
 import type { DefaultFocusSnapshot } from '../lib/use-note-focus.js';
 import { defaultFocusCompilation, focusTabsOf, type NotesFilter, notesFilterSource, type ToCompilationAnswer, type ToFocusUnavailable, toFocusUnavailable } from '../lib/focus-convert.js';
 import type { I18nContextValue } from '../lib/i18n/index.js';
+import type { WrittenNote } from '../lib/use-note-queries.js';
 import { compilationsRoute, focusRoute, notebookRoute } from '../lib/routes.js';
 import type { NotebookConfig } from '../lib/types.js';
 import { ConversionNotice, ToFocusDialog } from '../components/ConvertDialogs.js';
@@ -51,8 +52,11 @@ interface Params {
   /** Takes a new file back: a hosted draft is dropped, a local uncommitted file deleted. */
   discard: (ref: NoteRef) => Promise<void>;
   flushEditors: () => Promise<boolean>;
-  /** Resolves once the note queries answer what was written, so the page landed on lists the file where it belongs now. */
-  settle: (notebookId: string) => Promise<void>;
+  /**
+   * Shows the file as written (null: gone) in the note queries at once, so the page landed on lists it where it belongs
+   * now, and reads them again in the background; the conversion lands without waiting for that.
+   */
+  settle: (written: WrittenNote) => unknown;
   navigate: (to: string, options: { replace: true; }) => void;
   focus: ConversionFocus;
   /** The Notes filters in force, which 目前的篩選 stores. */
@@ -128,7 +132,7 @@ export function useCompilationConversion({ notebooks, actions, read, drafted, pl
       const undrafted = drafted?.(ref) === false;
       const after = await rewrite(ref, file, focusToCompilation(row, answer.display));
       focus.forget(row.id);
-      await settle(notebookId);
+      settle({ ...ref, content: after });
       offer({ kind: 'compilation', name: row.name, ref, id: row.id, before: file, ...(undrafted ? { undrafted } : {}), after, back: focusRoute(notebookId, row.id) });
       navigate(compilationsRoute(notebookId, ref.path), { replace: true });
       return;
@@ -140,7 +144,7 @@ export function useCompilationConversion({ notebooks, actions, read, drafted, pl
     const ref = { notebookId, path: next.path };
     const after = (await read(ref))?.content ?? next.content;
     const snapshot = focus.releaseDefault(row.id);
-    await settle(ref.notebookId);
+    settle({ ...ref, content: after });
     offer({ kind: 'compilation', name: row.name, ref, id: row.id, before: null, after, snapshot, back: notebookRoute(notebookId) });
     navigate(compilationsRoute(notebookId, next.path), { replace: true });
   };
@@ -164,7 +168,7 @@ export function useCompilationConversion({ notebooks, actions, read, drafted, pl
     }
     const undrafted = drafted?.(ref) === false;
     const after = await rewrite(ref, file, next);
-    await settle(ref.notebookId);
+    settle({ ...ref, content: after });
     offer({ kind: 'focus', name: row.name, ref, id: row.id, before: file, ...(undrafted ? { undrafted } : {}), after, back: compilationsRoute(ref.notebookId, ref.path) });
     navigate(focusRoute(ref.notebookId, row.id), { replace: true });
   };
@@ -184,7 +188,7 @@ export function useCompilationConversion({ notebooks, actions, read, drafted, pl
       else await discard(last.ref);
       if (last.snapshot !== undefined) focus.restoreDefault(last.snapshot);
       if (last.kind === 'focus') focus.forget(last.id);
-      await settle(last.ref.notebookId);
+      settle({ ...last.ref, content: last.before ? last.before.content ?? '' : null });
       setUndoable(null);
       navigate(last.back, { replace: true });
     } catch (error) {

@@ -50,7 +50,7 @@ export function useWorkspaceConversion({ notebooks, remote, actions, readNoteFor
       void fetchGitStatus().then(answer => setGitStatus(answer.status), () => {});
     },
     flushEditors,
-    settle: notebookId => settleNoteQueries(queryClient, [notebookId]),
+    settle: written => void settleNoteQueries(queryClient, [written.notebookId], written),
     navigate,
     focus: noteFocus,
     filter: { notebookId: filter.notebookId, folders: filter.folders, descendants: filter.descendants, tags: filter.tags, tagMode: filter.tagMode, status: filter.status, kind: filter.kind, showHidden: filter.showHidden },
