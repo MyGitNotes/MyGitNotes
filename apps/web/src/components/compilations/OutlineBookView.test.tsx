@@ -122,6 +122,8 @@ it('is read-only: no display Select, no reordering of the contents, and 轉成 F
   const toFocus = await screen.findByRole('menuitem', { name: 'Turn into a Focus' });
   expect(toFocus).toHaveAttribute('data-disabled');
   expect(toFocus).toHaveAccessibleDescription('An outline read as a book is read-only, so it cannot become a Focus');
+  // The reason shows on the disabled item itself, which takes no hover.
+  expect(within(toFocus).getByText('An outline read as a book is read-only, so it cannot become a Focus')).toBeVisible();
   expect(screen.queryByRole('menuitem', { name: /Delete|Rename|Copy/ })).toBeNull();
 });
 

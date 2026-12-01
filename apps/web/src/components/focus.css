@@ -24,6 +24,8 @@
 .focus-menu [role^='menuitem'][data-highlighted] { background: var(--color-sidebar); }
 .focus-menu [role^='menuitem'][data-state='checked'], .focus-menu [role='menuitem'][data-current] { background: var(--workspace-selection); font-weight: 600; }
 .focus-menu [role^='menuitem'][data-disabled] { opacity: 0.5; }
+.focus-menu [role^='menuitem'].focus-menu-unavailable { flex-wrap: wrap; }
+.focus-menu-reason { flex-basis: 100%; padding-left: calc(14px + 0.5rem); color: var(--color-muted); font-size: 0.72rem; white-space: normal; }
 .focus-menu [role='separator'] { height: 1px; margin: 0.25rem 0; background: var(--color-border); }
 .focus-menu > p { padding: 0.35rem 0.5rem; color: var(--color-muted); font-size: 0.75rem; overflow-wrap: anywhere; }
 .focus-menu > p[role='alert'] { color: var(--color-danger); }

@@ -76,12 +76,12 @@ export function CompilationActionsMenu({ name, disabled, writable, onStudy, onAd
             </DropdownMenu.Item>
           )}
           {toFocus && (
-            <Tooltip label={toFocus.reason}>
-              <DropdownMenu.Item disabled={Boolean(toFocus.reason)} aria-description={toFocus.reason} onSelect={toFocus.onSelect}>
-                <PanelsTopLeft size={14} aria-hidden='true' />
-                <span>{t('convert.toFocus')}</span>
-              </DropdownMenu.Item>
-            </Tooltip>
+            // A disabled item takes no hover, so its reason shows under its label rather than in a tooltip.
+            <DropdownMenu.Item className={toFocus.reason ? 'focus-menu-unavailable' : undefined} disabled={Boolean(toFocus.reason)} aria-description={toFocus.reason} onSelect={toFocus.onSelect}>
+              <PanelsTopLeft size={14} aria-hidden='true' />
+              <span>{t('convert.toFocus')}</span>
+              {toFocus.reason && <small className='focus-menu-reason' aria-hidden='true'>{toFocus.reason}</small>}
+            </DropdownMenu.Item>
           )}
           {writable && (
             <>
