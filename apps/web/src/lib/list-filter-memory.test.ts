@@ -18,6 +18,15 @@ it('stores only list filters and prunes retired values using the saved kind’s 
   expect(restore()).toBe('kind=outline');
 });
 
+it('checks a list of every kind against the counts of every kind', () => {
+  const every = { ...vocab, outlines: { total: 1, tags: { drafted: 1 }, statuses: { outlined: 1 } }, compilations: { total: 1, tags: { gathered: 1 }, statuses: {} } };
+  save('kind=all&tag=present&tag=drafted&tag=gathered&tag=gone&status=outlined');
+  const restored = new URLSearchParams(restoreListFilters('repo', 'book', '', every, [])!);
+  expect(restored.get('kind')).toBe('all');
+  expect(restored.getAll('tag')).toEqual(['present', 'drafted', 'gathered']);
+  expect(restored.get('status')).toBe('outlined');
+});
+
 it('uses the URL’s complete selection, even when it explicitly selects a default', () => {
   save('groupByFolder=true');
   expect(restore('tag=present')).toBeNull();

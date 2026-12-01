@@ -17,8 +17,11 @@ const summed = (...counts: Record<string, number>[]) => {
   return sum;
 };
 
-/** An outline list counts its own documents, the same as the list shows; a list of every kind counts notes, outlines and compilations. */
-const kindFacets = (facet: NotebookFacets, kind: FilterControls['value']['kind']): NotebookFacets => {
+/**
+ * An outline list counts its own documents, the same as the list shows; a list of every kind counts notes, outlines and compilations.
+ * Hidden notes and folders are counted for notes only: an outline or a compilation has neither count, so a list of every kind keeps the notes'.
+ */
+export const kindFacets = (facet: NotebookFacets, kind: FilterControls['value']['kind']): NotebookFacets => {
   if (kind === 'all') {
     const kinds = [facet, facet.outlines, facet.compilations];
     return { ...facet, total: kinds.reduce((total, each) => total + each.total, 0), statuses: summed(...kinds.map(each => each.statuses)), tags: summed(...kinds.map(each => each.tags)) };
