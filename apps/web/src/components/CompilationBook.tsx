@@ -374,22 +374,8 @@ export function CompilationBook({ row, nesting, notebooks, assets, folders = [],
         </div>
         <BookOverviewRail body={body} />
       </div>
-      {/* In the 合輯 page's contents column a folder's row opens the Notes page on that folder; every other row goes to its entry. */}
-      {column && (
-        <ColumnContents
-          {...contents}
-          row={row}
-          notebooks={notebooks}
-          controls={controls()}
-          removable={contentsRemovable(row, chapters, writable && !header.disabled && Boolean(onRemove) && !outline)}
-          onRemove={onRemove}
-          onJump={anchor => {
-            const folder = itemChapters.find(chapter => chapter.anchor === anchor && chapter.kind === 'folder');
-            if (folder) onOpen(folder.item);
-            else void jumpTo(anchor);
-          }}
-        />
-      )}
+      {/* In the 合輯 page's column every row goes to its entry in the book, a folder's row to its chapter, as in the book drawer. */}
+      {column && <ColumnContents {...contents} row={row} notebooks={notebooks} controls={controls()} removable={contentsRemovable(row, chapters, writable && !header.disabled && Boolean(onRemove) && !outline)} onRemove={onRemove} onJump={anchor => void jumpTo(anchor)} />}
       {drawer && book && (
         <BookDrawer
           {...contents}

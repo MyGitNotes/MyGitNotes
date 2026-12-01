@@ -11,7 +11,7 @@ import { CompilationActionsProvider } from '../../lib/compilation-actions.js';
 import { compilationText } from '../../lib/compilation-rows.js';
 import { openInNotePanel } from '../../lib/note-panel-links.js';
 import { PanelProvider } from '../../lib/panel-context.js';
-import { compilationsQuery, compilationsRoute, notebookRoute } from '../../lib/routes.js';
+import { compilationsQuery, compilationsRoute } from '../../lib/routes.js';
 import { setNoteQueryScope } from '../../lib/use-note-queries.js';
 import { chooseDisplay, openMenu } from '../compilation-test-helpers.js';
 import { CompilationsPage } from './CompilationsPage.js';
@@ -503,12 +503,17 @@ describe('a row of the contents column goes to its item in the display', () => {
     expect(scrollIntoView.mock.contexts.at(-1)).toHaveAttribute('data-screen-item', 'b');
   });
 
-  it('opens the Notes page on a folder item, in a new history entry', async () => {
+  it('scrolls the book to a folder item’s chapter and stays on the 合輯 page', async () => {
+    const scrollTo = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scrollTo });
+    onTestFinished(() => void delete (HTMLElement.prototype as Partial<HTMLElement>).scrollTo);
     const folder: CompilationRow = { ...book, items: [{ id: 'folder', kind: 'folder', notebookId, path: `${root}/alpha` }] };
-    openPage(compilationsRoute(notebookId, READING), { files: [folder] });
+    const route = compilationsRoute(notebookId, READING);
+    openPage(route, { files: [folder] });
     fireEvent.click(await row('alpha'));
-    await waitFor(() => expect(address()).toBe(notebookRoute(notebookId, 'alpha')));
-    expect(at.type).toBe('PUSH');
+    await waitFor(() => expect(scrollTo).toHaveBeenCalled());
+    expect(scrollTo.mock.contexts.at(-1)).toHaveClass('compilation-book');
+    expect(address()).toBe(route);
   });
 });
 
