@@ -92,7 +92,8 @@ export function CompilationsPage({ notebookId, notebooks, folders, writable, sid
 
   // Remember the address's display override, never a panel note, selected card or a named Focus.
   useEffect(() => {
-    if (!sourceId || legacyGraph) return;
+    // A named Focus address only passes through on its way to the Notes page: it neither remembers nor forgets.
+    if (!sourceId || legacyGraph || redirect) return;
     if (!compilation) {
       if (tiles && outlines) forgetLastCompilation(sourceId, notebookId);
       return;
@@ -101,7 +102,7 @@ export function CompilationsPage({ notebookId, notebooks, folders, writable, sid
     if (!list) return;
     if (list.some(tile => tile.path === compilation)) rememberLastCompilation(sourceId, notebookId, { path: compilation, display });
     else forgetLastCompilation(sourceId, notebookId);
-  }, [sourceId, notebookId, legacyGraph, compilation, display, tiles, outlines]);
+  }, [sourceId, notebookId, legacyGraph, redirect, compilation, display, tiles, outlines]);
 
   const overview = compilationsRoute(notebookId, null, { show });
   const openPath = (path: string) => {

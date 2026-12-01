@@ -2,7 +2,7 @@
 import { createElement, type ReactNode, useLayoutEffect } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { type Location, MemoryRouter, type NavigateFunction, type NavigationType, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
+import { type Location, MemoryRouter, type NavigateFunction, type NavigationType, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { compilationFields } from '@mygitnotes/core/compilation';
@@ -54,12 +54,22 @@ function Probe() {
   return null;
 }
 
-function page(url: string, { writable = true } = {}) {
+/** `routed`: the page shows only at `/compilations`, as in the app, so leaving it unmounts it. */
+function page(url: string, { writable = true, routed = false } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
   const wrapper = ({ children }: { children: ReactNode; }) => (
     <MemoryRouter initialEntries={[url]}>
       <Probe />
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      <QueryClientProvider client={client}>
+        {routed
+          ? (
+            <Routes>
+              <Route path='/compilations' element={children} />
+              <Route path='*' element={null} />
+            </Routes>
+          )
+          : children}
+      </QueryClientProvider>
     </MemoryRouter>
   );
   return render(createElement(CompilationsPage, { notebookId: 'thesis', notebooks, folders: [], writable, sidePanel, onOpenNote: vi.fn(), onCreate }), { wrapper });
@@ -246,9 +256,13 @@ it('leaves named Focuses out of the list: the Focus menu lists them (slice 24)',
 it('replaces the address of a named Focus opened here with the Notes page showing it (`?focus=<id>`)', async () => {
   const desk = file('desk', '工作桌', 'focus', '2026-11-24T13:00:00Z');
   vi.stubGlobal('fetch', vi.fn(async (input: string) => Response.json(new URL(input, 'http://localhost').searchParams.get('kind') === 'compilation' ? { notes: [desk, ...listing], total: listing.length + 1, nextCursor: null } : { notes: [] })));
-  page(compilationsRoute('thesis', 'notes/thesis/desk.compilation.yml'));
+  // Passing through keeps the notebook's last compilation.
+  const saved = { path: 'notes/thesis/chapter.compilation.yml', display: null };
+  rememberLastCompilation('test', 'thesis', saved);
+  page(compilationsRoute('thesis', 'notes/thesis/desk.compilation.yml'), { routed: true });
   await waitFor(() => expect(address()).toBe('/notebooks/thesis?focus=desk'));
   expect(at.type).toBe('REPLACE');
+  expect(readLastCompilation('test', 'thesis')).toEqual(saved);
 });
 
 // Slice 27: outlines read as books.

@@ -893,6 +893,7 @@ export const zhTW: Record<TranslationKey, string> = {
   'compilations.fromFilter': '來自篩選條件',
   'compilations.back': '回到合輯',
   'compilations.column': '合輯欄',
+  'compilations.tree': '合輯與目錄',
   'compilations.hideContents': '收起目錄',
   'compilations.searchContents': '搜尋目錄',
   'compilations.noContentsMatch': '沒有符合搜尋的項目。',

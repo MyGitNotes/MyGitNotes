@@ -891,6 +891,7 @@ export const en = {
   'compilations.fromFilter': 'From a filter',
   'compilations.back': 'Back to compilations',
   'compilations.column': 'Compilation column',
+  'compilations.tree': 'Compilations and contents',
   'compilations.hideContents': 'Hide contents',
   'compilations.searchContents': 'Search contents',
   'compilations.noContentsMatch': 'No row matches this search.',

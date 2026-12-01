@@ -40,7 +40,7 @@ export function CompilationControls({ query, onQuery, show, onShow, busy, onCrea
               </SelectButtonTrigger>
             </Tooltip>
             <DropdownMenu.Portal>
-              <DropdownMenu.Content className='focus-menu' align='end' sideOffset={4} collisionPadding={8} aria-label={t('compilations.newAs')}>
+              <DropdownMenu.Content className='focus-menu' align='end' sideOffset={4} collisionPadding={8} aria-label={t('compilations.newAs')} onEscapeKeyDown={event => event.stopPropagation()}>
                 {views.map(([view, label]) => (
                   <DropdownMenu.Item
                     key={view}

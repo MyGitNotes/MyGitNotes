@@ -102,7 +102,7 @@ export function CompilationColumn({ path, tiles, outlines, controls, folded, dra
           <button type='button' className='ui-icon-button browse-column-toggle' aria-label={toggle} aria-expanded='true' onClick={drawer ? onClose : () => onFold(true)}>{drawer ? <X size={16} /> : <PanelLeftClose size={16} />}</button>
         </Tooltip>
       </div>
-      <NavTree aria-label={t('compilations.list')} className='compilations-tree'>
+      <NavTree aria-label={t('compilations.tree')} className='compilations-tree'>
         {compilationRows?.map(row)}
         {Boolean(outlineRows?.length) && (
           <div role='group' aria-label={t('outline.list')}>
