@@ -13,8 +13,8 @@ export type PageStep = 'previous' | 'next';
 
 /** The top-level chapter that owns a contents anchor: a chapter's own, one of a folder's note sections, or an item under a chapter heading and its folder's notes. */
 export function chapterOfAnchor(chapters: readonly BookChapter[], anchor: string): BookChapter | undefined {
-  const owns = (chapter: BookChapter) => chapter.anchor === anchor || anchor.startsWith(`${chapter.anchor}/`);
-  return chapters.find(chapter => chapter.anchor === anchor) ?? chapters.find(chapter => owns(chapter) || chapter.members?.some(owns));
+  const owns = (chapter: BookChapter): boolean => chapter.anchor === anchor || anchor.startsWith(`${chapter.anchor}/`) || Boolean(chapter.members?.some(owns));
+  return chapters.find(chapter => chapter.anchor === anchor) ?? chapters.find(owns);
 }
 
 /** The page a horizontal drag asks for: dragging left reads on, dragging right goes back; `null` for anything that is not a swipe. */

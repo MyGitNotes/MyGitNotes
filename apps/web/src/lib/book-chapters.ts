@@ -20,7 +20,10 @@ export interface BookChapter {
   asset?: CompilationAsset;
   /** The section a heading-anchored note shows, once its note has loaded and the heading is there. */
   section?: NoteSection;
-  /** A chapter heading's items, each a chapter one level down; absent for an item's own chapter. */
+  /**
+   * The chapters one level down: a chapter heading's items (a heading may hold none), or the entries under any chapter of a book
+   * whose structure has more levels. Absent for an item's own chapter in a compilation.
+   */
   members?: BookChapter[];
 }
 
@@ -70,8 +73,11 @@ export function nestedChapters(outer: Pick<BookChapter, 'id'>, items: readonly C
   return bookChapters(items.map(item => ({ ...item, id: `${outer.id}/${item.id}` })), notes, assets, loading, notebooks);
 }
 
-/** Every chapter and every item chapter under a heading, in book order. */
-export const allChapters = (chapters: readonly BookChapter[]): BookChapter[] => chapters.flatMap(chapter => [chapter, ...(chapter.members ?? [])]);
+/** Every chapter and every chapter under it at any level, in book order. */
+export const allChapters = (chapters: readonly BookChapter[]): BookChapter[] => chapters.flatMap(chapter => [chapter, ...allChapters(chapter.members ?? [])]);
+
+/** A contents level one deeper than `level`, never deeper than 2. */
+const deeper = (level: number): BookEntry['level'] => Math.min(2, level + 1) as BookEntry['level'];
 
 /**
  * The contents list: every chapter in order, each folder's note sections beneath it, and the live title
@@ -80,9 +86,12 @@ export const allChapters = (chapters: readonly BookChapter[]): BookChapter[] => 
  */
 export function bookEntries(chapters: readonly BookChapter[], sections: ReadonlyMap<string, readonly BookEntry[]>, liveTitles: ReadonlyMap<string, string> = new Map()): BookEntry[] {
   const titled = (entry: BookEntry): BookEntry => ({ ...entry, title: liveTitles.get(entry.anchor) || entry.title });
-  // An item and the note sections of its folder; under a heading both sit one level further in.
-  const item = (chapter: BookChapter, level: 0 | 1): BookEntry[] => [titled({ anchor: chapter.anchor, title: chapter.title, level, ...(chapter.missing ? { missing: true } : {}), ...(chapter.kind === 'note' ? { note: true, ...(chapter.note?.status ? { status: chapter.note.status } : {}) } : {}) }), ...(sections.get(chapter.id) ?? []).map(entry => titled({ ...entry, level: Math.min(2, level + entry.level) as BookEntry['level'] }))];
-  return chapters.flatMap(chapter => chapter.members ? [titled({ anchor: chapter.anchor, title: chapter.title, level: 0, heading: true }), ...chapter.members.flatMap(member => item(member, 1))] : item(chapter, 0));
+  // A heading, or an item and the note sections of its folder; the chapters under either sit one level further in.
+  const entry = (chapter: BookChapter, level: BookEntry['level']): BookEntry[] => {
+    const own = chapter.kind === 'heading' ? [titled({ anchor: chapter.anchor, title: chapter.title, level, heading: true })] : [titled({ anchor: chapter.anchor, title: chapter.title, level, ...(chapter.missing ? { missing: true } : {}), ...(chapter.kind === 'note' ? { note: true, ...(chapter.note?.status ? { status: chapter.note.status } : {}) } : {}) }), ...(sections.get(chapter.id) ?? []).map(section => titled({ ...section, level: Math.min(2, level + section.level) as BookEntry['level'] }))];
+    return [...own, ...(chapter.members ?? []).flatMap(member => entry(member, deeper(level)))];
+  };
+  return chapters.flatMap(chapter => entry(chapter, 0));
 }
 
 /**

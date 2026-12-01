@@ -129,6 +129,9 @@ function AnchoredChapter({ chapter, level, page, writable, onOpen }: Pick<BookCh
   );
 }
 
+/** The level of the chapters under one at `level`: one deeper, never deeper than a subsection. */
+const below = (level: BookLevel): BookLevel => Math.min(4, level + 1) as BookLevel;
+
 /**
  * A chapter heading: its title as plain text, nothing to open, then its items one level down, or a notice when it has none.
  * Outside the scope it draws only what its items draw: a paged book's page among them, or nothing.
@@ -137,16 +140,18 @@ function HeadingChapter({ chapter, ...props }: BookChapterProps) {
   const { t } = useTranslation();
   const scope = useBookScope();
   const members = chapter.members ?? [];
-  if (!scopeShows(scope, chapter.anchor)) return <>{members.map(member => <BookChapter key={member.id} {...props} chapter={member} level={3} />)}</>;
+  const level = props.level ?? 2;
+  if (!scopeShows(scope, chapter.anchor)) return <>{members.map(member => <BookChapter key={member.id} {...props} chapter={member} level={below(level)} />)}</>;
   const page = isScopePage(scope, chapter.anchor);
+  const Heading = HEADINGS[level];
   const section = (
-    <section className='compilation-book-section compilation-book-chapter' data-level={2} data-kind='heading' data-page={page || undefined}>
+    <section className={level === 2 ? 'compilation-book-section compilation-book-chapter' : 'compilation-book-section'} data-level={level} data-kind='heading' data-page={page || undefined}>
       <div className='compilation-book-heading-row'>
-        <h2 className='compilation-book-heading' data-book-anchor={chapter.anchor} tabIndex={-1}>
+        <Heading className='compilation-book-heading' data-book-anchor={chapter.anchor} tabIndex={-1}>
           <Tooltip label={chapter.title}>
             <span className='compilation-book-title'>{chapter.title}</span>
           </Tooltip>
-        </h2>
+        </Heading>
       </div>
       <div className='compilation-book-chapter-items'>
         {/* An insertion line before each item; an empty chapter's adds right after its heading. */}
@@ -154,7 +159,7 @@ function HeadingChapter({ chapter, ...props }: BookChapterProps) {
           ? members.map(member => (
             <Fragment key={member.id}>
               <InsertGap at={{ before: member.id }} />
-              <BookChapter {...props} chapter={member} level={3} />
+              <BookChapter {...props} chapter={member} level={below(level)} />
             </Fragment>
           ))
           : (
@@ -170,6 +175,22 @@ function HeadingChapter({ chapter, ...props }: BookChapterProps) {
   return page ? <BookScopeProvider value={BOOK_SCOPE_ALL}>{section}</BookScopeProvider> : section;
 }
 
+/**
+ * An item with chapters under it: the item as it draws alone, then its chapters one level down. Outside the scope it draws only
+ * what they draw.
+ */
+function ItemWithMembers({ chapter, ...props }: BookChapterProps & { chapter: Chapter & { members: Chapter[]; }; }) {
+  const scope = useBookScope();
+  const level = props.level ?? 2;
+  const members = chapter.members.map(member => <BookChapter key={member.id} {...props} chapter={member} level={below(level)} />);
+  return (
+    <>
+      <BookChapter {...props} chapter={{ ...chapter, members: undefined }} />
+      {scopeShows(scope, chapter.anchor) ? <div className='compilation-book-chapter-items' data-level={below(level)}>{members}</div> : members}
+    </>
+  );
+}
+
 /** One chapter of the book, by kind: a chapter heading with its items, a note section, an asset, a video, a folder's note sections, a nested compilation's items, or a missing notice in place. */
 export function BookChapter(props: BookChapterProps) {
   const { chapter, assets, writable, onOpen, onLiveTitle, onEntries, level = 2 } = props;
@@ -177,6 +198,7 @@ export function BookChapter(props: BookChapterProps) {
   const scope = useBookScope();
   const { item, note, asset, title, anchor } = chapter;
   if (item.kind === 'heading') return <HeadingChapter {...props} />;
+  if (chapter.members?.length) return <ItemWithMembers {...props} chapter={{ ...chapter, members: chapter.members }} />;
   // In a book that is itself nested (a tab in a Focus pane), a compilation item is a reference that opens it.
   const reference = isCompilationItem(item) && !chapter.missing && nestedItemShows(props.nesting) === 'reference';
   // Elsewhere a compilation item expands in place, one level: its items are drawn as this book draws items.

@@ -21,8 +21,8 @@ export interface BookPage {
   title: string;
 }
 
-/** A heading or a nested compilation begins a part of its own. */
-const opensPart = (chapter: BookChapter) => chapter.kind === 'heading' || isCompilationItem(chapter.item);
+/** A heading, a nested compilation or a chapter with chapters under it begins a part of its own. */
+const opensPart = (chapter: BookChapter) => chapter.kind === 'heading' || isCompilationItem(chapter.item) || Boolean(chapter.members?.length);
 
 const partOf = (chapters: BookChapter[]): BookPart => ({ id: chapters[0].id, anchor: chapters[0].anchor, title: chapters[0].title, chapters });
 
@@ -63,7 +63,13 @@ export function bookPages(chapters: readonly BookChapter[], sections: ReadonlyMa
     const leaves = listed.filter(entry => !listed.some(other => other.anchor.startsWith(`${entry.anchor}/`)));
     return leaves.length ? leaves.map(entry => page(entry.anchor, entry.title)) : [page(chapter.anchor, chapter.title)];
   };
-  return chapters.flatMap(chapter => chapter.members ? chapter.members.length ? chapter.members.flatMap(item) : [page(chapter.anchor, chapter.title)] : item(chapter));
+  // A heading is its chapters' pages, or a page itself while it has none; an item is its own pages, then its chapters'.
+  const pagesOf = (chapter: BookChapter): BookPage[] => {
+    const members = chapter.members ?? [];
+    if (chapter.kind === 'heading') return members.length ? members.flatMap(pagesOf) : [page(chapter.anchor, chapter.title)];
+    return [...item(chapter), ...members.flatMap(pagesOf)];
+  };
+  return chapters.flatMap(pagesOf);
 }
 
 /**

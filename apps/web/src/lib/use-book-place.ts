@@ -22,6 +22,9 @@ interface Place {
   pageAt: number;
 }
 
+/** A chapter by its id and the ids of the chapters under it, at every level. */
+const chapterShape = (chapter: BookChapter): string => chapter.members ? `${chapter.id}:${chapter.members.map(chapterShape).join(',')}` : chapter.id;
+
 export interface BookPlaceInput {
   /** This device keeps the place under this key. */
   storageKey: string;
@@ -52,7 +55,7 @@ export function useBookPlace({ storageKey, chapters, sections, entries, paged, i
   const pageIndex = keptIndex(pages, pageFound, place.pageAt);
   const part = parts.at(partIndex), page = pages.at(pageIndex);
   // Which chapters each part holds, so a chapter that moves to another part moves the place along.
-  const shape = parts.map(part => part.chapters.map(chapter => chapter.members ? `${chapter.id}:${chapter.members.map(member => member.id).join(',')}` : chapter.id).join(',')).join('|');
+  const shape = parts.map(part => part.chapters.map(chapterShape).join(',')).join('|');
   const inPart = (candidate: BookPage | undefined) => Boolean(candidate && part && partOfAnchor(parts, chapters, candidate.anchor) === part);
 
   // Kept in step before paint, not by an update while rendering. A remembered place the book has not listed yet stays as it is.
