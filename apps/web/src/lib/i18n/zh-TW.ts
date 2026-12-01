@@ -1754,7 +1754,6 @@ export const zhTW: Record<TranslationKey, string> = {
   'outline.new': '新增大綱',
   'outline.create': '建立大綱筆記',
   'outline.list': '大綱',
-  'outline.count': '{count} 篇大綱',
   'outline.add': '加入大綱',
   'filing.action': '放進合輯…',
   'filing.title': '放進合輯',

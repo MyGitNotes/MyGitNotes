@@ -1753,7 +1753,6 @@ export const en = {
   'outline.new': 'New outline',
   'outline.create': 'Create Outline Note',
   'outline.list': 'Outlines',
-  'outline.count': '{count} outlines',
   'outline.add': 'Add to outline',
   'filing.action': 'File into compilation…',
   'filing.title': 'File into compilation',
