@@ -78,9 +78,12 @@ export class CommandStore {
     return this.specs.get(id)?.();
   }
 
-  /** Registered ids in registration order. */
+  /**
+   * Registered ids in registration order, each with a spec now. An owner's render updates its specs before its layout
+   * effect unregisters a dropped id, and a component reading the commands in that render must not see the dropped id.
+   */
   ids(): readonly string[] {
-    return [...this.specs.keys()];
+    return [...this.specs.keys()].filter(id => this.spec(id) !== undefined);
   }
 
   subscribe = (listener: () => void) => {
@@ -104,10 +107,11 @@ export function resolveCommands(store: CommandStore, t: I18nContextValue['t'], e
     const spec = store.spec(entry.id);
     return { id: entry.id, title: spec?.title ?? t(entry.title), englishTitle: en[entry.title], description: spec?.description ?? (entry.description && t(entry.description)), keywords: spec?.keywords ?? [], group: entry.group, keys: bindingsFor(entry, env), scopes: entry.scopes, handler: entry.handler, registered: Boolean(spec), availability: spec?.availability?.() ?? ENABLED, palette: spec ? spec.palette !== false : false, run: spec?.run };
   });
-  const paletteOnly = store.ids().filter(id => !hasKeymapEntry(id)).map((id): ResolvedCommand => {
-    const spec = store.spec(id)!;
+  const paletteOnly = store.ids().filter(id => !hasKeymapEntry(id)).flatMap((id): ResolvedCommand[] => {
+    const spec = store.spec(id);
+    if (!spec) return [];
     if (!spec.title || !spec.group) throw new CommandRegistryError(`Command "${id}" has no KEYMAP entry, so it needs a title and a group`);
-    return { id, title: spec.title, englishTitle: spec.title, description: spec.description, keywords: spec.keywords ?? [], group: spec.group, keys: [], scopes: null, handler: null, registered: true, availability: spec.availability?.() ?? ENABLED, palette: spec.palette !== false, run: spec.run };
+    return [{ id, title: spec.title, englishTitle: spec.title, description: spec.description, keywords: spec.keywords ?? [], group: spec.group, keys: [], scopes: null, handler: null, registered: true, availability: spec.availability?.() ?? ENABLED, palette: spec.palette !== false, run: spec.run }];
   });
   return [...keyed, ...paletteOnly];
 }

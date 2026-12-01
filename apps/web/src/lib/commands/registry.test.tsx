@@ -44,6 +44,33 @@ it('reads the latest spec each render without re-registering, and unregisters on
   expect(view.container.textContent).toBe('none');
 });
 
+it('lists no command whose spec its owner dropped in the render that reads the commands', () => {
+  // KeyboardShortcuts registers its surface commands and reads every command in one render; the old Focus conversion
+  // drops a `focus-show:<id>` there before the layout effect unregisters it.
+  const Surface = ({ ids }: { ids: readonly string[]; }) => {
+    useRegisterCommands(ids.map(id => ({ id, title: id, group: 'focus', run: () => {} })));
+    return createElement('output', null, useCommands().filter(command => command.id.startsWith('focus-show:')).map(command => command.title).join(','));
+  };
+  const view = render(createElement(CommandRegistryProvider, null, createElement(Surface, { ids: ['focus-show:current', 'focus-show:old'] })));
+  expect(view.container.textContent).toBe('focus-show:current,focus-show:old');
+  view.rerender(createElement(CommandRegistryProvider, null, createElement(Surface, { ids: ['focus-show:current'] })));
+  expect(view.container.textContent).toBe('focus-show:current');
+  // A duplicate id in one owner's list is listed once, and dropping both copies (a Focus deleted or turned into a compilation) lists none.
+  view.rerender(createElement(CommandRegistryProvider, null, createElement(Surface, { ids: ['focus-show:current', 'focus-show:named', 'focus-show:named'] })));
+  expect(view.container.textContent).toBe('focus-show:current,focus-show:named');
+  view.rerender(createElement(CommandRegistryProvider, null, createElement(Surface, { ids: [] })));
+  expect(view.container.textContent).toBe('');
+});
+
+it('never yields a registered id whose owner has no spec for it now', () => {
+  const store = new CommandStore();
+  let spec: CommandSpec | undefined = { id: 'focus-show:old', title: 'Old', group: 'focus', run: () => {} };
+  store.register(['focus-show:old'], () => spec);
+  spec = undefined;
+  expect(store.ids()).toEqual([]);
+  expect(resolveCommands(store, t as never).some(command => command.id === 'focus-show:old')).toBe(false);
+});
+
 it('runs only registered, enabled commands', () => {
   const run = vi.fn();
   const specs: CommandSpec[] = [{ id: 'note.new', title: 'New', group: 'general', availability: () => ({ enabled: false, reason: 'read-only' }), run }, { id: 'nav.notes', title: 'Notes', group: 'goTo', run }];
