@@ -19,6 +19,8 @@ export interface OutlineActions {
   consume: (id: number) => boolean;
   cancel: () => void;
   error: (message: string) => void;
+  /** 當成書本讀: shows an outline note as a book on the 合輯 page, once the editors are saved. */
+  readAsBook?: (outline: NoteRef) => void;
 }
 
 const Context = createContext<OutlineActions | null>(null);

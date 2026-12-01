@@ -6,6 +6,7 @@ import type { NoteListItem } from '@mygitnotes/core/note-query';
 import type { BookChapter as Chapter, BookEntry } from '../lib/book-chapters.js';
 import { BOOK_SCOPE_ALL, BookScopeProvider, isScopePage, scopeShows, useBookScope } from '../lib/book-scope-context.js';
 import { useTranslation } from '../lib/i18n/index.js';
+import { BookEntryNotes } from './BookEntryNotes.js';
 import { BookFolder } from './BookFolder.js';
 import { BookNested } from './BookNested.js';
 import { NestedReference } from './NestedCompilation.js';
@@ -65,6 +66,7 @@ function ChapterFrame({ chapter, level, page, onOpen, children }: { chapter: Cha
           </button>
         )}
       </div>
+      <BookEntryNotes chapter={chapter} onOpen={onOpen} />
       <div className='compilation-book-content'>{children}</div>
     </section>
   );
@@ -117,6 +119,7 @@ function AnchoredChapter({ chapter, level, page, writable, onOpen }: Pick<BookCh
           </Tooltip>
         )}
       </div>
+      <BookEntryNotes chapter={chapter} onOpen={onOpen} />
       <div className='compilation-book-content'>
         {section ? <NoteHtml className='prose-custom screen-markdown' html={html} notebookId={note.notebookId} components /> : typeof note.content !== 'string' ? <LoadingStatus className='screen-summary'>{t('notes.loading')}</LoadingStatus> : (
           <div className='screen-heading-missing'>
@@ -153,22 +156,28 @@ function HeadingChapter({ chapter, ...props }: BookChapterProps) {
           </Tooltip>
         </Heading>
       </div>
-      <div className='compilation-book-chapter-items'>
-        {/* An insertion line before each item; an empty chapter's adds right after its heading. */}
-        {members.length
-          ? members.map(member => (
-            <Fragment key={member.id}>
-              <InsertGap at={{ before: member.id }} />
-              <BookChapter {...props} chapter={member} level={below(level)} />
-            </Fragment>
-          ))
-          : (
-            <>
-              <InsertGap at={{ after: chapter.id }} />
-              <p className='screen-summary'>{t('book.emptyChapter')}</p>
-            </>
-          )}
-      </div>
+      <BookEntryNotes chapter={chapter} onOpen={props.onOpen} />
+      {
+        /* An insertion line before each item; an empty chapter's adds right after its heading. A heading that holds no items at all (an
+          outline item with neither links nor children) is its title alone. */
+      }
+      {chapter.members && (
+        <div className='compilation-book-chapter-items'>
+          {members.length
+            ? members.map(member => (
+              <Fragment key={member.id}>
+                <InsertGap at={{ before: member.id }} />
+                <BookChapter {...props} chapter={member} level={below(level)} />
+              </Fragment>
+            ))
+            : (
+              <>
+                <InsertGap at={{ after: chapter.id }} />
+                <p className='screen-summary'>{t('book.emptyChapter')}</p>
+              </>
+            )}
+        </div>
+      )}
     </section>
   );
   // A heading that is the page itself shows all it has (an empty chapter's notice).
@@ -215,7 +224,7 @@ export function BookChapter(props: BookChapterProps) {
   if (reference) return <NestedReference anchor={anchor} title={title} level={level} page={page} onOpen={() => onOpen(item, note)} />;
   if (item.kind === 'note' && note && item.anchor) return <AnchoredChapter chapter={chapter} level={level} page={page} writable={writable} onOpen={onOpen} />;
   if (item.kind === 'note' && note) {
-    return <BookSection anchor={anchor} slot={item.id} level={level} page={page} note={note} writable={writable} onOpenZoom={() => onOpen(item, note)} onLiveTitle={onLiveTitle} />;
+    return <BookSection anchor={anchor} slot={item.id} level={level} page={page} note={note} writable={writable} title={chapter.fixedTitle ? title : undefined} aside={<BookEntryNotes chapter={chapter} onOpen={onOpen} />} onOpenZoom={() => onOpen(item, note)} onLiveTitle={onLiveTitle} />;
   }
   return (
     <ChapterFrame chapter={chapter} level={level} page={page} onOpen={onOpen}>

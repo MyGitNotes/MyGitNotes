@@ -45,3 +45,10 @@
 .compilations-contents-drawer > .compilations-contents { position: relative; flex-basis: auto; width: min(320px, 85%); padding-bottom: 8px; border: 1px solid var(--color-line); border-radius: 0 12px 12px 0; box-shadow: var(--shadow-md); }
 .compilations-page[data-contents='drawer'] .compilation-book-view .compilation-book-contents-button { display: inline-flex; }
 @media (max-width: 1160px) { .compilations-page[data-view='open'] .board-with-panel { position: relative; } .compilations-page[data-view='open'] .board-side-panel { position: absolute; z-index: 15; top: var(--note-panel-top, 0); right: 0; bottom: 0; } }
+
+/* 大綱 (slice 27): the notebook's outlines under the compilations; an outline read as a book shows each entry's 註記 and link rows under its title. */
+.compilations-group-title { margin: 24px 0 12px; color: var(--color-text); font-size: 15px; font-weight: 650; }
+.compilation-book-entry-notes { display: flex; flex-direction: column; gap: 4px; padding: 0 4px 8px; }
+.compilation-book-annotation { margin: 0; color: var(--color-muted); font-size: 13px; line-height: 1.5; white-space: pre-line; }
+.compilation-book-links { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.compilation-book-links a, .compilation-book-links button { display: inline-flex; align-items: center; gap: 4px; color: var(--color-primary); }

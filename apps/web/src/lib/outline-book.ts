@@ -1,0 +1,73 @@
+import type { CompilationItem, CompilationRow } from '@mygitnotes/core/compilation';
+import type { NoteListItem } from '@mygitnotes/core/note-query';
+import { outlineBook, type OutlineBookEntry } from '@mygitnotes/core/outline-book';
+import type { CompilationAsset } from '../components/CompilationCard.js';
+import { type BookChapter, bookChapters, type BookLinkRow, chapterAnchor } from './book-chapters.js';
+import { repositoryNotebooks } from './compilation-rows.js';
+import type { NotebookConfig } from './types.js';
+
+/**
+ * An outline note read as a book on the 合輯 page (spec 2026-11-29-focus-compilation, 「Outline read as a book」): the core
+ * mapping of its list tree (`outlineBook`) made into the book's chapters, with the notes it links as the book's items.
+ */
+
+type NoteItem = Extract<CompilationItem, { kind: 'note'; }>;
+type HeadingItem = Extract<CompilationItem, { kind: 'heading'; }>;
+
+/** One entry of the book: a note it shows or a heading, its own title, 註記 and link rows, and the entries under it. */
+export interface OutlineNode {
+  item: NoteItem | HeadingItem;
+  /** The item's text, where the entry is not titled with its note's own title. */
+  title?: string;
+  annotation?: string;
+  links: BookLinkRow[];
+  children: OutlineNode[];
+}
+
+/** The book an outline reads as: a read-only custom row holding the notes it links (what the book loads and counts), and its entries. */
+export interface OutlineBookModel {
+  row: Extract<CompilationRow, { kind: 'custom'; }>;
+  nodes: OutlineNode[];
+}
+
+/** What a heading entry is titled with when the item has no text (an empty list item). */
+const UNTITLED = '—';
+
+/**
+ * The book of an outline note: its entries as nodes, each linked path in the notebook of the outline's repository that holds it (a path
+ * in none falls back to the outline's notebook, where it is not found), and a row whose items are the linked notes in book order.
+ */
+export function outlineBookModel(outline: Pick<NoteListItem, 'notebookId' | 'path' | 'title' | 'content'>, notebooks: readonly NotebookConfig[]): OutlineBookModel {
+  const scope = repositoryNotebooks(notebooks, outline.notebookId);
+  const notebookOf = (path: string) => [...scope].sort((a, b) => b.root.length - a.root.length).find(notebook => path === notebook.root || path.startsWith(`${notebook.root}/`))?.id ?? outline.notebookId;
+  const items: NoteItem[] = [];
+  const node = (entry: OutlineBookEntry): OutlineNode => {
+    const links = entry.links.map((link, index): BookLinkRow => link.kind === 'external' ? { label: link.label, url: link.target } : { label: link.label, item: { id: `${entry.id}-a${index + 1}`, kind: 'asset', notebookId: notebookOf(link.target), path: link.target } });
+    let item: OutlineNode['item'];
+    if (entry.note) {
+      item = { id: entry.id, kind: 'note', notebookId: notebookOf(entry.note.path), path: entry.note.path, ...(entry.note.anchor ? { anchor: entry.note.anchor } : {}) };
+      items.push(item);
+    } else {
+      item = { id: entry.id, kind: 'heading', title: entry.title || UNTITLED };
+    }
+    return { item, ...(entry.title ? { title: entry.title } : {}), ...(entry.annotation ? { annotation: entry.annotation } : {}), links, children: entry.children.map(node) };
+  };
+  const nodes = outlineBook(outline.content ?? '', outline.path, scope).map(node);
+  return { row: { id: `outline:${outline.path}`, kind: 'custom', name: outline.title, notebookId: outline.notebookId, path: outline.path, view: 'book', items }, nodes };
+}
+
+/**
+ * The book's chapters for an outline's nodes: a note entry is its note's chapter as a compilation's item would be (missing once the
+ * notes have loaded without it), titled with the entry's own text where it has one; a heading is a chapter heading whose members are
+ * its children, and holds none when it has no children.
+ */
+export function outlineChapters(nodes: readonly OutlineNode[], notes: readonly NoteListItem[], assets: readonly CompilationAsset[], loading: boolean, notebooks: readonly Pick<NotebookConfig, 'id' | 'root'>[]): BookChapter[] {
+  const chapter = (node: OutlineNode): BookChapter => {
+    const members = node.children.length ? node.children.map(chapter) : undefined;
+    const extras = { ...(node.annotation ? { annotation: node.annotation } : {}), ...(node.links.length ? { links: node.links } : {}), ...(members ? { members } : {}) };
+    if (node.item.kind === 'heading') return { id: node.item.id, anchor: chapterAnchor(node.item), kind: 'heading', title: node.item.title, missing: false, item: node.item, ...extras };
+    const own = bookChapters([node.item], notes, assets, loading, notebooks)[0];
+    return { ...own, ...(node.title ? { title: node.title, fixedTitle: true } : {}), ...extras };
+  };
+  return nodes.map(chapter);
+}

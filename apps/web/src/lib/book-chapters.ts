@@ -6,6 +6,9 @@ import { outsideNotebook } from './compilation-rows.js';
 import { itemSection } from './compilation-content.js';
 import type { NoteSection } from './note-navigation.js';
 
+/** A link row under a book entry: a web address, or an asset of the repository that opens as an asset item does. */
+export type BookLinkRow = { label: string; url: string; } | { label: string; item: Extract<CompilationItem, { kind: 'asset'; }>; };
+
 export interface BookChapter {
   /** The compilation item's id. */
   id: string;
@@ -20,6 +23,12 @@ export interface BookChapter {
   asset?: CompilationAsset;
   /** The section a heading-anchored note shows, once its note has loaded and the heading is there. */
   section?: NoteSection;
+  /** `title` is the entry's own (an outline item's text beside its link), shown in place of its note's. */
+  fixedTitle?: boolean;
+  /** Short text under the title: an outline item's 註記. */
+  annotation?: string;
+  /** Link rows under the title: an outline item's links to assets and web addresses. */
+  links?: readonly BookLinkRow[];
   /**
    * The chapters one level down: a chapter heading's items (a heading may hold none), or the entries under any chapter of a book
    * whose structure has more levels. Absent for an item's own chapter in a compilation.

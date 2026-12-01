@@ -50,7 +50,7 @@ import { noteLookupOptions, useNotebookTemplates } from './lib/use-note-queries.
 import { fetchListedCompilations } from './lib/use-named-focus-files.js';
 import { isTemplatePath } from './lib/note-templates.js';
 import { useTemplateActions } from './app/useTemplateActions.js';
-import { compilationsQuery, filesRoute, FOCUS_NOTE_STATE, focusRoute, parseWorkspaceRoute } from './lib/routes.js';
+import { compilationsQuery, compilationsRoute, filesRoute, FOCUS_NOTE_STATE, focusRoute, parseWorkspaceRoute } from './lib/routes.js';
 import { draftScope, legacyImportOffered, pageRepository } from './lib/workspace-repositories.js';
 import { demoFocusesOf, useDemoScenario } from './app/useDemoScenario.js';
 import { forgetNoteDrafts } from './lib/storage.js';
@@ -257,7 +257,7 @@ export const AppContent: React.FC = () => {
   // Create New Note dialog: its form state and the handlers that render or persist a new note draft.
   const { createNote } = useCreateNote({ config, selectedNotebookId, setSelectedNotebookId, folders, browsedFolder: activeTab === 'notes' ? selectedFolder : null, foldersLoading, remote, canWrite, readDraft, templates: notebookTemplates.templates, queryClient, queryScope, stageWorkingNote, revisionFor, invalidateNotes, setGitStatus, sourceId, newNoteStatuses, t, live: liveCreation, onCreated: note => void openFromBrowse(note), onError: setActionError });
 
-  const outlineActions = useOutlineActions({ config, repositoryFor, readDraft, remote, sourceId, selectedNotebookId, locationKey: location.key, routedRef: editorRoute.note && editorNotebookId ? { notebookId: editorNotebookId, path: `${config?.notebooks.find(nb => nb.id === editorNotebookId)?.root}/${editorRoute.note}` } : null, prepareLeave: editorRegistry.flushEditors, openNote: handleOpenNote, openNewNote: options => void createNote(options), onError: setActionError });
+  const outlineActions = useOutlineActions({ config, repositoryFor, readDraft, remote, sourceId, selectedNotebookId, locationKey: location.key, routedRef: editorRoute.note && editorNotebookId ? { notebookId: editorNotebookId, path: `${config?.notebooks.find(nb => nb.id === editorNotebookId)?.root}/${editorRoute.note}` } : null, prepareLeave: editorRegistry.flushEditors, openNote: handleOpenNote, openNewNote: options => void createNote(options), onError: setActionError, readAsBook: outline => void editorRegistry.flushEditors().then(saved => saved && navigate(compilationsRoute(outline.notebookId, outline.path))) });
 
   // The agent's note tools edit this page's working changes; only a remote workspace has them, as local Pi edits its files.
   const webAgentTools = useWebAgentTools({ config, activeWorkingNotes, repositoryFor, canWriteNotebook, revisionFor, readDraft, updateDraft, stageWorkingNote, findCommittedNote, listCommittedPaths, resolveBareNotebook });

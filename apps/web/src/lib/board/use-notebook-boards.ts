@@ -23,3 +23,15 @@ export function useNotebookBoards(notebookId: string | null, notebooks: readonly
   const boards = useMemo(() => rows ? rows.filter(isBoardRow) : null, [rows]);
   return { entries, rows, boards, retry: list.retry, error: list.error };
 }
+
+/** Every outline note of a notebook (without its text), read whole with this page's working changes: the 合輯 page's 大綱 tiles. Null while read. */
+export function useNotebookOutlines(notebookId: string | null): { entries: NoteListItem[] | null; error: string; } {
+  const list = useNoteList(notebookId ? { notebookId, kind: 'outline', showHidden: true, sort: 'updated', order: 'desc' } : null);
+  const { hasMore, loadingMore, loadMore } = list;
+  useEffect(() => {
+    if (!list.error && hasMore && !loadingMore) loadMore();
+  }, [hasMore, loadingMore, loadMore, list.error]);
+  const done = !list.loading && !list.placeholder && !list.error && !hasMore;
+  const entries = useMemo(() => done ? [...list.notes, ...list.uncommitted] : null, [done, list.notes, list.uncommitted]);
+  return { entries, error: list.error };
+}

@@ -21,6 +21,8 @@ interface Params {
   openNote: (note: NoteItem) => Promise<unknown>;
   openNewNote: (options: NewNoteOptions) => void;
   onError: (message: string) => void;
+  /** 當成書本讀: shows an outline note as a book on the 合輯 page. */
+  readAsBook?: (outline: NoteRef) => void;
 }
 
 interface SourceRequest {
@@ -135,6 +137,7 @@ export function useOutlineActions(params: Params) {
     pending: pending?.armed && params.routedRef && noteRefKey(pending.destination) === noteRefKey(params.routedRef) ? pending : null,
     cancel,
     error: params.onError,
+    ...(params.readAsBook ? { readAsBook: params.readAsBook } : {}),
     consume: id => {
       const request = queued.current;
       if (!request?.armed || request.id !== id || serial.current !== id || !validOwner(request.origin) || !latest.current.routedRef || noteRefKey(latest.current.routedRef) !== noteRefKey(request.destination)) return false;

@@ -16,6 +16,7 @@ import { useContentsColumn } from '../lib/contents-column.js';
 import { useCompilationEditingContext, useHeldNotes, useHeldOrder } from '../lib/compilation-editing.js';
 import { compilationRowItems, studyRowItems } from '../lib/compilation-content.js';
 import { contentsDragItems, contentsRemovable } from '../lib/book-contents.js';
+import { outlineChapters, type OutlineNode } from '../lib/outline-book.js';
 import { useLaneNotes } from '../lib/compilation-queries.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { useScrollSpy } from '../lib/scroll-spy.js';
@@ -50,7 +51,7 @@ const headings = (root: HTMLElement | null, anchor: string) => [...(root?.queryS
  * full Markdown and edit in place; assets show a preview, YouTube the player and folders their notes as
  * sub-sections. The body scrolls inside the compilation and the contents follow it.
  */
-export function CompilationBook({ row, nesting, notebooks, assets, folders = [], onOpen, study, facets, dragDisabled, focusPane, onStudyChange, onSort, onEditOrder, onEditFilter, onArrange, onAdd, onCreateInSource, onRemove, ...header }: Omit<CompilationContentProps, 'notes'> & BookHeader & { row: CompilationRow; /** Removes an item or a chapter heading from a writable custom compilation, from its row in the 合輯 page's contents column. */ onRemove?: (id: string) => void; study: StudyController; dragDisabled?: boolean; facets?: Record<string, NotebookFacets>; /** Names and orders the chapters of a dynamic compilation grouped by folder. */ folders?: FolderItem[]; /** The book fills a Focus pane, the active one when `active`: its contents open as a drawer from 目錄, never in the Notes page's list column. */ focusPane?: { active: boolean; }; }) {
+export function CompilationBook({ row, nesting, notebooks, assets, folders = [], onOpen, study, facets, dragDisabled, focusPane, outline, onStudyChange, onSort, onEditOrder, onEditFilter, onArrange, onAdd, onCreateInSource, onRemove, ...header }: Omit<CompilationContentProps, 'notes'> & BookHeader & { row: CompilationRow; /** Removes an item or a chapter heading from a writable custom compilation, from its row in the 合輯 page's contents column. */ onRemove?: (id: string) => void; study: StudyController; dragDisabled?: boolean; facets?: Record<string, NotebookFacets>; /** Names and orders the chapters of a dynamic compilation grouped by folder. */ folders?: FolderItem[]; /** The book fills a Focus pane, the active one when `active`: its contents open as a drawer from 目錄, never in the Notes page's list column. */ focusPane?: { active: boolean; }; /** An outline read as a book: its entries are the chapters (`row` holds the notes they link), and its structure, edited in the outline, is fixed here. */ outline?: readonly OutlineNode[]; }) {
   const { t } = useTranslation();
   // In a Focus pane the book takes the pane's whole width and opens its contents as a drawer, so its width stays when its pane becomes the
   // active one; on the 合輯 page its contents are the page's contents column; elsewhere (a phone) they stand beside it until it is too
@@ -62,7 +63,7 @@ export function CompilationBook({ row, nesting, notebooks, assets, folders = [],
   // While a section edits, its autosaves must not move or drop anything: the notes keep the copies they had, the items their order.
   const notes = useHeldNotes(laneNotes.notes);
   const items = useHeldOrder(studyRowItems(compilationRowItems(row, notes, assets, notebooks, folders), ordinaryRow, notes, study.study));
-  const chapters = bookChapters(items, notes, assets, laneNotes.loading, notebooks);
+  const chapters = outline ? outlineChapters(outline, notes, assets, laneNotes.loading, notebooks) : bookChapters(items, notes, assets, laneNotes.loading, notebooks);
   const itemChapters = allChapters(chapters);
   const [sections, setSections] = useState<ReadonlyMap<string, readonly BookEntry[]>>(new Map());
   const [liveTitles, setLiveTitles] = useState<ReadonlyMap<string, string>>(new Map());
@@ -295,11 +296,12 @@ export function CompilationBook({ row, nesting, notebooks, assets, folders = [],
     observer.observe(book);
     return () => observer.disconnect();
   }, [drawer, book, ownContents]);
-  const dragItems = contentsDragItems(row, items, chapters, writable && !header.disabled && !dragDisabled, editingEntry);
+  // An outline's order is the outline's: nothing moves, is removed or is added here.
+  const dragItems = contentsDragItems(row, items, chapters, writable && !header.disabled && !dragDisabled && !outline, editingEntry);
   const contents = { entries, dragItems, active, hasMore: laneNotes.hasMore, loadingMore: laneNotes.loadingMore, onLoadMore: laneNotes.loadMore };
   // The list's controls go with the contents: under the drawer's header, or over the contents beside the book.
   const listActions = { onStudyChange, onSort, onEditOrder, onEditFilter, onArrange, onAdd, onCreateInSource };
-  const controls = (onAction?: () => void) => <CompilationListControls row={row} disabled={header.disabled} readOnly={header.readOnly} notebooks={notebooks} facets={facets} onAction={onAction} {...listActions} />;
+  const controls = (onAction?: () => void) => <CompilationListControls row={row} disabled={header.disabled} readOnly={header.readOnly || Boolean(outline)} notebooks={notebooks} facets={facets} onAction={onAction} {...listActions} />;
   const count = contentItems(items).length;
   // The 目錄 button opens the drawer. On a desktop it leads the title row as in a Focus tab; on a phone the title row has no room for it, so
   // it stays in the book's bar.
@@ -364,7 +366,7 @@ export function CompilationBook({ row, nesting, notebooks, assets, folders = [],
           {laneNotes.error && <p role='alert' className='screen-error'>{laneNotes.error}</p>}
           {laneNotes.loading && <LoadingStatus className='screen-lane-empty'>{t('notes.loading')}</LoadingStatus>}
           {!paged && last && <NoteListSentinel hasMore={laneNotes.hasMore} loading={laneNotes.loadingMore} error={laneNotes.error} onLoadMore={laneNotes.loadMore} className='screen-lane-sentinel' ahead />}
-          {!chapters.length && !laneNotes.loading && <div className='screen-lane-empty'>{t(row.kind === 'custom' ? 'screen.emptyCustom' : 'screen.emptyDynamic')}</div>}
+          {!chapters.length && !laneNotes.loading && <div className='screen-lane-empty'>{t(outline ? 'outlineBook.empty' : row.kind === 'custom' ? 'screen.emptyCustom' : 'screen.emptyDynamic')}</div>}
           {/* 「＋ 新增一節」 ends the book, on its last part or page. */}
           {!laneNotes.loading && last && <InsertEnd place='book' />}
           {/* What is shown ends as a document does: the previous and the next part or page. */}
@@ -379,7 +381,7 @@ export function CompilationBook({ row, nesting, notebooks, assets, folders = [],
           row={row}
           notebooks={notebooks}
           controls={controls()}
-          removable={contentsRemovable(row, chapters, writable && !header.disabled && Boolean(onRemove))}
+          removable={contentsRemovable(row, chapters, writable && !header.disabled && Boolean(onRemove) && !outline)}
           onRemove={onRemove}
           onJump={anchor => {
             const folder = itemChapters.find(chapter => chapter.anchor === anchor && chapter.kind === 'folder');

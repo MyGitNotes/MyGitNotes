@@ -1,5 +1,5 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { ChevronDown, Plus, Zap } from 'lucide-react';
+import { ChevronDown, ListTree, Plus, Zap } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { CompilationRow } from '@mygitnotes/core/compilation';
 import { compilationRowItems } from '../../lib/compilation-content.js';
@@ -86,6 +86,8 @@ export interface CompilationTilesProps extends Scope {
   /** The notebook's compilations that open, parsed: a dynamic one's tile counts its members from them. */
   rows: CompilationRow[];
   tiles: CompilationTile[] | null;
+  /** The notebook's outlines, which open as books: listed under 大綱 after the compilations. */
+  outlines?: CompilationTile[] | null;
   error: string;
   busy?: boolean;
   /** The display filter the address keeps (`show=`), and how it changes. */
@@ -100,14 +102,39 @@ export interface CompilationTilesProps extends Scope {
  * The 合輯 page's list: one tile per compilation of the notebook (display icon, title, description, counts, last edit),
  * newest edit first, narrowed by a search of titles and descriptions (for this visit) and by the display filter.
  */
-export function CompilationTiles({ rows, notebooks, folders, tiles, error, busy = false, show, onShow, onOpen, onCreate }: CompilationTilesProps) {
+export function CompilationTiles({ rows, notebooks, folders, tiles, outlines, error, busy = false, show, onShow, onOpen, onCreate }: CompilationTilesProps) {
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
   const dynamic = new Map(rows.flatMap(row => row.kind === 'dynamic' ? [[row.path, row] as const] : []));
-  const shown = useMemo(() => {
+  const narrow = useMemo(() => {
     const words = query.trim().toLocaleLowerCase();
-    return tiles?.filter(tile => showsTile(tile, show) && (!words || `${tile.title}\n${tile.description ?? ''}`.toLocaleLowerCase().includes(words))) ?? null;
-  }, [tiles, show, query]);
+    return (list: CompilationTile[] | null | undefined) => list?.filter(tile => showsTile(tile, show) && (!words || `${tile.title}\n${tile.description ?? ''}`.toLocaleLowerCase().includes(words))) ?? null;
+  }, [show, query]);
+  const shown = useMemo(() => narrow(tiles), [narrow, tiles]);
+  const shownOutlines = useMemo(() => narrow(outlines), [narrow, outlines]);
+  const renderTile = (tile: CompilationTile) => (
+    <li key={tile.path}>
+      <button type='button' className='compilations-tile' data-compilation-tile={tile.path} data-display={tile.display} data-outline={tile.outline ? '' : undefined} onClick={() => onOpen(tile)}>
+        <span className='compilations-tile-title'>
+          {tile.outline ? <ListTree size={16} aria-hidden='true' /> : <DisplayIcon display={tile.display} size={16} />}
+          <span>{tile.title}</span>
+        </span>
+        {tile.description && <span className='compilations-tile-description'>{tile.description}</span>}
+        <span className='compilations-tile-meta'>
+          {tile.outline ? null : tile.source
+            ? (
+              <span>
+                <Zap size={12} aria-hidden='true' />
+                {t(tile.source === 'tag' ? 'compilations.fromTag' : tile.source === 'folder' ? 'compilations.fromFolder' : 'compilations.fromFilter')}
+              </span>
+            )
+            : <Counts board={tile.display === 'board'} items={tile.items ?? 0} chapters={tile.chapters ?? 0} />}
+          {dynamic.has(tile.path) && <DynamicCounts row={dynamic.get(tile.path)!} board={tile.display === 'board'} notebooks={notebooks} folders={folders} />}
+          {tile.updated > 0 && <time dateTime={new Date(tile.updated).toISOString()}>{t('boards.edited', { date: formatDateYMD(new Date(tile.updated)) })}</time>}
+        </span>
+      </button>
+    </li>
+  );
   const showLabels: Record<CompilationsShow, string> = { book: t('screen.book'), board: t('screen.board'), lane: t('screen.lane') };
   return (
     <section className='compilations-list' aria-labelledby='compilations-list-title'>
@@ -118,38 +145,13 @@ export function CompilationTiles({ rows, notebooks, folders, tiles, error, busy 
         {onCreate && <NewCompilationMenu busy={busy} onCreate={onCreate} />}
       </header>
       {error && <p role='alert' className='screen-error'>{error}</p>}
-      {!shown ? <LoadingStatus>{t('compilations.loading')}</LoadingStatus> : !shown.length ? <p className='compilations-empty'>{tiles?.length && query.trim() ? t('compilations.noMatch') : t('compilations.empty')}</p> : (
-        <ul className='compilations-tiles' aria-label={t('compilations.list')}>
-          {shown.map(tile => (
-            <li key={tile.path}>
-              <button
-                type='button'
-                className='compilations-tile'
-                data-compilation-tile={tile.path}
-                data-display={tile.display}
-                onClick={() => onOpen(tile)}
-              >
-                <span className='compilations-tile-title'>
-                  <DisplayIcon display={tile.display} size={16} />
-                  <span>{tile.title}</span>
-                </span>
-                {tile.description && <span className='compilations-tile-description'>{tile.description}</span>}
-                <span className='compilations-tile-meta'>
-                  {tile.source
-                    ? (
-                      <span>
-                        <Zap size={12} aria-hidden='true' />
-                        {t(tile.source === 'tag' ? 'compilations.fromTag' : tile.source === 'folder' ? 'compilations.fromFolder' : 'compilations.fromFilter')}
-                      </span>
-                    )
-                    : <Counts board={tile.display === 'board'} items={tile.items ?? 0} chapters={tile.chapters ?? 0} />}
-                  {dynamic.has(tile.path) && <DynamicCounts row={dynamic.get(tile.path)!} board={tile.display === 'board'} notebooks={notebooks} folders={folders} />}
-                  {tile.updated > 0 && <time dateTime={new Date(tile.updated).toISOString()}>{t('boards.edited', { date: formatDateYMD(new Date(tile.updated)) })}</time>}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+      {!shown ? <LoadingStatus>{t('compilations.loading')}</LoadingStatus> : !shown.length ? <p className='compilations-empty'>{tiles?.length && query.trim() ? t('compilations.noMatch') : t('compilations.empty')}</p> : <ul className='compilations-tiles' aria-label={t('compilations.list')}>{shown.map(renderTile)}</ul>}
+      {/* Outlines read as books: listed under 大綱 once the compilations are listed. */}
+      {shown && shownOutlines && shownOutlines.length > 0 && (
+        <>
+          <h3 className='compilations-group-title' id='compilations-outlines-title'>{t('outline.list')}</h3>
+          <ul className='compilations-tiles' aria-labelledby='compilations-outlines-title'>{shownOutlines.map(renderTile)}</ul>
+        </>
       )}
     </section>
   );

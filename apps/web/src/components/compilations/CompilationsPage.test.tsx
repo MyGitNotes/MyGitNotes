@@ -21,6 +21,13 @@ vi.mock('../CompilationView.js', () => ({
     return createElement('section', { 'aria-label': `Compilation ${props.path}` }, props.trailing);
   },
 }));
+const outlineShown = vi.fn<(props: { path: string; notebookId: string; }) => void>();
+vi.mock('./OutlineBookView.js', () => ({
+  OutlineBookView: (props: { path: string; notebookId: string; trailing?: unknown; }) => {
+    outlineShown(props);
+    return createElement('section', { 'aria-label': `Outline book ${props.path}` }, props.trailing as never);
+  },
+}));
 const phone = { current: false };
 vi.mock('../../lib/use-phone.js', async importOriginal => ({ ...await importOriginal<typeof import('../../lib/use-phone.js')>(), usePhone: () => phone.current }));
 
@@ -74,6 +81,7 @@ beforeEach(() => {
   shown.mockReset();
   onCreate.mockReset();
   setNoteQueryScope({ sourceId: 'test', revisions: {}, repositories: {}, drafts: {} });
+  outlineShown.mockReset();
   vi.stubGlobal('fetch', vi.fn(async (input: string) => Response.json(new URL(input, 'http://localhost').searchParams.get('kind') === 'compilation' ? { notes: listing, total: listing.length, nextCursor: null } : { notes: [] })));
 });
 afterEach(() => {
@@ -209,4 +217,47 @@ it('replaces the address of a named Focus opened here with the Notes page showin
   page(compilationsRoute('thesis', 'notes/thesis/desk.compilation.yml'));
   await waitFor(() => expect(address()).toBe('/notebooks/thesis?focus=desk'));
   expect(at.type).toBe('REPLACE');
+});
+
+// Slice 27: outlines read as books.
+const outline = (id: string, title: string, updated: string) => ({ id: `notes/thesis/${id}.outline.md`, path: `notes/thesis/${id}.outline.md`, notebookId: 'thesis', title, tags: [], kind: 'outline', metadata: { updated } });
+const withOutlines = (outlines: ReturnType<typeof outline>[]) =>
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string) => {
+      const kind = new URL(input, 'http://localhost').searchParams.get('kind');
+      return Response.json(kind === 'compilation' ? { notes: listing, total: listing.length, nextCursor: null } : kind === 'outline' ? { notes: outlines, total: outlines.length, nextCursor: null } : { notes: [] });
+    }),
+  );
+
+it('lists the notebook’s outlines under 大綱, after the compilations, narrowed by the search and kept by the 書本 filter only', async () => {
+  withOutlines([outline('plan', '論文計畫', '2026-11-24T08:00:00Z'), outline('reading', '讀書筆記', '2026-11-25T08:00:00Z')]);
+  page(compilationsRoute('thesis'));
+  const outlines = await screen.findByRole('list', { name: 'Outlines' });
+  expect(within(outlines).getAllByRole('button').map(tile => tile.textContent)).toEqual([expect.stringContaining('讀書筆記'), expect.stringContaining('論文計畫')]);
+  expect(within(outlines).getByRole('button', { name: /論文計畫/ })).toHaveAttribute('data-display', 'book');
+  // The compilations' list holds no outline.
+  expect(titles()).toEqual(['第三章', '曾是白板', '閱讀清單', '論文大綱']);
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search compilations' }), { target: { value: '計畫' } });
+  expect(within(screen.getByRole('list', { name: 'Outlines' })).getAllByRole('button')).toHaveLength(1);
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search compilations' }), { target: { value: '' } });
+  await chooseShow('Book');
+  expect(within(await screen.findByRole('list', { name: 'Outlines' })).getAllByRole('button')).toHaveLength(2);
+  await chooseShow('Whiteboard');
+  await waitFor(() => expect(screen.queryByRole('list', { name: 'Outlines' })).toBeNull());
+});
+
+it('opens an outline tile as its book (`compilation=<outline path>`), not as a compilation file, with ✕ back to the list', async () => {
+  withOutlines([outline('plan', '論文計畫', '2026-11-24T08:00:00Z')]);
+  page(compilationsRoute('thesis'));
+  fireEvent.click(await screen.findByRole('button', { name: /論文計畫/ }));
+  expect(address()).toBe(compilationsRoute('thesis', 'notes/thesis/plan.outline.md'));
+  expect(at.type).toBe('PUSH');
+  await screen.findByRole('region', { name: 'Outline book notes/thesis/plan.outline.md' });
+  expect(outlineShown).toHaveBeenLastCalledWith(expect.objectContaining({ notebookId: 'thesis', path: 'notes/thesis/plan.outline.md', sidePanel }));
+  expect(shown).not.toHaveBeenCalled();
+  // The contents column names it by its title.
+  expect(screen.getByRole('button', { name: /論文計畫/ })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Back to compilations' }));
+  await waitFor(() => expect(address()).toBe(compilationsRoute('thesis')));
 });

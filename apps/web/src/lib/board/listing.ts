@@ -20,6 +20,8 @@ export interface CompilationTile {
   source?: 'tag' | 'folder' | 'filter';
   /** When the file was last edited, in milliseconds; 0 when nothing says. */
   updated: number;
+  /** An outline note, which opens as a book (slice 27): it has no file of its own and no counts. */
+  outline?: true;
 }
 
 type Metadata = Record<string, unknown>;
@@ -56,6 +58,12 @@ export function compilationTiles(entries: readonly NoteListItem[]): CompilationT
     const dynamic = metadata.sourceKind === 'tag' || metadata.sourceKind === 'folder' || metadata.sourceKind === 'filter' ? metadata.sourceKind : undefined;
     return { path: entry.path, notebookId: entry.notebookId, title: entry.title, ...(description ? { description } : {}), display: listedDisplay(metadata), board: isListedBoard(metadata), ...(dynamic ? { source: dynamic } : { items: count(metadata.itemCount), chapters: count(metadata.chapterCount) }), updated: noteUpdatedTime(entry) };
   });
+  return tiles.sort((a, b) => b.updated - a.updated || a.title.localeCompare(b.title));
+}
+
+/** Every outline note of a notebook as a tile that opens as a book, newest edit first. */
+export function outlineTiles(entries: readonly NoteListItem[]): CompilationTile[] {
+  const tiles = entries.map((entry): CompilationTile => ({ path: entry.path, notebookId: entry.notebookId, title: entry.title, display: 'book', board: false, outline: true, updated: noteUpdatedTime(entry) }));
   return tiles.sort((a, b) => b.updated - a.updated || a.title.localeCompare(b.title));
 }
 

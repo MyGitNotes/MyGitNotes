@@ -9,6 +9,7 @@ import { useTranslation } from '../lib/i18n/index.js';
 import { NoteQuickActions } from './note-editor/NoteQuickActions.js';
 import { forwardRef, type ReactNode, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { parseNoteFile } from '@mygitnotes/core/note-file';
+import { isOutlinePath } from '@mygitnotes/core/outline';
 import type { NoteMetadata } from '@mygitnotes/core';
 import type { NoteRef } from '@mygitnotes/core/note-query';
 import { currentNoteFile } from '../lib/current-note-file.js';
@@ -228,6 +229,8 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
   const outlines = useOutlineActions();
   const mentionLinks = useMentionLinks();
   const addToOutline = !template && outlines?.canAdd(note.notebookId) && !session.locked ? () => outlines.add({ ...note, title: session.title, content: session.content }) : undefined;
+  // An outline reads as a book on the 合輯 page (當成書本讀).
+  const readAsBook = isOutlinePath(note.path) && outlines?.readAsBook ? () => outlines.readAsBook?.(note) : undefined;
   const filing = useFilingActions();
   // 放進合輯 reads the note's tags and status as the editor holds them: a dynamic compilation's membership turns on them.
   const filed = { ...note, title: session.title, metadata: session.metadata, tags: Array.isArray(session.metadata.tags) ? session.metadata.tags.map(String) : note.tags };
@@ -468,7 +471,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
   // title per Q3 (a filed note renames after checking in, a pending one writes `title:`), the Gist read-only (Q4).
   // The YAML view stays writable while the block does not parse, so it can be fixed there; the form is disabled by `frontmatterInvalid`.
   const panel = shared ? { ...directPanel, history: liveHistory, onRename: liveRename, lineNumberOffset: liveFrontmatter.lineOffset, readOnly: false, locked: !shared.online, yamlSource: liveFrontmatter.yaml, frontmatterInvalid: liveFrontmatter.valid ? undefined : liveFrontmatter.error ?? '', liveNote: true } : directPanel;
-  const actionProps = { frame: inline ? 'pane' as const : frame, note, session, docPanel, isMarkdown, autoSave, readOnly, editorMode, setEditorMode, editorModes, showLineNumbers: lineNumbersShown, toggleLineNumbers, showFormatToolbar, toggleFormatToolbar: isMarkdown && !session.locked ? toggleFormatToolbar : undefined, phoneEditing: liveSection && !sectionFocused ? undefined : phoneEditing, onRefresh: refresh, onClose, toggleZoom, hasZoomNavigation: Boolean(zoomNavigation), onMove: moveNote, onAddToOutline: addToOutline, onFileInto: fileInto, onContinue: continueCard, onPlaySlides: slideDeck, onSaveAsTemplate: readOnly || template || !onSaveAsTemplate ? undefined : () => onSaveAsTemplate({ title: session.title, metadata: session.metadata, content: session.content }), liveDraft, checkInButton, paneControls };
+  const actionProps = { frame: inline ? 'pane' as const : frame, note, session, docPanel, isMarkdown, autoSave, readOnly, editorMode, setEditorMode, editorModes, showLineNumbers: lineNumbersShown, toggleLineNumbers, showFormatToolbar, toggleFormatToolbar: isMarkdown && !session.locked ? toggleFormatToolbar : undefined, phoneEditing: liveSection && !sectionFocused ? undefined : phoneEditing, onRefresh: refresh, onClose, toggleZoom, hasZoomNavigation: Boolean(zoomNavigation), onMove: moveNote, onAddToOutline: addToOutline, onReadAsBook: readAsBook, onFileInto: fileInto, onContinue: continueCard, onPlaySlides: slideDeck, onSaveAsTemplate: readOnly || template || !onSaveAsTemplate ? undefined : () => onSaveAsTemplate({ title: session.title, metadata: session.metadata, content: session.content }), liveDraft, checkInButton, paneControls };
   const toolbar = (liveToolbar?: LiveToolbarState) => {
     if (!inline) return <NoteEditorToolbar {...actionProps} liveToolbar={liveToolbar} beforeLeave={beforeLeave} onRename={shared ? liveRename : directPanel.onRename} frontmatterInvalid={shared ? !liveFrontmatter.valid : unreadable} template={template} statuses={statuses} availableTags={availableTags} actionsSlot={actionsSlot} phoneChrome={phone ? { quickActions, hasHistory: Boolean(history), overlay: barOverlay, hidden: barHidden, liveBadge: liveEdit.badgeShown, liveEditing: Boolean(liveEdit.checkout) } : undefined} />;
     if (!actionsSlot) return null;

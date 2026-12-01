@@ -45,6 +45,8 @@ interface NoteEditorToolbarProps {
   toggleZoom?: () => Promise<void>;
   hasZoomNavigation?: boolean;
   onAddToOutline?: () => void;
+  /** 當成書本讀: offered for an outline note, which then shows as a book on the 合輯 page. */
+  onReadAsBook?: () => void;
   /** 放進合輯: offered in the ⋯ menu of a note that may be written. */
   onFileInto?: () => void;
   /** 接續這張卡: writes a card that continues the note. */
@@ -97,7 +99,7 @@ function togglePanel(docPanel: NoteDocumentPanelState, isMarkdown: boolean) {
 }
 
 /** The editor's actions: refresh and save, the view (mode, line numbers, formatting toolbar), the "⋯" menu, and in zoom the panels. */
-export function NoteActions({ frame, note, session, docPanel, isMarkdown, autoSave, readOnly, editorMode, setEditorMode, editorModes = ['live', 'raw'], showLineNumbers, toggleLineNumbers, showFormatToolbar, toggleFormatToolbar, onRefresh, onAddToOutline, onFileInto, onContinue, onPlaySlides, onMove, onSaveAsTemplate, liveDraft, phoneEditing, onClose, toggleZoom, hasZoomNavigation, liveToolbar, checkInButton, paneControls }: Omit<NoteEditorToolbarProps, 'statuses' | 'availableTags' | 'onRename' | 'actionsSlot' | 'template'>) {
+export function NoteActions({ frame, note, session, docPanel, isMarkdown, autoSave, readOnly, editorMode, setEditorMode, editorModes = ['live', 'raw'], showLineNumbers, toggleLineNumbers, showFormatToolbar, toggleFormatToolbar, onRefresh, onAddToOutline, onReadAsBook, onFileInto, onContinue, onPlaySlides, onMove, onSaveAsTemplate, liveDraft, phoneEditing, onClose, toggleZoom, hasZoomNavigation, liveToolbar, checkInButton, paneControls }: Omit<NoteEditorToolbarProps, 'statuses' | 'availableTags' | 'onRename' | 'actionsSlot' | 'template'>) {
   const { t } = useTranslation();
   const zoom = frame === 'zoom';
   const zoomLabel = t(zoom ? 'editor.returnToFocus' : 'editor.zoomNote');
@@ -147,7 +149,7 @@ export function NoteActions({ frame, note, session, docPanel, isMarkdown, autoSa
           </Tooltip>
         )}
         {isMarkdown && <TypstPreviewToggle note={note} className='toolbar-icon-button editor-typst-preview-action' />}
-        <NoteActionsMenu className='ui-icon-button toolbar-icon-button editor-more-action' path={note.path} notebookId={note.notebookId} noteLang={noteLanguageTag(session.metadata)} title={session.title} content={session.content} copyState={session.copyState} onCopy={session.copyNote} locked={session.locked} onAddToOutline={onAddToOutline} onFileInto={readOnly ? undefined : onFileInto} onContinue={readOnly ? undefined : onContinue} onMove={onMove} onSaveAsTemplate={onSaveAsTemplate} liveDraft={liveDraft} liveToolbar={liveToolbar} />
+        <NoteActionsMenu className='ui-icon-button toolbar-icon-button editor-more-action' path={note.path} notebookId={note.notebookId} noteLang={noteLanguageTag(session.metadata)} title={session.title} content={session.content} copyState={session.copyState} onCopy={session.copyNote} locked={session.locked} onAddToOutline={onAddToOutline} onReadAsBook={onReadAsBook} onFileInto={readOnly ? undefined : onFileInto} onContinue={readOnly ? undefined : onContinue} onMove={onMove} onSaveAsTemplate={onSaveAsTemplate} liveDraft={liveDraft} liveToolbar={liveToolbar} />
       </div>
       {/* A Focus pane leaves the document panel to its rail and the assistant to the window's own toggle, so several panes do not repeat them. */}
       {zoom && (
@@ -185,8 +187,8 @@ export function NoteEditorToolbar({ onClose, onRename, template = false, frontma
   const { frame, note, session, docPanel, readOnly } = actions;
   const zoom = frame === 'zoom';
   if (phoneChrome) {
-    const { frame: phoneFrame, note: phoneNote, session: phoneSession, docPanel: phoneDocPanel, isMarkdown, autoSave, editorMode, setEditorMode, showFormatToolbar, toggleFormatToolbar, onAddToOutline, onFileInto, onContinue, onPlaySlides, onMove, onSaveAsTemplate } = actions;
-    return <PhoneNoteChrome {...phoneChrome} liveToolbar={actions.liveToolbar} checkInButton={actions.checkInButton} beforeLeave={actions.beforeLeave} onPlaySlides={onPlaySlides} frame={phoneFrame} note={phoneNote} session={phoneSession} docPanel={phoneDocPanel} isMarkdown={isMarkdown} autoSave={autoSave} readOnly={readOnly} editorMode={editorMode} setEditorMode={setEditorMode} showFormatToolbar={showFormatToolbar} toggleFormatToolbar={toggleFormatToolbar} onAddToOutline={onAddToOutline} onFileInto={readOnly ? undefined : onFileInto} onContinue={readOnly ? undefined : onContinue} onMove={onMove} onRename={onRename} liveDraft={actions.liveDraft} template={template} frontmatterInvalid={frontmatterInvalid} onSaveAsTemplate={onSaveAsTemplate} statuses={statuses} availableTags={availableTags} phoneEditing={phoneEditing} />;
+    const { frame: phoneFrame, note: phoneNote, session: phoneSession, docPanel: phoneDocPanel, isMarkdown, autoSave, editorMode, setEditorMode, showFormatToolbar, toggleFormatToolbar, onAddToOutline, onReadAsBook, onFileInto, onContinue, onPlaySlides, onMove, onSaveAsTemplate } = actions;
+    return <PhoneNoteChrome {...phoneChrome} liveToolbar={actions.liveToolbar} checkInButton={actions.checkInButton} beforeLeave={actions.beforeLeave} onPlaySlides={onPlaySlides} frame={phoneFrame} note={phoneNote} session={phoneSession} docPanel={phoneDocPanel} isMarkdown={isMarkdown} autoSave={autoSave} readOnly={readOnly} editorMode={editorMode} setEditorMode={setEditorMode} showFormatToolbar={showFormatToolbar} toggleFormatToolbar={toggleFormatToolbar} onAddToOutline={onAddToOutline} onReadAsBook={onReadAsBook} onFileInto={readOnly ? undefined : onFileInto} onContinue={readOnly ? undefined : onContinue} onMove={onMove} onRename={onRename} liveDraft={actions.liveDraft} template={template} frontmatterInvalid={frontmatterInvalid} onSaveAsTemplate={onSaveAsTemplate} statuses={statuses} availableTags={availableTags} phoneEditing={phoneEditing} />;
   }
   const controls: ReactNode = <NoteActions {...actions} phoneEditing={phoneEditing} onClose={onClose} />;
   return (

@@ -1,5 +1,5 @@
 import { Tooltip } from './Tooltip.js';
-import { useEffect, useMemo } from 'react';
+import { type ReactNode, useEffect, useMemo } from 'react';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { useTranslation } from '../lib/i18n/index.js';
 import { useNoteEditing } from '../lib/note-editing.js';
@@ -24,6 +24,10 @@ export interface BookSectionProps {
   note: NoteListItem;
   /** Whether the compilation can be edited; the note's own repository must allow it too. */
   writable: boolean;
+  /** The entry's own title, shown in place of the note's (an outline item's text beside its link); the contents keep it while the note edits. */
+  title?: string;
+  /** What shows under the heading, before the note: an outline item's 註記 and link rows. */
+  aside?: ReactNode;
   /** The title of the note in zoom, from the section heading or the body where editing is not offered. */
   onOpenZoom: () => void;
   /** Reports the editor's current title where it differs from the note's, and `undefined` once it does not, for the contents list. */
@@ -31,10 +35,11 @@ export interface BookSectionProps {
 }
 
 /** The frame of a section: its heading row, then the note. It reports the live title upward, which a render prop cannot do. */
-function SectionFrame({ anchor, level, page, parts, noteTitle, status, onOpenZoom, onLiveTitle }: Pick<BookSectionProps, 'anchor' | 'level' | 'page' | 'onOpenZoom' | 'onLiveTitle'> & { parts: InlineNoteSlotParts; noteTitle: string; status?: string; }) {
+function SectionFrame({ anchor, level, page, parts, noteTitle, status, title: fixed, aside, onOpenZoom, onLiveTitle }: Pick<BookSectionProps, 'anchor' | 'level' | 'page' | 'title' | 'aside' | 'onOpenZoom' | 'onLiveTitle'> & { parts: InlineNoteSlotParts; noteTitle: string; status?: string; }) {
   const { t } = useTranslation();
-  const { title, body, frameProps } = parts;
-  const live = title === noteTitle ? undefined : title;
+  const { body, frameProps } = parts;
+  const title = fixed ?? parts.title;
+  const live = fixed !== undefined || title === noteTitle ? undefined : title;
   useEffect(() => {
     onLiveTitle(anchor, live);
     return () => onLiveTitle(anchor, undefined);
@@ -64,13 +69,14 @@ function SectionFrame({ anchor, level, page, parts, noteTitle, status, onOpenZoo
             </Heading>
           </div>
         )}
+      {aside}
       {body}
     </section>
   );
 }
 
 /** A note as a section of the book: its editor in place, or on a phone its Markdown as it renders elsewhere until it edits. */
-export function BookSection({ anchor, slot, level, page = false, note, writable, onOpenZoom, onLiveTitle }: BookSectionProps) {
+export function BookSection({ anchor, slot, level, page = false, note, writable, title, aside, onOpenZoom, onLiveTitle }: BookSectionProps) {
   const { t } = useTranslation();
   const { editorProps } = useNoteEditing();
   const tableLabel = t('preview.scrollableTable');
@@ -80,5 +86,5 @@ export function BookSection({ anchor, slot, level, page = false, note, writable,
   const html = useMemo(() => typeof note.content === 'string' ? renderNoteKept(note.content, note.path, tableLabel, youtubeLabels(t), note.notebookId, { slides: slides ? 'preview' : undefined, noteLang, sourceLines: true }) : '', [note.content, note.path, note.notebookId, tableLabel, t, slides, noteLang]);
   /* eslint-enable react/preserve-manual-memoization */
   const reading = typeof note.content === 'string' ? <NoteHtml className='prose-custom screen-markdown' html={html} notebookId={note.notebookId} components /> : <LoadingStatus className='screen-summary'>{t('notes.loading')}</LoadingStatus>;
-  return <InlineNoteSlot slot={slot} notebookId={note.notebookId} path={note.path} title={note.title} writable={writable && !editorProps({ ...note, content: note.content ?? '' }).readOnly} layout='grow' page={page} reading={reading} source={note.content} onOpenZoom={onOpenZoom}>{parts => <SectionFrame anchor={anchor} level={level} page={page} parts={parts} noteTitle={note.title} status={note.status} onOpenZoom={onOpenZoom} onLiveTitle={onLiveTitle} />}</InlineNoteSlot>;
+  return <InlineNoteSlot slot={slot} notebookId={note.notebookId} path={note.path} title={note.title} writable={writable && !editorProps({ ...note, content: note.content ?? '' }).readOnly} layout='grow' page={page} reading={reading} source={note.content} onOpenZoom={onOpenZoom}>{parts => <SectionFrame anchor={anchor} level={level} page={page} parts={parts} noteTitle={note.title} status={note.status} title={title} aside={aside} onOpenZoom={onOpenZoom} onLiveTitle={onLiveTitle} />}</InlineNoteSlot>;
 }
