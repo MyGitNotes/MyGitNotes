@@ -1,8 +1,8 @@
-Status: approved (two pages; the owner answered open questions 1–5 on 2026-11-30); release E's features approved 2026-11-30, its open questions E1–E3 waiting
+Status: approved (two pages; the owner answered open questions 1–5 on 2026-11-30); release E's features approved 2026-11-30, its open questions E1–E3 answered with the defaults
 Proposed at: 2026-11-29
 Approved at: 2026-11-29
 Revised at: 2026-11-30
-Implemented: slices 1–5 and 13 (0.52.0, 0.53.0)
+Implemented: slices 1–5 and 13 (0.52.0, 0.53.0); 17 (0.55.2); 18–20 (0.56.0); 29–38 and 40 (0.57.0); 21–26 (0.58.0); 27–28 (0.59.0). Slice 39, the 整理收件匣 skill, waits for the knowledge base to run 0.57.0 or later locally.
 Design: three decision rounds with the owner on 2026-11-29 (`/tmp/design-focus-compilation/design.md`, `design2.md`, and a third round answered in conversation); the code map of base `38ce4091` (0.50.0); for the revision, the owner's report and choices of 2026-11-30 and the code at `304d0a3a` (0.55.1).
 Release E: the owner's 卡片盒筆記法 decisions of 2026-11-30 (decisions 12–18) on the research `/tmp/zettel/proposal.md`; files and symbols checked at `feat/cp-page` `fe81109d` (slices 17 and 18).
 Approved from: the owner's statements under [Owner decisions](#owner-decisions). Round 2's "pages are views" model is superseded by round 3; round 3's "the Notes page is the one place that displays compilations" is superseded by decision 9 (two pages).
@@ -548,11 +548,11 @@ No server route or MCP tool is added. Compilations stay files; `docs/agent/mcp/i
 | Release | What ships | Gate |
 | --- | --- | --- |
 | **1. Read first** (shipped, 0.52.0–0.53.0) | slices 1–5 and 13: the `focus` block, the `filter` source and compilation items read; the compilation header; the Focus hook and pane split; Files in Settings | done |
-| **A. The list column is the notes list** (0.55.2) | slice 17: the book takeover of the list column removed; a compilation in a pane is nesting level 1 | full gate; local check by the owner (his 類屬立基與同一性 case) |
-| **B. The 合輯 page** (0.56.0) | slices 18–20: the 合輯 page replacing the 白板 page, its contents column, display area and note panel, the redirects, the compilation zoom and the sidebar 合輯 row gone, the lane simplified. No new field written. | full gate; local check by the owner |
-| **C. Named Focuses are compilations; 轉換** (0.57.0) | slices 21–26: named Focus rules, the Notes Focus over compilation files, the Focus menu, 轉換 both ways, the conversion of old named Focuses and the owner's and demo's data; Pro demo and site test. First writer of `arrangement: focus`. | the owner confirms every deployment runs 0.52.0 or later |
-| **D. Outlines and docs** (0.58.0) | slices 27–28: outlines read as books on the 合輯 page, the 大綱 row gone, `docs/CONTEXT.md` and the agent docs | — |
-| **E. 卡片盒筆記法** (0.59.0) | slices 29–40: card names and folders, the `cards` field, 放進合輯 with suggestions, 新增卡片, 快速卡片 on desktop and phone (PWA shortcut and share), 接續這張卡, 連到這裡 and 提到但沒連, the 整理收件匣 skill in the knowledge base, docs. First writer of `cards`, with no read-first release ([`cards`](#cards-file-format)). | full gate; the owner confirms `cards` at the community push; local check by the owner |
+| **A. The list column is the notes list** (shipped, 0.55.2) | slice 17: the book takeover of the list column removed; a compilation in a pane is nesting level 1 | full gate; local check by the owner (his 類屬立基與同一性 case) |
+| **B. The 合輯 page** (shipped, 0.56.0) | slices 18–20: the 合輯 page replacing the 白板 page, its contents column, display area and note panel, the redirects, the compilation zoom and the sidebar 合輯 row gone, the lane simplified. No new field written. | full gate; local check by the owner |
+| **C. Named Focuses are compilations; 轉換** (shipped, 0.58.0) | slices 21–26: named Focus rules, the Notes Focus over compilation files, the Focus menu, 轉換 both ways, the conversion of old named Focuses and the owner's and demo's data; Pro demo and site test. First writer of `arrangement: focus`. | the owner confirms every deployment runs 0.52.0 or later |
+| **D. Outlines and docs** (shipped, 0.59.0) | slices 27–28: outlines read as books on the 合輯 page, the 大綱 row gone, `docs/CONTEXT.md` and the agent docs | — |
+| **E. 卡片盒筆記法** (shipped, 0.57.0, before C and D; slice 39 pending) | slices 29–40: card names and folders, the `cards` field, 放進合輯 with suggestions, 新增卡片, 快速卡片 on desktop and phone (PWA shortcut and share), 接續這張卡, 連到這裡 and 提到但沒連, the 整理收件匣 skill in the knowledge base, docs. First writer of `cards`, with no read-first release ([`cards`](#cards-file-format)). | full gate; the owner confirms `cards` at the community push; local check by the owner |
 
 ## What is removed and what is reused
 
