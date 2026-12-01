@@ -2,8 +2,11 @@ import { useCallback, useEffect, useMemo } from 'react';
 import type { CompilationRow } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { isListedNamedFocus } from './board/listing.js';
+import { overlayDraftRows } from './draft-overlay.js';
+import { noteDrafts } from './note-templates.js';
+import { fetchNoteQuery } from './notes-api.js';
 import { type CompilationController, type CompilationWiring, useCompilationController, useNewCompilationRows } from './use-compilation.js';
-import { useNoteList, useNoteLookup } from './use-note-queries.js';
+import { noteQueryInput, type NoteQueryScope, scopedRevisions, useNoteList, useNoteLookup } from './use-note-queries.js';
 import type { NotebookConfig } from './types.js';
 
 /** A compilation of a notebook as its listing names it, without its content. */
@@ -25,13 +28,31 @@ export function listedCompilations(entries: readonly NoteListItem[]): ListedComp
   return entries.filter(entry => entry.kind === 'compilation' && !entry.invalid).map(entry => ({ ...(typeof entry.metadata.id === 'string' ? { id: entry.metadata.id } : {}), path: entry.path, namedFocus: isListedNamedFocus(entry.metadata) }));
 }
 
+/** The query of every compilation of a notebook, listed without content: what the Focus menu reads its named Focus files from. */
+const compilationListing = (notebookId: string) => ({ notebookId, kind: 'compilation' as const, showHidden: true, sort: 'updated' as const, order: 'desc' as const });
+
+/** Every compilation of `notebookId` as `useNamedFocusFiles` lists it (every page, this page's working changes applied), read outside React rendering. */
+export async function fetchListedCompilations(scope: NoteQueryScope, notebookId: string): Promise<ListedCompilation[]> {
+  const input = noteQueryInput(compilationListing(notebookId));
+  const revisions = scopedRevisions(scope, notebookId);
+  const rows: NoteListItem[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await fetchNoteQuery(input, { revisions, cursor, content: false });
+    rows.push(...page.notes);
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor);
+  const overlay = overlayDraftRows(rows, input, noteDrafts(scope.drafts));
+  return listedCompilations([...overlay.notes, ...overlay.uncommitted]);
+}
+
 /**
  * The named Focuses of `notebookId` for the Notes page: the notebook's compilations are listed without their content,
  * and only the files the listing names as named Focuses are read with it, into one controller that creates rows at the
  * notebook root. A notebook with many books and boards and a few named Focuses reads a few files, not all of them.
  */
 export function useNamedFocusFiles(wiring: CompilationWiring, notebookId: string, notebooks: readonly NotebookConfig[]): NamedFocusFiles {
-  const list = useNoteList({ notebookId, kind: 'compilation', showHidden: true, sort: 'updated', order: 'desc' }, { content: false });
+  const list = useNoteList(compilationListing(notebookId), { content: false });
   const { hasMore, loadingMore, loadMore } = list;
   useEffect(() => {
     if (hasMore && !loadingMore) loadMore();

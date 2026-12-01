@@ -47,6 +47,7 @@ import { ImageLightbox } from './components/ImageLightbox.js';
 import { useNavigate } from 'react-router-dom';
 import { hasStoredFocusView, isEmptyFocus } from './lib/focus-view.js';
 import { noteLookupOptions, useNotebookTemplates } from './lib/use-note-queries.js';
+import { fetchListedCompilations } from './lib/use-named-focus-files.js';
 import { isTemplatePath } from './lib/note-templates.js';
 import { useTemplateActions } from './app/useTemplateActions.js';
 import { compilationsQuery, filesRoute, FOCUS_NOTE_STATE, focusRoute, parseWorkspaceRoute } from './lib/routes.js';
@@ -162,9 +163,10 @@ export const AppContent: React.FC = () => {
   const canWrite = canWriteNotebook(selectedNotebookId);
   // Moves, renames, folders and assets are changes the server makes; a demo repository allows none of them.
   const canWriteFiles = canChangeFiles(selectedNotebookId);
-  // The Focus file is read for the open notebook's repository, which is the demo repository's; a file that fails to load names no Focus.
+  // A scenario opens its notebook's first named Focus file; the old Focus file, read for the open notebook's repository (the demo
+  // repository's), stands in where it has none, and one that fails to load names no Focus.
   const demoFocuses = demoFocusesOf(focusPage);
-  useDemoScenario({ config, loading, pathname: location.pathname, navigate, hasGuide: async (notebookId, path) => (await queryClient.fetchQuery(noteLookupOptions(queryScope, [{ notebookId, path }], false))).notes.length > 0, hasRestoredView: notebookKey => hasStoredFocusView(repositoryFor(notebookKey)?.id ?? '', notebookKey), focuses: demoFocuses });
+  useDemoScenario({ config, loading, pathname: location.pathname, navigate, hasGuide: async (notebookId, path) => (await queryClient.fetchQuery(noteLookupOptions(queryScope, [{ notebookId, path }], false))).notes.length > 0, hasRestoredView: notebookKey => hasStoredFocusView(repositoryFor(notebookKey)?.id ?? '', notebookKey), listedCompilations: notebookKey => fetchListedCompilations(queryScope, notebookKey), focuses: demoFocuses });
   const { locateNote, remoteTrash, changeCount, repositoryHeading, notebookUnavailable, manifestWritable, canManageTags, notebookGroups, unavailableNotebooks, syncTargets, liveDrafts } = useWorkspaceOverview({ config, remote, repositories, defaultRepository, repositoryFor, sourceId, gitStatus, activeWorkingNotes, pendingDocuments, selectedNotebookId });
   const editorRegistry = useNoteEditorRegistry();
 
