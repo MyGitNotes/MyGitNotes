@@ -6,6 +6,7 @@ import { type Location, MemoryRouter, type NavigateFunction, type NavigationType
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { compilationFields } from '@mygitnotes/core/compilation';
+import { readLastCompilation, rememberLastCompilation } from '../../lib/last-compilation.js';
 import { compilationsRoute } from '../../lib/routes.js';
 import { setNoteQueryScope } from '../../lib/use-note-queries.js';
 import { stubScrollIntoView } from '../compilation-test-helpers.js';
@@ -78,6 +79,7 @@ async function chooseShow(option: string) {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   phone.current = false;
   flushEditors.mockReset().mockResolvedValue(true);
   shown.mockReset();
@@ -150,6 +152,30 @@ it('opens a tile as the open compilation in a new history entry, at nesting leve
   await waitFor(() => expect(address()).toBe(compilationsRoute('thesis')));
   expect(at.type).toBe('PUSH');
   expect(flushEditors).toHaveBeenCalled();
+});
+
+it('remembers a listed compilation and its display; ✕ and a plain overview never reopen it', async () => {
+  const saved = { path: listing[0].path, display: 'small' } as const;
+  const url = compilationsRoute('thesis', saved.path, { display: saved.display, card: 'n2' });
+  page(url);
+  await waitFor(() => expect(readLastCompilation('test', 'thesis')).toEqual(saved));
+  fireEvent.click(screen.getByRole('button', { name: 'Back to compilations' }));
+  await waitFor(() => expect(address()).toBe(compilationsRoute('thesis')));
+  expect(readLastCompilation('test', 'thesis')).toBeNull();
+  act(() => void at.navigate!(-1));
+  await waitFor(() => expect(readLastCompilation('test', 'thesis')).toEqual(saved));
+  cleanup();
+  page(compilationsRoute('thesis'));
+  await overview().findByRole('list');
+  await waitFor(() => expect(readLastCompilation('test', 'thesis')).toBeNull());
+  expect(address()).toBe(compilationsRoute('thesis'));
+});
+
+it('forgets a remembered path the loaded list no longer contains', async () => {
+  const saved = { path: 'notes/thesis/gone.compilation.yml', display: null };
+  rememberLastCompilation('test', 'thesis', saved);
+  page(compilationsRoute('thesis', saved.path));
+  await waitFor(() => expect(readLastCompilation('test', 'thesis')).toBeNull());
 });
 
 it('creates an empty compilation of the chosen display with 新增合輯 and opens it; the book by default', async () => {

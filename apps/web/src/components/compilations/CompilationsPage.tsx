@@ -7,6 +7,8 @@ import { compilationIndex, type CompilationTile, compilationTiles, outlineTiles,
 import { ContentsColumnContext, type ContentsColumnValue } from '../../lib/contents-column.js';
 import { useNotebookBoards, useNotebookOutlines } from '../../lib/board/use-notebook-boards.js';
 import { useTranslation } from '../../lib/i18n/index.js';
+import { forgetLastCompilation, rememberLastCompilation } from '../../lib/last-compilation.js';
+import { useNoteQueryScope } from '../../lib/use-note-queries.js';
 import { useNoteEditing } from '../../lib/note-editing.js';
 import { compilationsQuery, compilationsRoute, legacyGraphRoute, namedFocusRoute, parseWorkspaceRoute } from '../../lib/routes.js';
 import { listedCompilations } from '../../lib/use-named-focus-files.js';
@@ -54,7 +56,8 @@ export function CompilationsPage({ notebookId, notebooks, folders, writable, sid
   const editing = useNoteEditing();
   const phone = usePhone();
   const notebook = notebooks.find(candidate => candidate.id === notebookId);
-  const { compilation, show } = compilationsQuery(location.search);
+  const { sourceId } = useNoteQueryScope();
+  const { compilation, display, show } = compilationsQuery(location.search);
   const { entries, rows, error, retry } = useNotebookBoards(notebookId, notebooks);
   const tiles = useMemo(() => entries ? compilationTiles(entries) : null, [entries]);
   // Outlines open here as books (`compilation=<outline path>`), listed under 大綱.
@@ -87,13 +90,28 @@ export function CompilationsPage({ notebookId, notebooks, folders, writable, sid
     if (redirect) navigate(redirect, { replace: true });
   }, [redirect, navigate]);
 
+  // Remember the address's display override, never a panel note, selected card or a named Focus.
+  useEffect(() => {
+    if (!sourceId || legacyGraph) return;
+    if (!compilation) {
+      if (tiles && outlines) forgetLastCompilation(sourceId, notebookId);
+      return;
+    }
+    const list = isOutlinePath(compilation) ? outlines : tiles;
+    if (!list) return;
+    if (list.some(tile => tile.path === compilation)) rememberLastCompilation(sourceId, notebookId, { path: compilation, display });
+    else forgetLastCompilation(sourceId, notebookId);
+  }, [sourceId, notebookId, legacyGraph, compilation, display, tiles, outlines]);
+
   const overview = compilationsRoute(notebookId, null, { show });
   const openPath = (path: string) => {
     closeDrawer();
     navigate(compilationsRoute(notebookId, path) + (show ? `&show=${show}` : ''));
   };
   const toList = async () => {
-    if (await editing.flushEditors()) navigate(overview);
+    if (!await editing.flushEditors()) return;
+    if (sourceId) forgetLastCompilation(sourceId, notebookId);
+    navigate(overview);
   };
   const switchTo = async (path: string) => {
     if (await editing.flushEditors()) openPath(path);

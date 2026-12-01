@@ -4,10 +4,12 @@ import { createElement, type ReactNode, useMemo, useState } from 'react';
 import { useQueryStates } from 'nuqs';
 import { NuqsAdapter } from 'nuqs/adapters/react-router/v6';
 import { BrowserRouter, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { filterParsers } from '../lib/filter-query.js';
+import { readLastCompilation, rememberLastCompilation } from '../lib/last-compilation.js';
+import { setNoteQueryScope } from '../lib/use-note-queries.js';
 import { openingNotebook } from '../lib/last-notebook.js';
-import { FOCUS_NOTE_STATE, isFocusNoteState, parseWorkspaceRoute } from '../lib/routes.js';
+import { compilationsRoute, FOCUS_NOTE_STATE, isFocusNoteState, parseWorkspaceRoute } from '../lib/routes.js';
 import type { FolderItem } from '../lib/types.js';
 import { useBrowseRoute } from './useBrowseRoute.js';
 import { useWorkspaceNavigation } from './useWorkspaceNavigation.js';
@@ -23,6 +25,7 @@ beforeEach(() => localStorage.clear());
 afterEach(() => {
   cleanup();
   fileManagerRef.current = null;
+  vi.unstubAllGlobals();
 });
 
 /** Exercise the browse and navigation hooks together with the app's query adapter. */
@@ -214,6 +217,27 @@ it('opens the 合輯 page from the top bar on its list, and another notebook the
   const open = notesAt('/compilations?notebook=life&compilation=notes%2Flife%2Fa.compilation.yml&note=notes%2Flife%2Fn.md');
   await act(() => open.result.current.navigation.setSelectedNotebookId('thesis'));
   expect(open.result.current.location.pathname + open.result.current.location.search).toBe('/compilations?notebook=thesis');
+});
+
+it('opens the last compilation from the navigation bar and the last outline when switching notebooks', async () => {
+  const book = 'notes/life/book.compilation.yml', outline = 'notes/thesis/plan.outline.md';
+  setNoteQueryScope({ sourceId: 'workspace', repositories: {}, revisions: {}, drafts: {} });
+  rememberLastCompilation('workspace', 'life', { path: book, display: 'medium' });
+  rememberLastCompilation('workspace', 'thesis', { path: outline, display: null });
+  const notes = [{ notebookId: 'life', path: book, title: 'Book', metadata: {}, kind: 'compilation' }, { notebookId: 'thesis', path: outline, title: 'Plan', metadata: {}, kind: 'outline' }];
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ notes })));
+  const { result } = notesAt('/notebooks/life');
+  const address = () => result.current.location.pathname + result.current.location.search;
+  await act(() => result.current.navigation.setActiveTab('compilations'));
+  expect(address()).toBe(compilationsRoute('life', book, { display: 'medium' }));
+  expect(result.current.navigationType).toBe('PUSH');
+  await act(() => result.current.navigation.setSelectedNotebookId('thesis'));
+  expect(address()).toBe(compilationsRoute('thesis', outline));
+  // It still exists, but is now listed on the Notes page as a named Focus.
+  notes[0].metadata = { arrangement: 'focus' };
+  await act(() => result.current.navigation.setSelectedNotebookId('life'));
+  expect(address()).toBe(compilationsRoute('life'));
+  expect(readLastCompilation('workspace', 'life')).toBeNull();
 });
 
 // The addresses the 合輯 page took over are replaced on arrival.

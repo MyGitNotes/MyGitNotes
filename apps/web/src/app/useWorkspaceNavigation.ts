@@ -1,5 +1,7 @@
 import type { NotebookFacets } from '@mygitnotes/core/note-query';
 import { changesListFilters, rememberListFilters, removeListFilters, restoreListFilters } from '../lib/list-filter-memory.js';
+import { lastCompilationRoute } from '../lib/last-compilation.js';
+import { useNoteQueryScope } from '../lib/use-note-queries.js';
 import { useCurrentEntry } from './current-entry.js';
 import { useQueryStates } from 'nuqs';
 import { filterParsers, type FilterQuery, writeFilterQuery } from '../lib/filter-query.js';
@@ -39,6 +41,12 @@ interface Params {
 
 export function useWorkspaceNavigation({ repositoryId, filterVocabulary, location, queryState, selectedFolders, setFilterQuery, navigate, route, activeTab, selectedNotebookId, folderRoot, viewMode, selectedFolder, config, editorRegistry, fileManagerRef, loading, editorRoute, resolveBareNotebook }: Params) {
   const currentEntry = useCurrentEntry();
+  const scope = useNoteQueryScope();
+  // Checking the remembered row may finish after Back or another link already left this history entry.
+  const enterCompilations = async (notebookId: string) => {
+    const target = await lastCompilationRoute(scope, notebookId);
+    if (currentEntry(location.key)) navigate(target);
+  };
   const editedEntry = useRef<string | undefined>();
   const filterOwner = !loading && editorRoute.valid && activeTab === 'notes' && !editorRoute.capture && (!editorRoute.note || isFocusNoteState(location.state)) && !editorRoute.study && !editorRoute.legacyScreen && !editorRoute.legacyAllNotebooks && editorRoute.view !== 'graph' && (!editorRoute.notebook || editorRoute.notebook === selectedNotebookId) ? repositoryId : undefined;
   useEffect(() => {
@@ -114,7 +122,7 @@ export function useWorkspaceNavigation({ repositoryId, filterVocabulary, locatio
         query.delete('focus');
         query.set('notebook', selectedNotebookId);
         await navigateFiltered(notebookRoute(selectedNotebookId), query);
-      } else if (tab === 'compilations') navigate(compilationsRoute(selectedNotebookId));
+      } else if (tab === 'compilations') await enterCompilations(selectedNotebookId);
       else navigate(`/${tab}?${new URLSearchParams({ notebook: selectedNotebookId })}`);
     } finally {
       setNotebookSwitchBusy(false);
@@ -152,8 +160,10 @@ export function useWorkspaceNavigation({ repositoryId, filterVocabulary, locatio
       if (activeTab === 'agent' && !await agentSystemRef.current?.prepareNotebookChange(id)) return;
       if (!await leaveFiles()) return;
       if ((activeTab === 'notes' || activeTab === 'compilations') && !await editorRegistry.flushEditors()) return;
-      // The 合輯 page of another notebook opens on its list: a compilation belongs to its notebook.
-      if (activeTab === 'compilations') return navigate(compilationsRoute(id));
+      if (activeTab === 'compilations') {
+        await enterCompilations(id);
+        return;
+      }
       // 檔案 opens the other notebook at its root.
       if (route.files) return navigate(filesRoute(id));
       // Search travels with the person; the new Notes list restores its own filters and sort.
