@@ -37,3 +37,14 @@ it('shows is:live and is:pending search tokens as their own chips, apart from th
 it('shows no search chip for a search of tokens only', () => {
   expect(filterChips(liveFilters({ q: 'is:live' }), t).map(chip => chip.id)).toEqual(['notebook:a', 'search:is:live']);
 });
+
+it('names the kind the list shows as a chip that goes back to the notes: the outlines, or every kind', () => {
+  const onChange = vi.fn();
+  for (const [kind, label] of [['outline', 'outline.list'], ['all', 'filters.kindAllChip']] as const) {
+    const chip = filterChips(liveFilters({ kind }, onChange), t).find(candidate => candidate.id === `kind:${kind}`)!;
+    expect(chip).toMatchObject({ label, section: 'notebooks' });
+    chip.remove!();
+    expect(onChange).toHaveBeenLastCalledWith({ kind: 'note' });
+  }
+  expect(filterChips(liveFilters({}), t).some(chip => chip.id.startsWith('kind:'))).toBe(false);
+});

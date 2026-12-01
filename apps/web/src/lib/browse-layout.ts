@@ -21,7 +21,7 @@ export function phoneBrowseLayout({ phone, focusShown, viewMode }: { phone: bool
 }
 
 /** The path line over a phone's list: the folders below the notebook root, the notebook at its root, or the outline list. */
-export function browsePath({ kind, notebookTitle, breadcrumbs, labels }: { kind?: 'note' | 'outline'; notebookTitle: string; breadcrumbs: readonly { name: string; path: string | null; }[]; labels: { outline: string; }; }): string {
+export function browsePath({ kind, notebookTitle, breadcrumbs, labels }: { kind?: 'note' | 'outline' | 'all'; notebookTitle: string; breadcrumbs: readonly { name: string; path: string | null; }[]; labels: { outline: string; }; }): string {
   if (kind === 'outline') return labels.outline;
   const folders = breadcrumbs.filter(segment => segment.path !== null).map(segment => segment.name);
   return folders.length > 0 ? folders.join(' / ') : notebookTitle;

@@ -10,8 +10,19 @@ export interface ListFacets {
   tags: Record<string, number>;
 }
 
-/** An outline list counts its own documents, the same as the list shows. */
+/** Adds counts by key. */
+const summed = (...counts: Record<string, number>[]) => {
+  const sum: Record<string, number> = {};
+  for (const each of counts) for (const [key, count] of Object.entries(each)) sum[key] = (sum[key] ?? 0) + count;
+  return sum;
+};
+
+/** An outline list counts its own documents, the same as the list shows; a list of every kind counts notes, outlines and compilations. */
 const kindFacets = (facet: NotebookFacets, kind: FilterControls['value']['kind']): NotebookFacets => {
+  if (kind === 'all') {
+    const kinds = [facet, facet.outlines, facet.compilations];
+    return { ...facet, total: kinds.reduce((total, each) => total + each.total, 0), statuses: summed(...kinds.map(each => each.statuses)), tags: summed(...kinds.map(each => each.tags)) };
+  }
   const counts = kind === 'outline' ? facet.outlines : null;
   return counts ? { ...facet, total: counts.total, hidden: 0, statuses: counts.statuses, tags: counts.tags, directories: {} } : facet;
 };

@@ -12,6 +12,8 @@ import { NotebookMark } from './NotebookMark.js';
 import { PhoneSheet } from './PhoneSheet.js';
 import { Select } from './Select.js';
 import { SidebarLinks } from './SidebarLinks.js';
+import { ListKindOptions } from './ListKindOptions.js';
+import type { ListKind } from '../lib/filter-controls.js';
 import { useSidebarLinks } from '../lib/web-features.js';
 
 export interface PhoneListBarProps {
@@ -96,12 +98,14 @@ export interface PhoneFilterSheetProps {
   onShowHiddenChange: (value: boolean) => void;
   /** Present while the list spans subfolders, where it can be grouped by folder. */
   groupByFolder?: { value: boolean; onChange: (value: boolean) => void; };
+  /** What the list lists: notes, outlines or every kind. */
+  kind?: { value: ListKind; onChange: (kind: ListKind) => void; };
   /** The filter sections: status and tags. */
   children: ReactNode;
 }
 
 /** The list screen's filter sheet: how the notes are shown and ordered, then the filter sections the sidebar offers, then an edition's sidebar links. */
-export function PhoneFilterSheet({ onClose, sortField, sortOrder, onSortChange, metadataSortFields, viewMode, setViewMode, showHidden, hiddenNoteCount, onShowHiddenChange, groupByFolder, children }: PhoneFilterSheetProps) {
+export function PhoneFilterSheet({ onClose, sortField, sortOrder, onSortChange, metadataSortFields, viewMode, setViewMode, showHidden, hiddenNoteCount, onShowHiddenChange, groupByFolder, kind, children }: PhoneFilterSheetProps) {
   const { t } = useTranslation();
   const sortOptions = noteSortOptions(t, metadataSortFields);
   const links = useSidebarLinks();
@@ -126,6 +130,7 @@ export function PhoneFilterSheet({ onClose, sortField, sortOrder, onSortChange, 
             />
           </div>
         )}
+        {kind && <ListKindOptions kind={kind.value} onChange={kind.onChange} className='phone-sheet-field list-display-kind' />}
         <button type='button' className='phone-sheet-item' aria-pressed={showHidden} onClick={() => onShowHiddenChange(!showHidden)}>
           {showHidden ? <Eye aria-hidden='true' /> : <EyeOff aria-hidden='true' />}
           <span>{t('filters.hidden')}{' ('}{hiddenNoteCount ?? '—'})</span>

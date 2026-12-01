@@ -18,6 +18,7 @@ import { KanbanView } from '../components/KanbanView.js';
 import { KanbanStatusList } from '../components/kanban/KanbanStatusList.js';
 import { LegacySchemaNotice } from '../components/LegacySchemaNotice.js';
 import { ListFilterButtons } from '../components/ListFilterButtons.js';
+import { ListKindOptions } from '../components/ListKindOptions.js';
 import { LoadingStatus } from '../components/LoadingStatus.js';
 import type { useNotebookAppearance } from '../components/NotebookAppearance.js';
 import { NotebookColumn } from '../components/NotebookColumn.js';
@@ -151,7 +152,7 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
   const folderTree = !phone || layout.path;
   const openFilters = () => setPhoneFilterOpen(true);
   // An outline list offers outlines; every kind starts at the notebook root, moved from its editor.
-  const newKind = route.kind;
+  const newKind = route.kind === 'outline' ? 'outline' : 'note';
   const createNewKind = () => void createNote(newKind === 'outline' ? { kind: 'outline' } : undefined);
   // The index names its folder, or the notebook at its root, so it reads as that folder's page rather than a note called "Index".
   const indexFolderName = selectedFolder ? breadcrumbs[breadcrumbs.length - 1].name : config?.notebooks.find(nb => nb.id === selectedNotebookId)?.title ?? '';
@@ -173,6 +174,7 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
           <Select aria-label={t('filters.noteView')} value={viewMode} onValueChange={next => setViewMode(next as ViewMode)} options={[{ value: 'flat', label: t('view.flat') }, { value: 'list', label: t('layout.list') }, { value: 'kanban', label: t('layout.kanban') }]} />
         </div>
       )}
+      <ListKindOptions kind={route.kind} onChange={kind => changeFilters({ kind })} />
       <label className='list-display-option'>
         <input type='checkbox' checked={showHidden} onChange={event => changeFilters({ showHidden: event.target.checked })} />
         <span>{t('filters.hidden')}{' ('}{facetsQuery.facets ? notebookFacets.hidden : '—'})</span>
@@ -294,7 +296,7 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
   /** The Notes page below the header: a phone's list or note screen with its drawer, or the three columns. */
   const renderNotesPage = (focusArea: React.ReactNode) => {
     // Column 1: every notebook, the open one unfolded into its folders, outlines and compilations, or the rail of their initials.
-    const notebookColumn = <NotebookColumn mode={columns.layout.notebooks} columnId={NOTEBOOK_COLUMN_ID} notebooks={config?.notebooks || []} groups={notebookGroups} unavailableNotebooks={unavailableNotebooks} selectedNotebookId={selectedNotebookId} onSelectNotebook={id => void setSelectedNotebookId(id)} switchDisabled={loading || resourceNavigationBusy || notebookSwitchBusy} counts={facetsQuery.facets ? Object.fromEntries(Object.entries(facetsQuery.facets).map(([id, facet]) => [id, facet.total])) : undefined} current={selectedNotebook && <NotebookTree notebook={selectedNotebook} filters={filterProps} facets={facetsQuery.facets} folders={folders} foldersLoading={foldersLoading} foldersWritable={canWriteFiles} selectedFolder={selectedFolder} onSelectFolder={setSelectedFolder} onManageFiles={openFileManager} beforeFolderChange={beforeFolderChange} onFoldersChanged={onFoldersChanged} onDropNote={dropNoteOnFolder} expanded={foldedTree !== selectedNotebookId} onToggleExpanded={() => setFoldedTree(folded => folded === selectedNotebookId ? null : selectedNotebookId)} onContextMenu={event => notebookAppearance.onContextMenu(event, selectedNotebookId)} />} query={searchQuery} onQueryChange={value => changeFilters({ q: value })} searchRef={notesColumns ? noteSearch : undefined} onOpenSearch={focusNoteSearch} kind={route.kind} onSelectKind={kind => changeFilters({ kind, folders: [] })} onNotebookContextMenu={notebookAppearance.onContextMenu} />;
+    const notebookColumn = <NotebookColumn mode={columns.layout.notebooks} columnId={NOTEBOOK_COLUMN_ID} notebooks={config?.notebooks || []} groups={notebookGroups} unavailableNotebooks={unavailableNotebooks} selectedNotebookId={selectedNotebookId} onSelectNotebook={id => void setSelectedNotebookId(id)} switchDisabled={loading || resourceNavigationBusy || notebookSwitchBusy} counts={facetsQuery.facets ? Object.fromEntries(Object.entries(facetsQuery.facets).map(([id, facet]) => [id, facet.total])) : undefined} current={selectedNotebook && <NotebookTree notebook={selectedNotebook} filters={filterProps} facets={facetsQuery.facets} folders={folders} foldersLoading={foldersLoading} foldersWritable={canWriteFiles} selectedFolder={selectedFolder} onSelectFolder={setSelectedFolder} onManageFiles={openFileManager} beforeFolderChange={beforeFolderChange} onFoldersChanged={onFoldersChanged} onDropNote={dropNoteOnFolder} expanded={foldedTree !== selectedNotebookId} onToggleExpanded={() => setFoldedTree(folded => folded === selectedNotebookId ? null : selectedNotebookId)} onContextMenu={event => notebookAppearance.onContextMenu(event, selectedNotebookId)} />} query={searchQuery} onQueryChange={value => changeFilters({ q: value })} searchRef={notesColumns ? noteSearch : undefined} onOpenSearch={focusNoteSearch} onNotebookContextMenu={notebookAppearance.onContextMenu} />;
     // Column 2: where the list is, its view switch and fold toggle, the Status, Tags and Sort buttons, and the list or board.
     const listPath = route.kind === 'outline' ? [t('outline.list')] : breadcrumbs.filter(segment => segment.path !== null).map(segment => segment.name);
     // The root choice is named after the notebook: beside the rail the picker stands for the whole path.
@@ -386,6 +388,6 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
         </main>
       ));
   };
-  const phoneFilterSheet = phoneNotes && phoneFilterOpen && <PhoneFilterSheet onClose={() => setPhoneFilterOpen(false)} sortField={sortField} sortOrder={sortOrder} onSortChange={handleSortChange} metadataSortFields={metadataSortFields} viewMode={viewMode} setViewMode={setViewMode} showHidden={showHidden} hiddenNoteCount={facetsQuery.facets ? notebookFacets.hidden : null} onShowHiddenChange={value => changeFilters({ showHidden: value })} groupByFolder={groupable ? { value: route.groupByFolder, onChange: setGroupByFolder } : undefined}>{renderSidebar(true)}</PhoneFilterSheet>;
+  const phoneFilterSheet = phoneNotes && phoneFilterOpen && <PhoneFilterSheet onClose={() => setPhoneFilterOpen(false)} sortField={sortField} sortOrder={sortOrder} onSortChange={handleSortChange} metadataSortFields={metadataSortFields} viewMode={viewMode} setViewMode={setViewMode} showHidden={showHidden} hiddenNoteCount={facetsQuery.facets ? notebookFacets.hidden : null} onShowHiddenChange={value => changeFilters({ showHidden: value })} groupByFolder={groupable ? { value: route.groupByFolder, onChange: setGroupByFolder } : undefined} kind={{ value: route.kind, onChange: kind => changeFilters({ kind }) }}>{renderSidebar(true)}</PhoneFilterSheet>;
   return { renderNotesPage, phoneFilterSheet };
 }

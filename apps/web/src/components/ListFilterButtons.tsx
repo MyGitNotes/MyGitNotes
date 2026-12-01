@@ -6,6 +6,7 @@ import type { ListFacets } from '../lib/list-facets.js';
 import { metadataSortKey, type SortField, type SortOrder } from '../lib/note-sort.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { useStatusLabel } from '../lib/status-color.js';
+import { ListKindOptions } from './ListKindOptions.js';
 import { StatusFilterBody, TagFilterBody, type TagManagement } from './ListFilters.js';
 import { noteSortOptions } from './note-list-search.js';
 
@@ -141,12 +142,12 @@ export function ListFilterButtons({ filters, counts, notebookId, tagManagement, 
               </button>
             ))}
             {sortable && <div className='list-display-separator' role='presentation' />}
+            <ListKindOptions
+              kind={value.kind ?? 'note'}
+              onChange={kind => filters.onChange({ kind })}
+            />
             <label className='list-display-option'>
-              <input
-                type='checkbox'
-                checked={showHidden}
-                onChange={event => onShowHiddenChange(event.target.checked)}
-              />
+              <input type='checkbox' checked={showHidden} onChange={event => onShowHiddenChange(event.target.checked)} />
               <span>{t('filters.hidden')}{' ('}{hiddenNoteCount ?? '—'})</span>
             </label>
             {groupByFolder && (

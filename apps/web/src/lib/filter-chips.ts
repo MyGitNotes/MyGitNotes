@@ -11,7 +11,7 @@ export interface FilterChip {
   remove?: () => void;
 }
 
-type Translate = (key: 'focusList.allNotebooks' | 'outline.list' | 'sidebar.allStatuses' | 'filters.live' | 'filters.liveEditing' | 'filters.livePending', params?: Record<string, string | number>) => string;
+type Translate = (key: 'focusList.allNotebooks' | 'outline.list' | 'filters.kindAllChip' | 'sidebar.allStatuses' | 'filters.live' | 'filters.liveEditing' | 'filters.livePending', params?: Record<string, string | number>) => string;
 
 /** The filters that narrow the list, as chips: the notebook or folders, a note kind, a status, each live state, each tag, each live search token and the search text. */
 export function filterChips(filters: FilterControls, t: Translate, statusLabel: (status: string) => string = status => status): FilterChip[] {
@@ -24,7 +24,8 @@ export function filterChips(filters: FilterControls, t: Translate, statusLabel: 
   for (const folder of value.folders) {
     chips.push({ id: `folder:${folder}`, label: root && folder.startsWith(`${root}/`) ? folder.slice(root.length + 1) : folder, section: 'notebooks', remove: () => filters.onChange({ folders: value.folders.filter(item => item !== folder) }) });
   }
-  if (value.kind === 'outline') chips.push({ id: 'kind:outline', label: t('outline.list'), section: 'notebooks', remove: () => filters.onChange({ kind: 'note' }) });
+  // The kind the list's options menu chose, when it is not the notes.
+  if (value.kind === 'outline' || value.kind === 'all') chips.push({ id: `kind:${value.kind}`, label: t(value.kind === 'outline' ? 'outline.list' : 'filters.kindAllChip'), section: 'notebooks', remove: () => filters.onChange({ kind: 'note' }) });
   if (value.status !== null) chips.push({ id: `status:${value.status}`, label: statusLabel(value.status), section: 'status', remove: () => filters.onChange({ status: null }) });
   const live = value.live ?? [];
   for (const state of live) chips.push({ id: `live:${state}`, label: t(state === 'editing' ? 'filters.liveEditing' : 'filters.livePending'), section: 'status', remove: () => filters.onChange({ live: live.filter(item => item !== state) }) });

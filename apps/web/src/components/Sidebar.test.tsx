@@ -8,6 +8,8 @@ import type { FilterControls, ListFilters } from '../lib/filter-controls.js';
 import { SIDEBAR_SECTIONS_KEY } from '../lib/sidebar-sections.js';
 import { I18nProvider } from '../lib/i18n/index.js';
 import { Sidebar } from './Sidebar.js';
+import { ListFilterButtons } from './ListFilterButtons.js';
+import { listFacets } from '../lib/list-facets.js';
 import { StatusColorProvider } from '../lib/status-color.js';
 import { NOTE_MOVE_DRAG_TYPE } from '../lib/note-drag.js';
 import { startTouchNoteDrag } from '../lib/touch-note-drag.js';
@@ -98,27 +100,47 @@ it('remembers a collapsed section in localStorage for this browser', () => {
   expect(reopened.map(section => section.open)).toEqual([true, false, true]);
 });
 
-// Compilations are listed on the 合輯 page: the notebook keeps its Outlines entry and has no Compilations entry.
-it('gives a notebook no Compilations entry', () => {
+// Compilations are listed on the 合輯 page, outlines there as books (slice 27): the notebook has neither entry; the list's options
+// menu chooses the kind instead.
+it('gives a notebook no Compilations and no Outlines entry', () => {
   sidebar(controls());
   expect(screen.queryByRole('button', { name: /Compilations/ })).toBeNull();
-  expect(screen.getByRole('button', { name: /Outlines/ })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Outlines/ })).toBeNull();
 });
 
-it('lists outline documents and scopes their status/tag counts', () => {
-  const onChange = vi.fn();
+it('scopes the status and tag counts to the outlines while the list shows them, the notebook row staying selected', () => {
   const outlineFacets = { ...facets, life: { ...facets.life, outlines: { total: 2, statuses: { todo: 2 }, tags: { research: 2 } } } };
   render(
     <I18nProvider>
-      <Sidebar filters={controls({ kind: 'outline' }, onChange)} facets={outlineFacets} folders={[]} selectedNotebookId='life' onManageFiles={() => {}} onSelectFolder={() => {}} workspaceTagNames={[]} />
+      <Sidebar filters={controls({ kind: 'outline' })} facets={outlineFacets} folders={[]} selectedNotebookId='life' onManageFiles={() => {}} onSelectFolder={() => {}} workspaceTagNames={[]} />
     </I18nProvider>,
   );
-  const entry = screen.getByRole('button', { name: /Outlines/ });
-  expect(within(entry.closest('.nav-tree-row') as HTMLElement).getByText('2')).toBeInTheDocument();
-  expect([...document.querySelectorAll('.nav-tree-row.is-selected')].map(row => row.textContent)).toEqual([expect.stringContaining('Outlines')]);
+  expect([...document.querySelectorAll('.nav-tree-row.is-selected')].map(row => row.textContent)).toEqual([expect.stringContaining('Life')]);
   expect(screen.getByText('research')).toBeInTheDocument();
-  fireEvent.click(entry);
-  expect(onChange).toHaveBeenCalledWith({ kind: 'outline', folders: [] });
+  expect(screen.queryByText('work')).toBeNull();
+});
+
+it('counts every kind while the list shows them all', () => {
+  const every = { ...facets, life: { ...facets.life, outlines: { total: 2, statuses: { todo: 2 }, tags: { research: 2 } } } };
+  expect(listFacets(controls({ kind: 'all' }), every)).toEqual({ total: 12, statuses: { todo: 5, done: 4 }, tags: { work: 2, research: 2 } });
+});
+
+it('chooses the kind (筆記・大綱・全部) in the list options menu, beside 顯示隱藏筆記', async () => {
+  const onChange = vi.fn();
+  render(
+    <I18nProvider>
+      <ListFilterButtons filters={controls({ kind: 'outline' }, onChange)} counts={{ total: 2, statuses: {}, tags: {} }} notebookId='life' sortField='updated' sortOrder='desc' onSortChange={() => {}} sortable showHidden={false} hiddenNoteCount={0} onShowHiddenChange={() => {}} />
+    </I18nProvider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: /^Sort/ }));
+  const panel = await screen.findByRole('dialog');
+  expect(within(panel).getByRole('checkbox', { name: /Show hidden notes/ })).toBeInTheDocument();
+  const kind = within(panel).getByRole('group', { name: 'Kind' });
+  expect(within(kind).getAllByRole('button').map(button => [button.textContent, button.getAttribute('aria-pressed')])).toEqual([['Notes', 'false'], ['Outlines', 'true'], ['All', 'false']]);
+  fireEvent.click(within(kind).getByRole('button', { name: 'All' }));
+  expect(onChange).toHaveBeenLastCalledWith({ kind: 'all' });
+  fireEvent.click(within(kind).getByRole('button', { name: 'Notes' }));
+  expect(onChange).toHaveBeenLastCalledWith({ kind: 'note' });
 });
 
 it.each(['Delete', 'Move', 'Open file browser'])('puts %s on the folder dropdown, never the notebook, and forwards its nested path', async label => {

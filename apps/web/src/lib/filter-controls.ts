@@ -1,8 +1,12 @@
 import type { NoteFilters } from '@mygitnotes/core/note-filters';
 import type { FolderItem, NotebookConfig } from './types.js';
 
-/** The Notes list's filters: it lists notes or outlines; compilations are listed on the 合輯 page. */
-export type ListFilters = Omit<NoteFilters, 'kind'> & { kind?: 'note' | 'outline'; };
+/** What the Notes list lists, chosen in its options menu: notes (the default), outlines, or every kind. */
+export type ListKind = 'note' | 'outline' | 'all';
+export const LIST_KINDS: readonly ListKind[] = ['note', 'outline', 'all'];
+
+/** The Notes list's filters: it lists notes, outlines or every kind; compilations have their own 合輯 page. */
+export type ListFilters = Omit<NoteFilters, 'kind'> & { kind?: ListKind; };
 
 export interface FilterControls {
   /** `value.notebookId` is the query scope: `'all'` while `allNotebooks` is on. */
