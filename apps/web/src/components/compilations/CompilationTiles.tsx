@@ -145,7 +145,8 @@ export function CompilationTiles({ rows, notebooks, folders, tiles, outlines, er
         {onCreate && <NewCompilationMenu busy={busy} onCreate={onCreate} />}
       </header>
       {error && <p role='alert' className='screen-error'>{error}</p>}
-      {!shown ? <LoadingStatus>{t('compilations.loading')}</LoadingStatus> : !shown.length ? <p className='compilations-empty'>{tiles?.length && query.trim() ? t('compilations.noMatch') : t('compilations.empty')}</p> : <ul className='compilations-tiles' aria-label={t('compilations.list')}>{shown.map(renderTile)}</ul>}
+      {/* 「找不到」 or 「沒有合輯」 only when no tile at all is shown, 大綱 included. */}
+      {!shown ? <LoadingStatus>{t('compilations.loading')}</LoadingStatus> : !shown.length ? !shownOutlines?.length && <p className='compilations-empty'>{(tiles?.length || outlines?.length) && query.trim() ? t('compilations.noMatch') : t('compilations.empty')}</p> : <ul className='compilations-tiles' aria-label={t('compilations.list')}>{shown.map(renderTile)}</ul>}
       {/* Outlines read as books: listed under 大綱 once the compilations are listed. */}
       {shown && shownOutlines && shownOutlines.length > 0 && (
         <>

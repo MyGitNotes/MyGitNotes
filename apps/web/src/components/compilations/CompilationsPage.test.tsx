@@ -240,6 +240,10 @@ it('lists the notebook’s outlines under 大綱, after the compilations, narrow
   expect(titles()).toEqual(['第三章', '曾是白板', '閱讀清單', '論文大綱']);
   fireEvent.change(screen.getByRole('searchbox', { name: 'Search compilations' }), { target: { value: '計畫' } });
   expect(within(screen.getByRole('list', { name: 'Outlines' })).getAllByRole('button')).toHaveLength(1);
+  // Only an outline matches: no 「找不到」 above the 大綱 tile shown.
+  expect(screen.queryByText('No compilation matches this search.')).toBeNull();
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search compilations' }), { target: { value: 'nothing matches this' } });
+  expect(screen.getByText('No compilation matches this search.')).toBeInTheDocument();
   fireEvent.change(screen.getByRole('searchbox', { name: 'Search compilations' }), { target: { value: '' } });
   await chooseShow('Book');
   expect(within(await screen.findByRole('list', { name: 'Outlines' })).getAllByRole('button')).toHaveLength(2);
