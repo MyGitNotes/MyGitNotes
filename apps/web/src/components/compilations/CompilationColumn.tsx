@@ -1,53 +1,49 @@
-import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { ArrowLeft, ChevronDown, PanelLeft, PanelLeftClose, X } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useRef } from 'react';
+import { ListTree, PanelLeft, PanelLeftClose, X } from 'lucide-react';
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { isOutlinePath } from '@mygitnotes/core/outline';
 import type { CompilationTile } from '../../lib/board/listing.js';
 import { useTranslation } from '../../lib/i18n/index.js';
-import { Button } from '../Button.js';
+import { NavTree, NavTreeRow } from '../NavTree.js';
 import { DisplayIcon } from '../NestedCompilation.js';
 import { Tooltip } from '../Tooltip.js';
 
-export interface CompilationColumnProps {
-  /** The open compilation's repository path and title (its file name until its tile is read). */
-  path: string;
-  title: string;
-  /** The notebook's compilations, for the title's menu; null while they are read. */
-  tiles: readonly CompilationTile[] | null;
+interface CompilationColumnProps {
+  path: string | null;
+  tiles: CompilationTile[] | null;
+  outlines: CompilationTile[] | null;
+  controls: ReactNode;
   folded: boolean;
-  /** Below desktop width: a drawer over the display, shown while `open`. */
   drawer: boolean;
   open: boolean;
   query: string;
   onQuery: (query: string) => void;
   onFold: (folded: boolean) => void;
-  /** Closes the drawer. */
   onClose: () => void;
-  /** ← 合輯: back to the list. */
-  onList: () => void;
-  /** Opens another compilation of the notebook. */
   onSwitch: (path: string) => void;
-  /** The element the display puts its list into. */
   targetRef: (element: HTMLDivElement | null) => void;
 }
 
-/**
- * The 合輯 page's contents column: ← 合輯, the open compilation's title as a menu of the notebook's other compilations, a search
- * that narrows the rows for this visit, then whatever the display puts in it (its filter, list controls and rows). It folds to the left
- * edge, keeping a dot per row; below desktop width it is a drawer over the display.
- */
-export function CompilationColumn({ path, title, tiles, folded, drawer, open, query, onQuery, onFold, onClose, onList, onSwitch, targetRef }: CompilationColumnProps) {
+type Row = Pick<CompilationTile, 'path' | 'title' | 'display' | 'description' | 'outline'>;
+
+/** The desktop column and tablet drawer share one tree. Only the current row hosts the display's contents. */
+export function CompilationColumn({ path, tiles, outlines, controls, folded, drawer, open, query, onQuery, onFold, onClose, onSwitch, targetRef }: CompilationColumnProps) {
   const { t } = useTranslation();
   const panel = useRef<HTMLElement>(null);
-  // An opened drawer takes the keyboard to its search; Escape closes it.
+  const current = useRef<HTMLDivElement>(null);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   useEffect(() => {
-    if (drawer && open) panel.current?.querySelector<HTMLElement>('input')?.focus();
+    if (drawer && open) panel.current?.querySelector('input')?.focus();
   }, [drawer, open]);
+  const listed = [...tiles ?? [], ...outlines ?? []].some(tile => tile.path === path);
+  useEffect(() => {
+    if (!drawer || open) current.current?.firstElementChild?.scrollIntoView?.({ block: 'nearest' });
+  }, [path, listed, folded, drawer, open]);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (!drawer || event.key !== 'Escape' || event.nativeEvent.isComposing) return;
     event.stopPropagation();
     onClose();
   };
-  const label = t('compilations.contents');
+  const label = t('compilations.column');
   if (folded && !drawer) {
     return (
       <aside className='compilations-contents' data-folded='' aria-label={label}>
@@ -57,62 +53,67 @@ export function CompilationColumn({ path, title, tiles, folded, drawer, open, qu
               <PanelLeft size={16} aria-hidden='true' />
             </button>
           </Tooltip>
-          <div ref={targetRef} className='compilations-contents-dots' />
+          {path && <div ref={targetRef} className='compilations-contents-dots' />}
         </div>
       </aside>
     );
   }
+  const row = (tile: Row) => {
+    const selected = path === tile.path;
+    const expanded = !collapsed.has(tile.path);
+    return (
+      <div key={tile.path} ref={selected ? current : undefined}>
+        <NavTreeRow
+          title={tile.title}
+          tooltip={{ detail: tile.description }}
+          icon={tile.outline ? <ListTree size={16} /> : <DisplayIcon display={tile.display} size={16} />}
+          selected={selected}
+          hasChildren={selected}
+          isExpanded={expanded}
+          expandAriaLabel={t(expanded ? 'compilations.hideContents' : 'book.showContents')}
+          onToggleExpand={() => setCollapsed(previous => {
+            const next = new Set(previous);
+            if (expanded) next.add(tile.path);
+            else next.delete(tile.path);
+            return next;
+          })}
+          onSelect={() => selected ? onClose() : onSwitch(tile.path)}
+        />
+        {selected && (
+          <div hidden={!expanded} className='compilation-row-contents'>
+            <input className='ui-control compilations-contents-search' type='search' aria-label={t('compilations.searchContents')} placeholder={t('compilations.searchContents')} value={query} onChange={event => onQuery(event.target.value)} />
+            <div ref={targetRef} className='compilations-contents-body' />
+          </div>
+        )}
+      </div>
+    );
+  };
+  // A direct address can load its display before the listing returns; its contents still have a home.
+  const pending: Row | null = path && !listed ? { path, title: path.split('/').pop()!.replace(/\.compilation\.ya?ml$|\.outline\.md$/, ''), display: 'book', outline: isOutlinePath(path) || undefined } : null;
+  // Map the pending and listed row in the same keyed collection so the portal and its editors stay mounted.
+  const compilationRows = pending && !pending.outline ? [...tiles ?? [], pending] : tiles;
+  const outlineRows = pending?.outline ? [...outlines ?? [], pending] : outlines;
+  const toggle = t(drawer ? 'book.closeContents' : 'compilations.foldContents');
   const column = (
     <aside ref={panel} className='compilations-contents' role={drawer ? 'dialog' : undefined} aria-modal={drawer || undefined} aria-label={label} onKeyDown={onKeyDown}>
       <div className='compilations-contents-head'>
-        <Tooltip label={t('compilations.back')}>
-          <Button type='button' size='small' className='compilations-contents-back' onClick={onList}>
-            <ArrowLeft size={14} aria-hidden='true' />
-            <span>{t('compilations.toList')}</span>
-          </Button>
+        {controls}
+        <Tooltip label={toggle}>
+          <button type='button' className='ui-icon-button browse-column-toggle' aria-label={toggle} aria-expanded='true' onClick={drawer ? onClose : () => onFold(true)}>{drawer ? <X size={16} /> : <PanelLeftClose size={16} />}</button>
         </Tooltip>
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger className='ui-button compilations-contents-title' aria-label={t('compilations.switch', { title })}>
-            <span>{title}</span>
-            <ChevronDown size={14} aria-hidden='true' />
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Portal>
-            <DropdownMenu.Content className='focus-menu compilations-contents-menu' align='start' sideOffset={4} collisionPadding={8} onEscapeKeyDown={event => event.stopPropagation()}>
-              {(tiles ?? []).map(tile => (
-                <DropdownMenu.Item
-                  key={tile.path}
-                  className={tile.path === path ? 'is-active' : undefined}
-                  onSelect={() => tile.path !== path && onSwitch(tile.path)}
-                >
-                  <DisplayIcon display={tile.display} />
-                  <span>{tile.title}</span>
-                </DropdownMenu.Item>
-              ))}
-            </DropdownMenu.Content>
-          </DropdownMenu.Portal>
-        </DropdownMenu.Root>
-        {drawer
-          ? (
-            <Tooltip label={t('book.closeContents')}>
-              <Button type='button' size='icon' aria-label={t('book.closeContents')} onClick={onClose}>
-                <X size={16} aria-hidden='true' />
-              </Button>
-            </Tooltip>
-          )
-          : (
-            <Tooltip label={t('compilations.foldContents')}>
-              <button type='button' className='ui-icon-button browse-column-toggle' aria-label={t('compilations.foldContents')} aria-expanded='true' onClick={() => onFold(true)}>
-                <PanelLeftClose size={16} aria-hidden='true' />
-              </button>
-            </Tooltip>
-          )}
       </div>
-      <input className='ui-control compilations-contents-search' type='search' aria-label={t('compilations.searchContents')} placeholder={t('compilations.searchContents')} value={query} onChange={event => onQuery(event.target.value)} />
-      <div ref={targetRef} className='compilations-contents-body' />
+      <NavTree aria-label={t('compilations.list')} className='compilations-tree'>
+        {compilationRows?.map(row)}
+        {Boolean(outlineRows?.length) && (
+          <div role='group' aria-label={t('outline.list')}>
+            <h3 className='browse-notebooks-heading'>{t('outline.list')}</h3>
+            {outlineRows?.map(row)}
+          </div>
+        )}
+      </NavTree>
     </aside>
   );
   if (!drawer) return column;
-  // The drawer stays mounted while closed, so the display's list keeps its place in it.
   return (
     <div className='compilations-contents-drawer' hidden={!open}>
       <div className='compilation-book-drawer-backdrop' onClick={onClose} />

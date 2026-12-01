@@ -21,23 +21,25 @@
 @media (max-width: 767px) { .compilations-list { padding: 12px; } .compilations-search { flex: 1 1 160px; width: auto; } .compilations-tiles { grid-template-columns: 1fr; gap: 8px; } .compilations-tile { min-height: 0; padding: 10px 12px; gap: 4px; } .compilations-tile-description { display: none; } }
 
 /* An open compilation: its contents column on the left, its display (and the note panel) on the right. */
-.compilations-page[data-view='open'] { position: relative; flex-direction: row; }
+.compilations-page[data-view='open'], .compilations-page[data-contents] { position: relative; flex-direction: row; }
+.compilations-page[data-view='list'][data-contents] { overflow: hidden; }
+.compilations-page[data-view='list'] .compilations-display { overflow: auto; }
 .compilations-page[data-view='open'] .compilation-body { padding: 8px 12px; }
 .compilations-display { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; }
 .compilations-contents { display: flex; flex: 0 0 280px; flex-direction: column; gap: 6px; width: 280px; min-width: 0; min-height: 0; padding: 8px 4px 0 8px; border-right: 1px solid var(--workspace-divider); background: var(--color-surface); }
 .compilations-contents[data-folded] { flex-basis: auto; width: auto; padding: 0; }
-.compilations-contents-head { display: flex; flex: none; align-items: center; gap: 4px; min-width: 0; }
-.compilations-contents-back { flex: none; }
-.compilations-contents-title { display: inline-flex; flex: 1 1 auto; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; font-weight: 600; }
-.compilations-contents-title > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.compilations-contents-title > svg { flex: none; color: var(--color-muted); }
+.compilations-contents-head { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.compilations-contents-head .compilations-search { flex: 1 0 100%; width: 100%; }
+.compilations-contents-head .select-trigger.compilations-show { min-width: 0; }
+.compilations-contents-head .browse-column-toggle { margin-inline-start: auto; }
+.compilations-tree { overflow-y: auto; padding-bottom: 8px; }
+.compilation-row-contents { padding: 4px 0 8px 12px; }
 .compilations-contents-search { flex: none; width: 100%; }
 .compilations-contents-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 6px; min-height: 0; }
-.compilations-contents-body > .compilation-book-contents { flex: 1 1 auto; }
+.compilations-contents-body > .compilation-book-contents { overflow: visible; }
 .compilations-contents-chips { flex: none; margin: 0; }
 .compilations-contents-empty { margin: 0; padding: 4px 8px; color: var(--color-muted); font-size: 13px; }
 .compilations-contents-dots { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
-.compilations-contents-menu [role='menuitem'].is-active { font-weight: 600; }
 
 /* Below desktop width the contents column is a drawer over the display, opened from the header's 目錄 button; the note panel overlays the display's right side. */
 .compilations-contents-drawer { position: absolute; inset: 0; z-index: 20; display: flex; }

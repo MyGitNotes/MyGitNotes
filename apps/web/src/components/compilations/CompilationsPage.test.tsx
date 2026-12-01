@@ -64,6 +64,8 @@ function page(url: string, { writable = true } = {}) {
   return render(createElement(CompilationsPage, { notebookId: 'thesis', notebooks, folders: [], writable, sidePanel, onOpenNote: vi.fn(), onCreate }), { wrapper });
 }
 const address = () => at.location!.pathname + at.location!.search;
+const overview = () => within(screen.getByRole('region', { name: 'Compilations' }));
+const column = () => within(screen.getByRole('complementary', { name: 'Compilation column' }));
 const titles = () => within(screen.getByRole('list', { name: 'Compilations of this notebook' })).getAllByRole('button').map(tile => tile.querySelector('.compilations-tile-title')!.textContent);
 async function chooseShow(option: string) {
   stubScrollIntoView();
@@ -93,7 +95,9 @@ it('lists every compilation of the notebook as a tile with its display icon and 
   page(compilationsRoute('thesis'));
   await screen.findByRole('list', { name: 'Compilations of this notebook' });
   expect(titles()).toEqual(['第三章', '曾是白板', '閱讀清單', '論文大綱']);
-  const tile = (name: RegExp) => screen.getByRole('button', { name });
+  const tile = (name: RegExp) => overview().getByRole('button', { name });
+  expect(column().getAllByRole('button', { pressed: false }).map(row => row.textContent)).toEqual(titles());
+  expect(overview().queryByRole('searchbox')).toBeNull();
   expect(tile(/第三章/)).toHaveAttribute('data-display', 'board');
   expect(tile(/第三章/)).toHaveTextContent('2 cards');
   expect(tile(/曾是白板/)).toHaveAttribute('data-display', 'book');
@@ -116,6 +120,7 @@ it('narrows the list by its display filter, which the address keeps; show=board 
   await chooseShow('Cards');
   await waitFor(() => expect(address()).toBe(compilationsRoute('thesis', null, { show: 'lane' })));
   expect(titles()).toEqual(['閱讀清單']);
+  expect(column().getAllByRole('button', { pressed: false }).map(row => row.textContent)).toEqual(titles());
   await chooseShow('All');
   await waitFor(() => expect(address()).toBe(compilationsRoute('thesis')));
   expect(titles()).toHaveLength(4);
@@ -126,6 +131,7 @@ it('narrows the list by a search of titles and descriptions', async () => {
   await screen.findByRole('list', { name: 'Compilations of this notebook' });
   fireEvent.change(screen.getByRole('searchbox', { name: 'Search compilations' }), { target: { value: '同一性' } });
   expect(titles()).toEqual(['論文大綱']);
+  expect(column().getAllByRole('button', { pressed: false }).map(row => row.textContent)).toEqual(titles());
   fireEvent.change(screen.getByRole('searchbox', { name: 'Search compilations' }), { target: { value: '白板' } });
   expect(titles()).toEqual(['曾是白板']);
   fireEvent.change(screen.getByRole('searchbox', { name: 'Search compilations' }), { target: { value: 'nothing' } });
@@ -134,7 +140,7 @@ it('narrows the list by a search of titles and descriptions', async () => {
 
 it('opens a tile as the open compilation in a new history entry, at nesting level 0, and ✕ goes back to the list', async () => {
   page(compilationsRoute('thesis'));
-  fireEvent.click(await screen.findByRole('button', { name: /論文大綱/ }));
+  fireEvent.click(await overview().findByRole('button', { name: /論文大綱/ }));
   expect(address()).toBe(compilationsRoute('thesis', 'notes/thesis/essay.compilation.yml'));
   expect(at.type).toBe('PUSH');
   await screen.findByRole('region', { name: 'Compilation notes/thesis/essay.compilation.yml' });
@@ -181,7 +187,7 @@ it('counts dynamic cards and folder sections from the current members', async ()
   const notes = ['a', 'sub/b'].map(key => ({ id: key, path: `notes/thesis/${key}.md`, notebookId: 'thesis', title: key, tags: ['t'], metadata: {} }));
   vi.mocked(fetch).mockImplementation(async input => Response.json(String(input).includes('kind=compilation') ? { notes: [dynamic], total: 1, nextCursor: null } : { notes }));
   page(compilationsRoute('thesis'));
-  const tile = await screen.findByRole('button', { name: /Dynamic/ });
+  const tile = await overview().findByRole('button', { name: /Dynamic/ });
   await waitFor(() => expect(tile).toHaveTextContent('2 cards'));
   expect(tile).toHaveTextContent('2 sections');
 });
@@ -254,14 +260,20 @@ it('lists the notebook’s outlines under 大綱, after the compilations, narrow
 it('opens an outline tile as its book (`compilation=<outline path>`), not as a compilation file, with ✕ back to the list', async () => {
   withOutlines([outline('plan', '論文計畫', '2026-11-24T08:00:00Z')]);
   page(compilationsRoute('thesis'));
-  fireEvent.click(await screen.findByRole('button', { name: /論文計畫/ }));
+  expect(await within(await column().findByRole('group', { name: 'Outlines' })).findByRole('button', { name: '論文計畫' })).toBeInTheDocument();
+  fireEvent.click(await overview().findByRole('button', { name: /論文計畫/ }));
   expect(address()).toBe(compilationsRoute('thesis', 'notes/thesis/plan.outline.md'));
   expect(at.type).toBe('PUSH');
   await screen.findByRole('region', { name: 'Outline book notes/thesis/plan.outline.md' });
   expect(outlineShown).toHaveBeenLastCalledWith(expect.objectContaining({ notebookId: 'thesis', path: 'notes/thesis/plan.outline.md', sidePanel }));
   expect(shown).not.toHaveBeenCalled();
   // The contents column names it by its title.
-  expect(screen.getByRole('button', { name: /論文計畫/ })).toBeInTheDocument();
+  expect(column().getByRole('button', { name: '論文計畫' })).toHaveAttribute('aria-current');
+  fireEvent.change(column().getByRole('searchbox', { name: 'Search compilations' }), { target: { value: 'no match' } });
+  await chooseShow('Whiteboard');
+  expect(column().getByRole('button', { name: '論文計畫' })).toHaveAttribute('aria-current');
+  expect(column().queryByRole('button', { name: '第三章' })).toBeNull();
+  await chooseShow('All');
   fireEvent.click(screen.getByRole('button', { name: 'Back to compilations' }));
   await waitFor(() => expect(address()).toBe(compilationsRoute('thesis')));
 });

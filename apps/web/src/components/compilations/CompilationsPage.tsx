@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { isOutlinePath } from '@mygitnotes/core/outline';
-import { compilationIndex, compilationTiles, outlineTiles } from '../../lib/board/listing.js';
+import { compilationIndex, type CompilationTile, compilationTiles, outlineTiles, showsTile } from '../../lib/board/listing.js';
 import { ContentsColumnContext, type ContentsColumnValue } from '../../lib/contents-column.js';
 import { useNotebookBoards, useNotebookOutlines } from '../../lib/board/use-notebook-boards.js';
 import { useTranslation } from '../../lib/i18n/index.js';
@@ -16,7 +16,8 @@ import type { BoardPanelActions } from '../board/useBoardPanel.js';
 import { Button } from '../Button.js';
 import { CompilationView } from '../CompilationView.js';
 import { Tooltip } from '../Tooltip.js';
-import { CompilationTiles, type NewCompilationView } from './CompilationTiles.js';
+import { CompilationTiles } from './CompilationTiles.js';
+import { CompilationControls, type NewCompilationView } from './CompilationControls.js';
 import { CompilationColumn } from './CompilationColumn.js';
 import { OutlineBookView } from './OutlineBookView.js';
 import './compilations.css';
@@ -59,7 +60,10 @@ export function CompilationsPage({ notebookId, notebooks, folders, writable, sid
   // Outlines open here as books (`compilation=<outline path>`), listed under 大綱.
   const outlineList = useNotebookOutlines(notebookId);
   const outlines = useMemo(() => outlineList.entries ? outlineTiles(outlineList.entries) : null, [outlineList.entries]);
-  const everyTile = useMemo(() => tiles && [...tiles, ...outlines ?? []], [tiles, outlines]);
+  const [compilationQuery, setCompilationQuery] = useState('');
+  const words = compilationQuery.trim().toLocaleLowerCase();
+  const narrow = (list: CompilationTile[] | null) => list?.filter(tile => tile.path === compilation || (showsTile(tile, show) && `${tile.title}\n${tile.description ?? ''}`.toLocaleLowerCase().includes(words))) ?? null;
+  const shown = narrow(tiles), shownOutlines = narrow(outlines);
   const tablet = useViewportMatch(TABLET);
   const [folded, setFolded] = useState(false);
   // The drawer and the search belong to the compilation they were opened on: another starts closed, with every row.
@@ -83,20 +87,24 @@ export function CompilationsPage({ notebookId, notebooks, folders, writable, sid
     if (redirect) navigate(redirect, { replace: true });
   }, [redirect, navigate]);
 
-  // ✕ saves the note panel's note, then goes back to the list in a new history entry.
-  const toList = async () => {
-    if (await editing.flushEditors()) navigate(compilationsRoute(notebookId));
+  const overview = compilationsRoute(notebookId, null, { show });
+  const openPath = (path: string) => {
+    closeDrawer();
+    navigate(compilationsRoute(notebookId, path) + (show ? `&show=${show}` : ''));
   };
-  // The title's menu opens another compilation of the notebook in a new history entry, once the note panel's note is saved.
+  const toList = async () => {
+    if (await editing.flushEditors()) navigate(overview);
+  };
   const switchTo = async (path: string) => {
-    if (await editing.flushEditors()) navigate(compilationsRoute(notebookId, path));
+    if (await editing.flushEditors()) openPath(path);
   };
   const create = async (view: NewCompilationView) => {
     setCreating(true);
     setCreateError('');
     try {
+      if (compilation && !await editing.flushEditors()) return;
       const path = await onCreate(view);
-      if (path) navigate(compilationsRoute(notebookId, path));
+      if (path) openPath(path);
     } catch (caught) {
       setCreateError(caught instanceof Error ? caught.message : String(caught));
     } finally {
@@ -115,31 +123,37 @@ export function CompilationsPage({ notebookId, notebooks, folders, writable, sid
   }
   // A named Focus is not drawn here on its way to the Notes page.
   if (redirect) return null;
-  if (compilation) {
-    const close = (
-      <Tooltip label={t('compilations.back')}>
-        <Button type='button' size='icon' aria-label={t('compilations.back')} onClick={() => void toList()}>
-          <X size={16} aria-hidden='true' />
-        </Button>
-      </Tooltip>
-    );
-    const view = isOutlinePath(compilation) ? <OutlineBookView key={`${notebookId}:${compilation}`} notebookId={notebookId} path={compilation} notebooks={notebooks} folders={folders} onOpenNote={onOpenNote} sidePanel={sidePanel} trailing={close} /> : <CompilationView key={`${notebookId}:${compilation}`} notebookId={notebookId} path={compilation} notebooks={notebooks} folders={folders} frame='page' level={0} onOpenNote={onOpenNote} onClose={() => navigate(compilationsRoute(notebookId), { replace: true })} sidePanel={sidePanel} trailing={close} />;
-    if (phone) {
-      return <div className='compilations-page' data-view='open'>{view}</div>;
-    }
-    const title = everyTile?.find(tile => tile.path === compilation)?.title ?? compilation.split('/').pop()!.replace(/\.compilation\.ya?ml$|\.outline\.md$/, '');
-    return (
-      <ContentsColumnContext.Provider value={contents}>
-        <div className='compilations-page' data-view='open' data-contents={tablet ? 'drawer' : folded ? 'folded' : 'column'}>
-          <CompilationColumn path={compilation} title={title} tiles={everyTile} folded={folded} drawer={tablet} open={drawerOpen} query={contentsQuery} onQuery={setContentsQuery} onFold={setFolded} onClose={closeDrawer} onList={() => void toList()} onSwitch={path => void switchTo(path)} targetRef={setTarget} />
-          <div className='compilations-display'>{view}</div>
-        </div>
-      </ContentsColumnContext.Provider>
-    );
-  }
+  const controls = (
+    <CompilationControls
+      query={compilationQuery}
+      onQuery={setCompilationQuery}
+      show={show}
+      onShow={next => {
+        const params = new URLSearchParams(location.search);
+        if (next) params.set('show', next);
+        else params.delete('show');
+        navigate({ search: params.toString(), hash: location.hash }, { replace: true, state: location.state });
+      }}
+      onCreate={writable && !phone ? create : undefined}
+      busy={creating}
+    />
+  );
+  const close = (
+    <Tooltip label={t('compilations.back')}>
+      <Button type='button' size='icon' aria-label={t('compilations.back')} onClick={() => void toList()}>
+        <X size={16} aria-hidden='true' />
+      </Button>
+    </Tooltip>
+  );
+  const view = !compilation ? <CompilationTiles rows={rows ?? []} notebooks={notebooks} folders={folders} tiles={shown} outlines={shownOutlines} error={createError || error || outlineList.error} noMatch={Boolean((tiles?.length || outlines?.length) && words)} controls={phone || tablet ? controls : undefined} onOpen={tile => openPath(tile.path)} /> : isOutlinePath(compilation) ? <OutlineBookView key={`${notebookId}:${compilation}`} notebookId={notebookId} path={compilation} notebooks={notebooks} folders={folders} onOpenNote={onOpenNote} sidePanel={sidePanel} trailing={close} /> : <CompilationView key={`${notebookId}:${compilation}`} notebookId={notebookId} path={compilation} notebooks={notebooks} folders={folders} frame='page' level={0} onOpenNote={onOpenNote} onClose={() => navigate(overview, { replace: true })} sidePanel={sidePanel} trailing={close} />;
+  const pageView = compilation ? 'open' : 'list';
+  if (phone || (tablet && !compilation)) return <div className='compilations-page' data-view={pageView}>{view}</div>;
   return (
-    <div className='compilations-page' data-view='list'>
-      <CompilationTiles rows={rows ?? []} notebooks={notebooks} folders={folders} tiles={tiles} outlines={outlines} error={createError || error || outlineList.error} busy={creating} show={show} onShow={next => navigate(compilationsRoute(notebookId, null, { show: next }), { replace: true })} onOpen={tile => navigate(compilationsRoute(notebookId, tile.path))} onCreate={writable && !phone ? view => void create(view) : undefined} />
-    </div>
+    <ContentsColumnContext.Provider value={contents}>
+      <div className='compilations-page' data-view={pageView} data-contents={tablet ? 'drawer' : folded ? 'folded' : 'column'}>
+        <CompilationColumn path={compilation} tiles={shown} outlines={shownOutlines} controls={controls} folded={folded} drawer={tablet} open={drawerOpen} query={contentsQuery} onQuery={setContentsQuery} onFold={setFolded} onClose={closeDrawer} onSwitch={switchTo} targetRef={setTarget} />
+        <div className='compilations-display'>{compilation && createError && <p role='alert' className='screen-error'>{createError}</p>}{view}</div>
+      </div>
+    </ContentsColumnContext.Provider>
   );
 }

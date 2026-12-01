@@ -82,6 +82,7 @@ function openPage(url: string, { files = [book, other], notes = [noteA, noteB, n
       }
       if (url.pathname === '/api/notes/query') {
         if (url.searchParams.get('kind') === 'compilation') return Response.json({ notes: stored, total: stored.length, nextCursor: null });
+        if (url.searchParams.get('kind') === 'outline') return Response.json({ notes: [], total: 0, nextCursor: null });
         const members = notes.filter(entry => entry.tags.includes('t'));
         return Response.json(url.searchParams.get('select') === 'paths' ? { notes: members.map(({ notebookId, path }) => ({ notebookId, path })) } : { notes: members, total: members.length, nextCursor: null });
       }
@@ -105,9 +106,16 @@ function openPage(url: string, { files = [book, other], notes = [noteA, noteB, n
 }
 
 /** The contents column of the open compilation. */
-const column = () => screen.findByRole('complementary', { name: 'Contents of the compilation' });
+const column = () => screen.findByRole('complementary', { name: 'Compilation column' });
 /** A row of the contents column, once the compilation's notes have loaded. */
-const row = async (title: string) => within(await column()).findByRole('button', { name: title });
+const row = async (title: string) =>
+  within(
+    await waitFor(() => {
+      const target = document.querySelector<HTMLElement>('.compilation-row-contents:not([hidden])');
+      expect(target).not.toBeNull();
+      return target!;
+    }),
+  ).findByRole('button', { name: title });
 const written = () => parseCompilation(save.mock.calls.at(-1)![1], [root]);
 /** The media queries that match: a tablet is at most 1160px wide. */
 function viewport(width: number) {
@@ -150,15 +158,21 @@ afterEach(() => {
 });
 
 describe('the contents column', () => {
-  it("lists a custom compilation's chapters and items, under ← 合輯 and its title, and the book draws no contents of its own", async () => {
+  it("unfolds the current compilation's chapters and items under its row; the book draws no contents of its own", async () => {
     openPage(compilationsRoute(notebookId, READING));
     const contents = await column();
     expect(await within(contents).findByRole('button', { name: 'Note B' })).toBeInTheDocument();
     expect(within(contents).getByRole('button', { name: 'Chapter' })).toBeInTheDocument();
     expect(within(contents).getByRole('button', { name: 'Note A' })).toBeInTheDocument();
-    expect(await within(contents).findByRole('button', { name: 'Switch compilation: Reading' })).toBeInTheDocument();
+    expect(within(contents).getByRole('button', { name: 'Reading' })).toHaveAttribute('aria-current', 'location');
+    expect(within(contents).queryByRole('button', { name: /Switch compilation|^Compilations$/ })).toBeNull();
+    fireEvent.click(within(contents).getByRole('button', { name: 'Hide contents' }));
+    expect(within(contents).queryByRole('button', { name: 'Chapter' })).toBeNull();
+    expect(query().compilation).toBe(READING);
+    fireEvent.click(within(contents).getByRole('button', { name: 'Show contents' }));
+    expect(within(contents).getByRole('button', { name: 'Chapter' })).toBeInTheDocument();
     expect(document.querySelector('.compilation-book-aside')).toBeNull();
-    fireEvent.click(within(contents).getByRole('button', { name: 'Compilations' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to compilations' }));
     await waitFor(() => expect(address()).toBe(compilationsRoute(notebookId)));
     expect(at.type).toBe('PUSH');
   });
@@ -181,20 +195,24 @@ describe('the contents column', () => {
     fireEvent.change(within(await column()).getByRole('searchbox', { name: 'Search contents' }), { target: { value: 'b' } });
     expect(within(await column()).queryByRole('button', { name: 'Note A' })).toBeNull();
     expect(within(await column()).getByRole('button', { name: 'Note B' })).toBeInTheDocument();
-    fireEvent.click(within(await column()).getByRole('button', { name: 'Fold the contents column' }));
+    fireEvent.click(within(await column()).getByRole('button', { name: 'Fold the compilation column' }));
     const dots = await screen.findByRole('list', { name: 'Sections of the book' });
     expect(within(dots).getAllByRole('button').map(dot => dot.getAttribute('aria-label'))).toEqual(['Chapter', 'Note A', 'Note B']);
-    fireEvent.click(screen.getByRole('button', { name: 'Show the contents column' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show the compilation column' }));
     // The search holds for the visit, folded or not.
     expect(await row('Note B')).toBeInTheDocument();
     expect(within(await column()).getByRole('searchbox', { name: 'Search contents' })).toHaveValue('b');
     expect(within(await column()).queryByRole('button', { name: 'Note A' })).toBeNull();
   });
 
-  it("switches to another compilation of the notebook from its title's menu, in a new history entry", async () => {
+  it('switches to another row in a new history entry only after saving the editor', async () => {
     openPage(compilationsRoute(notebookId, READING));
-    openMenu(await within(await column()).findByRole('button', { name: 'Switch compilation: Reading' }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: /Other/ }));
+    const other = await within(await column()).findByRole('button', { name: 'Other' });
+    editing.flushEditors.mockResolvedValueOnce(false);
+    await act(async () => fireEvent.click(other));
+    expect(editing.flushEditors).toHaveBeenCalled();
+    expect(query().compilation).toBe(READING);
+    fireEvent.click(other);
     await waitFor(() => expect(query().compilation).toBe(OTHER));
     expect(at.type).toBe('PUSH');
   });
@@ -254,7 +272,7 @@ describe("a row's 從合輯移除 in the contents column", () => {
     fireEvent.click(within(await column()).getByRole('button', { name: 'Remove from compilation: Note A' }));
     await waitFor(() => expect(save).toHaveBeenCalled());
     expect(ids()).toEqual(['heading', 'b']);
-    await waitFor(() => expect(within(screen.getByRole('complementary', { name: 'Contents of the compilation' })).queryByRole('button', { name: 'Note A' })).toBeNull());
+    await waitFor(() => expect(within(screen.getByRole('complementary', { name: 'Compilation column' })).queryByRole('button', { name: 'Note A' })).toBeNull());
   });
 
   it("removes a chapter's heading alone, its items kept", async () => {
@@ -582,12 +600,16 @@ describe('a tablet', () => {
     onTestFinished(() => void delete (HTMLElement.prototype as Partial<HTMLElement>).scrollTo);
     openPage(compilationsRoute(notebookId, READING));
     await screen.findByText('Body: Note B');
-    expect(screen.queryByRole('complementary', { name: 'Contents of the compilation' })).toBeNull();
+    expect(screen.queryByRole('complementary', { name: 'Compilation column' })).toBeNull();
     fireEvent.click(within(document.querySelector<HTMLElement>('.screen-lane-heading')!).getByRole('button', { name: 'Show contents' }));
-    const drawer = await screen.findByRole('dialog', { name: 'Contents of the compilation' });
+    const drawer = await screen.findByRole('dialog', { name: 'Compilation column' });
     fireEvent.click(within(drawer).getByRole('button', { name: 'Note B' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Contents of the compilation' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Compilation column' })).toBeNull());
     await waitFor(() => expect(scrollTo).toHaveBeenCalled());
+    fireEvent.click(within(document.querySelector<HTMLElement>('.screen-lane-heading')!).getByRole('button', { name: 'Show contents' }));
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Other' }));
+    await waitFor(() => expect(query().compilation).toBe(OTHER));
+    expect(screen.queryByRole('dialog', { name: 'Compilation column' })).toBeNull();
   });
 
   it('lays the note panel over the display below its header, whose Select, ⋯ and ✕ stay reachable', async () => {
