@@ -190,7 +190,8 @@ export function LinkPreviewCard({ target, cardRef, cardProps, resolve, follow, f
       )}
       {resolved && !note && <OtherTarget target={resolved} title={title} onOpen={followFrom(resolved)} />}
     </div>,
-    document.body,
+    // A link in a modal dialog (a deck played with showModal) sits in the top layer, over anything portaled to the body.
+    link.closest<HTMLElement>('dialog[open]') ?? document.body,
   );
 }
 

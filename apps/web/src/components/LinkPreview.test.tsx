@@ -92,6 +92,16 @@ it('shows the note with this browser\'s draft over it, as the note\'s own views 
   expect(card()!.querySelector('.link-preview-body')).toHaveTextContent('尚未簽入');
 });
 
+it('opens the card inside a modal dialog that holds the link, so it is not hidden under the dialog', async () => {
+  mount([createElement('dialog', { key: 'd', open: true, 'data-testid': 'dialog' }, link('/posts/target/', 'in-dialog')), link('/posts/target/', 'outside')]);
+  await hover(screen.getByTestId('in-dialog'));
+  expect(card()!.parentElement).toBe(screen.getByTestId('dialog'));
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  fireEvent.pointerOut(screen.getByTestId('in-dialog'));
+  await hover(screen.getByTestId('outside'));
+  expect(card()!.parentElement).toBe(document.body);
+});
+
 it('gives a web link no card and keeps a touch from opening one', async () => {
   mount([link('https://example.com/a', 'web'), link('/posts/target/', 'internal')]);
   await hover(screen.getByTestId('web'));
