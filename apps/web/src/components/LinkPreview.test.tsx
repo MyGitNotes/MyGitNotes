@@ -82,7 +82,7 @@ it('opens a card after the pointer rests on an internal link, with the note titl
   expect(within(shown).queryByRole('button', { name: 'Add to Focus' })).toBeNull();
 });
 
-it('shows the note with this browser\'s draft over it, as the note\'s own views do', async () => {
+it("shows the note with this browser's draft over it, as the note's own views do", async () => {
   const committed = { id: 'notes/posts/target.md', path: 'notes/posts/target.md', notebookId: 'n', title: 'Target', tags: [], metadata: {}, content: BODY };
   const note = { ...committed, title: 'Target (draft)', content: '# Target\n\nThe draft says 尚未簽入。' };
   setNoteQueryScope({ sourceId: 'test:preview', revisions: {}, repositories: {}, drafts: { 'n:notes/posts/target.md': { note, base: committed } } });
@@ -188,7 +188,7 @@ it('says what a file is without reading it', async () => {
   expect(fetcher.mock.calls.some(([url]) => String(url).includes('/api/files/read'))).toBe(false);
 });
 
-it('lists a notebook\'s assets once for a link\'s card and its click', async () => {
+it("lists a notebook's assets once for a link's card and its click", async () => {
   // Kept as the app keeps it; a collected query would only stand for the fake clock's jump to its collection.
   client.setDefaultOptions({ queries: { retry: false, gcTime: Infinity } });
   mount(link('/posts/pic.png'));

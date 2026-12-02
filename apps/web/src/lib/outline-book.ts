@@ -68,7 +68,7 @@ export function outlineBookModel(outline: Pick<NoteListItem, 'notebookId' | 'pat
 export function outlineLinkCandidates(model: OutlineBookModel): NoteRef[] {
   const refs: NoteRef[] = [];
   const visit = (node: OutlineNode) => {
-    for (const link of node.links) if ('item' in link) for (const path of noteLinkCandidates(link.item.path).slice(1)) refs.push({ notebookId: link.item.notebookId, path });
+    for (const link of node.links) if ('item' in link) { for (const path of noteLinkCandidates(link.item.path).slice(1)) refs.push({ notebookId: link.item.notebookId, path }); }
     node.children.forEach(visit);
   };
   model.nodes.forEach(visit);
