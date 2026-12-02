@@ -45,5 +45,11 @@
 .note-hover-excerpt { margin: 0; padding-top: 10px; border-top: 1px solid var(--color-line); font-size: 12px; line-height: 1.55; color: var(--color-muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; overflow: hidden; overflow-wrap: anywhere; }
 .note-hover-actions { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; border-top: 1px solid var(--color-line); }
 .note-hover-actions .ui-button svg { width: 13px; height: 13px; }
+.link-preview-card { width: 480px; max-height: 60vh; overflow: hidden; }
+.link-preview-title { display: inline; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.link-preview-title:hover { color: var(--color-link); text-decoration: underline; text-underline-offset: 2px; }
+.link-preview-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: 10px; border-top: 1px solid var(--color-line); }
+.link-preview-body:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+.link-preview-status { margin: 0; font-size: 12px; color: var(--color-muted); }
 @media (prefers-reduced-motion: no-preference) { .note-hover-card { animation: note-hover-in 120ms ease-out; } }
 @keyframes note-hover-in { from { opacity: 0; transform: translateX(-4px); } to { opacity: 1; transform: none; } }

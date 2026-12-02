@@ -11,6 +11,13 @@ export interface HoverCardAnchor {
   anchor: HTMLElement;
 }
 
+/** The handlers a hover card spreads on itself. */
+export interface HoverCardProps {
+  onPointerEnter: () => void;
+  onPointerLeave: () => void;
+  onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
+}
+
 /**
  * Whether this device can hover: a phone or tablet held by touch reports no hover, and opens no card even when a stray mouse pointer
  * (one a lifted finger leaves behind) ends up over an anchor as the page scrolls or is pulled under it.
@@ -138,7 +145,7 @@ export function useHoverCard<T extends HoverCardAnchor>() {
   };
 
   /** Event handlers for the card itself. */
-  const cardProps = {
+  const cardProps: HoverCardProps = {
     onPointerEnter: () => {
       overCard.current = true;
       clearTimer();

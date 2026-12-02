@@ -3,7 +3,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import type { NoteListItem, NoteRef } from '@mygitnotes/core/note-query';
-import type { AssetItem, FolderItem, NotebookConfig } from '../lib/types.js';
+import type { AssetItem, FolderItem, NotebookConfig, NoteItem } from '../lib/types.js';
 import { ApiError } from '../lib/api.js';
 import { rawFileUrl, readFile } from '../lib/files-api.js';
 import { noteLookupOptions, useNoteQueryScope } from '../lib/use-note-queries.js';
@@ -17,6 +17,7 @@ import { DEMO_BASE, useDemo } from '../lib/demo.js';
 import { newTabRel } from '../lib/same-origin.js';
 import { MentionLinksScope } from '../lib/mention-links.js';
 import { useNoteYouTubeEmbed } from '../lib/use-note-youtube-embed.js';
+import { useLinkPreview } from './LinkPreview.js';
 
 /** Characters of a linked text file the viewer shows; the original file holds the rest. */
 const FILE_PREVIEW_LIMIT = 200_000;
@@ -34,12 +35,16 @@ interface WorkspaceLinksValue {
 const Context = createContext<WorkspaceLinksValue>({ registerBeforeNavigate: () => () => {} });
 export const useWorkspaceLinks = () => useContext(Context);
 
-export function WorkspaceLinks({ notebooks, folders, children, onOpenNote }: {
+export function WorkspaceLinks({ notebooks, folders, children, onOpenNote, onZoomNote, addToFocus }: {
   notebooks: NotebookConfig[];
   folders: FolderItem[];
   children: ReactNode;
   /** `source` is the clicked link, so the caller can tell which Focus pane it came from. */
   onOpenNote: (note: NoteListItem, anchor?: string, source?: HTMLElement) => void;
+  /** Opens a note in zoom, from a link's preview card. */
+  onZoomNote?: (note: NoteListItem, anchor?: string) => void;
+  /** The Add to Focus action for a note, offered by the preview card of a link in a Focus pane. */
+  addToFocus?: (note: NoteItem) => (() => void) | undefined;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -164,8 +169,11 @@ export function WorkspaceLinks({ notebooks, folders, children, onOpenNote }: {
         setError(target.message ?? t('links.loadFailed'));
     }
   };
+  const linkPreview = useLinkPreview({ context: { client: queryClient, scope, notebooks, folders, origin: window.location.origin }, follow: (target, link) => void follow(target, link, false, link), open: (link, newTab, source) => void open(link, newTab, source), onZoomNote: onZoomNote && ((note, anchor) => void ready().then(go => go && onZoomNote({ ...note, content: undefined }, anchor))), addToFocus: addToFocus && (note => addToFocus({ ...note, content: note.content ?? '' })) });
   const clickedLink = (target: EventTarget) => {
     if (!(target instanceof Element)) return null;
+    // A link's preview card follows its own links (portaled out of the surface, its events still reach it through React).
+    if (target.closest('[data-link-preview]')) return null;
     if (target.closest('[contenteditable="true"]') && !target.closest('a, button, [contenteditable="false"]')) return null;
     return target.closest<HTMLElement>('[data-workspace-link]');
   };
@@ -174,6 +182,7 @@ export function WorkspaceLinks({ notebooks, folders, children, onOpenNote }: {
       <div
         ref={surfaceRef}
         className='workspace-link-surface'
+        {...linkPreview.surfaceProps}
         onMouseDownCapture={event => {
           if (event.button === 0 && clickedLink(event.target)) {
             event.preventDefault();
@@ -201,6 +210,7 @@ export function WorkspaceLinks({ notebooks, folders, children, onOpenNote }: {
         }}
       >
         <MentionLinksScope open={openRef} onError={setError}>{children}</MentionLinksScope>
+        {linkPreview.card}
         {error && (
           <div role='alert' className='workspace-link-error'>
             {error}

@@ -1,0 +1,168 @@
+// @vitest-environment jsdom
+import { createElement, type ReactNode } from 'react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import '@testing-library/jest-dom/vitest';
+import type { NotebookConfig } from '../lib/types.js';
+import { HOVER_CARD_CLOSE_MS, HOVER_CARD_OPEN_MS } from '../lib/use-hover-card.js';
+import { setNoteQueryScope } from '../lib/use-note-queries.js';
+import { linkCardPosition } from './LinkPreviewCard.js';
+import { WorkspaceLinks } from './WorkspaceLinks.js';
+
+const navigate = vi.fn();
+vi.mock('react-router-dom', async importOriginal => ({ ...(await importOriginal<typeof import('react-router-dom')>()), useNavigate: () => navigate }));
+
+const notebooks: NotebookConfig[] = [{ id: 'n', title: 'Notes', root: 'notes', pathAliases: { '/posts/*': 'notes/posts/*' } }];
+const BODY = '# Target\n\nThe body with $x^2$ and 中文。\n\n## Part two\n\nMore text, and [the same note](target.md).';
+let client: QueryClient;
+let fetcher: ReturnType<typeof vi.fn>;
+beforeAll(() => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+});
+beforeEach(() => {
+  window.localStorage.setItem('github-notes:language', 'en');
+  vi.useFakeTimers();
+  setNoteQueryScope({ sourceId: 'test:preview', revisions: {}, repositories: {}, drafts: {} });
+  // The lookup answers the notes that exist: `notes/posts/target.md`, which a site URL names without its extension.
+  fetcher = vi.fn(async (url: string, init?: RequestInit) => String(url).includes('/api/files/read') ? { ok: false, status: 404, headers: new Headers(), json: async () => ({ error: 'Not found' }) } : ({ ok: true, json: async () => String(url).includes('/assets') ? { assets: [] } : String(url).includes('/notes/lookup') ? { revisions: {}, notes: JSON.parse(init!.body as string).notes.filter((note: { path: string; }) => note.path === 'notes/posts/target.md').map((note: { path: string; }) => ({ ...note, id: note.path, notebookId: 'n', title: 'Target', tags: [], metadata: {}, content: BODY })) } : { revisions: {}, notes: [], total: 0 } }));
+  vi.stubGlobal('fetch', fetcher);
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  window.localStorage.clear();
+});
+
+const link = (href: string, testId = 'link') => createElement('a', { href, 'data-testid': testId, 'data-workspace-link': href, 'data-source-path': 'notes/a.md' }, 'Link text');
+function mount(children: ReactNode, props: Record<string, unknown> = {}) {
+  const handlers = { onOpenNote: vi.fn(), onZoomNote: vi.fn(), addToFocus: vi.fn(() => vi.fn()), ...props };
+  /* eslint-disable-next-line react/no-children-prop -- The test passes the surface's children as a prop. */
+  render(createElement(QueryClientProvider, { client }, createElement(WorkspaceLinks, { notebooks, folders: [], children, ...handlers })));
+  return handlers;
+}
+const hover = async (element: HTMLElement) => {
+  fireEvent.pointerOver(element, { pointerType: 'mouse' });
+  await act(async () => {
+    vi.advanceTimersByTime(HOVER_CARD_OPEN_MS);
+  });
+  // The card reads its target once it opens.
+  await act(async () => {
+    await vi.runOnlyPendingTimersAsync();
+  });
+};
+const card = () => screen.queryByRole('group', { name: /^Preview of/ });
+
+it('opens a card after the pointer rests on an internal link, with the note title and its body as the read view renders it', async () => {
+  mount(link('/posts/target/'));
+  fireEvent.pointerOver(screen.getByTestId('link'), { pointerType: 'mouse' });
+  act(() => vi.advanceTimersByTime(HOVER_CARD_OPEN_MS - 1));
+  expect(card()).toBeNull();
+  await hover(screen.getByTestId('link'));
+  const shown = card()!;
+  expect(shown).toBeInTheDocument();
+  expect(within(shown).getByRole('button', { name: 'Target' })).toBeInTheDocument();
+  expect(shown.querySelector('.link-preview-body [data-markdown-view] .katex')).not.toBeNull();
+  expect(shown.querySelector('.link-preview-body')).toHaveTextContent('中文');
+  expect(within(shown).getByRole('button', { name: 'Open in zoom' })).toBeInTheDocument();
+  // Outside a Focus pane there is no Focus to add to.
+  expect(within(shown).queryByRole('button', { name: 'Add to Focus' })).toBeNull();
+});
+
+it('gives a web link no card and keeps a touch from opening one', async () => {
+  mount([link('https://example.com/a', 'web'), link('/posts/target/', 'internal')]);
+  await hover(screen.getByTestId('web'));
+  expect(card()).toBeNull();
+  fireEvent.pointerOver(screen.getByTestId('internal'), { pointerType: 'touch' });
+  await act(async () => {
+    vi.advanceTimersByTime(HOVER_CARD_OPEN_MS * 2);
+  });
+  expect(card()).toBeNull();
+});
+
+it('follows the link from the title as clicking it would, and opens zoom from its action', async () => {
+  const handlers = mount(link('/posts/target/#part-two'));
+  await hover(screen.getByTestId('link'));
+  await act(async () => {
+    fireEvent.click(within(card()!).getByRole('button', { name: 'Target' }));
+  });
+  expect(handlers.onOpenNote).toHaveBeenCalledWith(expect.objectContaining({ path: 'notes/posts/target.md', content: undefined }), 'part-two', screen.getByTestId('link'));
+  expect(card()).toBeNull();
+  fireEvent.pointerOut(screen.getByTestId('link'));
+  await hover(screen.getByTestId('link'));
+  await act(async () => {
+    fireEvent.click(within(card()!).getByRole('button', { name: 'Open in zoom' }));
+  });
+  expect(handlers.onZoomNote).toHaveBeenCalledWith(expect.objectContaining({ path: 'notes/posts/target.md', content: undefined }), 'part-two');
+});
+
+it("follows a link inside the card as links follow, from where the card's own link is, and opens no card for it", async () => {
+  const handlers = mount(link('/posts/target/'));
+  await hover(screen.getByTestId('link'));
+  const inner = card()!.querySelector<HTMLElement>('.link-preview-body [data-workspace-link]')!;
+  expect(inner).toHaveTextContent('the same note');
+  await hover(inner);
+  expect(screen.getAllByRole('group', { name: /^Preview of/ })).toHaveLength(1);
+  await act(async () => {
+    fireEvent.click(inner);
+  });
+  expect(handlers.onOpenNote).toHaveBeenCalledWith(expect.objectContaining({ path: 'notes/posts/target.md' }), '', screen.getByTestId('link'));
+  expect(card()).toBeNull();
+});
+
+it('offers Add to Focus only for a link inside a Focus pane, through the Focus flow', async () => {
+  const add = vi.fn();
+  const handlers = mount(createElement('div', { 'data-focus-pane': '0' }, link('/posts/target/')), { addToFocus: vi.fn(() => add) });
+  await hover(screen.getByTestId('link'));
+  await act(async () => {
+    fireEvent.click(within(card()!).getByRole('button', { name: 'Add to Focus' }));
+  });
+  expect(handlers.addToFocus).toHaveBeenCalledWith(expect.objectContaining({ path: 'notes/posts/target.md', content: BODY }));
+  expect(add).toHaveBeenCalledTimes(1);
+});
+
+it('says a missing target is missing, and opens a card from keyboard focus and closes it on Escape', async () => {
+  mount(link('/posts/nowhere/'));
+  fireEvent.focusIn(screen.getByTestId('link'));
+  await act(async () => {
+    vi.advanceTimersByTime(HOVER_CARD_OPEN_MS);
+  });
+  await act(async () => {
+    await vi.runOnlyPendingTimersAsync();
+  });
+  expect(within(card()!).getByRole('alert')).toHaveTextContent('The linked item or heading was not found.');
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(card()).toBeNull();
+});
+
+it('keeps the card while the pointer crosses into it and closes it after leaving both', async () => {
+  mount(link('/posts/target/'));
+  await hover(screen.getByTestId('link'));
+  const shown = card()!;
+  fireEvent.pointerOut(screen.getByTestId('link'), { relatedTarget: shown });
+  fireEvent.pointerEnter(shown);
+  act(() => vi.advanceTimersByTime(HOVER_CARD_CLOSE_MS * 3));
+  expect(card()).toBeInTheDocument();
+  fireEvent.pointerLeave(shown);
+  act(() => vi.advanceTimersByTime(HOVER_CARD_CLOSE_MS));
+  expect(card()).toBeNull();
+});
+
+it('places the card below the link, above it when there is no room below, and on the roomier side, no taller than it, when neither fits', () => {
+  const viewport = { width: 1200, height: 800 };
+  expect(linkCardPosition({ left: 100, top: 200, bottom: 220 }, { width: 480, height: 300 }, viewport)).toEqual({ left: 100, top: 226, maxHeight: 566 });
+  expect(linkCardPosition({ left: 100, top: 600, bottom: 620 }, { width: 480, height: 300 }, viewport)).toEqual({ left: 100, top: 294, maxHeight: 586 });
+  expect(linkCardPosition({ left: 1000, top: 200, bottom: 220 }, { width: 480, height: 300 }, viewport).left).toBe(712);
+  // 480 tall between a link at 350 and the window's edges: 416 below, 336 above; it goes below, held to 416.
+  expect(linkCardPosition({ left: 100, top: 350, bottom: 370 }, { width: 480, height: 480 }, viewport)).toEqual({ left: 100, top: 376, maxHeight: 416 });
+  // Once held to that room it measures 416 and stays put.
+  expect(linkCardPosition({ left: 100, top: 350, bottom: 370 }, { width: 480, height: 416 }, viewport)).toEqual({ left: 100, top: 376, maxHeight: 416 });
+  // Lower down, above is roomier: the card ends just above the link.
+  expect(linkCardPosition({ left: 100, top: 500, bottom: 520 }, { width: 480, height: 600 }, viewport)).toEqual({ left: 100, top: 8, maxHeight: 486 });
+});

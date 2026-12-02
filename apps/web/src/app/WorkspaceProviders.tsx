@@ -42,6 +42,8 @@ interface Props {
   compilationActions: Prop<typeof CompilationActionsProvider, 'value'>;
   liveDrafts: Prop<typeof LiveDraftsProvider, 'value'>;
   openLink: Prop<typeof WorkspaceLinks, 'onOpenNote'>;
+  /** Opens a note in zoom, from a link's preview card. */
+  zoomLink: Prop<typeof WorkspaceLinks, 'onZoomNote'>;
   locateNote: Prop<typeof NoteLocationProvider, 'locate'>;
   /** What every note editor shares: how it registers, its props, and the note actions it offers. */
   noteEditing: Omit<React.ComponentProps<typeof NoteEditingProvider>, 'children'>;
@@ -51,7 +53,7 @@ interface Props {
 }
 
 /** The contexts the workspace's views read: the agent, outlines, filing (放進合輯), status colours, Typst preview, phone screens, git sync, live edit links, note editing and a phone's note menu. */
-export function WorkspaceProviders({ remote, loading, sourceId, notebooks, folders, repositories, agentEnabled, webAgentTools, outlineActions, filingActions, statusEntries, phoneNotes, syncTargets, onSynced, liveEditTarget, compilationActions, liveDrafts, openLink, locateNote, noteEditing, noteSheet, children }: Props) {
+export function WorkspaceProviders({ remote, loading, sourceId, notebooks, folders, repositories, agentEnabled, webAgentTools, outlineActions, filingActions, statusEntries, phoneNotes, syncTargets, onSynced, liveEditTarget, compilationActions, liveDrafts, openLink, zoomLink, locateNote, noteEditing, noteSheet, children }: Props) {
   // A local workspace starts its Pi agent in the background, so the agent tab opens onto a warm session.
   return (
     <PiAgentProvider webTools={remote ? webAgentTools : undefined} enabled={agentEnabled} defaultRepository={sourceId} notebooks={notebooks ?? NO_NOTEBOOKS} repositories={repositories}>
@@ -67,7 +69,7 @@ export function WorkspaceProviders({ remote, loading, sourceId, notebooks, folde
                     <LiveEditLinkProvider target={liveEditTarget}>
                       <CompilationActionsProvider value={compilationActions}>
                         <LiveDraftsProvider value={liveDrafts}>
-                          <WorkspaceLinks notebooks={notebooks || []} folders={folders} onOpenNote={openLink}>
+                          <WorkspaceLinks notebooks={notebooks || []} folders={folders} onOpenNote={openLink} onZoomNote={zoomLink} addToFocus={noteEditing.addToFocus}>
                             <NoteLocationProvider locate={locateNote}>
                               <NoteEditingProvider {...noteEditing}>
                                 <NoteActionSheetProvider actions={noteSheet}>{children}</NoteActionSheetProvider>
