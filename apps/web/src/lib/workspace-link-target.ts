@@ -2,8 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { NoteListItem, NoteRef } from '@mygitnotes/core/note-query';
 import { isNotebookPath } from '@mygitnotes/core/notebook-path';
 import type { AssetItem, FolderItem, NotebookConfig } from './types.js';
-import { fetchAssets } from './api.js';
-import { noteLookupOptions, notePathsOptions, type NoteQueryScope } from './use-note-queries.js';
+import { notebookAssetsOptions, noteLookupOptions, notePathsOptions, type NoteQueryScope } from './use-note-queries.js';
 import { filesRoute, notebookRoute, parseWorkspaceRoute } from './routes.js';
 import { notebookOfPath, resolveNoteLinkPath, resolveWorkspaceHref } from './workspace-links.js';
 import { keyedLink, linkAliases, linkedNote, type LinkScope, linkScope, noteLinkRefs } from './use-linked-note-preload.js';
@@ -88,7 +87,7 @@ export async function resolveLinkTarget(element: HTMLElement, context: LinkTarge
   }
   try {
     const candidates = notebook ? [notebook] : reach.notebooks;
-    const lists = await Promise.all(candidates.map(async nb => ({ notebookId: nb.id, assets: await fetchAssets(nb.id) })));
+    const lists = await Promise.all(candidates.map(async nb => ({ notebookId: nb.id, assets: await context.client.fetchQuery(notebookAssetsOptions(context.scope, nb.id)) })));
     for (const list of lists) {
       const asset = list.assets.find(asset => link.kind === 'asset-hash' ? asset.hash === link.hash : asset.path === link.path);
       if (asset) return { kind: 'asset', asset, notebookId: list.notebookId };

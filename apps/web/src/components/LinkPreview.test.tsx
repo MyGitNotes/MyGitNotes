@@ -18,6 +18,13 @@ const BODY = '# Target\n\nThe body with $x^2$ and 中文。\n\n## Part two\n\nMo
 let client: QueryClient;
 let fetcher: ReturnType<typeof vi.fn>;
 beforeAll(() => {
+  // The asset preview is a native dialog, which jsdom does not open.
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    this.removeAttribute('open');
+  };
   globalThis.ResizeObserver ??= class {
     observe() {}
     unobserve() {}
@@ -29,7 +36,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   setNoteQueryScope({ sourceId: 'test:preview', revisions: {}, repositories: {}, drafts: {} });
   // The lookup answers the notes that exist: `notes/posts/target.md`, which a site URL names without its extension.
-  fetcher = vi.fn(async (url: string, init?: RequestInit) => String(url).includes('/api/files/read') ? { ok: false, status: 404, headers: new Headers(), json: async () => ({ error: 'Not found' }) } : ({ ok: true, json: async () => String(url).includes('/assets') ? { assets: [] } : String(url).includes('/notes/lookup') ? { revisions: {}, notes: JSON.parse(init!.body as string).notes.filter((note: { path: string; }) => note.path === 'notes/posts/target.md').map((note: { path: string; }) => ({ ...note, id: note.path, notebookId: 'n', title: 'Target', tags: [], metadata: {}, content: BODY })) } : { revisions: {}, notes: [], total: 0 } }));
+  fetcher = vi.fn(async (url: string, init?: RequestInit) => String(url).includes('/api/files/read') ? { ok: false, status: 404, headers: new Headers(), json: async () => ({ error: 'Not found' }) } : ({ ok: true, json: async () => String(url).includes('/assets') ? { assets: [{ name: 'pic.png', path: 'notes/posts/pic.png', rawUrl: '/raw/pic.png', hash: 'h' }] } : String(url).includes('/notes/lookup') ? { revisions: {}, notes: JSON.parse(init!.body as string).notes.filter((note: { path: string; }) => note.path === 'notes/posts/target.md').map((note: { path: string; }) => ({ ...note, id: note.path, notebookId: 'n', title: 'Target', tags: [], metadata: {}, content: BODY })) } : { revisions: {}, notes: [], total: 0 } }));
   vi.stubGlobal('fetch', fetcher);
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 });
@@ -128,7 +135,7 @@ it('offers Add to Focus only for a link inside a Focus pane, through the Focus f
 });
 
 it('says a missing target is missing, and opens a card from keyboard focus and closes it on Escape', async () => {
-  mount(link('/posts/nowhere/'));
+  mount(link('/elsewhere/nowhere/'));
   fireEvent.focusIn(screen.getByTestId('link'));
   await act(async () => {
     vi.advanceTimersByTime(HOVER_CARD_OPEN_MS);
@@ -139,6 +146,29 @@ it('says a missing target is missing, and opens a card from keyboard focus and c
   expect(within(card()!).getByRole('alert')).toHaveTextContent('The linked item or heading was not found.');
   fireEvent.keyDown(document.body, { key: 'Escape' });
   expect(card()).toBeNull();
+});
+
+it('says what a file is without reading it', async () => {
+  mount(link('/posts/notes.bin'));
+  await hover(screen.getByTestId('link'));
+  expect(card()).toHaveTextContent('File');
+  expect(card()).toHaveTextContent('notes/posts/notes.bin');
+  expect(fetcher.mock.calls.some(([url]) => String(url).includes('/api/files/read'))).toBe(false);
+});
+
+it('lists a notebook\'s assets once for a link\'s card and its click', async () => {
+  // Kept as the app keeps it; a collected query would only stand for the fake clock's jump to its collection.
+  client.setDefaultOptions({ queries: { retry: false, gcTime: Infinity } });
+  mount(link('/posts/pic.png'));
+  await hover(screen.getByTestId('link'));
+  expect(card()).toHaveTextContent('Asset');
+  const listings = () => fetcher.mock.calls.filter(([url]) => String(url).includes('/assets?')).length;
+  expect(listings()).toBe(1);
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('link'));
+  });
+  expect(screen.getByText('Open original')).toBeInTheDocument();
+  expect(listings()).toBe(1);
 });
 
 it('keeps the card while the pointer crosses into it and closes it after leaving both', async () => {

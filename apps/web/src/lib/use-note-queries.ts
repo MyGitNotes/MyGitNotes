@@ -6,7 +6,7 @@ import type { NoteAgenda, NotebookFacets, NoteFacets, NoteListItem, NoteQuery, N
 import { noteRefKey } from '@mygitnotes/core/note-query';
 import type { NoteGraphData } from '@mygitnotes/core/note-graph';
 import type { RepositoryId, RevisionSet } from '@mygitnotes/core/repository';
-import { ApiError, fetchNoteTemplates } from './api.js';
+import { ApiError, fetchAssets, fetchNoteTemplates } from './api.js';
 import { noteDrafts, type NoteTemplateInfo, overlayDraftTemplates } from './note-templates.js';
 import type { NotebookConfig } from './types.js';
 import { fetchNoteAgenda, fetchNoteFacets, fetchNoteGraph, fetchNotePaths, fetchNoteQuery, lookupNotes } from './notes-api.js';
@@ -222,6 +222,14 @@ export function noteLookupOptions(scope: NoteQueryScope, notes: NoteRef[], conte
   const unique = [...new Map(notes.map(note => [noteRefKey(note), { notebookId: note.notebookId, path: note.path }])).values()];
   // Notes may lie in any notebook, so a lookup reads every repository's revision.
   return { queryKey: queryKey(scope, scope.revisions, 'lookup', { notes: unique.map(noteRefKey), content }), queryFn: () => lookupNotes(unique, { content, revisions: scope.revisions }), enabled: unique.length > 0 && Boolean(scope.sourceId) };
+}
+
+/** How long a notebook's asset list is reused: an upload changes no revision in a local workspace, so the list is read again after it. */
+const ASSET_LIST_STALE_MS = 30_000;
+
+/** A notebook's asset list, for callers that read outside React rendering: a link's click and its preview card share one read. */
+export function notebookAssetsOptions(scope: NoteQueryScope, notebookId: string) {
+  return { queryKey: queryKey(scope, scopedRevisions(scope, notebookId), 'assets', notebookId), queryFn: () => fetchAssets(notebookId), staleTime: ASSET_LIST_STALE_MS };
 }
 
 /** One page of a query, for callers that read outside React rendering. */
