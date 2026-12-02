@@ -55,7 +55,7 @@ it('resolves note paths, aliases and same-origin note routes while excluding oth
   expect(linkedNote('https://notes.test/notebooks/n/notes/target.md', 'notes/source.md', reach, 'https://notes.test')).toEqual(target);
   const aliased = [{ ...notebooks[0], pathAliases: { '@/*': 'notes/*' } }];
   expect(linkedNote('@/target.md', 'notes/source.md', linkScope(source, aliased, {}, 'repo'), 'https://notes.test')).toEqual(target);
-  for (const href of ['#heading', 'source.md', 'image.png', 'https://other.test/a.md', '../../outside.md', '/graph']) expect(linkedNote(href, 'notes/source.md', reach, 'https://notes.test')).toBeNull();
+  for (const href of ['#heading', 'source.md', 'image.png', 'diary/2024.01.15', 'https://other.test/a.md', '../../outside.md', '/graph']) expect(linkedNote(href, 'notes/source.md', reach, 'https://notes.test')).toBeNull();
   // An extensionless path may be a note named as a site URL names it: its Markdown, MDX and index files are read in one lookup.
   const candidates = ['notes/posts/a', 'notes/posts/a.md', 'notes/posts/a.mdx', 'notes/posts/a/index.md', 'notes/posts/a/index.mdx'].map(path => ({ notebookId: 'kb~n', path }));
   expect(linkedNote('posts/a/', 'notes/source.md', reach, 'https://notes.test')).toEqual(candidates);

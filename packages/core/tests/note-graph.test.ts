@@ -40,6 +40,11 @@ Self link: [Self](welcome.md).
     expect(extractNoteLinks(content, 'blog/posts/a/source.mdx', paths, { '/posts/*': 'blog/posts/*' })).toEqual(['blog/posts/a/zero.md', 'blog/posts/a/against.mdx', 'blog/posts/a/guide/index.mdx']);
   });
 
+  it('resolves a dotted name such as a date to its note, as before', () => {
+    const paths = new Set(['notes/2024.01.15.md', 'notes/foo.v2/index.md', 'notes/source.md']);
+    expect(extractNoteLinks('[Day](2024.01.15) [Foo](foo.v2)', 'notes/source.md', paths)).toEqual(['notes/2024.01.15.md', 'notes/foo.v2/index.md']);
+  });
+
   it('builds graph data with accurate in-degrees, out-degrees and node sizing', () => {
     const notes: NoteItem[] = [{ id: 'notes/example/welcome.md', path: 'notes/example/welcome.md', notebookId: 'example', title: 'Welcome', status: 'done', tags: ['guide'], metadata: {}, content: 'Links to [Edit](getting-started/edit-and-commit.md) and [Weekly](projects/weekly-review.md)' }, { id: 'notes/example/getting-started/edit-and-commit.md', path: 'notes/example/getting-started/edit-and-commit.md', notebookId: 'example', title: 'Edit & Commit', status: 'working', tags: ['editing'], metadata: {}, content: 'Back to [Welcome](../welcome.md)' }, { id: 'notes/example/projects/weekly-review.md', path: 'notes/example/projects/weekly-review.md', notebookId: 'example', title: 'Weekly Review', status: 'inbox', tags: ['planning'], metadata: {}, content: 'Also references [Welcome](../welcome.md)' }, { id: 'notes/example/hidden.md', path: 'notes/example/hidden.md', notebookId: 'example', title: 'Hidden Note', status: 'archived', tags: [], metadata: { hiden: true }, content: 'Nothing here' }];
 

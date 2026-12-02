@@ -23,19 +23,26 @@ describe('extensionless note links', () => {
     expect(noteLinkCandidates('blog/posts/a')).toEqual(['blog/posts/a', 'blog/posts/a.md', 'blog/posts/a.mdx', 'blog/posts/a/index.md', 'blog/posts/a/index.mdx']);
   });
 
-  it('takes a path with an extension as it is', () => {
+  it('takes a Markdown or MDX path as it is', () => {
     expect(noteLinkCandidates('blog/posts/a.md')).toEqual(['blog/posts/a.md']);
-    expect(noteLinkCandidates('blog/posts/pic.png')).toEqual(['blog/posts/pic.png']);
     expect(noteLinkCandidates('blog/posts/a.mdx')).toEqual(['blog/posts/a.mdx']);
   });
 
+  it('tries any other name, dotted or not, as itself first, then as a note', () => {
+    expect(noteLinkCandidates('blog/posts/2024.01.15')).toEqual(['blog/posts/2024.01.15', 'blog/posts/2024.01.15.md', 'blog/posts/2024.01.15.mdx', 'blog/posts/2024.01.15/index.md', 'blog/posts/2024.01.15/index.mdx']);
+    expect(noteLinkCandidates('blog/posts/pic.png')[0]).toBe('blog/posts/pic.png');
+  });
+
   it('resolves to the first candidate that is a note', () => {
-    const notes = new Set(['p/a.mdx', 'p/a/index.md', 'p/b/index.mdx', 'p/c.md']);
+    const notes = new Set(['p/a.mdx', 'p/a/index.md', 'p/b/index.mdx', 'p/c.md', 'p/foo.v2.md', 'p/notes.txt']);
     expect(resolveNoteLinkPath('p/a', path => notes.has(path))).toBe('p/a.mdx');
     expect(resolveNoteLinkPath('p/b', path => notes.has(path))).toBe('p/b/index.mdx');
     expect(resolveNoteLinkPath('p/c.md', path => notes.has(path))).toBe('p/c.md');
     expect(resolveNoteLinkPath('p/d', path => notes.has(path))).toBeUndefined();
-    // A path with an extension that is no note is not looked for as `.md`.
-    expect(resolveNoteLinkPath('p/c.txt', path => notes.has(path))).toBeUndefined();
+    expect(resolveNoteLinkPath('p/foo.v2', path => notes.has(path))).toBe('p/foo.v2.md');
+    // The exact path comes first: a text note is itself.
+    expect(resolveNoteLinkPath('p/notes.txt', path => notes.has(path))).toBe('p/notes.txt');
+    // A Markdown path is no other note's name.
+    expect(resolveNoteLinkPath('p/a.md', path => notes.has(path))).toBeUndefined();
   });
 });

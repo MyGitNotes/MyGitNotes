@@ -25,12 +25,13 @@ export function headingSlug(text: string): string {
 import type { NotebookConfig } from './types.js';
 
 /**
- * The paths a path link may name a note by, in the order they are tried: the path itself, then, when its last segment has no
- * extension (a site URL such as `/posts/a/b/`), its `.md` and `.mdx` files and its folder's `index.md` and `index.mdx`.
+ * The paths a path link may name a note by, in the order they are tried: the path itself, then, unless it already names a Markdown or
+ * MDX note, its `.md` and `.mdx` files and its folder's `index.md` and `index.mdx`. A site URL (`/posts/a/b/`) and a dotted name (a
+ * date such as `2024.01.15`, `foo.v2`) both reach their note that way.
  */
 export function noteLinkCandidates(path: string): string[] {
   const name = path.slice(path.lastIndexOf('/') + 1);
-  if (!name || /\.[a-z0-9]+$/i.test(name)) return [path];
+  if (!name || /\.mdx?$/i.test(name)) return [path];
   return [path, `${path}.md`, `${path}.mdx`, `${path}/index.md`, `${path}/index.mdx`];
 }
 

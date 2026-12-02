@@ -48,12 +48,13 @@ export function noteLinkRefs(path: string, scope: LinkScope): NoteRef[] {
 /**
  * The notes a link may lead to, as the lookup that follows it reads them: a Markdown path, an extensionless path's candidates, or a
  * same-origin note route. Assets, other files, anchors and external URLs need no speculative reads, so they give null; an
- * extensionless path may name a note as a site URL does, so its candidates are read even when it turns out to be a folder.
+ * extensionless path may name a note as a site URL does, so its candidates are read even when it turns out to be a folder. A dotted
+ * name (`2024.01.15`) still opens its note on a click, but is not read ahead, since it is as likely a file.
  */
 export function linkedNote(href: string, source: string, scope: LinkScope, origin: string): NoteRef[] | null {
   const resolved = resolveWorkspaceHref(href, source, linkAliases(scope), origin);
   const link = resolved && keyedLink(resolved, scope);
-  if (link?.kind === 'path' && link.path !== source && (/\.md$/i.test(link.path) || noteLinkCandidates(link.path).length > 1)) {
+  if (link?.kind === 'path' && link.path !== source && /(?:\.md|\/[^./]+)$/i.test(link.path)) {
     const refs = noteLinkRefs(link.path, scope);
     return refs.length ? refs : null;
   }
