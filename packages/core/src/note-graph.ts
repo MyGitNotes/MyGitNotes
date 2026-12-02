@@ -1,6 +1,6 @@
 import type { NotebookConfig, NoteItem } from './types.js';
 import { noteRefKey } from './note-query.js';
-import { resolveWorkspaceHref } from './workspace-links.js';
+import { resolveNoteLinkPath, resolveWorkspaceHref } from './workspace-links.js';
 import { marked } from 'marked';
 
 export interface NoteGraphNode {
@@ -48,16 +48,8 @@ export function extractNoteLinks(content: string, sourcePath: string, validNoteP
     const rawHref = token.href?.trim();
     if (!rawHref) return;
     const resolved = resolveWorkspaceHref(rawHref, sourcePath, aliasesOrNotebooks);
-    if (resolved && resolved.kind === 'path') {
-      const targetPath = resolved.path;
-      if (validNotePaths.has(targetPath)) {
-        targets.add(targetPath);
-      } else if (validNotePaths.has(`${targetPath}.md`)) {
-        targets.add(`${targetPath}.md`);
-      } else if (validNotePaths.has(`${targetPath}/index.md`)) {
-        targets.add(`${targetPath}/index.md`);
-      }
-    }
+    const target = resolved?.kind === 'path' ? resolveNoteLinkPath(resolved.path, path => validNotePaths.has(path)) : undefined;
+    if (target) targets.add(target);
   });
 
   // 2. Wikilinks: [[target]] or [[target|label]]

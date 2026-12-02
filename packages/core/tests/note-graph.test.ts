@@ -34,6 +34,12 @@ Self link: [Self](welcome.md).
     expect(links.length).toBe(2);
   });
 
+  it('resolves an extensionless site path to its Markdown, MDX or index note', () => {
+    const paths = new Set(['blog/posts/a/zero.md', 'blog/posts/a/against.mdx', 'blog/posts/a/guide/index.mdx', 'blog/posts/a/source.mdx']);
+    const content = '[Zero](/posts/a/zero/) [Against](/posts/a/against) [Guide](/posts/a/guide/) [Missing](/posts/a/missing/)';
+    expect(extractNoteLinks(content, 'blog/posts/a/source.mdx', paths, { '/posts/*': 'blog/posts/*' })).toEqual(['blog/posts/a/zero.md', 'blog/posts/a/against.mdx', 'blog/posts/a/guide/index.mdx']);
+  });
+
   it('builds graph data with accurate in-degrees, out-degrees and node sizing', () => {
     const notes: NoteItem[] = [{ id: 'notes/example/welcome.md', path: 'notes/example/welcome.md', notebookId: 'example', title: 'Welcome', status: 'done', tags: ['guide'], metadata: {}, content: 'Links to [Edit](getting-started/edit-and-commit.md) and [Weekly](projects/weekly-review.md)' }, { id: 'notes/example/getting-started/edit-and-commit.md', path: 'notes/example/getting-started/edit-and-commit.md', notebookId: 'example', title: 'Edit & Commit', status: 'working', tags: ['editing'], metadata: {}, content: 'Back to [Welcome](../welcome.md)' }, { id: 'notes/example/projects/weekly-review.md', path: 'notes/example/projects/weekly-review.md', notebookId: 'example', title: 'Weekly Review', status: 'inbox', tags: ['planning'], metadata: {}, content: 'Also references [Welcome](../welcome.md)' }, { id: 'notes/example/hidden.md', path: 'notes/example/hidden.md', notebookId: 'example', title: 'Hidden Note', status: 'archived', tags: [], metadata: { hiden: true }, content: 'Nothing here' }];
 

@@ -24,6 +24,21 @@ export function headingSlug(text: string): string {
 
 import type { NotebookConfig } from './types.js';
 
+/**
+ * The paths a path link may name a note by, in the order they are tried: the path itself, then, when its last segment has no
+ * extension (a site URL such as `/posts/a/b/`), its `.md` and `.mdx` files and its folder's `index.md` and `index.mdx`.
+ */
+export function noteLinkCandidates(path: string): string[] {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  if (!name || /\.[a-z0-9]+$/i.test(name)) return [path];
+  return [path, `${path}.md`, `${path}.mdx`, `${path}/index.md`, `${path}/index.mdx`];
+}
+
+/** The note a path link names: the first of its `noteLinkCandidates` that `isNote` accepts. */
+export function resolveNoteLinkPath(path: string, isNote: (candidate: string) => boolean): string | undefined {
+  return noteLinkCandidates(path).find(isNote);
+}
+
 let workspaceNotebooksRegistry: NotebookConfig[] = [];
 
 /** The notebook whose root holds a path; the longest root wins, as nested roots allow. */
