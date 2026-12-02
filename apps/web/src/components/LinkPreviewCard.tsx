@@ -188,7 +188,7 @@ export function LinkPreviewCard({ target, cardRef, cardProps, resolve, follow, f
           </div>
         </>
       )}
-      {resolved && !note && <OtherTarget target={resolved} title={title} onOpen={followFrom(resolved)} />}
+      {resolved && !note && <OtherTarget target={resolved} heading={title} onOpen={followFrom(resolved)} />}
     </div>,
     // A link in a modal dialog (a deck played with showModal) sits in the top layer, over anything portaled to the body.
     link.closest<HTMLElement>('dialog[open]') ?? document.body,
@@ -196,7 +196,7 @@ export function LinkPreviewCard({ target, cardRef, cardProps, resolve, follow, f
 }
 
 /** A target that is no note: what it is, and the action clicking the link takes; a missing or unreadable one says so. */
-function OtherTarget({ target, title, onOpen }: { target: LinkTarget; title: string; onOpen: (event: MouseEvent<HTMLElement>) => void; }) {
+function OtherTarget({ target, heading, onOpen }: { target: LinkTarget; heading: string; onOpen: (event: MouseEvent<HTMLElement>) => void; }) {
   const { t } = useTranslation();
   const problem = target.kind === 'missing' ? t('links.missing') : target.kind === 'invalid' ? t('links.invalid') : target.kind === 'error' ? target.message ?? t('links.loadFailed') : undefined;
   if (problem) return <p className='link-preview-status' role='alert'>{problem}</p>;
@@ -204,7 +204,7 @@ function OtherTarget({ target, title, onOpen }: { target: LinkTarget; title: str
   const where = target.kind === 'folder' || target.kind === 'file' ? target.path : target.kind === 'asset' ? target.asset.path : target.kind === 'anchor' ? target.anchor : target.kind === 'route' ? target.url : '';
   return (
     <>
-      <h3 className='note-hover-title'>{title || where}</h3>
+      <h3 className='note-hover-title'>{heading || where}</h3>
       <dl className='note-hover-fields'>
         <div className='note-hover-field'>
           <dt>{kind}</dt>
