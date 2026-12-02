@@ -25,13 +25,14 @@ export function useLinkPreview({ context, follow, open, onZoomNote, addToFocus }
     return Boolean(resolved && resolved.kind !== 'external');
   });
   /**
-   * A file with an extension is not read until it is opened: its card says it is a file and the click reports a missing one. An
-   * extensionless path that is no note, folder or asset is almost always a broken page link (an old site URL), so it is read once to
-   * say so; such a file, when it exists, is rare and small.
+   * A file with an extension is not read until it is opened: its card says it is a file and the click reports a missing one. A `.md`
+   * or `.mdx` path the note lookup missed, or an extensionless path that is no note, folder or asset, is almost always a dead note
+   * link (a renamed note, an old site URL), so it is read once to say so; a notebook file of that kind that exists (an excluded
+   * Markdown file, an extensionless file) is rare and small, and its card still says it is a file.
    */
   const resolve = async (link: HTMLElement): Promise<LinkTarget> => {
     const target = await resolveLinkTarget(link, context, true);
-    if (target.kind !== 'file' || /\.[^/]+$/.test(target.path)) return target;
+    if (target.kind !== 'file' || /\.[^/]+$/.test(target.path) && !/\.mdx?$/i.test(target.path)) return target;
     try {
       await readFile(target.notebook.id, target.path);
       return target;

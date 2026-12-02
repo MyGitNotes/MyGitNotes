@@ -188,6 +188,13 @@ it('says what a file is without reading it', async () => {
   expect(fetcher.mock.calls.some(([url]) => String(url).includes('/api/files/read'))).toBe(false);
 });
 
+it('says a link to a note that is not there is missing, not a file', async () => {
+  mount(link('/posts/gone.md'));
+  await hover(screen.getByTestId('link'));
+  expect(within(card()!).getByRole('alert')).toHaveTextContent('The linked item or heading was not found.');
+  expect(card()).not.toHaveTextContent('File');
+});
+
 it('says a broken extensionless link inside a notebook is missing, not a file', async () => {
   mount(link('/posts/old-short-slug'));
   await hover(screen.getByTestId('link'));
