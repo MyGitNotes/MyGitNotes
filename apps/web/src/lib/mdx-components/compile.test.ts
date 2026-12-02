@@ -54,6 +54,18 @@ describe('compileInstance', () => {
     expect(code).toMatch(/children: children/);
   });
 
+  it("drops Astro's client: and server: directives and passes any other namespaced attribute as a prop of that name", async () => {
+    const openTag = '<GroundFigure client:visible as="table"\n  rows={[{ id: "eiffel-self", pair: ["eiffel", "eiffel"] }]} server:defer xml:lang="zh" data:on={1 > 0} />';
+    const result = await compileInstance(openTag, 'GroundFigure', 'default');
+    expect(result).not.toHaveProperty('error');
+    const { code } = result as { code: string; };
+    expect(code).not.toContain('client');
+    expect(code).not.toContain('server');
+    expect(code).toContain('as: "table"');
+    expect(code).toContain('"xml:lang": "zh"');
+    expect(code).toContain('"data:on": (1 > 0)');
+  });
+
   it('refuses an open tag that is not one tag of the name, a bad name, and an import inside the tag', async () => {
     expect(await compileInstance('<Chart />; fetch("https://x")', 'Chart', 'default')).toEqual({ error: 'tag' });
     expect(await compileInstance('<Other />', 'Chart', 'default')).toEqual({ error: 'tag' });

@@ -5,6 +5,7 @@
  */
 import { init, parse } from 'es-module-lexer';
 import { transform } from 'sucrase';
+import { jsxAttributes } from './attributes.js';
 import { componentBlocks } from './blocks.js';
 import { npmSpecifier } from './npm.js';
 import { FRAME_REACT_IMPORTS } from './protocol.js';
@@ -72,6 +73,28 @@ export function compileComponent(notebookId: string, file: string, source: { con
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 
+/** Astro's directives on a component (`client:visible`, `server:defer`): instructions to Astro's renderer, which never reach the component. */
+const ASTRO_DIRECTIVE = /^(client|server):/;
+
+/**
+ * `openTag` (`<name …`) with its namespaced attributes, which MDX accepts and sucrase cannot parse, in a form sucrase reads: Astro's
+ * `client:` and `server:` directives dropped, as Astro does, and any other `ns:name` passed as the prop MDX would pass, `{...{"ns:name": value}}`.
+ */
+function withoutNamespacedNames(openTag: string, name: string): string {
+  const start = 1 + name.length;
+  const attributes = openTag.slice(start);
+  let rewritten = '';
+  let at = 0;
+  for (const attribute of jsxAttributes(attributes)) {
+    if (attribute.kind === 'spread' || !attribute.name.includes(':')) continue;
+    const { value } = attribute;
+    const prop = value === null ? 'true' : 'string' in value ? JSON.stringify(value.string) : `(${value.expression})`;
+    rewritten += attributes.slice(at, attribute.from) + (ASTRO_DIRECTIVE.test(attribute.name) ? '' : `{...{${JSON.stringify(attribute.name)}: ${prop}}}`);
+    at = attribute.to;
+  }
+  return openTag.slice(0, start) + rewritten + attributes.slice(at);
+}
+
 /**
  * The instance module of one block: it imports the component as the note named it and default-exports `(children) => <Name …>{children}</Name>`,
  * from the block's open tag with `/>` or `>` closed. A self-closing tag passes no children. The open tag must be one tag of `name` as the
@@ -84,7 +107,9 @@ export async function compileInstance(openTag: string, name: string, exported: s
   const [block] = componentBlocks(element, [name]);
   if (!block || block.from !== 0 || block.to !== element.length || block.openTag !== openTag) return { error: 'tag' };
   const binding = exported === 'default' ? name : `{ ${exported} as ${name} }`;
-  const compiled = compileText(`import ${binding} from '${COMPONENT_MODULE}';\nexport default (children) => (\n${element}\n);\n`, true);
+  const tag = withoutNamespacedNames(openTag, name);
+  const readable = selfClosing ? tag : `${tag}{children}</${name}>`;
+  const compiled = compileText(`import ${binding} from '${COMPONENT_MODULE}';\nexport default (children) => (\n${readable}\n);\n`, true);
   if ('error' in compiled) return compiled;
   const specifiers = await forbiddenImports(compiled.code, COMPONENT_MODULE);
   return specifiers.length ? { error: 'imports', specifiers } : compiled;
