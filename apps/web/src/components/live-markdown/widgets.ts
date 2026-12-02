@@ -17,9 +17,13 @@ import type { TranslationKey } from '../../lib/i18n/en.js';
 import { mdxComponentsOn, mdxComponentsRevision, subscribeMdxComponents } from '../../lib/mdx-components/availability.js';
 import { componentSource } from '../../lib/mdx-components/source.js';
 
-function externalLinkIcon(href: string, label: string, sourcePath: string): HTMLAnchorElement {
+/**
+ * The open-link button after a link in the live editor, where the link's text is the editor's to edit. A link into the workspace
+ * (`internal`) shows its button only on a device without hover (a phone or tablet), since everywhere else its preview card opens it.
+ */
+function externalLinkIcon(href: string, label: string, sourcePath: string, internal: boolean): HTMLAnchorElement {
   const anchor = document.createElement('a');
-  anchor.className = 'live-md-external-link';
+  anchor.className = internal ? 'live-md-external-link live-md-internal-link' : 'live-md-external-link';
   anchor.href = href;
   anchor.target = '_blank';
   anchor.rel = 'noopener noreferrer';
@@ -31,14 +35,14 @@ function externalLinkIcon(href: string, label: string, sourcePath: string): HTML
   return anchor;
 }
 export class ExternalLink extends WidgetType {
-  constructor(readonly href: string, readonly label: string, readonly path: string) {
+  constructor(readonly href: string, readonly label: string, readonly path: string, readonly internal = false) {
     super();
   }
   eq(other: ExternalLink) {
-    return this.href === other.href && this.label === other.label && this.path === other.path;
+    return this.href === other.href && this.label === other.label && this.path === other.path && this.internal === other.internal;
   }
   toDOM() {
-    return externalLinkIcon(this.href, this.label, this.path);
+    return externalLinkIcon(this.href, this.label, this.path, this.internal);
   }
 }
 /** An image alone on its line can become an annotate block: the line's range, and the button's label. */

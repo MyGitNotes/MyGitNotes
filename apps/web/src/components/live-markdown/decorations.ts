@@ -52,9 +52,10 @@ export function liveDecorations(state: EditorState, focused: boolean, notePath: 
     if (from < to) marks.push(Decoration.replace({}).range(from, to));
   };
   const link = (from: number, to: number, href: string) => {
-    if (!resolveWorkspaceHref(href, notePath)) return;
+    const target = resolveWorkspaceHref(href, notePath);
+    if (!target) return;
     marks.push(Decoration.mark({ attributes: { 'data-workspace-link': href, 'data-source-path': notePath, role: 'link', tabindex: '0', title: linkLabel } }).range(from, to));
-    marks.push(Decoration.widget({ widget: new ExternalLink(href, linkLabel, notePath), side: 1 }).range(to));
+    marks.push(Decoration.widget({ widget: new ExternalLink(href, linkLabel, notePath, target.kind !== 'external'), side: 1 }).range(to));
   };
   const docText = state.doc.toString();
   // A slide note's `---` are blocks, its `##` and `###` slides and pages, and its slide directives draw as a deck reads them.
