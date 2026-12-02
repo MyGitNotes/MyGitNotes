@@ -27,8 +27,14 @@ export function frameCsp(nonce: string): string {
   return `default-src 'none'; script-src 'nonce-${nonce}' blob: https:; style-src 'unsafe-inline' https:; img-src https: data: blob:; font-src https: data:; media-src https: data: blob:; connect-src https:; frame-src 'none'; form-action 'none'; base-uri 'none'`;
 }
 
-/** The frame's base style: a transparent page in the theme's colours and the note's font, and a small prose sheet for its children. */
-const BASE_STYLE = ['html,body{margin:0;padding:0;background:transparent}', 'html{overflow:hidden}', 'body{display:flow-root;color:var(--color-text);font-family:var(--mgn-font-family,system-ui,sans-serif);font-size:var(--mgn-font-size,16px);line-height:1.6}', '.mgn-markdown a{color:var(--color-primary)}', '.mgn-markdown code{background:var(--color-code-bg);border-radius:4px;padding:.1em .3em;font-size:.9em}', '.mgn-markdown pre{background:var(--color-code-bg);border-radius:6px;padding:.75em 1em;overflow:auto}', '.mgn-markdown pre code{background:none;padding:0}', '.mgn-markdown blockquote{margin:0;padding-inline-start:1em;border-inline-start:3px solid var(--color-border);color:var(--color-muted)}', '.mgn-markdown img{max-width:100%}', '.mgn-markdown table{border-collapse:collapse}', '.mgn-markdown th,.mgn-markdown td{border:1px solid var(--color-border);padding:.25em .5em}', '.mgn-markdown>:first-child{margin-top:0}', '.mgn-markdown>:last-child{margin-bottom:0}'].join('');
+/**
+ * The app's colours under the names shadcn and Tailwind components read (`--background`, `--foreground`, `--border`, …), so a component
+ * written for such a site follows the note's theme without changes. A component's own sheet may set them again.
+ */
+const SHADCN_TOKENS: [string, string][] = [['background', 'bg'], ['foreground', 'text'], ['card', 'surface'], ['card-foreground', 'text'], ['popover', 'surface'], ['popover-foreground', 'text'], ['primary', 'primary'], ['primary-foreground', 'on-primary'], ['secondary', 'surface'], ['secondary-foreground', 'text'], ['muted', 'surface'], ['muted-foreground', 'muted'], ['accent', 'primary'], ['accent-foreground', 'on-primary'], ['destructive', 'danger'], ['destructive-foreground', 'on-danger'], ['border', 'border'], ['input', 'border'], ['ring', 'primary']];
+
+/** The frame's base style: a transparent page in the theme's colours and the note's font, the shadcn names of those colours, and a small prose sheet for its children. */
+const BASE_STYLE = [`:root{${SHADCN_TOKENS.map(([name, token]) => `--${name}:var(--color-${token});`).join('')}}`, 'html,body{margin:0;padding:0;background:transparent}', 'html{overflow:hidden}', 'body{display:flow-root;color:var(--color-text);font-family:var(--mgn-font-family,system-ui,sans-serif);font-size:var(--mgn-font-size,16px);line-height:1.6}', '.mgn-markdown a{color:var(--color-primary)}', '.mgn-markdown code{background:var(--color-code-bg);border-radius:4px;padding:.1em .3em;font-size:.9em}', '.mgn-markdown pre{background:var(--color-code-bg);border-radius:6px;padding:.75em 1em;overflow:auto}', '.mgn-markdown pre code{background:none;padding:0}', '.mgn-markdown blockquote{margin:0;padding-inline-start:1em;border-inline-start:3px solid var(--color-border);color:var(--color-muted)}', '.mgn-markdown img{max-width:100%}', '.mgn-markdown table{border-collapse:collapse}', '.mgn-markdown th,.mgn-markdown td{border:1px solid var(--color-border);padding:.25em .5em}', '.mgn-markdown>:first-child{margin-top:0}', '.mgn-markdown>:last-child{margin-bottom:0}'].join('');
 
 /**
  * The bootstrap, the frame's one inline script: it accepts messages from `window.parent` only, runs the runtime from a blob URL on the
@@ -65,7 +71,7 @@ const BOOTSTRAP = `(() => {
 export function frameSrcdoc({ nonce, frame, lang, mode }: { nonce: string; frame: string; lang: string; mode: FrameTheme['mode']; }): string {
   const safeLang = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/.test(lang) ? lang : 'en';
   const scheme = mode === 'dark' ? 'dark' : 'light';
-  return `<!doctype html><html lang="${safeLang}" style="color-scheme:${scheme}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${frameCsp(nonce)}"><style>${BASE_STYLE}</style><script nonce="${nonce}">${BOOTSTRAP.replace('FRAME', JSON.stringify(frame))}</script></head><body><div id="root"></div></body></html>`;
+  return `<!doctype html><html lang="${safeLang}" style="color-scheme:${scheme}" data-theme="${scheme}"${scheme === 'dark' ? ' class="dark"' : ''}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${frameCsp(nonce)}"><style>${BASE_STYLE}</style><script nonce="${nonce}">${BOOTSTRAP.replace('FRAME', JSON.stringify(frame))}</script></head><body><div id="root"></div></body></html>`;
 }
 
 /** A random token for a nonce or a frame id: 128 bits as hex. */

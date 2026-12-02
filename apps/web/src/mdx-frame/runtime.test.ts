@@ -30,6 +30,19 @@ afterEach(() => {
 });
 
 describe('startFrame', () => {
+  it('marks the root with the mode as shadcn and Tailwind components read it, data-theme and the dark class, and follows a new theme', () => {
+    vi.stubGlobal('ResizeObserver', RecordingObserver);
+    URL.createObjectURL ??= () => 'blob:stub';
+    document.body.innerHTML = '<div id="root"></div>';
+    const frame = boot(vi.fn<FrameBoot['post']>());
+    frame.init.theme = { mode: 'dark', vars: { '--color-text': '#eee' } };
+    startFrame(frame, () => new Promise<Module>(() => {}));
+    const root = document.documentElement;
+    expect([root.getAttribute('data-theme'), root.classList.contains('dark'), root.style.getPropertyValue('--color-text')]).toEqual(['dark', true, '#eee']);
+    frame.onTheme!({ mode: 'light', vars: {} });
+    expect([root.getAttribute('data-theme'), root.classList.contains('dark')]).toEqual(['light', false]);
+  });
+
   it('reports no size until the component has drawn, so the parent keeps the chip and children showing', async () => {
     vi.stubGlobal('ResizeObserver', RecordingObserver);
     URL.createObjectURL ??= () => 'blob:stub';

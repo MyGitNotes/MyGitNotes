@@ -218,13 +218,16 @@ describe('mountComponentFrame', () => {
     const [first, second] = placeholders();
     mount(first);
     const dark = await frameOf(first);
-    expect(dark.srcdoc).toContain('<html lang="en" style="color-scheme:dark">');
+    expect(dark.srcdoc).toContain('<html lang="en" style="color-scheme:dark" data-theme="dark" class="dark">');
+    expect(dark.srcdoc).toContain(':root{--background:var(--color-bg);--foreground:var(--color-text);');
+    expect(dark.srcdoc).toContain('--border:var(--color-border);');
+    expect(dark.srcdoc).toContain('--muted-foreground:var(--color-muted);');
     expect(dark.style.colorScheme).toBe('dark');
     document.documentElement.setAttribute('data-theme-mode', 'light');
     await vi.waitFor(() => expect(dark.style.colorScheme).toBe('light'));
     mount(second);
     const light = await frameOf(second);
-    expect(light.srcdoc).toContain('style="color-scheme:light"');
+    expect(light.srcdoc).toContain('style="color-scheme:light" data-theme="light">');
     expect(light.style.colorScheme).toBe('light');
   });
 

@@ -39,6 +39,9 @@ export function startFrame(boot: FrameBoot, importModule: ImportModule = url => 
     for (const [name, value] of Object.entries(theme.vars)) if (name.startsWith('--')) root.style.setProperty(name, value);
     root.style.colorScheme = theme.mode;
     root.setAttribute('data-theme-mode', theme.mode);
+    // shadcn and Tailwind components switch to their dark colours on these two.
+    root.setAttribute('data-theme', theme.mode);
+    root.classList.toggle('dark', theme.mode === 'dark');
   };
   applyTheme(init.theme);
   boot.onTheme = applyTheme;
