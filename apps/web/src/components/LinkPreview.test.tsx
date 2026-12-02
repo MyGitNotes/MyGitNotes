@@ -123,6 +123,18 @@ it("follows a link inside the card as links follow, from where the card's own li
   expect(card()).toBeNull();
 });
 
+it('follows the link in a new tab from the title on a Cmd or Ctrl click, as the link itself does', async () => {
+  const windowOpen = vi.fn();
+  vi.stubGlobal('open', windowOpen);
+  const handlers = mount(link('/posts/target/#part-two'));
+  await hover(screen.getByTestId('link'));
+  await act(async () => {
+    fireEvent.click(within(card()!).getByRole('button', { name: 'Target' }), { metaKey: true });
+  });
+  expect(windowOpen).toHaveBeenCalledWith('/notebooks/n/notes/posts/target.md#part-two', '_blank', 'noopener,noreferrer');
+  expect(handlers.onOpenNote).not.toHaveBeenCalled();
+});
+
 it('offers Add to Focus only for a link inside a Focus pane, through the Focus flow', async () => {
   const add = vi.fn();
   const handlers = mount(createElement('div', { 'data-focus-pane': '0' }, link('/posts/target/')), { addToFocus: vi.fn(() => add) });

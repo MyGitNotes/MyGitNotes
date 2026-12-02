@@ -5,8 +5,8 @@ import { LinkPreviewCard } from './LinkPreviewCard.js';
 
 export interface LinkPreviewOptions {
   context: LinkTargetContext;
-  /** Follows `link` to `target`, as clicking it does. */
-  follow: (target: LinkTarget, link: HTMLElement) => void;
+  /** Follows `link` to `target`, as clicking it does; `newTab` for a Cmd or Ctrl click. */
+  follow: (target: LinkTarget, link: HTMLElement, newTab: boolean) => void;
   /** Follows `link` (one inside the card) as clicking it does, opening its note where `source` would. */
   open: (link: HTMLElement, newTab: boolean, source: HTMLElement) => void;
   onZoomNote?: (note: NoteListItem, anchor: string) => void;
@@ -25,6 +25,6 @@ export function useLinkPreview({ context, follow, open, onZoomNote, addToFocus }
   // A file is not read until it is opened, so its card says it is a file and the click reports a missing one.
   const resolve = (link: HTMLElement) => resolveLinkTarget(link, context, true);
   const anchor = hover.target?.anchor;
-  const card = hover.target && anchor ? <LinkPreviewCard key={hover.target.id} target={hover.target} cardRef={hover.card} cardProps={hover.cardProps} resolve={resolve} follow={target => follow(target, anchor)} followInCard={(link, newTab) => open(link, newTab, anchor)} onZoom={onZoomNote} addToFocus={addToFocus} onDone={() => hover.close()} /> : null;
+  const card = hover.target && anchor ? <LinkPreviewCard key={hover.target.id} target={hover.target} cardRef={hover.card} cardProps={hover.cardProps} resolve={resolve} follow={(target, newTab) => follow(target, anchor, newTab)} followInCard={(link, newTab) => open(link, newTab, anchor)} onZoom={onZoomNote} addToFocus={addToFocus} onDone={() => hover.close()} /> : null;
   return { surfaceProps: hover.surfaceProps, card };
 }

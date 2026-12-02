@@ -169,7 +169,7 @@ export function WorkspaceLinks({ notebooks, folders, children, onOpenNote, onZoo
         setError(target.message ?? t('links.loadFailed'));
     }
   };
-  const linkPreview = useLinkPreview({ context: { client: queryClient, scope, notebooks, folders, origin: window.location.origin }, follow: (target, link) => void follow(target, link, false, link), open: (link, newTab, source) => void open(link, newTab, source), onZoomNote: onZoomNote && ((note, anchor) => void ready().then(go => go && onZoomNote({ ...note, content: undefined }, anchor))), addToFocus: addToFocus && (note => addToFocus({ ...note, content: note.content ?? '' })) });
+  const linkPreview = useLinkPreview({ context: { client: queryClient, scope, notebooks, folders, origin: window.location.origin }, follow: (target, link, newTab) => void follow(target, link, newTab, link), open: (link, newTab, source) => void open(link, newTab, source), onZoomNote: onZoomNote && ((note, anchor) => void ready().then(go => go && onZoomNote({ ...note, content: undefined }, anchor))), addToFocus: addToFocus && (note => addToFocus({ ...note, content: note.content ?? '' })) });
   const clickedLink = (target: EventTarget) => {
     if (!(target instanceof Element)) return null;
     // A link's preview card follows its own links (portaled out of the surface, its events still reach it through React).

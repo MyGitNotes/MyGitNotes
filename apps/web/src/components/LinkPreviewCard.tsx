@@ -38,8 +38,8 @@ export interface LinkPreviewCardProps {
   cardProps: HoverCardProps;
   /** What the link leads to, read once the card opens. */
   resolve: (link: HTMLElement) => Promise<LinkTarget>;
-  /** Follows the link to what it leads to, as clicking it does. */
-  follow: (target: LinkTarget) => void;
+  /** Follows the link to what it leads to, as clicking it does; `newTab` for a Cmd or Ctrl click. */
+  follow: (target: LinkTarget, newTab: boolean) => void;
   /** Follows a link inside the card, opening its note where the card's own link would. */
   followInCard: (link: HTMLElement, newTab: boolean) => void;
   /** Opens the note in zoom. */
@@ -120,6 +120,11 @@ export function LinkPreviewCard({ target, cardRef, cardProps, resolve, follow, f
     run();
     onDone();
   };
+  /** Follows the link as a click on it would: in a new tab with Cmd or Ctrl. */
+  const followFrom = (target: LinkTarget) => (event: MouseEvent<HTMLElement>) => {
+    follow(target, event.metaKey || event.ctrlKey);
+    onDone();
+  };
   // A link in the card follows as links do, opening its note where the card's own link would; it opens no card of its own.
   const clickInside = (event: MouseEvent<HTMLElement>) => {
     const inner = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-workspace-link]') : null;
@@ -160,7 +165,7 @@ export function LinkPreviewCard({ target, cardRef, cardProps, resolve, follow, f
       {resolved && note && (
         <>
           <h3 className='note-hover-title'>
-            <button type='button' className='link-preview-title' onClick={act(() => follow(resolved))}>{note.title}</button>
+            <button type='button' className='link-preview-title' onClick={followFrom(resolved)}>{note.title}</button>
           </h3>
           {!isCompilationPath(note.path) && <NoteBody note={note} anchor={anchor} />}
           <div className='note-hover-actions'>
@@ -183,14 +188,14 @@ export function LinkPreviewCard({ target, cardRef, cardProps, resolve, follow, f
           </div>
         </>
       )}
-      {resolved && !note && <OtherTarget target={resolved} title={title} onOpen={act(() => follow(resolved))} />}
+      {resolved && !note && <OtherTarget target={resolved} title={title} onOpen={followFrom(resolved)} />}
     </div>,
     document.body,
   );
 }
 
 /** A target that is no note: what it is, and the action clicking the link takes; a missing or unreadable one says so. */
-function OtherTarget({ target, title, onOpen }: { target: LinkTarget; title: string; onOpen: () => void; }) {
+function OtherTarget({ target, title, onOpen }: { target: LinkTarget; title: string; onOpen: (event: MouseEvent<HTMLElement>) => void; }) {
   const { t } = useTranslation();
   const problem = target.kind === 'missing' ? t('links.missing') : target.kind === 'invalid' ? t('links.invalid') : target.kind === 'error' ? target.message ?? t('links.loadFailed') : undefined;
   if (problem) return <p className='link-preview-status' role='alert'>{problem}</p>;
