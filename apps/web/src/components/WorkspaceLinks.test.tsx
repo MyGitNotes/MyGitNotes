@@ -159,7 +159,7 @@ it('opens a preloaded link without another read and leaves draft selection to th
   const scope = { sourceId: 'test:cached', revisions: {}, repositories: {}, drafts: {} };
   setNoteQueryScope(scope);
   client.setDefaultOptions({ queries: { staleTime: Infinity, retry: false } });
-  client.setQueryData(noteLookupOptions(scope, [{ notebookId: 'n', path: 'notes/b.md' }], true).queryKey, { revisions: {}, repositories: {}, notes: [{ path: 'notes/b.md', content: '# Committed' }] });
+  client.setQueryData(noteLookupOptions(scope, [{ notebookId: 'n', path: 'notes/b.md' }], true).queryKey, { revisions: {}, repositories: {}, notes: [{ path: 'notes/b.md', notebookId: 'n', content: '# Committed' }] });
   const fetcher = vi.fn();
   vi.stubGlobal('fetch', fetcher);
   const onOpenNote = vi.fn();

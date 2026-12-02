@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { NoteListItem, NoteRef } from '@mygitnotes/core/note-query';
 import { isNotebookPath } from '@mygitnotes/core/notebook-path';
 import type { AssetItem, FolderItem, NotebookConfig } from './types.js';
+import { overlayDraftLookup } from './draft-overlay.js';
 import { notebookAssetsOptions, noteLookupOptions, notePathsOptions, type NoteQueryScope } from './use-note-queries.js';
 import { filesRoute, notebookRoute, parseWorkspaceRoute } from './routes.js';
 import { notebookOfPath, resolveNoteLinkPath, resolveWorkspaceHref } from './workspace-links.js';
@@ -35,9 +36,15 @@ export interface LinkTargetContext {
   origin: string;
 }
 
+/** Notes as the views read them (`useNoteLookup`): the server's answer with this browser's drafts over it, a deleted one gone. */
+async function readNotes(context: LinkTargetContext, refs: NoteRef[], content: boolean): Promise<NoteListItem[]> {
+  const { notes } = await context.client.fetchQuery(noteLookupOptions(context.scope, refs, content));
+  return overlayDraftLookup(refs, notes, context.scope.drafts);
+}
+
 /** The note a path link names, by `noteLinkCandidates`, read in one lookup that a preload of the same link shares. */
 async function readLinkedNote(context: LinkTargetContext, refs: NoteRef[], path: string, content: boolean): Promise<NoteListItem | undefined> {
-  const { notes } = await context.client.fetchQuery(noteLookupOptions(context.scope, refs, content));
+  const notes = await readNotes(context, refs, content);
   const found = resolveNoteLinkPath(path, candidate => notes.some(note => note.path === candidate));
   return found === undefined ? undefined : notes.find(note => note.path === found);
 }
@@ -110,8 +117,7 @@ async function routeTarget(url: string, href: string, sourcePath: string, reach:
   const refs = linkedNote(href, sourcePath, reach, context.origin);
   if (!refs) return { kind: 'route', url };
   try {
-    const { notes } = await context.client.fetchQuery(noteLookupOptions(context.scope, refs, true));
-    return { kind: 'route', url, note: notes[0] };
+    return { kind: 'route', url, note: (await readNotes(context, refs, true))[0] };
   } catch (error) {
     return { kind: 'error', message: (error as Error).message };
   }

@@ -82,6 +82,16 @@ it('opens a card after the pointer rests on an internal link, with the note titl
   expect(within(shown).queryByRole('button', { name: 'Add to Focus' })).toBeNull();
 });
 
+it('shows the note with this browser\'s draft over it, as the note\'s own views do', async () => {
+  const committed = { id: 'notes/posts/target.md', path: 'notes/posts/target.md', notebookId: 'n', title: 'Target', tags: [], metadata: {}, content: BODY };
+  const note = { ...committed, title: 'Target (draft)', content: '# Target\n\nThe draft says 尚未簽入。' };
+  setNoteQueryScope({ sourceId: 'test:preview', revisions: {}, repositories: {}, drafts: { 'n:notes/posts/target.md': { note, base: committed } } });
+  mount(link('/posts/target/'));
+  await hover(screen.getByTestId('link'));
+  expect(within(card()!).getByRole('button', { name: 'Target (draft)' })).toBeInTheDocument();
+  expect(card()!.querySelector('.link-preview-body')).toHaveTextContent('尚未簽入');
+});
+
 it('gives a web link no card and keeps a touch from opening one', async () => {
   mount([link('https://example.com/a', 'web'), link('/posts/target/', 'internal')]);
   await hover(screen.getByTestId('web'));
