@@ -5,7 +5,7 @@ import type { RepositoryId } from '@mygitnotes/core/repository';
 import type { NotebookConfig } from './types.js';
 import { noteLookupOptions, useNoteQueryScope } from './use-note-queries.js';
 import { keyedAppUrl, parseWorkspaceRoute } from './routes.js';
-import { notebookOfPath, resolveWorkspaceHref, type WorkspaceLink } from './workspace-links.js';
+import { notebookOfPath, noteLinkCandidates, resolveWorkspaceHref, type WorkspaceLink } from './workspace-links.js';
 import type { NotebookKey } from '@mygitnotes/core/notebook-key';
 import { resolveBareId } from './notebook-keys.js';
 
@@ -37,13 +37,25 @@ export function keyedLink(link: WorkspaceLink, scope: LinkScope): WorkspaceLink 
   return link.kind === 'route' ? { kind: 'route', url: keyedAppUrl(link.url, scope.resolve) } : link;
 }
 
-/** Resolve only note candidates; folders, assets, anchors and external URLs need no speculative reads. */
-export function linkedNote(href: string, source: string, scope: LinkScope, origin: string): NoteRef | null {
+/** The notes a path link may name (`noteLinkCandidates`), each in the notebook that holds it; one lookup reads them all. */
+export function noteLinkRefs(path: string, scope: LinkScope): NoteRef[] {
+  return noteLinkCandidates(path).flatMap(candidate => {
+    const notebook = notebookOfPath(candidate, scope.notebooks);
+    return notebook ? [{ notebookId: notebook.id, path: candidate }] : [];
+  });
+}
+
+/**
+ * The notes a link may lead to, as the lookup that follows it reads them: a Markdown path, an extensionless path's candidates, or a
+ * same-origin note route. Assets, other files, anchors and external URLs need no speculative reads, so they give null; an
+ * extensionless path may name a note as a site URL does, so its candidates are read even when it turns out to be a folder.
+ */
+export function linkedNote(href: string, source: string, scope: LinkScope, origin: string): NoteRef[] | null {
   const resolved = resolveWorkspaceHref(href, source, linkAliases(scope), origin);
   const link = resolved && keyedLink(resolved, scope);
-  if (link?.kind === 'path' && /\.md$/i.test(link.path) && link.path !== source) {
-    const notebook = notebookOfPath(link.path, scope.notebooks);
-    return notebook ? { notebookId: notebook.id, path: link.path } : null;
+  if (link?.kind === 'path' && link.path !== source && (/\.md$/i.test(link.path) || noteLinkCandidates(link.path).length > 1)) {
+    const refs = noteLinkRefs(link.path, scope);
+    return refs.length ? refs : null;
   }
   if (link?.kind === 'route') {
     const url = new URL(link.url, origin);
@@ -51,7 +63,7 @@ export function linkedNote(href: string, source: string, scope: LinkScope, origi
     const notebook = scope.notebooks.find(nb => nb.id === route.notebook);
     if (route.valid && route.note && notebook) {
       const path = `${notebook.root}/${route.note}`;
-      return path !== source && /\.md$/i.test(path) ? { notebookId: notebook.id, path } : null;
+      return path !== source && /\.md$/i.test(path) ? [{ notebookId: notebook.id, path }] : null;
     }
   }
   return null;
@@ -96,7 +108,7 @@ export function useLinkedNotePreload(surface: RefObject<HTMLElement>, notebooks:
       const visible = root.querySelector('.note-dialog') || root;
       const elements = visible.querySelectorAll<HTMLElement>('[data-workspace-link][data-source-path]');
       const sources = new Set<string>();
-      const candidates: { source: string; path: string; notebookId: string; }[] = [];
+      const candidates: { source: string; refs: NoteRef[]; }[] = [];
       for (let index = 0; index < Math.min(elements.length, SCAN_LIMIT); index++) {
         const element = elements[index];
         const sourcePath = element.dataset.sourcePath!;
@@ -105,17 +117,17 @@ export function useLinkedNotePreload(surface: RefObject<HTMLElement>, notebooks:
         const source = noteRefKey({ notebookId: reach.source.id, path: sourcePath });
         if (!sources.has(source) && sources.size >= SOURCE_LIMIT) continue;
         sources.add(source);
-        const target = linkedNote(element.dataset.workspaceLink!, sourcePath, reach, window.location.origin);
-        if (target) candidates.push({ source, ...target });
+        const refs = linkedNote(element.dataset.workspaceLink!, sourcePath, reach, window.location.origin);
+        if (refs) candidates.push({ source, refs });
       }
       for (const source of attempted.keys()) if (!sources.has(source)) attempted.delete(source);
-      for (const { source, path, notebookId } of candidates) {
+      for (const { source, refs } of candidates) {
         const paths = attempted.get(source) || new Set<string>();
         attempted.set(source, paths);
-        const key = noteRefKey({ notebookId, path });
+        const key = refs.map(noteRefKey).join('\n');
         if (paths.size >= PRELOAD_LIMIT || paths.has(key)) continue;
         paths.add(key);
-        const options = noteLookupOptions(scope, [{ notebookId, path }], true);
+        const options = noteLookupOptions(scope, refs, true);
         const query = client.getQueryState(options.queryKey);
         if (query?.data && !query.isInvalidated) continue;
         busy = true;

@@ -4,15 +4,15 @@ import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import type { NoteListItem, NoteRef } from '@mygitnotes/core/note-query';
 import type { AssetItem, FolderItem, NotebookConfig } from '../lib/types.js';
-import { ApiError, fetchAssets } from '../lib/api.js';
+import { ApiError } from '../lib/api.js';
 import { rawFileUrl, readFile } from '../lib/files-api.js';
-import { isNotebookPath } from '@mygitnotes/core/notebook-path';
-import { noteLookupOptions, notePathsOptions, useNoteQueryScope } from '../lib/use-note-queries.js';
-import { filesRoute, notebookRoute, noteRoute, parseWorkspaceRoute } from '../lib/routes.js';
-import { headingSlug, notebookOfPath, resolveWorkspaceHref } from '../lib/workspace-links.js';
+import { noteLookupOptions, useNoteQueryScope } from '../lib/use-note-queries.js';
+import { filesRoute, noteRoute } from '../lib/routes.js';
+import { headingSlug } from '../lib/workspace-links.js';
+import { type LinkTarget, readLink, resolveLinkTarget } from '../lib/workspace-link-target.js';
 import { WorkspaceDialog } from './WorkspaceDialog.js';
 import { useTranslation } from '../lib/i18n/index.js';
-import { keyedLink, linkAliases, linkedNote, linkScope, useLinkedNotePreload } from '../lib/use-linked-note-preload.js';
+import { useLinkedNotePreload } from '../lib/use-linked-note-preload.js';
 import { DEMO_BASE, useDemo } from '../lib/demo.js';
 import { newTabRel } from '../lib/same-origin.js';
 import { MentionLinksScope } from '../lib/mention-links.js';
@@ -102,121 +102,66 @@ export function WorkspaceLinks({ notebooks, folders, children, onOpenNote }: {
   }, [queryClient]);
   const openNote = useCallback((ref: NoteRef, source?: HTMLElement) => void openRef(ref, source), [openRef]);
   const value = useMemo(() => ({ registerBeforeNavigate, openComponentFile, notebooks, openNote }), [registerBeforeNavigate, openComponentFile, notebooks, openNote]);
-  const open = async (element: HTMLElement, newTab: boolean) => {
-    const href = element.dataset.workspaceLink || '';
-    const sourcePath = element.dataset.sourcePath || '';
-    // A link reaches only the notebooks in its note's repository; a target elsewhere is missing.
-    const reach = linkScope(element, notebooks, scope.repositories, scope.sourceId);
-    const resolved = resolveWorkspaceHref(href, sourcePath, linkAliases(reach), window.location.origin);
-    // A link written before notebook keys names a bare id; it opens the notebook that id stands for.
-    const link = resolved && keyedLink(resolved, reach);
+  /**
+   * Follows `element`'s link. `source`, when the link sits in a preview card, is the link the card belongs to: the note opens where
+   * that link would open it (its Focus pane, its note panel, or zoom).
+   */
+  const open = async (element: HTMLElement, newTab: boolean, source: HTMLElement = element) => {
     setError('');
-    if (!link) {
-      setError(t('links.invalid'));
-      return;
-    }
-    if (link.kind === 'external') {
-      window.open(link.url, '_blank', 'noopener,noreferrer');
-      return;
-    }
-    if (link.kind === 'anchor') {
-      const container = element.closest('[data-markdown-view], .cm-editor');
-      const target = [...(container?.querySelectorAll<HTMLElement>('[data-heading-slug]') || [])].find(node => node.dataset.headingSlug === headingSlug(link.anchor));
-      target?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-      if (!target) setError(t('links.missing'));
-      return;
-    }
-    if (link.kind === 'route') {
-      const url = new URL(link.url, window.location.origin);
-      const routed = parseWorkspaceRoute(url.pathname, url.search);
-      if (routed.note && notebooks.some(nb => nb.id === routed.notebook) && !reach.notebooks.some(nb => nb.id === routed.notebook)) {
-        setError(t('links.missing'));
+    const context = { client: queryClient, scope, notebooks, folders, origin: window.location.origin };
+    // A web link or a heading of this note opens at once, while the click still counts as the person's gesture.
+    const { link } = readLink(element, context);
+    if (!link || link.kind === 'external' || link.kind === 'anchor') return follow(link ?? { kind: 'invalid' }, element, newTab, source);
+    await follow(await resolveLinkTarget(element, context, !newTab), element, newTab, source);
+  };
+  const follow = async (target: LinkTarget, element: HTMLElement, newTab: boolean, source: HTMLElement) => {
+    switch (target.kind) {
+      case 'invalid':
+        setError(t('links.invalid'));
+        return;
+      case 'external':
+        window.open(target.url, '_blank', 'noopener,noreferrer');
+        return;
+      case 'anchor': {
+        const container = element.closest('[data-markdown-view], .cm-editor');
+        const heading = [...(container?.querySelectorAll<HTMLElement>('[data-heading-slug]') || [])].find(node => node.dataset.headingSlug === headingSlug(target.anchor));
+        heading?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        if (!heading) setError(t('links.missing'));
         return;
       }
-      if (newTab) window.open(inDemo(link.url), '_blank', 'noopener,noreferrer');
-      else {
-        const target = linkedNote(href, sourcePath, reach, window.location.origin);
-        if (target) {
-          try {
-            await queryClient.fetchQuery(noteLookupOptions(scope, [target], true));
-          } catch (error) {
-            setError((error as Error).message);
-            return;
-          }
+      case 'route':
+        if (newTab) window.open(inDemo(target.url), '_blank', 'noopener,noreferrer');
+        else if (await ready()) navigate(target.url);
+        return;
+      case 'note':
+        if (newTab) window.open(inDemo(`${noteRoute(target.notebook.id, target.note.path.slice(target.notebook.root.length + 1))}${target.anchor ? `#${encodeURIComponent(target.anchor)}` : ''}`), '_blank', 'noopener,noreferrer');
+        else if (await ready()) {
+          // The destination reads the body from the shared cache and overlays its latest local draft.
+          // Passing a committed body here would pin it ahead of that draft in the routed editor.
+          onOpenNote({ ...target.note, content: undefined }, target.anchor, source);
         }
-        if (await ready()) navigate(link.url);
-      }
-      return;
-    }
-    // A link target is read by notebook and path instead of being looked up in a client-side note list.
-    const notebook = link.kind === 'path' ? notebookOfPath(link.path, reach.notebooks) : undefined;
-    let note: NoteListItem | undefined;
-    if (link.kind === 'path' && notebook) {
-      try {
-        note = (await queryClient.fetchQuery(noteLookupOptions(scope, [{ notebookId: notebook.id, path: link.path }], !newTab))).notes[0];
-      } catch (error) {
-        setError((error as Error).message);
         return;
-      }
-    }
-    if (note && notebook && link.kind === 'path') {
-      if (newTab) window.open(inDemo(`${noteRoute(notebook.id, note.path.slice(notebook.root.length + 1))}${link.anchor ? `#${encodeURIComponent(link.anchor)}` : ''}`), '_blank', 'noopener,noreferrer');
-      else if (await ready()) {
-        // The destination reads the body from the shared cache and overlays its latest local draft.
-        // Passing a committed body here would pin it ahead of that draft in the routed editor.
-        onOpenNote({ ...note, content: undefined }, link.anchor, element);
-      }
-      return;
-    }
-    if (link.kind === 'path' && notebook) {
-      const root = `${notebook.root}/${notebook.assets || 'assets'}`;
-      if (link.path === root || link.path.startsWith(`${root}/`) && !/\.[^/]+$/.test(link.path)) {
-        const route = filesRoute(notebook.id, { directory: link.path.slice(root.length + 1) });
-        if (newTab) window.open(inDemo(route), '_blank', 'noopener,noreferrer');
-        else if (await ready()) navigate(route);
+      case 'folder':
+        if (newTab) window.open(inDemo(target.route), '_blank', 'noopener,noreferrer');
+        else if (await ready()) navigate(target.route);
         return;
-      }
-    }
-    const folderHasNotes = async () => {
-      if (link.kind !== 'path' || !notebook) return false;
-      try {
-        const result = await queryClient.fetchQuery(notePathsOptions(scope, { notebookId: notebook.id, folders: [link.path], descendants: true, showHidden: true }));
-        return result.notes.length > 0;
-      } catch (error) {
-        setError((error as Error).message);
-        return false;
-      }
-    };
-    if (link.kind === 'path' && notebook && (link.path === notebook.root || folders.some(folder => folder.notebookId === notebook.id && `${notebook.root}/${folder.path}` === link.path) || await folderHasNotes())) {
-      const route = notebookRoute(notebook.id, link.path.slice(notebook.root.length + 1) || null);
-      if (newTab) window.open(inDemo(route), '_blank', 'noopener,noreferrer');
-      else if (await ready()) navigate(route);
-      return;
-    }
-    try {
-      const candidates = notebook ? [notebook] : reach.notebooks;
-      const lists = await Promise.all(candidates.map(async nb => ({ notebookId: nb.id, assets: await fetchAssets(nb.id) })));
-      for (const list of lists) {
-        const asset = list.assets.find(asset => link.kind === 'asset-hash' ? asset.hash === link.hash : asset.path === link.path);
-        if (asset) {
-          setPreview({ asset, notebookId: list.notebookId });
-          return;
-        }
-      }
-      // Any other file inside the notebook opens read-only; the file manager decides what is there to read.
-      if (link.kind === 'path' && notebook && link.path.startsWith(`${notebook.root}/`) && isNotebookPath(link.path.slice(notebook.root.length + 1), notebook)) {
+      case 'asset':
+        setPreview({ asset: target.asset, notebookId: target.notebookId });
+        return;
+      case 'file':
         try {
-          const { content } = await readFile(notebook.id, link.path);
+          const { content } = await readFile(target.notebook.id, target.path);
           const text = typeof content === 'string' ? content : null;
-          setFilePreview({ name: link.path.split('/').pop() || link.path, path: link.path, rawUrl: rawFileUrl(notebook.id, link.path), text: text === null ? null : text.slice(0, FILE_PREVIEW_LIMIT), truncated: text !== null && text.length > FILE_PREVIEW_LIMIT });
+          setFilePreview({ name: target.path.split('/').pop() || target.path, path: target.path, rawUrl: rawFileUrl(target.notebook.id, target.path), text: text === null ? null : text.slice(0, FILE_PREVIEW_LIMIT), truncated: text !== null && text.length > FILE_PREVIEW_LIMIT });
         } catch (error) {
           setError(error instanceof ApiError && (error.status === 404 || error.status === 403) ? t('links.missing') : t('links.loadFailed'));
         }
         return;
-      }
-      setError(t('links.missing'));
-    } catch {
-      setError(t('links.loadFailed'));
+      case 'missing':
+        setError(t('links.missing'));
+        return;
+      case 'error':
+        setError(target.message ?? t('links.loadFailed'));
     }
   };
   const clickedLink = (target: EventTarget) => {

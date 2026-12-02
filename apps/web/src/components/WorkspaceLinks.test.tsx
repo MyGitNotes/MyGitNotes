@@ -171,6 +171,21 @@ it('opens a preloaded link without another read and leaves draft selection to th
   expect(onOpenNote).toHaveBeenCalledWith(expect.objectContaining({ path: 'notes/b.md', content: undefined }), '', getByTestId('link'));
 });
 
+it('opens the note a site URL names through the notebook alias, by its extensionless candidates', async () => {
+  const { setNoteQueryScope } = await import('../lib/use-note-queries.js');
+  setNoteQueryScope({ sourceId: 'test:site-path', revisions: {}, repositories: {}, drafts: {} });
+  // The lookup answers only the files that exist: the `.md` candidate is missing, the `.mdx` one is there.
+  const fetcher = vi.fn(async (_url: string, init: RequestInit) => ({ ok: true, json: async () => ({ revisions: {}, notes: JSON.parse(init.body as string).notes.filter((note: { path: string; }) => note.path === 'notes/posts/b.mdx').map((note: { path: string; }) => ({ ...note, notebookId: 'n', title: 'B', content: '# B' })) }) }));
+  vi.stubGlobal('fetch', fetcher);
+  const onOpenNote = vi.fn();
+  const { getByTestId } = render(createElement(WorkspaceLinks, { notebooks: [{ id: 'n', title: 'Notes', root: 'notes', pathAliases: { '/posts/*': 'notes/posts/*' } }], folders: [], onOpenNote, children: link('/posts/b/#part') }), { wrapper });
+  await act(async () => {
+    fireEvent.click(getByTestId('link'));
+  });
+  expect(JSON.parse(fetcher.mock.calls[0][1].body as string).notes.map((note: { path: string; }) => note.path)).toEqual(['notes/posts/b', 'notes/posts/b.md', 'notes/posts/b.mdx', 'notes/posts/b/index.md', 'notes/posts/b/index.mdx']);
+  expect(onOpenNote).toHaveBeenCalledWith(expect.objectContaining({ path: 'notes/posts/b.mdx', content: undefined }), 'part', getByTestId('link'));
+});
+
 /* eslint-enable react/no-children-prop */
 
 /** Opens the preview of an asset whose original is at `rawUrl`, as a click on a link to it does, and answers the preview's "Open original" link. */

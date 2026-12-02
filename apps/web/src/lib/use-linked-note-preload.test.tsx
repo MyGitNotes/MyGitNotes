@@ -48,14 +48,19 @@ it('resolves note paths, aliases and same-origin note routes while excluding oth
   const source = document.createElement('a');
   source.dataset.sourcePath = 'notes/source.md';
   const reach = linkScope(source, notebooks, { 'kb~n': 'repo' }, 'repo');
-  const target = { notebookId: 'kb~n', path: 'notes/target.md' };
+  const target = [{ notebookId: 'kb~n', path: 'notes/target.md' }];
   expect(linkedNote('target.md#heading', 'notes/source.md', reach, 'https://notes.test')).toEqual(target);
   expect(linkedNote('https://notes.test/notebooks/kb~n/notes/target.md', 'notes/source.md', reach, 'https://notes.test')).toEqual(target);
   // A link written before notebook keys names the bare id and reaches the notebook it stands for.
   expect(linkedNote('https://notes.test/notebooks/n/notes/target.md', 'notes/source.md', reach, 'https://notes.test')).toEqual(target);
   const aliased = [{ ...notebooks[0], pathAliases: { '@/*': 'notes/*' } }];
   expect(linkedNote('@/target.md', 'notes/source.md', linkScope(source, aliased, {}, 'repo'), 'https://notes.test')).toEqual(target);
-  for (const href of ['#heading', 'source.md', 'image.png', 'folder', 'https://other.test/a.md', '../../outside.md', '/graph']) expect(linkedNote(href, 'notes/source.md', reach, 'https://notes.test')).toBeNull();
+  for (const href of ['#heading', 'source.md', 'image.png', 'https://other.test/a.md', '../../outside.md', '/graph']) expect(linkedNote(href, 'notes/source.md', reach, 'https://notes.test')).toBeNull();
+  // An extensionless path may be a note named as a site URL names it: its Markdown, MDX and index files are read in one lookup.
+  const candidates = ['notes/posts/a', 'notes/posts/a.md', 'notes/posts/a.mdx', 'notes/posts/a/index.md', 'notes/posts/a/index.mdx'].map(path => ({ notebookId: 'kb~n', path }));
+  expect(linkedNote('posts/a/', 'notes/source.md', reach, 'https://notes.test')).toEqual(candidates);
+  const site = [{ ...notebooks[0], pathAliases: { '/posts/*': 'notes/posts/*' } }];
+  expect(linkedNote('/posts/a/#part', 'notes/source.md', linkScope(source, site, {}, 'repo'), 'https://notes.test')).toEqual(candidates);
 });
 
 it('keeps equal roots and note paths in the source repository and never preloads a foreign route', () => {
@@ -66,10 +71,10 @@ it('keeps equal roots and note paths in the source repository and never preloads
   element.dataset.sourcePath = 'notes/source.md';
   source.append(element);
   const reach = linkScope(element, shared, { 'home~n': 'repo-home', 'other~n': 'repo-other' }, 'repo-home');
-  expect(linkedNote('target.md', 'notes/source.md', reach, 'https://notes.test')).toEqual({ notebookId: 'home~n', path: 'notes/target.md' });
+  expect(linkedNote('target.md', 'notes/source.md', reach, 'https://notes.test')).toEqual([{ notebookId: 'home~n', path: 'notes/target.md' }]);
   expect(linkedNote('/notebooks/other~n/notes/target.md', 'notes/source.md', reach, 'https://notes.test')).toBeNull();
   // A bare id two repositories share resolves to the default (home) repository's notebook.
-  expect(linkedNote('/notebooks/n/notes/target.md', 'notes/source.md', reach, 'https://notes.test')).toEqual({ notebookId: 'home~n', path: 'notes/target.md' });
+  expect(linkedNote('/notebooks/n/notes/target.md', 'notes/source.md', reach, 'https://notes.test')).toEqual([{ notebookId: 'home~n', path: 'notes/target.md' }]);
 });
 
 it('waits for idle, bounds reads to eight and shares the editor body cache', async () => {

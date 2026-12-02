@@ -1,0 +1,119 @@
+import type { QueryClient } from '@tanstack/react-query';
+import type { NoteListItem, NoteRef } from '@mygitnotes/core/note-query';
+import { isNotebookPath } from '@mygitnotes/core/notebook-path';
+import type { AssetItem, FolderItem, NotebookConfig } from './types.js';
+import { fetchAssets } from './api.js';
+import { noteLookupOptions, notePathsOptions, type NoteQueryScope } from './use-note-queries.js';
+import { filesRoute, notebookRoute, parseWorkspaceRoute } from './routes.js';
+import { notebookOfPath, resolveNoteLinkPath, resolveWorkspaceHref } from './workspace-links.js';
+import { keyedLink, linkAliases, linkedNote, type LinkScope, linkScope, noteLinkRefs } from './use-linked-note-preload.js';
+
+/**
+ * What a workspace link leads to, as following it would find it. Clicking a link and its preview card both read it here, so the
+ * card shows exactly what the click opens.
+ */
+export type LinkTarget =
+  | { kind: 'invalid'; }
+  | { kind: 'external'; url: string; }
+  | { kind: 'anchor'; anchor: string; }
+  /** An app page; `note` is the note it opens, read when the link is followed in place. */
+  | { kind: 'route'; url: string; note?: NoteListItem; }
+  | { kind: 'note'; note: NoteListItem; notebook: NotebookConfig; anchor: string; }
+  /** A folder of notes, or of the notebook's assets; `route` is the page that lists it. */
+  | { kind: 'folder'; notebook: NotebookConfig; path: string; route: string; }
+  | { kind: 'asset'; asset: AssetItem; notebookId: string; }
+  /** Any other file inside the notebook, read only when it is opened. */
+  | { kind: 'file'; notebook: NotebookConfig; path: string; }
+  | { kind: 'missing'; }
+  /** A read failed: its message, or none when the notebook's files could not be listed. */
+  | { kind: 'error'; message?: string; };
+
+export interface LinkTargetContext {
+  client: QueryClient;
+  scope: NoteQueryScope;
+  notebooks: NotebookConfig[];
+  folders: FolderItem[];
+  origin: string;
+}
+
+/** The note a path link names, by `noteLinkCandidates`, read in one lookup that a preload of the same link shares. */
+async function readLinkedNote(context: LinkTargetContext, refs: NoteRef[], path: string, content: boolean): Promise<NoteListItem | undefined> {
+  const { notes } = await context.client.fetchQuery(noteLookupOptions(context.scope, refs, content));
+  const found = resolveNoteLinkPath(path, candidate => notes.some(note => note.path === candidate));
+  return found === undefined ? undefined : notes.find(note => note.path === found);
+}
+
+/** The link's scope and its resolved form, as `element` (a `[data-workspace-link]`) names it. */
+export function readLink(element: HTMLElement, context: Pick<LinkTargetContext, 'scope' | 'notebooks' | 'origin'>) {
+  const href = element.dataset.workspaceLink || '';
+  const sourcePath = element.dataset.sourcePath || '';
+  // A link reaches only the notebooks in its note's repository; a target elsewhere is missing.
+  const reach = linkScope(element, context.notebooks, context.scope.repositories, context.scope.sourceId);
+  const resolved = resolveWorkspaceHref(href, sourcePath, linkAliases(reach), context.origin);
+  // A link written before notebook keys names a bare id; it opens the notebook that id stands for.
+  return { href, sourcePath, reach, link: resolved && keyedLink(resolved, reach) };
+}
+
+/**
+ * Finds what `element` links to. `content` reads a linked note's body (a link followed in place, or its card); a link opened in a
+ * new tab needs none.
+ */
+export async function resolveLinkTarget(element: HTMLElement, context: LinkTargetContext, content: boolean): Promise<LinkTarget> {
+  const { href, sourcePath, reach, link } = readLink(element, context);
+  if (!link) return { kind: 'invalid' };
+  if (link.kind === 'external' || link.kind === 'anchor') return link;
+  if (link.kind === 'route') return routeTarget(link.url, href, sourcePath, reach, context, content);
+  const notebook = link.kind === 'path' ? notebookOfPath(link.path, reach.notebooks) : undefined;
+  if (link.kind === 'path' && notebook) {
+    const refs = noteLinkRefs(link.path, reach);
+    try {
+      const note = await readLinkedNote(context, refs, link.path, content);
+      const home = note && notebookOfPath(note.path, reach.notebooks);
+      if (note && home) return { kind: 'note', note, notebook: home, anchor: link.anchor };
+    } catch (error) {
+      return { kind: 'error', message: (error as Error).message };
+    }
+    const assets = `${notebook.root}/${notebook.assets || 'assets'}`;
+    if (link.path === assets || link.path.startsWith(`${assets}/`) && !/\.[^/]+$/.test(link.path)) {
+      return { kind: 'folder', notebook, path: link.path, route: filesRoute(notebook.id, { directory: link.path.slice(assets.length + 1) }) };
+    }
+    const folder = link.path === notebook.root || context.folders.some(item => item.notebookId === notebook.id && `${notebook.root}/${item.path}` === link.path);
+    try {
+      if (folder || (await context.client.fetchQuery(notePathsOptions(context.scope, { notebookId: notebook.id, folders: [link.path], descendants: true, showHidden: true }))).notes.length > 0) {
+        return { kind: 'folder', notebook, path: link.path, route: notebookRoute(notebook.id, link.path.slice(notebook.root.length + 1) || null) };
+      }
+    } catch (error) {
+      return { kind: 'error', message: (error as Error).message };
+    }
+  }
+  try {
+    const candidates = notebook ? [notebook] : reach.notebooks;
+    const lists = await Promise.all(candidates.map(async nb => ({ notebookId: nb.id, assets: await fetchAssets(nb.id) })));
+    for (const list of lists) {
+      const asset = list.assets.find(asset => link.kind === 'asset-hash' ? asset.hash === link.hash : asset.path === link.path);
+      if (asset) return { kind: 'asset', asset, notebookId: list.notebookId };
+    }
+  } catch {
+    return { kind: 'error' };
+  }
+  // Any other file inside the notebook opens read-only; the file manager decides what is there to read.
+  if (link.kind === 'path' && notebook && link.path.startsWith(`${notebook.root}/`) && isNotebookPath(link.path.slice(notebook.root.length + 1), notebook)) {
+    return { kind: 'file', notebook, path: link.path };
+  }
+  return { kind: 'missing' };
+}
+
+async function routeTarget(url: string, href: string, sourcePath: string, reach: LinkScope, context: LinkTargetContext, content: boolean): Promise<LinkTarget> {
+  const parsed = new URL(url, context.origin);
+  const routed = parseWorkspaceRoute(parsed.pathname, parsed.search);
+  if (routed.note && context.notebooks.some(nb => nb.id === routed.notebook) && !reach.notebooks.some(nb => nb.id === routed.notebook)) return { kind: 'missing' };
+  if (!content) return { kind: 'route', url };
+  const refs = linkedNote(href, sourcePath, reach, context.origin);
+  if (!refs) return { kind: 'route', url };
+  try {
+    const { notes } = await context.client.fetchQuery(noteLookupOptions(context.scope, refs, true));
+    return { kind: 'route', url, note: notes[0] };
+  } catch (error) {
+    return { kind: 'error', message: (error as Error).message };
+  }
+}
