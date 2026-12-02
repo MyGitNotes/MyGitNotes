@@ -50,6 +50,15 @@ describe('outlineBook', () => {
     expect(shape(outlineBook('- [讀書會](reading.compilation.yml)\n', OUTLINE))).toEqual([{ note: { path: 'notes/thesis/reading.compilation.yml' }, links: [] }]);
   });
 
+  it('makes a site URL or dotted name the note it names, where that note is known, and a link row where it is not', () => {
+    const notebooks = [{ id: 'thesis', title: 'Thesis', root: 'notes/thesis', pathAliases: { '/posts/*': 'notes/thesis/*' } }];
+    const known = new Set(['notes/thesis/zero.md', 'notes/thesis/guide/index.mdx', 'notes/thesis/2024.01.15.md']);
+    const markdown = '- [Zero](/posts/zero/#part)\n- [Guide](/posts/guide/)\n- [Day](2024.01.15)\n- [Missing](/posts/missing/)\n';
+    expect(shape(outlineBook(markdown, OUTLINE, notebooks, path => known.has(path)))).toEqual([{ note: { path: 'notes/thesis/zero.md', anchor: 'part' }, links: [] }, { note: { path: 'notes/thesis/guide/index.mdx' }, links: [] }, { note: { path: 'notes/thesis/2024.01.15.md' }, links: [] }, { title: 'Missing', links: [{ kind: 'asset', label: 'Missing', target: 'notes/thesis/missing' }] }]);
+    // Without knowing the notes, such a link stays a link row.
+    expect(shape(outlineBook('- [Zero](/posts/zero/)\n', OUTLINE, notebooks))).toEqual([{ title: 'Zero', links: [{ kind: 'asset', label: 'Zero', target: 'notes/thesis/zero' }] }]);
+  });
+
   it('shows asset and HTTP(S) links as link rows, never as sections, and leaves them out of the title unless nothing else is there', () => {
     const book = outlineBook('- 參考 [圖](assets/figure.png) [網站](https://example.com/page)\n- [只有網站](http://example.org)\n', OUTLINE);
     expect(shape(book)).toEqual([{ title: '參考', links: [{ kind: 'asset', label: '圖', target: 'notes/thesis/assets/figure.png' }, { kind: 'external', label: '網站', target: 'https://example.com/page' }] }, { title: '只有網站', links: [{ kind: 'external', label: '只有網站', target: 'http://example.org/' }] }]);

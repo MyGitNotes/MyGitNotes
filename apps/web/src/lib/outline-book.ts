@@ -1,6 +1,8 @@
 import type { CompilationItem, CompilationRow } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
-import { outlineBook, type OutlineBookEntry } from '@mygitnotes/core/outline-book';
+import { type IsNote, outlineBook, type OutlineBookEntry } from '@mygitnotes/core/outline-book';
+import type { NoteRef } from '@mygitnotes/core/note-query';
+import { noteLinkCandidates } from '@mygitnotes/core/workspace-links';
 import type { CompilationAsset } from '../components/CompilationCard.js';
 import { type BookChapter, bookChapters, type BookLinkRow, chapterAnchor } from './book-chapters.js';
 import { repositoryNotebooks } from './compilation-rows.js';
@@ -38,8 +40,9 @@ const UNTITLED = '—';
 /**
  * The book of an outline note: its entries as nodes, each linked path in the notebook of the outline's repository that holds it (a path
  * in none falls back to the outline's notebook, where it is not found), and a row whose items are the linked notes in book order.
+ * `isNote` makes a link that names a note without its file name (`/posts/a/`) that note (`outlineLinkCandidates` are what it asks about).
  */
-export function outlineBookModel(outline: Pick<NoteListItem, 'notebookId' | 'path' | 'title' | 'content'>, notebooks: readonly NotebookConfig[]): OutlineBookModel {
+export function outlineBookModel(outline: Pick<NoteListItem, 'notebookId' | 'path' | 'title' | 'content'>, notebooks: readonly NotebookConfig[], isNote?: IsNote): OutlineBookModel {
   const scope = repositoryNotebooks(notebooks, outline.notebookId);
   const notebookOf = (path: string) => [...scope].sort((a, b) => b.root.length - a.root.length).find(notebook => path === notebook.root || path.startsWith(`${notebook.root}/`))?.id ?? outline.notebookId;
   const items: NoteItem[] = [];
@@ -57,8 +60,19 @@ export function outlineBookModel(outline: Pick<NoteListItem, 'notebookId' | 'pat
     }
     return { item, ...(entry.title ? { title: entry.title } : {}), ...(entry.annotation ? { annotation: entry.annotation } : {}), links, children: entry.children.map(node) };
   };
-  const nodes = outlineBook(outline.content ?? '', outline.path, scope).map(node);
+  const nodes = outlineBook(outline.content ?? '', outline.path, scope, isNote).map(node);
   return { row: { id: `outline:${outline.path}`, kind: 'custom', name: outline.title, notebookId: outline.notebookId, path: outline.path, view: 'book', items }, nodes, notebookIds: [...ids] };
+}
+
+/** The notes a model's link rows may name without their file names (each row's other `noteLinkCandidates`), to read in one lookup. */
+export function outlineLinkCandidates(model: OutlineBookModel): NoteRef[] {
+  const refs: NoteRef[] = [];
+  const visit = (node: OutlineNode) => {
+    for (const link of node.links) if ('item' in link) for (const path of noteLinkCandidates(link.item.path).slice(1)) refs.push({ notebookId: link.item.notebookId, path });
+    node.children.forEach(visit);
+  };
+  model.nodes.forEach(visit);
+  return refs;
 }
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { outlineBookModel } from './outline-book.js';
+import { outlineBookModel, outlineLinkCandidates } from './outline-book.js';
 import type { NotebookConfig } from './types.js';
 
 const notebooks = [{ id: 'thesis', root: 'notes/thesis' }, { id: 'life', root: 'notes/life' }] as unknown as NotebookConfig[];
@@ -8,5 +8,15 @@ describe('outlineBookModel', () => {
   it('names every notebook the book reads from, including those of its asset link rows', () => {
     const model = outlineBookModel({ notebookId: 'thesis', path: 'notes/thesis/plan.outline.md', title: 'Plan', content: '- 參考 [圖](../life/figure.png)\n- [A](a.md)\n' }, notebooks);
     expect([...model.notebookIds].sort()).toEqual(['life', 'thesis']);
+  });
+
+  it('asks about the notes a site URL may name, and makes the link that note once one is known', () => {
+    const aliased = [{ id: 'thesis', root: 'notes/thesis', pathAliases: { '/posts/*': 'notes/thesis/*' } }] as unknown as NotebookConfig[];
+    const outline = { notebookId: 'thesis', path: 'notes/thesis/plan.outline.md', title: 'Plan', content: '- [Zero](/posts/zero/)\n' };
+    const first = outlineBookModel(outline, aliased);
+    expect(first.row.items).toEqual([]);
+    expect(outlineLinkCandidates(first).map(ref => ref.path)).toEqual(['notes/thesis/zero.md', 'notes/thesis/zero.mdx', 'notes/thesis/zero/index.md', 'notes/thesis/zero/index.mdx']);
+    const named = outlineBookModel(outline, aliased, path => path === 'notes/thesis/zero.mdx');
+    expect(named.row.items).toEqual([expect.objectContaining({ kind: 'note', notebookId: 'thesis', path: 'notes/thesis/zero.mdx' })]);
   });
 });

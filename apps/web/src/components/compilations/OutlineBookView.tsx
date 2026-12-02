@@ -7,7 +7,7 @@ import { useTranslation } from '../../lib/i18n/index.js';
 import { useCompilationPaneActions } from '../../lib/inline-toolbar.js';
 import { registerNotePanelLinks } from '../../lib/note-panel-links.js';
 import { useNoteEditing } from '../../lib/note-editing.js';
-import { outlineBookModel } from '../../lib/outline-book.js';
+import { outlineBookModel, outlineLinkCandidates } from '../../lib/outline-book.js';
 import type { FolderItem, NotebookConfig } from '../../lib/types.js';
 import { useNoteLookup } from '../../lib/use-note-queries.js';
 import type { StudyController } from '../../lib/use-study-workspace.js';
@@ -48,7 +48,14 @@ export function OutlineBookView({ notebookId, path, notebooks, folders, onOpenNo
   const slots = useCompilationEditing();
   const lookup = useNoteLookup([{ notebookId, path }], true);
   const outline = lookup.notes[0];
-  const model = useMemo(() => outline && typeof outline.content === 'string' ? outlineBookModel(outline, notebooks) : undefined, [outline, notebooks]);
+  const linked = useMemo(() => outline && typeof outline.content === 'string' ? outlineBookModel(outline, notebooks) : undefined, [outline, notebooks]);
+  // A link naming a note without its file name (a site URL such as `/posts/a/`) becomes that note once a lookup finds one of its candidates.
+  const named = useNoteLookup(useMemo(() => linked ? outlineLinkCandidates(linked) : [], [linked]), false);
+  const model = useMemo(() => {
+    if (!outline || !linked || !named.notes.length) return linked;
+    const found = new Set(named.notes.map(note => note.path));
+    return outlineBookModel(outline, notebooks, path => found.has(path));
+  }, [outline, notebooks, linked, named.notes]);
   const row = model?.row;
   const { assets, error: assetError } = useCompilationAssets(notebooks, model?.notebookIds ?? [notebookId]);
   const [missing, setMissing] = useState(false);
