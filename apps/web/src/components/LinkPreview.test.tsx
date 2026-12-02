@@ -188,6 +188,13 @@ it('says what a file is without reading it', async () => {
   expect(fetcher.mock.calls.some(([url]) => String(url).includes('/api/files/read'))).toBe(false);
 });
 
+it('says a broken extensionless link inside a notebook is missing, not a file', async () => {
+  mount(link('/posts/old-short-slug'));
+  await hover(screen.getByTestId('link'));
+  expect(within(card()!).getByRole('alert')).toHaveTextContent('The linked item or heading was not found.');
+  expect(card()).not.toHaveTextContent('File');
+});
+
 it("lists a notebook's assets once for a link's card and its click", async () => {
   // Kept as the app keeps it; a collected query would only stand for the fake clock's jump to its collection.
   client.setDefaultOptions({ queries: { retry: false, gcTime: Infinity } });

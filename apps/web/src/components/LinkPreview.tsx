@@ -1,6 +1,8 @@
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { useLinkHoverCard } from '../lib/use-link-hover-card.js';
 import { type LinkTarget, type LinkTargetContext, readLink, resolveLinkTarget } from '../lib/workspace-link-target.js';
+import { ApiError } from '../lib/api.js';
+import { readFile } from '../lib/files-api.js';
 import { LinkPreviewCard } from './LinkPreviewCard.js';
 
 export interface LinkPreviewOptions {
@@ -22,8 +24,21 @@ export function useLinkPreview({ context, follow, open, onZoomNote, addToFocus }
     const resolved = readLink(link, context).link;
     return Boolean(resolved && resolved.kind !== 'external');
   });
-  // A file is not read until it is opened, so its card says it is a file and the click reports a missing one.
-  const resolve = (link: HTMLElement) => resolveLinkTarget(link, context, true);
+  /**
+   * A file with an extension is not read until it is opened: its card says it is a file and the click reports a missing one. An
+   * extensionless path that is no note, folder or asset is almost always a broken page link (an old site URL), so it is read once to
+   * say so; such a file, when it exists, is rare and small.
+   */
+  const resolve = async (link: HTMLElement): Promise<LinkTarget> => {
+    const target = await resolveLinkTarget(link, context, true);
+    if (target.kind !== 'file' || /\.[^/]+$/.test(target.path)) return target;
+    try {
+      await readFile(target.notebook.id, target.path);
+      return target;
+    } catch (error) {
+      return error instanceof ApiError && (error.status === 404 || error.status === 403) ? { kind: 'missing' } : { kind: 'error' };
+    }
+  };
   const anchor = hover.target?.anchor;
   const card = hover.target && anchor ? <LinkPreviewCard key={hover.target.id} target={hover.target} cardRef={hover.card} cardProps={hover.cardProps} resolve={resolve} follow={(target, newTab) => follow(target, anchor, newTab)} followInCard={(link, newTab) => open(link, newTab, anchor)} onZoom={onZoomNote} addToFocus={addToFocus} onDone={() => hover.close()} /> : null;
   return { surfaceProps: hover.surfaceProps, card };
