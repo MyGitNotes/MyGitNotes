@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { folderTree, notebookSitePrefix, noteLinkListedFolders, slugFolderPath, noteLinkCandidates, noteLinkHref, noteLinkSlugFolder, noteMarkdownLink, publishedLinkProblem, resolveNoteLinkPath, resolveWorkspaceHref, siteSlug } from '../src/workspace-links.js';
+import { folderTree, notebookSitePrefix, noteLinkCandidates, noteLinkHref, noteLinkListedFolders, noteLinkSlugFolder, noteMarkdownLink, publishedHrefProblem, publishedLinkProblem, resolveNoteLinkPath, resolveWorkspaceHref, siteSlug, slugFolderPath } from '../src/workspace-links.js';
 import type { NotebookConfig } from '../src/types.js';
 
 describe('site-path links', () => {
@@ -190,6 +190,15 @@ describe('links that will not work once published', () => {
     expect(publishedLinkProblem(blog, blog, undefined)).toEqual({ kind: 'status', status: '' });
     expect(publishedLinkProblem(blog, blog, 'published')).toBeUndefined();
     expect(publishedLinkProblem(blog, blog, 'private')).toBeUndefined();
+  });
+
+  it('warns of a link written as an app address in a notebook published as a site', () => {
+    for (const href of ['/notebooks/blog/notes/a.md', '/notes?q=x', '/assets', '/screen', '/graph', '/boards']) {
+      expect(publishedHrefProblem(blog, resolveWorkspaceHref(href, 'blog/posts/a.md', [blog])!)).toEqual({ kind: 'app-route' });
+    }
+    expect(publishedHrefProblem(blog, resolveWorkspaceHref('/posts/a/', 'blog/posts/a.md', [blog])!)).toBeUndefined();
+    expect(publishedHrefProblem({ ...blog, pathAliases: undefined }, { kind: 'route', url: '/notebooks/blog' })).toBeUndefined();
+    expect(publishedHrefProblem(undefined, { kind: 'route', url: '/notebooks/blog' })).toBeUndefined();
   });
 
   it('warns of a target in another notebook when the source notebook is a site', () => {

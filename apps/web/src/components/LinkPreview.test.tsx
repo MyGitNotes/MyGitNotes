@@ -261,6 +261,22 @@ describe('a link in a notebook published as a site', () => {
     expect(warning(card()!)).toHaveTextContent('Not reachable once published: the target is not in a notebook of this site');
   });
 
+  it('warns that a link written as an app address is not reachable once published', async () => {
+    // A notebook is published as a site when a site path alias maps onto its root.
+    const root: NotebookConfig = { ...site, pathAliases: { '/posts/*': 'notes/*' } };
+    mount(link('/notebooks/n/notes/posts/target.md'), { notebooks: [root] });
+    await hover(screen.getByTestId('link'));
+    expect(warning(card()!)).toHaveTextContent('Not reachable once published: this is a MyGitNotes app address');
+    cleanup();
+    mount(link('/assets'), { notebooks: [root] });
+    await hover(screen.getByTestId('link'));
+    expect(warning(card()!)).toHaveTextContent('Not reachable once published: this is a MyGitNotes app address');
+    cleanup();
+    mount(link('/notebooks/n/notes/posts/target.md'), { notebooks: [{ id: 'n', title: 'Notes', root: 'notes' }] });
+    await hover(screen.getByTestId('link'));
+    expect(warning(card()!)).toBeNull();
+  });
+
   it('warns of nothing in a notebook without published statuses', async () => {
     targetStatus = 'draft';
     mount(link('/posts/target/'));

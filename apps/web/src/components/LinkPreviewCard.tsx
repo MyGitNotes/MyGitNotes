@@ -145,6 +145,7 @@ export function LinkPreviewCard({ target, cardRef, cardProps, resolve, follow, f
 
   const note = resolved?.kind === 'note' ? resolved.note : resolved?.kind === 'route' ? resolved.note : undefined;
   const anchor = resolved?.kind === 'note' ? resolved.anchor : '';
+  const published = resolved?.kind === 'note' || resolved?.kind === 'route' ? resolved.published : undefined;
   const focusAction = note && link.closest('[data-focus-pane]') ? addToFocus?.(note) : undefined;
   const title = note?.title ?? link.textContent?.trim() ?? '';
 
@@ -170,7 +171,7 @@ export function LinkPreviewCard({ target, cardRef, cardProps, resolve, follow, f
             <button type='button' className='link-preview-title' onClick={followFrom(resolved)}>{note.title}</button>
           </h3>
           {!isCompilationPath(note.path) && <NoteBody note={note} anchor={anchor} />}
-          {resolved.kind === 'note' && resolved.published && <PublishedWarning problem={resolved.published} statuses={resolved.notebook.statuses} />}
+          {published && <PublishedWarning problem={published} statuses={resolved.kind === 'note' ? resolved.notebook.statuses : undefined} />}
           <div className='note-hover-actions'>
             {onZoom && (
               <button
@@ -192,17 +193,21 @@ export function LinkPreviewCard({ target, cardRef, cardProps, resolve, follow, f
         </>
       )}
       {resolved && !note && <OtherTarget target={resolved} heading={title} onOpen={followFrom(resolved)} />}
+      {resolved && !note && published && <PublishedWarning problem={published} statuses={undefined} />}
     </div>,
     // A link in a modal dialog (a deck played with showModal) sits in the top layer, over anything portaled to the body.
     link.closest<HTMLElement>('dialog[open]') ?? document.body,
   );
 }
 
-/** Why the link will not work once its notebook is published: its target's status is not published, or the target is not on the site. */
+/**
+ * Why the link will not work once its notebook is published: its target's status is not published, the target is not on the site,
+ * or it is written as an app address.
+ */
 function PublishedWarning({ problem, statuses }: { problem: PublishedLinkProblem; statuses: NotebookConfig['statuses']; }) {
   const { t } = useTranslation();
   const labelOf = useStatusLabel(statuses ?? []);
-  const text = problem.kind === 'notebook' ? t('links.unpublishedNotebook') : t('links.unpublishedStatus', { status: problem.status ? labelOf(problem.status) : t('notes.noStatus') });
+  const text = problem.kind === 'notebook' ? t('links.unpublishedNotebook') : problem.kind === 'app-route' ? t('links.unpublishedAppRoute') : t('links.unpublishedStatus', { status: problem.status ? labelOf(problem.status) : t('notes.noStatus') });
   return <p className='link-preview-warning'>{text}</p>;
 }
 

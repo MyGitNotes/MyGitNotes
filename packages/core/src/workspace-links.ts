@@ -64,8 +64,20 @@ export function noteWebPath(notebookId: string, relativePath: string): string {
   return `/notebooks/${encodeURIComponent(notebookId)}/notes/${relativePath.split('/').map(encodeURIComponent).join('/')}`;
 }
 
-/** Why a link will not work once its notebook is published as a site: its target's status is not published, or the target is not on the site. */
-export type PublishedLinkProblem = { kind: 'status'; status: string; } | { kind: 'notebook'; };
+/**
+ * Why a link will not work once its notebook is published as a site: its target's status is not published, the target is not on
+ * the site, or the link is written as a MyGitNotes app address (`/notebooks/…`), which the site does not serve.
+ */
+export type PublishedLinkProblem = { kind: 'status'; status: string; } | { kind: 'notebook'; } | { kind: 'app-route'; };
+
+/**
+ * Whether the way a link of a note of `source` is written breaks it once `source` is published as a site (it has site path
+ * aliases), whatever it names: a link resolved (`resolveWorkspaceHref`) to an app route is an address only the app serves.
+ */
+export function publishedHrefProblem(source: Pick<NotebookConfig, 'root' | 'pathAliases'> | undefined, link: WorkspaceLink): PublishedLinkProblem | undefined {
+  if (!source || !siteAliasPrefixes(source).length) return undefined;
+  return link.kind === 'route' ? { kind: 'app-route' } : undefined;
+}
 
 /**
  * Whether a link from a note of `source` to a note of `target` with `status` breaks once `source` is published: only a notebook with

@@ -1499,6 +1499,7 @@ export const en = {
   'links.missing': 'The linked item or heading was not found.',
   'links.unpublishedStatus': 'Not reachable once published: the target is {status}',
   'links.unpublishedNotebook': 'Not reachable once published: the target is not in a notebook of this site',
+  'links.unpublishedAppRoute': 'Not reachable once published: this is a MyGitNotes app address',
   'links.loadFailed': 'Could not load the linked resource.',
   'links.locateAsset': 'Show in library',
   'links.fileTruncated': 'Showing the first {count} characters. Open the original file for the rest.',

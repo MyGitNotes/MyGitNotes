@@ -5,7 +5,7 @@ import type { AssetItem, FolderItem, NotebookConfig } from './types.js';
 import { overlayDraftLookup } from './draft-overlay.js';
 import { notebookAssetsOptions, noteLookupOptions, notePathsOptions, type NoteQueryScope } from './use-note-queries.js';
 import { filesRoute, notebookRoute, parseWorkspaceRoute } from './routes.js';
-import { notebookOfPath, type PublishedLinkProblem, publishedLinkProblem, resolveNoteLinkPath, resolveWorkspaceHref } from './workspace-links.js';
+import { notebookOfPath, publishedHrefProblem, type PublishedLinkProblem, publishedLinkProblem, resolveNoteLinkPath, resolveWorkspaceHref } from './workspace-links.js';
 import { keyedLink, linkAliases, linkedNote, linkFolderTree, type LinkScope, linkScope, noteLinkRefs, slugNoteRef } from './use-linked-note-preload.js';
 
 /**
@@ -16,8 +16,8 @@ export type LinkTarget =
   | { kind: 'invalid'; }
   | { kind: 'external'; url: string; }
   | { kind: 'anchor'; anchor: string; }
-  /** An app page; `note` is the note it opens, read when the link is followed in place. */
-  | { kind: 'route'; url: string; note?: NoteListItem; }
+  /** An app page; `note` is the note it opens, read when the link is followed in place; `published` as a note link's. */
+  | { kind: 'route'; url: string; note?: NoteListItem; published?: PublishedLinkProblem; }
   /** `published` says why the link will not work once its source notebook is published (`publishedLinkProblem`). */
   | { kind: 'note'; note: NoteListItem; notebook: NotebookConfig; anchor: string; published?: PublishedLinkProblem; }
   /** A folder of notes, or of the notebook's assets; `route` is the page that lists it. */
@@ -122,11 +122,14 @@ async function routeTarget(url: string, href: string, sourcePath: string, reach:
   const parsed = new URL(url, context.origin);
   const routed = parseWorkspaceRoute(parsed.pathname, parsed.search);
   if (routed.note && context.notebooks.some(nb => nb.id === routed.notebook) && !reach.notebooks.some(nb => nb.id === routed.notebook)) return { kind: 'missing' };
-  if (!content) return { kind: 'route', url };
+  // An app address is no page of the site its source notebook is published as.
+  const problem = publishedHrefProblem(reach.source, { kind: 'route', url });
+  const published = problem ? { published: problem } : {};
+  if (!content) return { kind: 'route', url, ...published };
   const refs = linkedNote(href, sourcePath, reach, context.origin);
-  if (!refs) return { kind: 'route', url };
+  if (!refs) return { kind: 'route', url, ...published };
   try {
-    return { kind: 'route', url, note: (await readNotes(context, refs, true))[0] };
+    return { kind: 'route', url, note: (await readNotes(context, refs, true))[0], ...published };
   } catch (error) {
     return { kind: 'error', message: (error as Error).message };
   }
