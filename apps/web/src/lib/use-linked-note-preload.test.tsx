@@ -170,3 +170,11 @@ it('reads slugged folder names as the real folders, listing the real folder', as
   expect(String(fetcher.mock.calls[0][0])).toContain('folder=notes%2Ftrpg%2FGM');
   expect(await slugNoteRef(client, scope, 'notes/trpg/gm/tips', notebooks)).toBeUndefined();
 });
+
+it('lists a slug link folder with the drafts over it: a staged note is found, a deleted one is not', async () => {
+  fetcher.mockImplementation(async (url: string) => ({ ok: true, json: async () => ({ revisions: {}, total: 1, notes: [{ notebookId: 'kb~n', path: 'notes/g/9.gone.md' }] }), url }));
+  const note = (path: string) => ({ id: path, path, notebookId: 'kb~n', title: path, tags: [], metadata: {}, content: '' });
+  const staged = { ...scope, drafts: { 'kb~n:notes/g/9.new.md': { note: note('notes/g/9.new.md'), base: null }, 'kb~n:notes/g/9.gone.md': { note: note('notes/g/9.gone.md'), base: note('notes/g/9.gone.md'), deleted: true as const } } };
+  expect(await slugNoteRef(client, staged, 'notes/g/9new', notebooks)).toEqual({ notebookId: 'kb~n', path: 'notes/g/9.new.md' });
+  expect(await slugNoteRef(client, staged, 'notes/g/9gone', notebooks)).toBeUndefined();
+});

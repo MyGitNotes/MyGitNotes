@@ -10,8 +10,10 @@ import { registerNotePanelLinks } from '../../lib/note-panel-links.js';
 import { useNoteEditing } from '../../lib/note-editing.js';
 import { outlineBookModel, outlineLinkCandidates, outlineSlugFolders } from '../../lib/outline-book.js';
 import type { FolderItem, NotebookConfig } from '../../lib/types.js';
-import { linkFolderTree } from '../../lib/use-linked-note-preload.js';
-import { notePathsOptions, useNoteLookup, useNoteQueryScope } from '../../lib/use-note-queries.js';
+import { overlayDraftPaths } from '../../lib/draft-overlay.js';
+import { noteDrafts } from '../../lib/note-templates.js';
+import { linkFolderTree, slugListingQuery } from '../../lib/use-linked-note-preload.js';
+import { notePathsOptions, noteQueryInput, useNoteLookup, useNoteQueryScope } from '../../lib/use-note-queries.js';
 import type { StudyController } from '../../lib/use-study-workspace.js';
 import type { BoardPanelActions } from '../board/useBoardPanel.js';
 import { useBoardHost } from '../board/useBoardHost.js';
@@ -59,15 +61,16 @@ export function OutlineBookView({ notebookId, path, notebooks, folders, onOpenNo
   const scope = useNoteQueryScope();
   const tree = useMemo(() => linkFolderTree(folders, notebooks), [folders, notebooks]);
   const slugFolders = useMemo(() => linked && !named.loading ? outlineSlugFolders(linked, found, tree) : [], [linked, named.loading, found, tree]);
-  const listings = useQueries({ queries: slugFolders.map(({ notebookId, path: folder }) => notePathsOptions(scope, { notebookId, folders: [folder], descendants: false, showHidden: true })) });
+  const listings = useQueries({ queries: slugFolders.map(({ notebookId, path: folder }) => notePathsOptions(scope, slugListingQuery(notebookId, folder))) });
   const listed = listings.map(listing => listing.data);
   const listedAt = listings.map(listing => listing.dataUpdatedAt).join();
   const folderNotes = useMemo(() => {
     const byFolder = new Map<string, string[]>();
-    slugFolders.forEach(({ path: folder }, index) => byFolder.set(folder, [...byFolder.get(folder) ?? [], ...(listed[index]?.notes ?? []).map(note => note.path)]));
+    // This browser's drafts over each listing, as the note graph has them: a staged note is found, a deleted one is not.
+    slugFolders.forEach(({ notebookId, path: folder }, index) => byFolder.set(folder, [...byFolder.get(folder) ?? [], ...overlayDraftPaths(listed[index]?.notes ?? [], noteQueryInput(slugListingQuery(notebookId, folder)), noteDrafts(scope.drafts)).map(note => note.path)]));
     return byFolder.size ? { notes: new Set([...byFolder.values()].flat()), of: (folder: string) => byFolder.get(folder) ?? [] } : undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `listed` is a new array each render; `listedAt` changes with its data.
-  }, [slugFolders, listedAt]);
+  }, [slugFolders, listedAt, scope.drafts]);
   const model = useMemo(() => {
     if (!outline || !linked || (!found.size && !folderNotes)) return linked;
     return outlineBookModel(outline, notebooks, path => found.has(path) || Boolean(folderNotes?.notes.has(path)), folderNotes?.of, tree);

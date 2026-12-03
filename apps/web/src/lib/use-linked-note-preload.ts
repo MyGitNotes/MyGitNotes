@@ -3,7 +3,9 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { type NoteRef, noteRefKey } from '@mygitnotes/core/note-query';
 import type { RepositoryId } from '@mygitnotes/core/repository';
 import type { FolderItem, NotebookConfig } from './types.js';
-import { noteLookupOptions, notePathsOptions, type NoteQueryScope, useNoteQueryScope } from './use-note-queries.js';
+import { overlayDraftPaths } from './draft-overlay.js';
+import { noteDrafts } from './note-templates.js';
+import { noteLookupOptions, notePathsOptions, noteQueryInput, type NoteQueryScope, useNoteQueryScope } from './use-note-queries.js';
 import { keyedAppUrl, parseWorkspaceRoute } from './routes.js';
 import { type FolderTree, folderTree, notebookOfPath, noteLinkCandidates, noteLinkListedFolders, resolveNoteLinkPath, resolveWorkspaceHref, type WorkspaceLink } from './workspace-links.js';
 import type { NotebookKey } from '@mygitnotes/core/notebook-key';
@@ -45,6 +47,9 @@ export function noteLinkRefs(path: string, scope: LinkScope): NoteRef[] {
   });
 }
 
+/** The listing of one folder's own notes that a slug or slugged folder link is looked for in. */
+export const slugListingQuery = (notebookId: string, folder: string) => ({ notebookId, folders: [folder], descendants: false, showHidden: true });
+
 /** The repository folder tree of `folders` (the workspace's folder list), each under its notebook's root, for slugged folder names. */
 export function linkFolderTree(folders: readonly FolderItem[], notebooks: readonly NotebookConfig[]): FolderTree {
   const roots = new Map(notebooks.map(notebook => [notebook.id, notebook.root]));
@@ -54,7 +59,8 @@ export function linkFolderTree(folders: readonly FolderItem[], notebooks: readon
 /**
  * The note a path link names by its site slug (`/posts/a/9meta-ground/` for `9.meta-ground.md`), or through its slugged folder names
  * (`/posts/trpg/gm/x/` for `trpg/GM/x.md`, read by `folders`), for when none of its candidates is a note: read from one listing of each
- * folder it may be in (`noteLinkListedFolders`), which a click, its card and a preload of the link share.
+ * folder it may be in (`noteLinkListedFolders`), which a click, its card and a preload of the link share, with this browser's drafts
+ * over it as the note graph has them.
  */
 export async function slugNoteRef(client: QueryClient, scope: NoteQueryScope, path: string, notebooks: NotebookConfig[], folders?: FolderTree): Promise<NoteRef | undefined> {
   const listed = noteLinkListedFolders(path, folders).flatMap(folder => {
@@ -62,8 +68,12 @@ export async function slugNoteRef(client: QueryClient, scope: NoteQueryScope, pa
     return notebook ? [{ notebook, folder }] : [];
   });
   if (!listed.length) return undefined;
-  const listings = await Promise.all(listed.map(({ notebook, folder }) => client.fetchQuery(notePathsOptions(scope, { notebookId: notebook.id, folders: [folder], descendants: false, showHidden: true }))));
-  const paths = new Set(listings.flatMap(({ notes }) => notes.map(note => note.path)));
+  const listings = await Promise.all(listed.map(async ({ notebook, folder }) => {
+    const query = slugListingQuery(notebook.id, folder);
+    const { notes } = await client.fetchQuery(notePathsOptions(scope, query));
+    return overlayDraftPaths(notes, noteQueryInput(query), noteDrafts(scope.drafts));
+  }));
+  const paths = new Set(listings.flatMap(notes => notes.map(note => note.path)));
   const found = resolveNoteLinkPath(path, candidate => paths.has(candidate), () => paths, folders);
   const notebook = found === undefined ? undefined : notebookOfPath(found, notebooks);
   return found === undefined || !notebook ? undefined : { notebookId: notebook.id, path: found };
