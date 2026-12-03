@@ -176,7 +176,8 @@ export function relocateLinks(raw: string, oldFile: string, newFile: string, rel
     if (!href || /^(?:[a-z][a-z\d+.-]*:|#|\/\/)/i.test(href)) return href;
     if (site && href.startsWith('/') && !href.startsWith('/raw-assets/') && !href.startsWith('/api/')) {
       const target = siteLinkTarget(href, oldFile, relocate, site);
-      if (target !== undefined) {
+      // Only a note is reached by a site URL; any other file the href names keeps the handling below.
+      if (target !== undefined && /\.mdx?$/i.test(target)) {
         const moved = relocate(target);
         return moved === target ? href : relocatedSiteHref(href, oldFile, newFile, moved, site.notebooks) ?? href;
       }
