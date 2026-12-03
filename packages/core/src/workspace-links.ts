@@ -35,17 +35,25 @@ export function notebookSitePrefix(notebook: Pick<NotebookConfig, 'root' | 'path
 }
 
 /**
- * The site URL a note of a notebook published as a site is reached at (`notebookSitePrefix`): its path under the alias target,
- * without `.md`/`.mdx` or `/index`, with a trailing slash. None when the notebook has no site prefix, the note is not Markdown or is
- * an outline (an app document the site does not publish as a page), or the URL would not resolve back to the note through the
- * notebook's aliases (an alias listed earlier catches it). `prefix` is one of the notebook's site aliases to write it under instead.
+ * The site URL a note of a notebook published as a site is reached at (`notebookSitePrefix`), as the site builds it: its path under
+ * the alias target, each folder by its `folderSlug` and the file name without `.md`/`.mdx` by its `siteSlug` (none for `index`), with
+ * a trailing slash. None when the notebook has no site prefix, the note is not Markdown, is an outline (an app document the site
+ * does not publish as a page) or lies under a folder whose name starts with `_` (which the site does not publish), or the URL would
+ * not resolve back to the note's slugged path through the notebook's aliases (an alias listed earlier catches it). `prefix` is one
+ * of the notebook's site aliases to write it under instead.
  */
 function noteSiteUrl(targetPath: string, notebook: LinkNotebook, prefix = notebookSitePrefix(notebook)): string | undefined {
   if (!prefix || !/\.mdx?$/i.test(targetPath) || isOutlinePath(targetPath) || prefix.target && !targetPath.startsWith(`${prefix.target}/`)) return undefined;
-  const page = targetPath.slice(prefix.target ? prefix.target.length + 1 : 0).replace(/\.mdx?$/i, '').replace(/(?:^|\/)index$/, '');
-  const url = `${prefix.site}/${page ? `${page.split('/').map(encodeLinkSegment).join('/')}/` : ''}`;
+  const parts = targetPath.slice(prefix.target ? prefix.target.length + 1 : 0).replace(/\.mdx?$/i, '').split('/');
+  // The site publishes no note under a folder whose name starts with `_`.
+  if (parts.slice(0, -1).some(part => part.startsWith('_'))) return undefined;
+  const name = parts.pop()!;
+  const page = [...parts.map(folderSlug), ...(name === 'index' ? [] : [siteSlug(name)])];
+  if (page.some(part => !part)) return undefined;
+  const url = `${prefix.site}/${page.length ? `${page.map(encodeLinkSegment).join('/')}/` : ''}`;
+  // An alias listed earlier may catch the URL and read it as another path.
   const back = resolveRelativeWorkspaceHref(url, targetPath, notebook.pathAliases);
-  return back?.kind === 'path' && noteLinkCandidates(back.path).includes(targetPath) ? url : undefined;
+  return back?.kind === 'path' && back.path === [prefix.target, ...page].filter(Boolean).join('/') ? url : undefined;
 }
 
 /**
@@ -71,8 +79,10 @@ export function relocatedSiteHref(href: string, sourceFile: string, newFile: str
   const prefix = notebook && siteAliasPrefixes(notebook).find(candidate => path.startsWith(`${candidate.site}/`));
   const url = prefix && noteSiteUrl(moved, notebook, prefix);
   if (!url) return undefined;
+  // Read from `newFile`, the URL must lead where it leads in the notebook it was built for.
   const back = resolveRelativeWorkspaceHref(url, newFile, notebookOfPath(newFile, notebooks)?.pathAliases);
-  return back?.kind === 'path' && noteLinkCandidates(back.path).includes(moved) ? url + rest : undefined;
+  const built = resolveRelativeWorkspaceHref(url, moved, notebook.pathAliases);
+  return back?.kind === 'path' && built?.kind === 'path' && back.path === built.path ? url + rest : undefined;
 }
 
 /** The web app route of a note, relative to the app origin. */
@@ -120,6 +130,7 @@ export function headingSlug(text: string): string {
 
 import type { NotebookConfig } from './types.js';
 import { isOutlinePath } from './outline.js';
+import { folderSlug } from './site-slug.js';
 
 /**
  * The paths a path link may name a note by, in the order they are tried: the path itself, then, unless it already names a Markdown or
@@ -170,15 +181,15 @@ export function folderTree(folders: Iterable<string>): FolderTree {
 }
 
 /**
- * The real folder a site URL's folder path names, as a static-site generator slugs each folder name too (`trpg/GM` is served as
- * `trpg/gm`): segment by segment, the folder of that exact name, else the one folder whose name slugs to the segment. None when a
+ * The real folder a site URL's folder path names, as the site slugs each folder name too (`trpg/GM` is served as `trpg/gm`, by
+ * `folderSlug`): segment by segment, the folder of that exact name, else the one folder whose name slugs to the segment. None when a
  * segment has no such folder or several.
  */
 export function slugFolderPath(folder: string, tree: FolderTree): string | undefined {
   let current = '';
   for (const segment of folder.split('/')) {
     const names = tree.get(current) ?? [];
-    const slugged = names.filter(name => siteSlug(name) === segment);
+    const slugged = names.filter(name => folderSlug(name) === segment);
     const name = names.includes(segment) ? segment : slugged.length === 1 ? slugged[0] : undefined;
     if (name === undefined) return undefined;
     current = current ? `${current}/${name}` : name;

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { folderSlug } from '../src/site-slug.js';
 import { folderTree, notebookSitePrefix, noteLinkCandidates, noteLinkHref, noteLinkListedFolders, noteLinkSlugFolder, noteMarkdownLink, publishedHrefProblem, publishedLinkProblem, resolveNoteLinkPath, resolveWorkspaceHref, siteSlug, slugFolderPath } from '../src/workspace-links.js';
 import type { NotebookConfig } from '../src/types.js';
 
@@ -92,6 +93,23 @@ describe('site slugs of note file names', () => {
   });
 });
 
+describe('folder slugs as the blog builds them', () => {
+  it("slugs a folder name as the blog's slugifyStr does", () => {
+    expect(folderSlug('Café Notes')).toBe('cafe-notes');
+    expect(folderSlug('A&B')).toBe('aandb');
+    expect(folderSlug('中文 Folder_x')).toBe('中文-folder-x');
+    expect(folderSlug('E2E Testing')).toBe('e2e-testing');
+    expect(folderSlug('GM')).toBe('gm');
+    expect(folderSlug('fooBar 2024')).toBe('foobar-2024');
+    expect(folderSlug('東京2024年')).toBe('東京-2024-年');
+  });
+
+  it('reads a folder segment by its folder slug', () => {
+    const tree = folderTree(['p/Café Notes/A&B']);
+    expect(slugFolderPath('p/cafe-notes/aandb', tree)).toBe('p/Café Notes/A&B');
+  });
+});
+
 describe('slugged folder names', () => {
   const tree = folderTree(['p/trpg/GM/Series', 'p/X Y', 'p/Dup', 'p/dup', 'p/a.b']);
 
@@ -102,7 +120,8 @@ describe('slugged folder names', () => {
     expect(slugFolderPath('p/dup', tree)).toBe('p/dup');
     expect(slugFolderPath('p/DUP', tree)).toBeUndefined();
     expect(slugFolderPath('p/none', tree)).toBeUndefined();
-    expect(slugFolderPath('p/ab', tree)).toBe('p/a.b');
+    expect(slugFolderPath('p/a.b', tree)).toBe('p/a.b');
+    expect(slugFolderPath('p/ab', tree)).toBeUndefined();
   });
 
   it('resolves a note through its real folders and lists the real folders', () => {
@@ -133,7 +152,10 @@ describe('note link hrefs in a notebook published as a site', () => {
   it('writes the site URL of a note in the same notebook, through its plain prefix', () => {
     expect(noteLinkHref(source, 'blog/src/content/posts/phlosophy/metaphysic/identity-grounding/against-zero-grounding.md', notebooks)).toBe('/posts/phlosophy/metaphysic/identity-grounding/against-zero-grounding/');
     expect(noteLinkHref(source, 'blog/src/content/posts/tech/x.mdx', notebooks)).toBe('/posts/tech/x/');
-    expect(noteMarkdownLink(source, 'blog/src/content/posts/tech/9.meta ground.md', 'Meta', notebooks)).toBe('[Meta](/posts/tech/9.meta%20ground/)');
+    expect(noteMarkdownLink(source, 'blog/src/content/posts/tech/9.meta ground.md', 'Meta', notebooks)).toBe('[Meta](/posts/tech/9meta-ground/)');
+    expect(noteLinkHref(source, 'blog/src/content/posts/Café Notes/A&B/x.md', notebooks)).toBe('/posts/cafe-notes/aandb/x/');
+    expect(noteLinkHref(source, 'blog/src/content/posts/中文 Folder_x/Note.md', notebooks)).toBe(`/posts/${encodeURIComponent('中文-folder-x')}/note/`);
+    expect(noteLinkHref(source, 'blog/src/content/posts/_drafts/x.md', notebooks)).toBe('../../../_drafts/x.md');
   });
 
   it('keeps a relative link to an outline, which the site does not publish as a page', () => {

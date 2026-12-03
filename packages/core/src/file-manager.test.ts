@@ -150,9 +150,21 @@ describe('a site URL in a notebook published as a site', () => {
 
   it('follows a note a site URL names by slugs, and a folder move', () => {
     const files = { 'blog/posts/trpg/GM/9.meta.md': '# M\n', 'blog/posts/a.md': '[M](/posts/trpg/gm/9meta/)\n' };
-    expect(text(planFileChange(site(files), { kind: 'move', notebookId: 'blog', path: 'blog/posts/trpg/GM/9.meta.md', destination: 'blog/posts/trpg/GM/meta.md' }), 'blog/posts/a.md')).toBe('[M](/posts/trpg/GM/meta/)\n');
+    expect(text(planFileChange(site(files), { kind: 'move', notebookId: 'blog', path: 'blog/posts/trpg/GM/9.meta.md', destination: 'blog/posts/trpg/GM/meta.md' }), 'blog/posts/a.md')).toBe('[M](/posts/trpg/gm/meta/)\n');
     const folder = planFolderChange({ notebooks: [blog], directories: ['blog/posts', 'blog/posts/trpg', 'blog/posts/trpg/GM', 'blog/posts/rpg'], protectedPaths: [], files: new Map(Object.entries(files)) }, { kind: 'move', notebookId: 'blog', path: 'trpg/GM', parent: 'rpg' });
-    expect(folder.files.get('blog/posts/a.md')).toBe('[M](/posts/rpg/GM/9.meta/)\n');
+    expect(folder.files.get('blog/posts/a.md')).toBe('[M](/posts/rpg/gm/9meta/)\n');
+  });
+
+  it('follows a folder move whose folder the site URL names by its folder slug', () => {
+    const files = { 'blog/posts/Café Notes/x.md': '# X\n', 'blog/posts/a.md': '[X](/posts/cafe-notes/x/)\n' };
+    const folder = planFolderChange({ notebooks: [blog], directories: ['blog/posts', 'blog/posts/Café Notes', 'blog/posts/rpg'], protectedPaths: [], files: new Map(Object.entries(files)) }, { kind: 'move', notebookId: 'blog', path: 'Café Notes', parent: 'rpg' });
+    expect(folder.files.get('blog/posts/a.md')).toBe('[X](/posts/rpg/cafe-notes/x/)\n');
+  });
+
+  it('keeps a site URL whose address a case-only rename does not change', () => {
+    const raw = '[P](/posts/private/tech/b/) [Q](/posts/tech/b/#x)\n';
+    const relocate = (file: string) => file === 'blog/posts/tech/b.md' ? 'blog/posts/tech/B.md' : file;
+    expect(relocateLinks(raw, 'blog/posts/a.md', 'blog/posts/a.md', relocate, { notebooks: [blog], files: new Set(['blog/posts/tech/b.md', 'blog/posts/a.md']) })).toBe(raw);
   });
 
   it('keeps a site URL whose new address would not lead back to the moved note', () => {
