@@ -43,7 +43,7 @@ type Target = { kind: 'note'; path: string; anchor?: string; } | OutlineBookLink
 export type IsNote = (path: string) => boolean;
 
 /** The notes of a folder, for a link that names a note by its site slug (`/posts/a/9meta-ground/` for `9.meta-ground.md`). */
-export type FolderNotes = (folder: string) => Iterable<string>;
+export type FolderNotes = (folder: string, slug: string) => Iterable<string>;
 
 function classify(link: Tokens.Link, outlinePath: string, notebooks: readonly NotebookConfig[], label: string, isNote?: IsNote, folderNotes?: FolderNotes, folders?: FolderTree): Target {
   const resolved = resolveWorkspaceHref(link.href, outlinePath, [...notebooks]);

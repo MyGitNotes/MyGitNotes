@@ -78,6 +78,9 @@ describe('site slugs of note file names', () => {
     const list = (dir: string) => (listed.push(dir), folder(notes)(dir));
     expect(resolveNoteLinkPath('p/a-b', isNote, list)).toBe('p/a-b.md');
     expect(listed).toEqual([]);
+    const asked: string[][] = [];
+    expect(resolveNoteLinkPath('p/cd', isNote, (dir, slug) => (asked.push([dir, slug]), ['p/c.d.md']))).toBe('p/c.d.md');
+    expect(asked).toEqual([['p', 'cd']]);
     expect(resolveNoteLinkPath('p/ef', isNote, list)).toBe('p/ef.md');
     expect(resolveNoteLinkPath('p/e', isNote, list)).toBeUndefined();
     expect(resolveNoteLinkPath('p/a.b', isNote, list)).toBe('p/a.b.md');

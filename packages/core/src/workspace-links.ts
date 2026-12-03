@@ -182,8 +182,9 @@ export function noteLinkListedFolders(path: string, tree?: FolderTree): string[]
  * The note a path link names: the first of its `noteLinkCandidates` that `isNote` accepts; failing that, given the repository's
  * `folders`, the same in the real folders its slugged folder names stand for (`slugFolderPath`); failing that, the one note of its
  * (real) `noteLinkSlugFolder` (as `folderNotes` lists it) whose file name, without `.md`/`.mdx`, slugs to the link's last segment.
+ * `folderNotes` is given that slug too, so it may list only the notes it indexes under it.
  */
-export function resolveNoteLinkPath(path: string, isNote: (candidate: string) => boolean, folderNotes?: (folder: string) => Iterable<string>, folders?: FolderTree): string | undefined {
+export function resolveNoteLinkPath(path: string, isNote: (candidate: string) => boolean, folderNotes?: (folder: string, slug: string) => Iterable<string>, folders?: FolderTree): string | undefined {
   const exact = noteLinkCandidates(path).find(isNote);
   if (exact !== undefined) return exact;
   const mapped = folders ? slugFolderPaths(path, folders) : {};
@@ -194,7 +195,7 @@ export function resolveNoteLinkPath(path: string, isNote: (candidate: string) =>
   if (folder === undefined) return undefined;
   const slug = real.slice(folder.length + 1);
   const found = new Set<string>();
-  for (const note of folderNotes(folder)) {
+  for (const note of folderNotes(folder, slug)) {
     const match = note.slice(folder.length + 1).match(/^([^/]+)\.mdx?$/i);
     if (note.startsWith(`${folder}/`) && match && siteSlug(match[1]) === slug) found.add(note);
   }

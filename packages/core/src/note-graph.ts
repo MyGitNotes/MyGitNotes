@@ -1,6 +1,6 @@
 import type { NotebookConfig, NoteItem } from './types.js';
 import { noteRefKey } from './note-query.js';
-import { type FolderTree, folderTree, resolveNoteLinkPath, resolveWorkspaceHref } from './workspace-links.js';
+import { type FolderTree, folderTree, resolveNoteLinkPath, resolveWorkspaceHref, siteSlug } from './workspace-links.js';
 import { marked } from 'marked';
 
 export interface NoteGraphNode {
@@ -37,23 +37,30 @@ export interface NoteGraphOptions {
   repositoryOf?: (notebookId: string) => string;
 }
 
-const folderIndexes = new WeakMap<Set<string>, Map<string, string[]>>();
+const folderIndexes = new WeakMap<Set<string>, Map<string, Map<string, string[]>>>();
 
-/** The notes of each folder of `paths`, built once per set, for links that name a note by its site slug. */
-function folderNotesOf(paths: Set<string>): (folder: string) => string[] {
+/**
+ * The notes of each folder of `paths` by the site slug of their file name, built once per set, for links that name a note by its
+ * site slug: one lookup per link rather than a scan of its folder.
+ */
+function folderNotesOf(paths: Set<string>): (folder: string, slug: string) => string[] {
   let index = folderIndexes.get(paths);
   if (!index) {
     index = new Map();
     for (const path of paths) {
-      const folder = path.slice(0, path.lastIndexOf('/'));
-      const notes = index.get(folder);
-      if (notes) notes.push(path);
-      else index.set(folder, [path]);
+      const slash = path.lastIndexOf('/');
+      const name = path.slice(slash + 1).match(/^(.+)\.mdx?$/i);
+      if (!name) continue;
+      const folder = path.slice(0, Math.max(slash, 0));
+      const slugs = index.get(folder) ?? new Map<string, string[]>();
+      index.set(folder, slugs);
+      const slug = siteSlug(name[1]);
+      slugs.set(slug, [...slugs.get(slug) ?? [], path]);
     }
     folderIndexes.set(paths, index);
   }
   const built = index;
-  return folder => built.get(folder) ?? [];
+  return (folder, slug) => built.get(folder)?.get(slug) ?? [];
 }
 
 const folderTrees = new WeakMap<Set<string>, FolderTree>();
