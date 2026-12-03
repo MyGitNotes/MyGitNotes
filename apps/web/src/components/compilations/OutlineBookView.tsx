@@ -1,3 +1,4 @@
+import { useQueries } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ListTree } from 'lucide-react';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
@@ -7,9 +8,9 @@ import { useTranslation } from '../../lib/i18n/index.js';
 import { useCompilationPaneActions } from '../../lib/inline-toolbar.js';
 import { registerNotePanelLinks } from '../../lib/note-panel-links.js';
 import { useNoteEditing } from '../../lib/note-editing.js';
-import { outlineBookModel, outlineLinkCandidates } from '../../lib/outline-book.js';
+import { outlineBookModel, outlineLinkCandidates, outlineSlugFolders } from '../../lib/outline-book.js';
 import type { FolderItem, NotebookConfig } from '../../lib/types.js';
-import { useNoteLookup } from '../../lib/use-note-queries.js';
+import { notePathsOptions, useNoteLookup, useNoteQueryScope } from '../../lib/use-note-queries.js';
 import type { StudyController } from '../../lib/use-study-workspace.js';
 import type { BoardPanelActions } from '../board/useBoardPanel.js';
 import { useBoardHost } from '../board/useBoardHost.js';
@@ -51,11 +52,23 @@ export function OutlineBookView({ notebookId, path, notebooks, folders, onOpenNo
   const linked = useMemo(() => outline && typeof outline.content === 'string' ? outlineBookModel(outline, notebooks) : undefined, [outline, notebooks]);
   // A link naming a note without its file name (a site URL such as `/posts/a/`) becomes that note once a lookup finds one of its candidates.
   const named = useNoteLookup(useMemo(() => linked ? outlineLinkCandidates(linked) : [], [linked]), false);
+  const found = useMemo(() => new Set(named.notes.map(note => note.path)), [named.notes]);
+  // One whose candidates are none names a note by its site slug (`/posts/a/9meta-ground/`), found in a listing of its folder.
+  const scope = useNoteQueryScope();
+  const slugFolders = useMemo(() => linked && !named.loading ? outlineSlugFolders(linked, found) : [], [linked, named.loading, found]);
+  const listings = useQueries({ queries: slugFolders.map(({ notebookId, path: folder }) => notePathsOptions(scope, { notebookId, folders: [folder], descendants: false, showHidden: true })) });
+  const listed = listings.map(listing => listing.data);
+  const listedAt = listings.map(listing => listing.dataUpdatedAt).join();
+  const folderNotes = useMemo(() => {
+    const byFolder = new Map<string, string[]>();
+    slugFolders.forEach(({ path: folder }, index) => byFolder.set(folder, [...byFolder.get(folder) ?? [], ...(listed[index]?.notes ?? []).map(note => note.path)]));
+    return byFolder.size ? (folder: string) => byFolder.get(folder) ?? [] : undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `listed` is a new array each render; `listedAt` changes with its data.
+  }, [slugFolders, listedAt]);
   const model = useMemo(() => {
-    if (!outline || !linked || !named.notes.length) return linked;
-    const found = new Set(named.notes.map(note => note.path));
-    return outlineBookModel(outline, notebooks, path => found.has(path));
-  }, [outline, notebooks, linked, named.notes]);
+    if (!outline || !linked || (!found.size && !folderNotes)) return linked;
+    return outlineBookModel(outline, notebooks, path => found.has(path), folderNotes);
+  }, [outline, notebooks, linked, found, folderNotes]);
   const row = model?.row;
   const { assets, error: assetError } = useCompilationAssets(notebooks, model?.notebookIds ?? [notebookId]);
   const [missing, setMissing] = useState(false);

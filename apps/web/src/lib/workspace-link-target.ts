@@ -6,7 +6,7 @@ import { overlayDraftLookup } from './draft-overlay.js';
 import { notebookAssetsOptions, noteLookupOptions, notePathsOptions, type NoteQueryScope } from './use-note-queries.js';
 import { filesRoute, notebookRoute, parseWorkspaceRoute } from './routes.js';
 import { notebookOfPath, resolveNoteLinkPath, resolveWorkspaceHref } from './workspace-links.js';
-import { keyedLink, linkAliases, linkedNote, type LinkScope, linkScope, noteLinkRefs } from './use-linked-note-preload.js';
+import { keyedLink, linkAliases, linkedNote, type LinkScope, linkScope, noteLinkRefs, slugNoteRef } from './use-linked-note-preload.js';
 
 /**
  * What a workspace link leads to, as following it would find it. Clicking a link and its preview card both read it here, so the
@@ -42,11 +42,16 @@ async function readNotes(context: LinkTargetContext, refs: NoteRef[], content: b
   return overlayDraftLookup(refs, notes, context.scope.drafts);
 }
 
-/** The note a path link names, by `noteLinkCandidates`, read in one lookup that a preload of the same link shares. */
-async function readLinkedNote(context: LinkTargetContext, refs: NoteRef[], path: string, content: boolean): Promise<NoteListItem | undefined> {
+/**
+ * The note a path link names, by `noteLinkCandidates`, read in one lookup that a preload of the same link shares; failing those, the
+ * note its site slug names in its folder (`slugNoteRef`), which only then lists that folder.
+ */
+async function readLinkedNote(context: LinkTargetContext, refs: NoteRef[], path: string, reach: LinkScope, content: boolean): Promise<NoteListItem | undefined> {
   const notes = await readNotes(context, refs, content);
   const found = resolveNoteLinkPath(path, candidate => notes.some(note => note.path === candidate));
-  return found === undefined ? undefined : notes.find(note => note.path === found);
+  if (found !== undefined) return notes.find(note => note.path === found);
+  const named = await slugNoteRef(context.client, context.scope, path, reach.notebooks);
+  return named && (await readNotes(context, [named], content))[0];
 }
 
 /** The link's scope and its resolved form, as `element` (a `[data-workspace-link]`) names it. */
@@ -73,7 +78,7 @@ export async function resolveLinkTarget(element: HTMLElement, context: LinkTarge
   if (link.kind === 'path' && notebook) {
     const refs = noteLinkRefs(link.path, reach);
     try {
-      const note = await readLinkedNote(context, refs, link.path, content);
+      const note = await readLinkedNote(context, refs, link.path, reach, content);
       const home = note && notebookOfPath(note.path, reach.notebooks);
       if (note && home) return { kind: 'note', note, notebook: home, anchor: link.anchor };
     } catch (error) {

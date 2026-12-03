@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { outlineBookModel, outlineLinkCandidates } from './outline-book.js';
+import { outlineBookModel, outlineLinkCandidates, outlineSlugFolders } from './outline-book.js';
 import type { NotebookConfig } from './types.js';
 
 const notebooks = [{ id: 'thesis', root: 'notes/thesis' }, { id: 'life', root: 'notes/life' }] as unknown as NotebookConfig[];
@@ -18,5 +18,14 @@ describe('outlineBookModel', () => {
     expect(outlineLinkCandidates(first).map(ref => ref.path)).toEqual(['notes/thesis/zero.md', 'notes/thesis/zero.mdx', 'notes/thesis/zero/index.md', 'notes/thesis/zero/index.mdx']);
     const named = outlineBookModel(outline, aliased, path => path === 'notes/thesis/zero.mdx');
     expect(named.row.items).toEqual([expect.objectContaining({ kind: 'note', notebookId: 'thesis', path: 'notes/thesis/zero.mdx' })]);
+  });
+
+  it('lists the folder of a site URL no candidate names, and makes the link the note its slug names', () => {
+    const aliased = [{ id: 'thesis', root: 'notes/thesis', pathAliases: { '/posts/*': 'notes/thesis/*' } }] as unknown as NotebookConfig[];
+    const outline = { notebookId: 'thesis', path: 'notes/thesis/plan.outline.md', title: 'Plan', content: '- [Ground](/posts/g/9meta-ground/)\n- [Zero](/posts/zero/)\n' };
+    const first = outlineBookModel(outline, aliased);
+    expect(outlineSlugFolders(first, new Set(['notes/thesis/zero.md']))).toEqual([{ notebookId: 'thesis', path: 'notes/thesis/g' }]);
+    const named = outlineBookModel(outline, aliased, path => path === 'notes/thesis/zero.md', folder => folder === 'notes/thesis/g' ? ['notes/thesis/g/9.meta-ground.md'] : []);
+    expect(named.row.items.map(item => item.kind === 'note' && item.path)).toEqual(['notes/thesis/g/9.meta-ground.md', 'notes/thesis/zero.md']);
   });
 });

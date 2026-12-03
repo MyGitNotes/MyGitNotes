@@ -4,7 +4,7 @@ import { act, cleanup, render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { NotebookConfig } from './types.js';
-import { linkedNote, linkScope, useLinkedNotePreload } from './use-linked-note-preload.js';
+import { linkedNote, linkScope, slugNoteRef, useLinkedNotePreload } from './use-linked-note-preload.js';
 import { noteLookupOptions, setNoteQueryScope } from './use-note-queries.js';
 
 const notebooks: NotebookConfig[] = [{ id: 'kb~n', title: 'Notes', root: 'notes' }];
@@ -149,4 +149,14 @@ it('pauses idle reads in hidden tabs and resumes when visible', async () => {
   } finally {
     state.mockRestore();
   }
+});
+
+it('finds the note a site slug names in one listing of its folder', async () => {
+  fetcher.mockImplementation(async (url: string) => ({ ok: true, json: async () => ({ revisions: {}, total: 2, notes: [{ notebookId: 'kb~n', path: 'notes/g/9.meta-ground.md' }, { notebookId: 'kb~n', path: 'notes/g/other.md' }] }), url }));
+  expect(await slugNoteRef(client, scope, 'notes/g/9meta-ground', notebooks)).toEqual({ notebookId: 'kb~n', path: 'notes/g/9.meta-ground.md' });
+  expect(await slugNoteRef(client, scope, 'notes/g/1on-what', notebooks)).toBeUndefined();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(String(fetcher.mock.calls[0][0])).toContain('folder=notes%2Fg');
+  expect(await slugNoteRef(client, scope, 'notes/g/9.meta', notebooks)).toBeUndefined();
+  expect(fetcher).toHaveBeenCalledTimes(1);
 });

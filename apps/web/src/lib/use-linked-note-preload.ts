@@ -1,11 +1,11 @@
 import { type RefObject, useEffect } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { type NoteRef, noteRefKey } from '@mygitnotes/core/note-query';
 import type { RepositoryId } from '@mygitnotes/core/repository';
 import type { NotebookConfig } from './types.js';
-import { noteLookupOptions, useNoteQueryScope } from './use-note-queries.js';
+import { noteLookupOptions, notePathsOptions, type NoteQueryScope, useNoteQueryScope } from './use-note-queries.js';
 import { keyedAppUrl, parseWorkspaceRoute } from './routes.js';
-import { notebookOfPath, noteLinkCandidates, resolveWorkspaceHref, type WorkspaceLink } from './workspace-links.js';
+import { notebookOfPath, noteLinkCandidates, noteLinkSlugFolder, resolveNoteLinkPath, resolveWorkspaceHref, type WorkspaceLink } from './workspace-links.js';
 import type { NotebookKey } from '@mygitnotes/core/notebook-key';
 import { resolveBareId } from './notebook-keys.js';
 
@@ -43,6 +43,19 @@ export function noteLinkRefs(path: string, scope: LinkScope): NoteRef[] {
     const notebook = notebookOfPath(candidate, scope.notebooks);
     return notebook ? [{ notebookId: notebook.id, path: candidate }] : [];
   });
+}
+
+/**
+ * The note a path link names by its site slug (`/posts/a/9meta-ground/` for `9.meta-ground.md`), for when none of its candidates is
+ * a note: read from one listing of the link's folder, which a click, its card and a preload of the link share.
+ */
+export async function slugNoteRef(client: QueryClient, scope: NoteQueryScope, path: string, notebooks: NotebookConfig[]): Promise<NoteRef | undefined> {
+  const folder = noteLinkSlugFolder(path);
+  const notebook = folder === undefined ? undefined : notebookOfPath(folder, notebooks);
+  if (folder === undefined || !notebook) return undefined;
+  const { notes } = await client.fetchQuery(notePathsOptions(scope, { notebookId: notebook.id, folders: [folder], descendants: false, showHidden: true }));
+  const found = resolveNoteLinkPath(path, () => false, () => notes.map(note => note.path));
+  return found === undefined ? undefined : { notebookId: notebook.id, path: found };
 }
 
 /**
@@ -109,7 +122,7 @@ export function useLinkedNotePreload(surface: RefObject<HTMLElement>, notebooks:
       const visible = root.querySelector('.note-dialog') || root;
       const elements = visible.querySelectorAll<HTMLElement>('[data-workspace-link][data-source-path]');
       const sources = new Set<string>();
-      const candidates: { source: string; refs: NoteRef[]; }[] = [];
+      const candidates: { source: string; refs: NoteRef[]; reach: LinkScope; }[] = [];
       for (let index = 0; index < Math.min(elements.length, SCAN_LIMIT); index++) {
         const element = elements[index];
         const sourcePath = element.dataset.sourcePath!;
@@ -119,10 +132,10 @@ export function useLinkedNotePreload(surface: RefObject<HTMLElement>, notebooks:
         if (!sources.has(source) && sources.size >= SOURCE_LIMIT) continue;
         sources.add(source);
         const refs = linkedNote(element.dataset.workspaceLink!, sourcePath, reach, window.location.origin);
-        if (refs) candidates.push({ source, refs });
+        if (refs) candidates.push({ source, refs, reach });
       }
       for (const source of attempted.keys()) if (!sources.has(source)) attempted.delete(source);
-      for (const { source, refs } of candidates) {
+      for (const { source, refs, reach } of candidates) {
         const paths = attempted.get(source) || new Set<string>();
         attempted.set(source, paths);
         const key = refs.map(noteRefKey).join('\n');
@@ -130,11 +143,24 @@ export function useLinkedNotePreload(surface: RefObject<HTMLElement>, notebooks:
         paths.add(key);
         const options = noteLookupOptions(scope, refs, true);
         const query = client.getQueryState(options.queryKey);
-        if (query?.data && !query.isInvalidated) continue;
+        const found = () => Boolean((client.getQueryData(options.queryKey) as { notes?: unknown[]; } | undefined)?.notes?.length);
+        const cached = Boolean(query?.data && !query.isInvalidated);
+        // No candidate is a note: the link may name one by its site slug, found in its folder's listing.
+        const slugged = cached && !found() && noteLinkSlugFolder(refs[0].path) !== undefined;
+        if (cached && !slugged) continue;
         busy = true;
         // React Query records failures; clicking still retries and presents the normal link error.
-        await client.prefetchQuery({ ...options, retry: false });
-        busy = false;
+        try {
+          if (!cached) await client.prefetchQuery({ ...options, retry: false });
+          if (!found()) {
+            const named = await slugNoteRef(client, scope, refs[0].path, reach.notebooks);
+            if (named) await client.prefetchQuery({ ...noteLookupOptions(scope, [named], true), retry: false });
+          }
+        } catch {
+          // A failed folder listing is retried by a click, which presents its error.
+        } finally {
+          busy = false;
+        }
         schedule();
         return;
       }
