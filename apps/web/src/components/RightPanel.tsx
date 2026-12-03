@@ -10,6 +10,7 @@ import { primaryShortcutHint } from '../lib/keyboard/keymap.js';
 import { DOCUMENT_TOOL_IDS, type DocumentToolId, isDocumentTool, usePanelContext, WORKSPACE_TOOL_IDS, type WorkspaceToolId } from '../lib/panel-context.js';
 import { getSavedRightPanelWidth, RIGHT_PANEL_RAIL_WIDTH } from './WorkspaceChrome.js';
 import { CalendarTool } from './CalendarTool.js';
+import { DOCUMENT_RAIL_ATTRIBUTE } from '../lib/document-panel/rail.js';
 import { TodoTool } from './TodoTool.js';
 import { ChangesTool } from './ChangesTool.js';
 import { PhoneSheet } from './PhoneSheet.js';
@@ -79,7 +80,7 @@ export function RightPanel({ notebooks, selectedNotebookId, currentFolder, onOpe
 
   const changesCount = changeCount + deletedNotes.length;
 
-  const content = <>{showingWorkspaceTool && panel.activeTool === 'calendar' && <CalendarTool notebooks={notebooks} selectedNotebookId={selectedNotebookId} currentFolder={currentFolder} onOpenNote={onOpenNote} />} {showingWorkspaceTool && panel.activeTool === 'todo' && <TodoTool notebooks={notebooks} selectedNotebookId={selectedNotebookId} currentFolder={currentFolder} onOpenNote={onOpenNote} onSaveNote={onSaveNote} onReadNote={onReadNote} />} {showingWorkspaceTool && panel.activeTool === 'changes' && <ChangesTool writable={writable} remoteChanges={remoteChanges} getPreview={getPreview} gitStatus={gitStatus} deletedNotes={deletedNotes} onRestoreNote={onRestoreNote} onOpenCommitModal={onOpenCommitModal} onSynced={onSynced} repoRoot={repoRoot} repositoryHeading={repositoryHeading} />} {showingDocument && <div ref={documentPanel?.onContainer} className='right-panel-document' />}</>;
+  const content = <>{showingWorkspaceTool && panel.activeTool === 'calendar' && <CalendarTool notebooks={notebooks} selectedNotebookId={selectedNotebookId} currentFolder={currentFolder} onOpenNote={onOpenNote} />} {showingWorkspaceTool && panel.activeTool === 'todo' && <TodoTool notebooks={notebooks} selectedNotebookId={selectedNotebookId} currentFolder={currentFolder} onOpenNote={onOpenNote} onSaveNote={onSaveNote} onReadNote={onReadNote} />} {showingWorkspaceTool && panel.activeTool === 'changes' && <ChangesTool writable={writable} remoteChanges={remoteChanges} getPreview={getPreview} gitStatus={gitStatus} deletedNotes={deletedNotes} onRestoreNote={onRestoreNote} onOpenCommitModal={onOpenCommitModal} onSynced={onSynced} repoRoot={repoRoot} repositoryHeading={repositoryHeading} />} {showingDocument && <div ref={documentPanel?.onContainer} className='right-panel-document' {...{ [DOCUMENT_RAIL_ATTRIBUTE]: '' }} />}</>;
   if (phoneSheet) {
     return isOpen
       ? (

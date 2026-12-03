@@ -17,6 +17,15 @@ export interface DocumentPanelSeat {
   onChange: (mode: DocumentToolId | null) => void;
 }
 
+/** Marks the rail's container for the document tools (`useDocumentPanelRail`'s `onContainer`). */
+export const DOCUMENT_RAIL_ATTRIBUTE = 'data-document-rail';
+
+/**
+ * Whether `element` lies in the rail's document tools: focus there belongs to the editor that owns the rail, so a compilation
+ * whose section owns it keeps that section focused rather than letting it go as focus leaving the compilation.
+ */
+export const insideDocumentRail = (element: Element) => Boolean(element.closest(`[${DOCUMENT_RAIL_ATTRIBUTE}]`));
+
 /** The seat of a host that does not own the rail. */
 export const UNSEATED: DocumentPanelSeat = Object.freeze({ owns: false, target: null, mode: null, onChange: () => {} });
 

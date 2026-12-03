@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { PanelProvider, usePanelContext } from '../panel-context.js';
-import { DocumentPanelProvider, type DocumentPanelRequest, type DocumentPanelSeat, UNSEATED, useDocumentPanelOwner, useDocumentPanelRail } from './rail.js';
+import { RightPanel } from '../../components/RightPanel.js';
+import { DocumentPanelProvider, type DocumentPanelRequest, type DocumentPanelSeat, insideDocumentRail, UNSEATED, useDocumentPanelOwner, useDocumentPanelRail } from './rail.js';
 
 afterEach(() => {
   cleanup();
@@ -123,4 +124,20 @@ it('re-renders only the hosts whose ownership changed, and only the owner when t
   // The hand-over itself rendered each bystander once, as the rerender did, and no more.
   expect(settled.app - counts.app).toBe(1);
   expect(settled.idle - counts.idle).toBe(1);
+});
+
+// Review F004: focus in the rail's tools is the owning section's, so a compilation does not let its focused section go for it.
+it("tells the right panel's container for the tools apart from the rest of the page", () => {
+  function Panel() {
+    const documentPanel = useDocumentPanelRail();
+    /* eslint-disable react/globals -- The test probe captures the hook's result for assertions after React commits. */
+    panel = usePanelContext();
+    /* eslint-enable react/globals */
+    return createElement(RightPanel, { notebooks: [], selectedNotebookId: '', onOpenNote: vi.fn(), onSaveNote: vi.fn(), onReadNote: vi.fn(), gitStatus: null, changeCount: 0, deletedNotes: [], onRestoreNote: vi.fn(), onOpenCommitModal: vi.fn(), writable: false, documentPanel });
+  }
+  const view = render(createElement(PanelProvider, null, createElement(DocumentPanelProvider, null, createElement(Panel), createElement(Host, { name: 'focus', request: { rank: 'focus', note: a } }))));
+  act(() => panel.openTool('outline'));
+  const field = seats.get('focus')!.target!.appendChild(document.createElement('input'));
+  expect(insideDocumentRail(field)).toBe(true);
+  expect(insideDocumentRail(view.container.querySelector('.right-panel-rail')!)).toBe(false);
 });

@@ -1,4 +1,5 @@
 import { useQueries } from '@tanstack/react-query';
+import { insideDocumentRail } from '../../lib/document-panel/rail.js';
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ListTree } from 'lucide-react';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
@@ -97,7 +98,7 @@ export function OutlineBookView({ notebookId, path, notebooks, folders, onOpenNo
   useEffect(() => {
     const onFocus = (event: FocusEvent) => {
       const target = event.target;
-      if (!(target instanceof Element) || root.current?.contains(target) || paneActions?.contains(target) || target.closest('[data-radix-popper-content-wrapper], .pi-agent-panel')) return;
+      if (!(target instanceof Element) || root.current?.contains(target) || paneActions?.contains(target) || target.closest('[data-radix-popper-content-wrapper], .pi-agent-panel') || insideDocumentRail(target)) return;
       leave();
     };
     document.addEventListener('focusin', onFocus);

@@ -9,6 +9,7 @@ import { useCompilationEditingContext } from '../lib/compilation-editing.js';
 import { UNSEATED, useDocumentPanelOwner } from '../lib/document-panel/rail.js';
 import { attachDoubleTap, DOUBLE_TAP_GAP_MS } from '../lib/double-tap.js';
 import { useInlineToolbar } from '../lib/inline-toolbar.js';
+import { isEditableTarget } from '../lib/keyboard/context.js';
 import { useLaidOut } from '../lib/laid-out.js';
 import { scrollerOf, useNearViewport } from '../lib/near-viewport.js';
 import { useTranslation } from '../lib/i18n/index.js';
@@ -220,8 +221,11 @@ function EditorSlot({ slot, notebookId, path, title, layout, page = false, readi
     </div>
   );
   const onFocus = (event: FocusEvent<HTMLElement>) => {
-    // The toolbar is the slot's own in React's tree, portalled into the host's bar; focus there is not in the slot itself.
-    if (event.currentTarget.contains(event.target as Node)) enter({ slot, key });
+    // The toolbar is the slot's own in React's tree, portalled into the host's bar; focus there is not in the slot itself. Its
+    // document tools in the rail are portalled too, and focus in a field there is: it keeps the toolbar and the tools with the
+    // slot while the reader types, where the outline's entries, which take focus as it opens, leave them following the view.
+    const target = event.target as Node;
+    if (event.currentTarget.contains(target) || (documentPanel.target?.contains(target) && isEditableTarget(target))) enter({ slot, key });
   };
   return children({ body, editing: false, title: shown, frameProps: { 'ref': setFrame, 'onFocus': onFocus, 'data-inline-slot': slot, 'data-inline-key': key } });
 }

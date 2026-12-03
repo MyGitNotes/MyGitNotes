@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { insideDocumentRail } from '../lib/document-panel/rail.js';
 import { DndContext, DragOverlay, TouchSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -144,7 +145,7 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
   useEffect(() => {
     const onFocus = (event: FocusEvent) => {
       const target = event.target;
-      if (!(target instanceof Element) || root.current?.contains(target) || paneActions?.contains(target) || target.closest('[data-radix-popper-content-wrapper], .pi-agent-panel')) return;
+      if (!(target instanceof Element) || root.current?.contains(target) || paneActions?.contains(target) || target.closest('[data-radix-popper-content-wrapper], .pi-agent-panel') || insideDocumentRail(target)) return;
       leave();
     };
     document.addEventListener('focusin', onFocus);

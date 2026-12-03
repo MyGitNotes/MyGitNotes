@@ -18,7 +18,7 @@ const near = vi.hoisted(() => ({ all: true, slots: new Set<string>() }));
 vi.mock('../lib/near-viewport.js', async importOriginal => ({ ...await importOriginal<typeof import('../lib/near-viewport.js')>(), useNearViewport: (element: HTMLElement | null) => Boolean(element) && (near.all || near.slots.has(element!.dataset.inlineSlot ?? '')) }));
 const editorText = vi.hoisted(() => ({ value: 'body', loading: new Set<string>(), dirty: new Set<string>() }));
 vi.mock('./NoteEditorHost.js', () => ({
-  HostedNoteEditor: ({ path, claim, frame, actionsSlot, documentPanel, onSession }: { path: string; claim?: boolean; frame: string; actionsSlot?: HTMLElement | null; documentPanel?: { owns: boolean; }; onSession?: (session: { content: string; title: string; dirty: boolean; locked: boolean; } | null) => void; }) => {
+  HostedNoteEditor: ({ path, claim, frame, actionsSlot, documentPanel, onSession }: { path: string; claim?: boolean; frame: string; actionsSlot?: HTMLElement | null; documentPanel?: { owns: boolean; target: HTMLElement | null; }; onSession?: (session: { content: string; title: string; dirty: boolean; locked: boolean; } | null) => void; }) => {
     const area = useRef<HTMLTextAreaElement>(null);
     const title = path === 'notes/a.md' ? 'Alpha, retitled' : 'Beta';
     const dirty = editorText.dirty.has(path);
@@ -34,7 +34,7 @@ vi.mock('./NoteEditorHost.js', () => ({
       element.value = `${value.slice(0, from)}**${value.slice(from, to)}**${value.slice(to)}`;
     };
     // The structure of the real editor: the note's source textarea sits in the Markdown editor, and cell editors live inside the live editor's own DOM.
-    return createElement('div', { 'data-markdown-editor': '' }, createElement('div', { className: 'raw' }, createElement('div', { className: 'row' }, createElement('textarea', { 'ref': area, 'aria-label': 'Note content', 'data-claim': String(claim), 'data-frame': frame, 'data-actions': actionsSlot ? 'slot' : actionsSlot === null ? 'none' : 'own', 'data-rail': documentPanel?.owns ? 'owner' : undefined, 'defaultValue': editorText.value }))), createElement('div', { className: 'cm-content' }, createElement('textarea', { 'aria-label': 'Cell editor', 'defaultValue': 'cell' })), actionsSlot && createPortal(createElement('div', { 'role': 'toolbar', 'aria-label': `Toolbar of ${title}` }, createElement('button', { type: 'button', onMouseDown: (event: MouseEvent) => event.preventDefault(), onClick: bold }, 'Bold')), actionsSlot));
+    return createElement('div', { 'data-markdown-editor': '' }, createElement('div', { className: 'raw' }, createElement('div', { className: 'row' }, createElement('textarea', { 'ref': area, 'aria-label': 'Note content', 'data-claim': String(claim), 'data-frame': frame, 'data-actions': actionsSlot ? 'slot' : actionsSlot === null ? 'none' : 'own', 'data-rail': documentPanel?.owns ? 'owner' : undefined, 'defaultValue': editorText.value }))), createElement('div', { className: 'cm-content' }, createElement('textarea', { 'aria-label': 'Cell editor', 'defaultValue': 'cell' })), actionsSlot && createPortal(createElement('div', { 'role': 'toolbar', 'aria-label': `Toolbar of ${title}` }, createElement('button', { type: 'button', onMouseDown: (event: MouseEvent) => event.preventDefault(), onClick: bold }, 'Bold')), actionsSlot), documentPanel?.owns && documentPanel.target && createPortal(createElement('div', null, createElement('button', { type: 'button' }, `Rail entry of ${title}`), createElement('input', { 'aria-label': `Rail field of ${title}` })), documentPanel.target));
   },
 }));
 
@@ -201,6 +201,28 @@ it("hands the rail's document tools to the slot serving the toolbar, the one in 
   await waitFor(() => expect(frame('b')).toHaveAttribute('data-editing'));
   expect(within(frame('b')).getByLabelText('Note content').dataset.rail).toBeUndefined();
   expect(rail!).toBeUndefined();
+});
+
+// Review F004: focus in the owner's tools in the rail is focus in its section, so scrolling away keeps the tools (and a field
+// half typed in them) where they are.
+it("keeps the rail's tools with the slot whose field in the rail holds focus, though another slot comes into view; an entry there leaves them following the view", async () => {
+  const Rail = () => {
+    const rail = useDocumentPanelRail();
+    return rail ? createElement('div', { 'ref': rail.onContainer, 'aria-label': 'rail' }) : null;
+  };
+  const page = (inView: string) => createElement(PanelProvider, null, createElement(DocumentPanelProvider, null, createElement(Rail), createElement(Host, { inView } as { inView: string; children: ReactNode; }, createElement(Slot, { slot: 'a', path: 'notes/a.md', title: 'Alpha' }), createElement(Slot, { slot: 'b', path: 'notes/b.md', title: 'Beta' }))));
+  const view = render(page('a'));
+  // The outline's entries take focus as it opens: focus on one leaves the tools following the slot in view.
+  act(() => screen.getByRole('button', { name: 'Rail entry of Alpha, retitled' }).focus());
+  view.rerender(page('b'));
+  await screen.findByLabelText('Rail field of Beta');
+  view.rerender(page('a'));
+  const field = await screen.findByLabelText('Rail field of Alpha, retitled');
+  act(() => field.focus());
+  view.rerender(page('b'));
+  expect(screen.getByLabelText('Rail field of Alpha, retitled')).toBe(field);
+  expect(field).toHaveFocus();
+  expect(screen.queryByLabelText('Rail field of Beta')).toBeNull();
 });
 
 it('focuses the editor of a slot asked to take focus, with the text it names selected, mounting it though it is far', async () => {
