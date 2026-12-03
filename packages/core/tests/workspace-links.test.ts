@@ -56,6 +56,8 @@ describe('site slugs of note file names', () => {
     expect(siteSlug('a_b  c')).toBe('a_b--c');
     expect(siteSlug('x+y=z (v2)')).toBe('xyz-v2');
     expect(siteSlug('É Ü')).toBe('é-ü');
+    expect(siteSlug('x²')).toBe('x');
+    expect(siteSlug('Ⓐ')).toBe('ⓐ');
   });
 
   const folder = (notes: string[]) => (dir: string) => notes.filter(note => note.slice(0, note.lastIndexOf('/')) === dir);

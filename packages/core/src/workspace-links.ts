@@ -101,11 +101,12 @@ export function noteLinkCandidates(path: string): string[] {
 }
 
 /**
- * The slug a static-site generator publishes a file name under, by github-slugger's rule (Astro's content entry ids): lowercase,
- * without characters other than letters, marks, digits, connector punctuation (`_`), `-` and spaces, each space a `-`.
+ * The slug a static-site generator publishes a file name under, by github-slugger 2.0.0's rule (Astro's content entry ids):
+ * lowercase, without characters other than alphabetic ones (letters, and symbols such as circled letters), marks, decimal digits,
+ * connector punctuation (`_`), `-` and spaces, each space a `-`. Other numbers, such as superscripts (`²`), are dropped.
  */
 export function siteSlug(name: string): string {
-  return name.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '').replace(/ /g, '-');
+  return name.toLowerCase().replace(/[^\p{Alphabetic}\p{M}\p{Nd}\p{Pc} -]/gu, '').replace(/ /g, '-');
 }
 
 /**
