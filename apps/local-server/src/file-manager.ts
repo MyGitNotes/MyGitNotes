@@ -312,7 +312,7 @@ export function createFileManagerRouter(): Router {
         const { changes } = remoteFileChanges(state.remoteSnapshot!, state.snapshot, after);
         nextRevision = changes.length ? (await reader.commitChanges(changes, state.revision, command.kind, 'files', command.kind === 'move' ? moveMessage(after.pathMap) : undefined, state.remoteSnapshot)).revision : state.revision;
         // The commit landed: a live note that cannot follow stays where the links to it lead, and the answer says so.
-        const followed = await reader.followLiveRelocation(live, relocation);
+        const followed = await reader.followLiveRelocation(live, relocation, state.snapshot.files);
         for (const { file, destination } of followed.moved) after.pathMap[file] = destination;
         liveLeft = followed.left;
       }

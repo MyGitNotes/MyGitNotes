@@ -125,7 +125,8 @@ export function relocateMovedLinks(raw: string, oldFile: string, newFile: string
 /**
  * What a relocation needs to follow site URLs (`/posts/a/`, read through the source notebook's path aliases): the workspace's
  * notebooks, and the files it knows of, by which a URL naming a note by its site slug or slugged folders finds it. Without
- * `files`, a URL follows only a note it names by one of its candidates (`noteLinkCandidates`) that the relocation moves.
+ * `files`, a URL follows only a Markdown or MDX note it names by one of its candidates (`noteLinkCandidates`) that the relocation
+ * moves, never a folder.
  */
 export interface SiteLinks {
   notebooks: readonly LinkNotebook[];
@@ -160,7 +161,7 @@ function siteLinkTarget(href: string, file: string, relocate: (file: string) => 
   const link = resolveWorkspaceHref(href, file, notebook.pathAliases);
   const plain = resolveWorkspaceHref(href, file, {});
   if (link?.kind !== 'path' || plain?.kind === 'path' && plain.path === link.path) return undefined;
-  if (!site.files) return resolveNoteLinkPath(link.path, candidate => relocate(candidate) !== candidate);
+  if (!site.files) return resolveNoteLinkPath(link.path, candidate => /\.mdx?$/i.test(candidate) && relocate(candidate) !== candidate);
   const index = siteFileIndex(site.files);
   return resolveNoteLinkPath(link.path, candidate => site.files!.has(candidate), folder => index.notes.get(folder) ?? [], index.tree);
 }

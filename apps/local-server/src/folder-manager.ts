@@ -212,7 +212,7 @@ export function createFolderManagerRouter(): Router {
       const changes: RemoteChange[] = [...changesFor(before, after), ...versionFileChanges(current.entries, Object.keys(after.pathMap), relocate, () => false)];
       const receipt = changes.length ? await reader.commitChanges(changes, req.body.revision, command.data.kind, 'folders', undefined, current) : { revision: current.sha };
       // The commit landed: a live note that cannot follow stays where the links to it lead, and the answer says so.
-      const { left } = await reader.followLiveRelocation(live, relocation);
+      const { left } = await reader.followLiveRelocation(live, relocation, before.files);
       res.json({ selectedPath: after.selectedPath, revision: receipt.revision, ...(left.length ? { liveLeft: left } : {}) });
     } catch (error) {
       fail(res, error);

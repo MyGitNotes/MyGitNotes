@@ -161,6 +161,12 @@ describe('a site URL in a notebook published as a site', () => {
     expect(folder.files.get('blog/posts/a.md')).toBe('[X](/posts/rpg/cafe-notes/x/)\n');
   });
 
+  it("without the file set, reads a site URL only as a note file, so a moved folder's URL follows as its index note's", () => {
+    const raw = '[T](/posts/tech/) [B](/posts/tech/b/)\n';
+    const relocate = (file: string) => file === 'blog/posts/tech' || file.startsWith('blog/posts/tech/') ? `blog/posts/life${file.slice('blog/posts/tech'.length)}` : file;
+    expect(relocateLinks(raw, 'blog/posts/a.md', 'blog/posts/a.md', relocate, { notebooks: [blog] })).toBe('[T](/posts/life/) [B](/posts/life/b/)\n');
+  });
+
   it('keeps a site URL whose address a case-only rename does not change', () => {
     const raw = '[P](/posts/private/tech/b/) [Q](/posts/tech/b/#x)\n';
     const relocate = (file: string) => file === 'blog/posts/tech/b.md' ? 'blog/posts/tech/B.md' : file;

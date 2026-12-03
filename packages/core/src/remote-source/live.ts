@@ -1,5 +1,5 @@
 import { retitleNoteFile } from '../file-manager.js';
-import { relocateLinks } from '../folder-plan.js';
+import { relocateLinks, type SiteLinks } from '../folder-plan.js';
 import { templateFileId } from '../templates.js';
 import { NotebookConfig } from '../types.js';
 import { SourceError } from '../github-api.js';
@@ -167,15 +167,16 @@ export abstract class LiveSource extends SnapshotSource {
    * files still lead where those were, and `moved` when it goes to its destination all the same; without `moved` it
    * stays where it lies, where the links to it lead.
    */
-  async followLiveRelocation({ moves, kept }: Awaited<ReturnType<LiveSource['liveRelocations']>>, relocate: (file: string) => string): Promise<{ moved: { file: string; destination: string; }[]; left: LiveRelocationLeft[]; }> {
+  async followLiveRelocation({ moves, kept }: Awaited<ReturnType<LiveSource['liveRelocations']>>, relocate: (file: string) => string, files?: SiteLinks['files']): Promise<{ moved: { file: string; destination: string; }[]; left: LiveRelocationLeft[]; }> {
     const moved: { file: string; destination: string; }[] = [], left: LiveRelocationLeft[] = [];
     if (!this.live || !kept.size) return { moved, left };
     const live = this.live;
     const relink = (file: string) => kept.has(file) ? file : relocate(file);
     const why = (error: unknown) => error instanceof Error ? error.message : 'The live note could not be taken along.';
     const links = (await live.links()).filter(link => link.checkout.path !== null && kept.has(link.checkout.path));
-    // A site URL follows a note the relocation moves, as a link written by path does.
-    const site = { notebooks: (await this.config()).notebooks };
+    // A site URL follows a note the relocation moves, as a link written by path does; `files`, the snapshot's, finds the note a
+    // URL names by slugs.
+    const site = { notebooks: (await this.config()).notebooks, ...(files ? { files } : {}) };
     for (const link of links) {
       const from = link.checkout.path!;
       const destination = moves.find(entry => entry.file === link.path)?.destination;
