@@ -36,12 +36,13 @@ export function notebookSitePrefix(notebook: Pick<NotebookConfig, 'root' | 'path
 
 /**
  * The site URL a note of a notebook published as a site is reached at (`notebookSitePrefix`): its path under the alias target,
- * without `.md`/`.mdx` or `/index`, with a trailing slash. None when the notebook has no site prefix, the note is not Markdown, or
- * the URL would not resolve back to the note through the notebook's aliases (an alias listed earlier catches it).
+ * without `.md`/`.mdx` or `/index`, with a trailing slash. None when the notebook has no site prefix, the note is not Markdown or is
+ * an outline (an app document the site does not publish as a page), or the URL would not resolve back to the note through the
+ * notebook's aliases (an alias listed earlier catches it).
  */
 function noteSiteUrl(targetPath: string, notebook: LinkNotebook): string | undefined {
   const prefix = notebookSitePrefix(notebook);
-  if (!prefix || !/\.mdx?$/i.test(targetPath) || prefix.target && !targetPath.startsWith(`${prefix.target}/`)) return undefined;
+  if (!prefix || !/\.mdx?$/i.test(targetPath) || isOutlinePath(targetPath) || prefix.target && !targetPath.startsWith(`${prefix.target}/`)) return undefined;
   const page = targetPath.slice(prefix.target ? prefix.target.length + 1 : 0).replace(/\.mdx?$/i, '').replace(/(?:^|\/)index$/, '');
   const url = `${prefix.site}/${page ? `${page.split('/').map(encodeLinkSegment).join('/')}/` : ''}`;
   const back = resolveRelativeWorkspaceHref(url, targetPath, notebook.pathAliases);
@@ -103,6 +104,7 @@ export function headingSlug(text: string): string {
 }
 
 import type { NotebookConfig } from './types.js';
+import { isOutlinePath } from './outline.js';
 
 /**
  * The paths a path link may name a note by, in the order they are tried: the path itself, then, unless it already names a Markdown or

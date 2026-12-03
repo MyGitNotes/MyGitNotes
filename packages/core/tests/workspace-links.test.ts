@@ -136,6 +136,10 @@ describe('note link hrefs in a notebook published as a site', () => {
     expect(noteMarkdownLink(source, 'blog/src/content/posts/tech/9.meta ground.md', 'Meta', notebooks)).toBe('[Meta](/posts/tech/9.meta%20ground/)');
   });
 
+  it('keeps a relative link to an outline, which the site does not publish as a page', () => {
+    expect(noteLinkHref(source, 'blog/src/content/posts/tech/plan.outline.md', notebooks)).toBe('../../../tech/plan.outline.md');
+  });
+
   it('drops /index for an index note', () => {
     expect(noteLinkHref(source, 'blog/src/content/posts/tech/series/index.md', notebooks)).toBe('/posts/tech/series/');
   });
