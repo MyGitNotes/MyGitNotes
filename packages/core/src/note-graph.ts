@@ -1,6 +1,6 @@
 import type { NotebookConfig, NoteItem } from './types.js';
 import { noteRefKey } from './note-query.js';
-import { resolveNoteLinkPath, resolveWorkspaceHref } from './workspace-links.js';
+import { type FolderTree, folderTree, resolveNoteLinkPath, resolveWorkspaceHref } from './workspace-links.js';
 import { marked } from 'marked';
 
 export interface NoteGraphNode {
@@ -56,6 +56,18 @@ function folderNotesOf(paths: Set<string>): (folder: string) => string[] {
   return folder => built.get(folder) ?? [];
 }
 
+const folderTrees = new WeakMap<Set<string>, FolderTree>();
+
+/** The folder tree of `paths`, built once per set, for links whose folder names are slugged. */
+function folderTreeOf(paths: Set<string>): FolderTree {
+  let tree = folderTrees.get(paths);
+  if (!tree) {
+    tree = folderTree([...paths].map(path => path.slice(0, Math.max(path.lastIndexOf('/'), 0))));
+    folderTrees.set(paths, tree);
+  }
+  return tree;
+}
+
 /** Link targets among `validNotePaths`, which should hold only the paths of the source note's repository. */
 export function extractNoteLinks(content: string, sourcePath: string, validNotePaths: Set<string>, aliasesOrNotebooks?: Record<string, string> | NotebookConfig[]): string[] {
   if (!content) return [];
@@ -67,7 +79,7 @@ export function extractNoteLinks(content: string, sourcePath: string, validNoteP
     const rawHref = token.href?.trim();
     if (!rawHref) return;
     const resolved = resolveWorkspaceHref(rawHref, sourcePath, aliasesOrNotebooks);
-    const target = resolved?.kind === 'path' ? resolveNoteLinkPath(resolved.path, path => validNotePaths.has(path), folderNotesOf(validNotePaths)) : undefined;
+    const target = resolved?.kind === 'path' ? resolveNoteLinkPath(resolved.path, path => validNotePaths.has(path), folderNotesOf(validNotePaths), folderTreeOf(validNotePaths)) : undefined;
     if (target) targets.add(target);
   });
 

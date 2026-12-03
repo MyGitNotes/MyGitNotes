@@ -119,16 +119,80 @@ export function noteLinkSlugFolder(path: string): string | undefined {
   return slash > 0 && name && !name.includes('.') ? path.slice(0, slash) : undefined;
 }
 
+/** The folders of a repository by their parent (`''` for the top), each by its name: what `slugFolderPath` walks. */
+export type FolderTree = ReadonlyMap<string, readonly string[]>;
+
+/** The `FolderTree` of repository folder paths, with every folder above them. */
+export function folderTree(folders: Iterable<string>): FolderTree {
+  const tree = new Map<string, Set<string>>();
+  for (const folder of folders) {
+    const parts = folder.split('/').filter(Boolean);
+    parts.forEach((name, index) => {
+      const parent = parts.slice(0, index).join('/');
+      const names = tree.get(parent) ?? new Set<string>();
+      names.add(name);
+      tree.set(parent, names);
+    });
+  }
+  return new Map([...tree].map(([parent, names]) => [parent, [...names]]));
+}
+
 /**
- * The note a path link names: the first of its `noteLinkCandidates` that `isNote` accepts; failing that, the one note of its
- * `noteLinkSlugFolder` (as `folderNotes` lists it) whose file name, without `.md`/`.mdx`, slugs to the link's last segment.
+ * The real folder a site URL's folder path names, as a static-site generator slugs each folder name too (`trpg/GM` is served as
+ * `trpg/gm`): segment by segment, the folder of that exact name, else the one folder whose name slugs to the segment. None when a
+ * segment has no such folder or several.
  */
-export function resolveNoteLinkPath(path: string, isNote: (candidate: string) => boolean, folderNotes?: (folder: string) => Iterable<string>): string | undefined {
+export function slugFolderPath(folder: string, tree: FolderTree): string | undefined {
+  let current = '';
+  for (const segment of folder.split('/')) {
+    const names = tree.get(current) ?? [];
+    const slugged = names.filter(name => siteSlug(name) === segment);
+    const name = names.includes(segment) ? segment : slugged.length === 1 ? slugged[0] : undefined;
+    if (name === undefined) return undefined;
+    current = current ? `${current}/${name}` : name;
+  }
+  return current;
+}
+
+/**
+ * The real paths a path link may name its note through when its folders are slugged (`slugFolderPath`): its last segment in its
+ * folder's real folder, and the path itself as a real folder (for its `index` note). Only those that differ from the link's path.
+ */
+function slugFolderPaths(path: string, tree: FolderTree): { file?: string; folder?: string; } {
+  const slash = path.lastIndexOf('/');
+  const dir = slash > 0 ? slugFolderPath(path.slice(0, slash), tree) : undefined;
+  const file = dir === undefined ? undefined : `${dir}${path.slice(slash)}`;
+  const folder = slugFolderPath(path, tree);
+  return { ...(file !== undefined && file !== path ? { file } : {}), ...(folder !== undefined && folder !== path ? { folder } : {}) };
+}
+
+/**
+ * The folders whose listing may hold the note a path link names by slugs: its last segment's folder, read through its real folder
+ * (`slugFolderPath`) when `tree` is given and has it, and the path itself as a real folder when that differs. None when the link's
+ * last segment could not be a slug and no folder of it is slugged.
+ */
+export function noteLinkListedFolders(path: string, tree?: FolderTree): string[] {
+  const mapped = tree ? slugFolderPaths(path, tree) : {};
+  const named = noteLinkSlugFolder(mapped.file ?? path);
+  const folders = named !== undefined ? [named] : mapped.file !== undefined ? [mapped.file.slice(0, mapped.file.lastIndexOf('/'))] : [];
+  return mapped.folder !== undefined ? [...folders, mapped.folder] : folders;
+}
+
+/**
+ * The note a path link names: the first of its `noteLinkCandidates` that `isNote` accepts; failing that, given the repository's
+ * `folders`, the same in the real folders its slugged folder names stand for (`slugFolderPath`); failing that, the one note of its
+ * (real) `noteLinkSlugFolder` (as `folderNotes` lists it) whose file name, without `.md`/`.mdx`, slugs to the link's last segment.
+ */
+export function resolveNoteLinkPath(path: string, isNote: (candidate: string) => boolean, folderNotes?: (folder: string) => Iterable<string>, folders?: FolderTree): string | undefined {
   const exact = noteLinkCandidates(path).find(isNote);
-  if (exact !== undefined || !folderNotes) return exact;
-  const folder = noteLinkSlugFolder(path);
+  if (exact !== undefined) return exact;
+  const mapped = folders ? slugFolderPaths(path, folders) : {};
+  const real = mapped.file ?? path;
+  const named = (mapped.file === undefined ? [] : noteLinkCandidates(mapped.file)).concat(mapped.folder === undefined ? [] : [`${mapped.folder}/index.md`, `${mapped.folder}/index.mdx`]).find(isNote);
+  if (named !== undefined || !folderNotes) return named;
+  const folder = noteLinkSlugFolder(real);
   if (folder === undefined) return undefined;
-  const slug = path.slice(folder.length + 1);
+  const slug = real.slice(folder.length + 1);
   const found = new Set<string>();
   for (const note of folderNotes(folder)) {
     const match = note.slice(folder.length + 1).match(/^([^/]+)\.mdx?$/i);

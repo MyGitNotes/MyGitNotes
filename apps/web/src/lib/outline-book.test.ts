@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { outlineBookModel, outlineLinkCandidates, outlineSlugFolders } from './outline-book.js';
 import type { NotebookConfig } from './types.js';
+import { folderTree } from './workspace-links.js';
 
 const notebooks = [{ id: 'thesis', root: 'notes/thesis' }, { id: 'life', root: 'notes/life' }] as unknown as NotebookConfig[];
 
@@ -27,5 +28,15 @@ describe('outlineBookModel', () => {
     expect(outlineSlugFolders(first, new Set(['notes/thesis/zero.md']))).toEqual([{ notebookId: 'thesis', path: 'notes/thesis/g' }]);
     const named = outlineBookModel(outline, aliased, path => path === 'notes/thesis/zero.md', folder => folder === 'notes/thesis/g' ? ['notes/thesis/g/9.meta-ground.md'] : []);
     expect(named.row.items.map(item => item.kind === 'note' && item.path)).toEqual(['notes/thesis/g/9.meta-ground.md', 'notes/thesis/zero.md']);
+  });
+
+  it('lists the real folder of a link whose folder names are slugged, and makes the link its note', () => {
+    const aliased = [{ id: 'thesis', root: 'notes/thesis', pathAliases: { '/posts/*': 'notes/thesis/*' } }] as unknown as NotebookConfig[];
+    const outline = { notebookId: 'thesis', path: 'notes/thesis/plan.outline.md', title: 'Plan', content: '- [Tips](/posts/trpg/gm/tips/)\n' };
+    const tree = folderTree(['notes/thesis/trpg/GM']);
+    const first = outlineBookModel(outline, aliased);
+    expect(outlineSlugFolders(first, new Set(), tree)).toEqual([{ notebookId: 'thesis', path: 'notes/thesis/trpg/GM' }]);
+    const named = outlineBookModel(outline, aliased, () => false, folder => folder === 'notes/thesis/trpg/GM' ? ['notes/thesis/trpg/GM/Tips.md'] : [], tree);
+    expect(named.row.items.map(item => item.kind === 'note' && item.path)).toEqual(['notes/thesis/trpg/GM/Tips.md']);
   });
 });

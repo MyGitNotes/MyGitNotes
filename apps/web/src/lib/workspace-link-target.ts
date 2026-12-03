@@ -6,7 +6,7 @@ import { overlayDraftLookup } from './draft-overlay.js';
 import { notebookAssetsOptions, noteLookupOptions, notePathsOptions, type NoteQueryScope } from './use-note-queries.js';
 import { filesRoute, notebookRoute, parseWorkspaceRoute } from './routes.js';
 import { notebookOfPath, type PublishedLinkProblem, publishedLinkProblem, resolveNoteLinkPath, resolveWorkspaceHref } from './workspace-links.js';
-import { keyedLink, linkAliases, linkedNote, type LinkScope, linkScope, noteLinkRefs, slugNoteRef } from './use-linked-note-preload.js';
+import { keyedLink, linkAliases, linkedNote, linkFolderTree, type LinkScope, linkScope, noteLinkRefs, slugNoteRef } from './use-linked-note-preload.js';
 
 /**
  * What a workspace link leads to, as following it would find it. Clicking a link and its preview card both read it here, so the
@@ -51,7 +51,7 @@ async function readLinkedNote(context: LinkTargetContext, refs: NoteRef[], path:
   const notes = await readNotes(context, refs, content);
   const found = resolveNoteLinkPath(path, candidate => notes.some(note => note.path === candidate));
   if (found !== undefined) return notes.find(note => note.path === found);
-  const named = await slugNoteRef(context.client, context.scope, path, reach.notebooks);
+  const named = await slugNoteRef(context.client, context.scope, path, reach.notebooks, linkFolderTree(context.folders, reach.notebooks));
   return named && (await readNotes(context, [named], content))[0];
 }
 

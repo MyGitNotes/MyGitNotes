@@ -1,11 +1,11 @@
-import { type RefObject, useEffect } from 'react';
+import { type RefObject, useEffect, useMemo } from 'react';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { type NoteRef, noteRefKey } from '@mygitnotes/core/note-query';
 import type { RepositoryId } from '@mygitnotes/core/repository';
-import type { NotebookConfig } from './types.js';
+import type { FolderItem, NotebookConfig } from './types.js';
 import { noteLookupOptions, notePathsOptions, type NoteQueryScope, useNoteQueryScope } from './use-note-queries.js';
 import { keyedAppUrl, parseWorkspaceRoute } from './routes.js';
-import { notebookOfPath, noteLinkCandidates, noteLinkSlugFolder, resolveNoteLinkPath, resolveWorkspaceHref, type WorkspaceLink } from './workspace-links.js';
+import { type FolderTree, folderTree, notebookOfPath, noteLinkCandidates, noteLinkListedFolders, resolveNoteLinkPath, resolveWorkspaceHref, type WorkspaceLink } from './workspace-links.js';
 import type { NotebookKey } from '@mygitnotes/core/notebook-key';
 import { resolveBareId } from './notebook-keys.js';
 
@@ -45,17 +45,28 @@ export function noteLinkRefs(path: string, scope: LinkScope): NoteRef[] {
   });
 }
 
+/** The repository folder tree of `folders` (the workspace's folder list), each under its notebook's root, for slugged folder names. */
+export function linkFolderTree(folders: readonly FolderItem[], notebooks: readonly NotebookConfig[]): FolderTree {
+  const roots = new Map(notebooks.map(notebook => [notebook.id, notebook.root]));
+  return folderTree([...roots.values(), ...folders.flatMap(item => roots.has(item.notebookId) ? [`${roots.get(item.notebookId)}/${item.path}`] : [])]);
+}
+
 /**
- * The note a path link names by its site slug (`/posts/a/9meta-ground/` for `9.meta-ground.md`), for when none of its candidates is
- * a note: read from one listing of the link's folder, which a click, its card and a preload of the link share.
+ * The note a path link names by its site slug (`/posts/a/9meta-ground/` for `9.meta-ground.md`), or through its slugged folder names
+ * (`/posts/trpg/gm/x/` for `trpg/GM/x.md`, read by `folders`), for when none of its candidates is a note: read from one listing of each
+ * folder it may be in (`noteLinkListedFolders`), which a click, its card and a preload of the link share.
  */
-export async function slugNoteRef(client: QueryClient, scope: NoteQueryScope, path: string, notebooks: NotebookConfig[]): Promise<NoteRef | undefined> {
-  const folder = noteLinkSlugFolder(path);
-  const notebook = folder === undefined ? undefined : notebookOfPath(folder, notebooks);
-  if (folder === undefined || !notebook) return undefined;
-  const { notes } = await client.fetchQuery(notePathsOptions(scope, { notebookId: notebook.id, folders: [folder], descendants: false, showHidden: true }));
-  const found = resolveNoteLinkPath(path, () => false, () => notes.map(note => note.path));
-  return found === undefined ? undefined : { notebookId: notebook.id, path: found };
+export async function slugNoteRef(client: QueryClient, scope: NoteQueryScope, path: string, notebooks: NotebookConfig[], folders?: FolderTree): Promise<NoteRef | undefined> {
+  const listed = noteLinkListedFolders(path, folders).flatMap(folder => {
+    const notebook = notebookOfPath(folder, notebooks);
+    return notebook ? [{ notebook, folder }] : [];
+  });
+  if (!listed.length) return undefined;
+  const listings = await Promise.all(listed.map(({ notebook, folder }) => client.fetchQuery(notePathsOptions(scope, { notebookId: notebook.id, folders: [folder], descendants: false, showHidden: true }))));
+  const paths = new Set(listings.flatMap(({ notes }) => notes.map(note => note.path)));
+  const found = resolveNoteLinkPath(path, candidate => paths.has(candidate), () => paths, folders);
+  const notebook = found === undefined ? undefined : notebookOfPath(found, notebooks);
+  return found === undefined || !notebook ? undefined : { notebookId: notebook.id, path: found };
 }
 
 /**
@@ -89,8 +100,9 @@ const SOURCE_LIMIT = 4;
 type Connection = { saveData?: boolean; effectiveType?: string; };
 
 /** Preload rendered links one at a time, sharing the exact body query used by every note editor. */
-export function useLinkedNotePreload(surface: RefObject<HTMLElement>, notebooks: NotebookConfig[]): void {
+export function useLinkedNotePreload(surface: RefObject<HTMLElement>, notebooks: NotebookConfig[], folders: readonly FolderItem[] = []): void {
   const client = useQueryClient();
+  const tree = useMemo(() => linkFolderTree(folders, notebooks), [folders, notebooks]);
   const { sourceId, revisions, repositories, members } = useNoteQueryScope();
   useEffect(() => {
     const root = surface.current;
@@ -146,14 +158,14 @@ export function useLinkedNotePreload(surface: RefObject<HTMLElement>, notebooks:
         const found = () => Boolean((client.getQueryData(options.queryKey) as { notes?: unknown[]; } | undefined)?.notes?.length);
         const cached = Boolean(query?.data && !query.isInvalidated);
         // No candidate is a note: the link may name one by its site slug, found in its folder's listing.
-        const slugged = cached && !found() && noteLinkSlugFolder(refs[0].path) !== undefined;
+        const slugged = cached && !found() && noteLinkListedFolders(refs[0].path, tree).length > 0;
         if (cached && !slugged) continue;
         busy = true;
         // React Query records failures; clicking still retries and presents the normal link error.
         try {
           if (!cached) await client.prefetchQuery({ ...options, retry: false });
           if (!found()) {
-            const named = await slugNoteRef(client, scope, refs[0].path, reach.notebooks);
+            const named = await slugNoteRef(client, scope, refs[0].path, reach.notebooks, tree);
             if (named) await client.prefetchQuery({ ...noteLookupOptions(scope, [named], true), retry: false });
           }
         } catch {
@@ -175,5 +187,5 @@ export function useLinkedNotePreload(surface: RefObject<HTMLElement>, notebooks:
       observer.disconnect();
       document.removeEventListener('visibilitychange', schedule);
     };
-  }, [surface, notebooks, client, sourceId, revisions, repositories, members]);
+  }, [surface, notebooks, tree, client, sourceId, revisions, repositories, members]);
 }

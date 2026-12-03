@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { notebookSitePrefix, noteLinkCandidates, noteLinkHref, noteLinkSlugFolder, noteMarkdownLink, publishedLinkProblem, resolveNoteLinkPath, resolveWorkspaceHref, siteSlug } from '../src/workspace-links.js';
+import { folderTree, notebookSitePrefix, noteLinkListedFolders, slugFolderPath, noteLinkCandidates, noteLinkHref, noteLinkSlugFolder, noteMarkdownLink, publishedLinkProblem, resolveNoteLinkPath, resolveWorkspaceHref, siteSlug } from '../src/workspace-links.js';
 import type { NotebookConfig } from '../src/types.js';
 
 describe('site-path links', () => {
@@ -86,6 +86,38 @@ describe('site slugs of note file names', () => {
     expect(noteLinkSlugFolder('p/a.md')).toBeUndefined();
     const twins = ['q/a.b.md', 'q/ab.mdx.md', 'q/A.b.mdx'];
     expect(resolveNoteLinkPath('q/ab', path => twins.includes(path), folder(twins))).toBeUndefined();
+  });
+});
+
+describe('slugged folder names', () => {
+  const tree = folderTree(['p/trpg/GM/Series', 'p/X Y', 'p/Dup', 'p/dup', 'p/a.b']);
+
+  it('reads each slugged folder segment as its real folder, an exact name first and a unique slug only', () => {
+    expect(slugFolderPath('p/trpg/gm', tree)).toBe('p/trpg/GM');
+    expect(slugFolderPath('p/trpg/GM/series', tree)).toBe('p/trpg/GM/Series');
+    expect(slugFolderPath('p/x-y', tree)).toBe('p/X Y');
+    expect(slugFolderPath('p/dup', tree)).toBe('p/dup');
+    expect(slugFolderPath('p/DUP', tree)).toBeUndefined();
+    expect(slugFolderPath('p/none', tree)).toBeUndefined();
+    expect(slugFolderPath('p/ab', tree)).toBe('p/a.b');
+  });
+
+  it('resolves a note through its real folders and lists the real folders', () => {
+    const notes = ['p/trpg/GM/Tips.md', 'p/trpg/GM/9.meta.md', 'p/trpg/GM/a.b.md', 'p/trpg/GM/Series/index.mdx'];
+    const isNote = (path: string) => notes.includes(path);
+    const folder = (dir: string) => notes.filter(note => note.slice(0, note.lastIndexOf('/')) === dir);
+    expect(resolveNoteLinkPath('p/trpg/gm/Tips', isNote, folder, tree)).toBe('p/trpg/GM/Tips.md');
+    expect(resolveNoteLinkPath('p/trpg/gm/tips', isNote, folder, tree)).toBe('p/trpg/GM/Tips.md');
+    expect(resolveNoteLinkPath('p/trpg/gm/9meta', isNote, folder, tree)).toBe('p/trpg/GM/9.meta.md');
+    expect(resolveNoteLinkPath('p/trpg/gm/a.b', isNote, folder, tree)).toBe('p/trpg/GM/a.b.md');
+    expect(resolveNoteLinkPath('p/trpg/gm/series', isNote, folder, tree)).toBe('p/trpg/GM/Series/index.mdx');
+    expect(resolveNoteLinkPath('p/trpg/gm/tips', isNote, folder)).toBeUndefined();
+    expect(noteLinkListedFolders('p/trpg/gm/tips', tree)).toEqual(['p/trpg/GM']);
+    expect(noteLinkListedFolders('p/trpg/gm/a.b', tree)).toEqual(['p/trpg/GM']);
+    expect(noteLinkListedFolders('p/trpg/gm/series', tree)).toEqual(['p/trpg/GM', 'p/trpg/GM/Series']);
+    expect(noteLinkListedFolders('p/trpg/GM/tips', tree)).toEqual(['p/trpg/GM']);
+    expect(noteLinkListedFolders('p/trpg/GM/a.b', tree)).toEqual([]);
+    expect(noteLinkListedFolders('p/g/tips')).toEqual(['p/g']);
   });
 });
 

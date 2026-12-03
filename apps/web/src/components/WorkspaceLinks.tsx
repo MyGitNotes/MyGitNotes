@@ -56,7 +56,7 @@ export function WorkspaceLinks({ notebooks, folders, children, onOpenNote, onZoo
   const before = useRef(new Set<BeforeNavigate>());
   const surfaceRef = useRef<HTMLDivElement>(null);
   useNoteYouTubeEmbed(surfaceRef);
-  useLinkedNotePreload(surfaceRef, notebooks);
+  useLinkedNotePreload(surfaceRef, notebooks, folders);
   const [error, setError] = useState('');
   const [preview, setPreview] = useState<{ asset: AssetItem; notebookId: string; } | null>(null);
   /** A linked file of the notebook that is no note or asset: its text when it is text, null when it is not. */

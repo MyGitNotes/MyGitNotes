@@ -2,7 +2,7 @@ import type { CompilationItem, CompilationRow } from '@mygitnotes/core/compilati
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { type FolderNotes, type IsNote, outlineBook, type OutlineBookEntry } from '@mygitnotes/core/outline-book';
 import type { NoteRef } from '@mygitnotes/core/note-query';
-import { noteLinkCandidates, noteLinkSlugFolder } from '@mygitnotes/core/workspace-links';
+import { type FolderTree, noteLinkCandidates, noteLinkListedFolders } from '@mygitnotes/core/workspace-links';
 import type { CompilationAsset } from '../components/CompilationCard.js';
 import { type BookChapter, bookChapters, type BookLinkRow, chapterAnchor } from './book-chapters.js';
 import { repositoryNotebooks } from './compilation-rows.js';
@@ -41,9 +41,10 @@ const UNTITLED = '—';
  * The book of an outline note: its entries as nodes, each linked path in the notebook of the outline's repository that holds it (a path
  * in none falls back to the outline's notebook, where it is not found), and a row whose items are the linked notes in book order.
  * `isNote` makes a link that names a note without its file name (`/posts/a/`) that note (`outlineLinkCandidates` are what it asks about);
- * `folderNotes` one that names it by its site slug (`outlineSlugFolders` are the folders it lists).
+ * `folderNotes` one that names it by its site slug (`outlineSlugFolders` are the folders it lists), and `folders`, the repository's
+ * folder tree, one whose folder names are slugged.
  */
-export function outlineBookModel(outline: Pick<NoteListItem, 'notebookId' | 'path' | 'title' | 'content'>, notebooks: readonly NotebookConfig[], isNote?: IsNote, folderNotes?: FolderNotes): OutlineBookModel {
+export function outlineBookModel(outline: Pick<NoteListItem, 'notebookId' | 'path' | 'title' | 'content'>, notebooks: readonly NotebookConfig[], isNote?: IsNote, folderNotes?: FolderNotes, folders?: FolderTree): OutlineBookModel {
   const scope = repositoryNotebooks(notebooks, outline.notebookId);
   const notebookOf = (path: string) => [...scope].sort((a, b) => b.root.length - a.root.length).find(notebook => path === notebook.root || path.startsWith(`${notebook.root}/`))?.id ?? outline.notebookId;
   const items: NoteItem[] = [];
@@ -61,7 +62,7 @@ export function outlineBookModel(outline: Pick<NoteListItem, 'notebookId' | 'pat
     }
     return { item, ...(entry.title ? { title: entry.title } : {}), ...(entry.annotation ? { annotation: entry.annotation } : {}), links, children: entry.children.map(node) };
   };
-  const nodes = outlineBook(outline.content ?? '', outline.path, scope, isNote, folderNotes).map(node);
+  const nodes = outlineBook(outline.content ?? '', outline.path, scope, isNote, folderNotes, folders).map(node);
   return { row: { id: `outline:${outline.path}`, kind: 'custom', name: outline.title, notebookId: outline.notebookId, path: outline.path, view: 'book', items }, nodes, notebookIds: [...ids] };
 }
 
@@ -77,22 +78,22 @@ export function outlineLinkCandidates(model: OutlineBookModel): NoteRef[] {
 }
 
 /**
- * The folders whose listing may name a model's link rows by their site slug: those of the rows none of whose candidates is among
- * `found` (the notes the candidate lookup read), and whose last segment could be a slug. None is listed when a candidate is a note.
+ * The folders whose listing may name a model's link rows by their site slug or slugged folder names (`noteLinkListedFolders`, read
+ * through `folders`): those of the rows none of whose candidates is among `found` (the notes the candidate lookup read). None is
+ * listed when a candidate is a note.
  */
-export function outlineSlugFolders(model: OutlineBookModel, found: ReadonlySet<string>): NoteRef[] {
-  const folders = new Map<string, NoteRef>();
+export function outlineSlugFolders(model: OutlineBookModel, found: ReadonlySet<string>, folders?: FolderTree): NoteRef[] {
+  const listed = new Map<string, NoteRef>();
   const visit = (node: OutlineNode) => {
     for (const link of node.links) {
       if (!('item' in link)) continue;
-      const folder = noteLinkSlugFolder(link.item.path);
-      if (folder === undefined || noteLinkCandidates(link.item.path).some(path => found.has(path))) continue;
-      folders.set(`${link.item.notebookId}\n${folder}`, { notebookId: link.item.notebookId, path: folder });
+      if (noteLinkCandidates(link.item.path).some(path => found.has(path))) continue;
+      for (const folder of noteLinkListedFolders(link.item.path, folders)) listed.set(`${link.item.notebookId}\n${folder}`, { notebookId: link.item.notebookId, path: folder });
     }
     node.children.forEach(visit);
   };
   model.nodes.forEach(visit);
-  return [...folders.values()];
+  return [...listed.values()];
 }
 
 /**

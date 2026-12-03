@@ -10,6 +10,7 @@ import { registerNotePanelLinks } from '../../lib/note-panel-links.js';
 import { useNoteEditing } from '../../lib/note-editing.js';
 import { outlineBookModel, outlineLinkCandidates, outlineSlugFolders } from '../../lib/outline-book.js';
 import type { FolderItem, NotebookConfig } from '../../lib/types.js';
+import { linkFolderTree } from '../../lib/use-linked-note-preload.js';
 import { notePathsOptions, useNoteLookup, useNoteQueryScope } from '../../lib/use-note-queries.js';
 import type { StudyController } from '../../lib/use-study-workspace.js';
 import type { BoardPanelActions } from '../board/useBoardPanel.js';
@@ -53,22 +54,24 @@ export function OutlineBookView({ notebookId, path, notebooks, folders, onOpenNo
   // A link naming a note without its file name (a site URL such as `/posts/a/`) becomes that note once a lookup finds one of its candidates.
   const named = useNoteLookup(useMemo(() => linked ? outlineLinkCandidates(linked) : [], [linked]), false);
   const found = useMemo(() => new Set(named.notes.map(note => note.path)), [named.notes]);
-  // One whose candidates are none names a note by its site slug (`/posts/a/9meta-ground/`), found in a listing of its folder.
+  // One whose candidates are none names a note by its site slug (`/posts/a/9meta-ground/`) or through slugged folder names
+  // (`/posts/trpg/gm/x/` for `trpg/GM/x.md`), found in a listing of its real folder.
   const scope = useNoteQueryScope();
-  const slugFolders = useMemo(() => linked && !named.loading ? outlineSlugFolders(linked, found) : [], [linked, named.loading, found]);
+  const tree = useMemo(() => linkFolderTree(folders, notebooks), [folders, notebooks]);
+  const slugFolders = useMemo(() => linked && !named.loading ? outlineSlugFolders(linked, found, tree) : [], [linked, named.loading, found, tree]);
   const listings = useQueries({ queries: slugFolders.map(({ notebookId, path: folder }) => notePathsOptions(scope, { notebookId, folders: [folder], descendants: false, showHidden: true })) });
   const listed = listings.map(listing => listing.data);
   const listedAt = listings.map(listing => listing.dataUpdatedAt).join();
   const folderNotes = useMemo(() => {
     const byFolder = new Map<string, string[]>();
     slugFolders.forEach(({ path: folder }, index) => byFolder.set(folder, [...byFolder.get(folder) ?? [], ...(listed[index]?.notes ?? []).map(note => note.path)]));
-    return byFolder.size ? (folder: string) => byFolder.get(folder) ?? [] : undefined;
+    return byFolder.size ? { notes: new Set([...byFolder.values()].flat()), of: (folder: string) => byFolder.get(folder) ?? [] } : undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `listed` is a new array each render; `listedAt` changes with its data.
   }, [slugFolders, listedAt]);
   const model = useMemo(() => {
     if (!outline || !linked || (!found.size && !folderNotes)) return linked;
-    return outlineBookModel(outline, notebooks, path => found.has(path), folderNotes);
-  }, [outline, notebooks, linked, found, folderNotes]);
+    return outlineBookModel(outline, notebooks, path => found.has(path) || Boolean(folderNotes?.notes.has(path)), folderNotes?.of, tree);
+  }, [outline, notebooks, linked, found, folderNotes, tree]);
   const row = model?.row;
   const { assets, error: assetError } = useCompilationAssets(notebooks, model?.notebookIds ?? [notebookId]);
   const [missing, setMissing] = useState(false);
