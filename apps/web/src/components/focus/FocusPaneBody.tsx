@@ -7,6 +7,7 @@ import { Tooltip } from '../Tooltip.js';
 import { useTranslation } from '../../lib/i18n/index.js';
 import type { NoteEditorProps } from '../NoteEditor.js';
 import { HostedNoteEditor } from '../NoteEditorHost.js';
+import { UNSEATED } from '../../lib/document-panel/rail.js';
 import { Button } from '../Button.js';
 import { usePublishAgentTarget } from '../../lib/pi-agent/session.js';
 import { usePhoneNotes } from '../../lib/phone-notes.js';
@@ -37,7 +38,7 @@ export function FocusPaneBody({ pane, zones, phone, actionsSlot, loneControls, d
                 <CompilationPaneActions.Provider value={actionsSlot ?? null}>{renderCompilation(shown.tab.path, focus.notebookOf(shown.tab.path), displayed.pane, loneControls, active)}</CompilationPaneActions.Provider>
               </React.Fragment>
             )
-            : <PaneNoteEditor key={editorKey} notebookId={focus.notebookOf(shown.tab.path)} path={shown.tab.path} active={active} documentPanel={active ? documentPanel : undefined} actionsSlot={actionsSlot} paneControls={loneControls} />
+            : <PaneNoteEditor key={editorKey} notebookId={focus.notebookOf(shown.tab.path)} path={shown.tab.path} active={active} documentPanel={active && documentPanel ? documentPanel : UNSEATED} actionsSlot={actionsSlot} paneControls={loneControls} />
           : (
             <div className='focus-pane-empty'>
               <p>{editable ? t('focus.emptyPane') : t('focus.emptyPaneReadonly')}</p>

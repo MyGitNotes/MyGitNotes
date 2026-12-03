@@ -10,9 +10,8 @@ import { useNoteFocus } from '../lib/use-note-focus.js';
 import { CURRENT_FOCUS, displayedPanes } from '../lib/focus-view.js';
 import { parseNotebookKey } from '@mygitnotes/core/notebook-key';
 import { usePaneCapacity } from '../components/FocusArea.js';
-import { isDocumentTool, usePanelContext } from '../lib/panel-context.js';
 import { isCompilationPath } from '@mygitnotes/core/compilation';
-import type { NotePanelMode } from '../components/note-editor/types.js';
+import { useDocumentPanelOwner } from '../lib/document-panel/rail.js';
 import type { WorkspaceState } from './workspace-state.js';
 import { isPhoneViewport } from '../lib/use-phone.js';
 import type { FocusMenuDialog } from '../components/focus/FocusMenuDialogs.js';
@@ -71,24 +70,15 @@ export function useFocusPanes({ selectedNotebookId, notebookRepository, focusPag
   /** On phones the browse region and the Focus take turns filling the screen; a phone starts on the list. */
   const [focusNarrowView, setFocusNarrowView] = useState<'focus' | 'browse'>(() => isPhoneViewport() ? 'browse' : 'focus');
   const [addingToFocus, setAddingToFocus] = useState<{ tab: FocusTab; label: string; } | null>(null);
-  // The rail shows the active pane's document panel when that pane displays a note.
-  const panel = usePanelContext();
-  const [documentContainer, setDocumentContainer] = useState<HTMLDivElement | null>(null);
   const activeKey = noteFocus.entry ? focusDisplay?.panes.find(pane => pane.panes.includes(noteFocus.entry!.activePane))?.key : undefined;
-  // A compilation pane has no editor, so it has no document panel either.
   /** Whether the active pane shows a tab at all: a phone's note screen has nothing to show without one. */
   const hasActiveTab = Boolean(activeKey);
   /** The path of the note the active pane shows, if it shows one. */
   const activeNotePath = activeKey?.startsWith('note:') ? activeKey.slice('note:'.length) : undefined;
-  const activePaneNote = Boolean(activeKey?.startsWith('note:') && !isCompilationPath(activeKey.slice('note:'.length)));
-  const focusDocumentPanel = {
-    target: documentContainer,
-    mode: panel.isOpen && isDocumentTool(panel.activeTool) ? panel.activeTool : null,
-    onChange: (mode: NotePanelMode | null) => {
-      if (!mode) panel.close();
-      else if (!panel.isOpen || panel.activeTool !== mode) panel.openTool(mode);
-    },
-  };
+  // While the Notes page shows a Focus, the rail offers the document tools of its active pane, disabled while that pane shows no
+  // note (a compilation pane has no editor, so it has no document panel either); the active pane's editor sits in the rail.
+  const activeNote = activeNotePath && !isCompilationPath(activeNotePath) ? { notebookId: noteFocus.notebookOf(activeNotePath), path: activeNotePath } : null;
+  const focusDocumentPanel = useDocumentPanelOwner(activeTab === 'notes' && noteFocus.layout ? { rank: 'focus', note: activeNote } : null);
   /** Shows a Focus (`current` or an id). */
   const showFocus = async (key: string) => {
     if (!await editorRegistry.flushEditors()) return;
@@ -100,5 +90,5 @@ export function useFocusPanes({ selectedNotebookId, notebookRepository, focusPag
   };
   /** The open dialog of the Focus menu, whichever surface (the header's menu, a phone's sheet, the palette) opened it. */
   const [focusDialog, setFocusDialog] = useState<FocusMenuDialog | null>(null);
-  return { focusDialog, setFocusDialog, hasActiveTab, focusCapacity, noteFocus, focusDisplay, focusNarrowView, setFocusNarrowView, addingToFocus, setAddingToFocus, activePaneNote, activeNotePath, focusDocumentPanel, setDocumentContainer, showFocus };
+  return { focusDialog, setFocusDialog, hasActiveTab, focusCapacity, noteFocus, focusDisplay, focusNarrowView, setFocusNarrowView, addingToFocus, setAddingToFocus, activeNotePath, focusDocumentPanel, showFocus };
 }

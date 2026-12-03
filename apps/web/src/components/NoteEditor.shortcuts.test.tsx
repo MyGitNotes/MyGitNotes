@@ -34,7 +34,7 @@ it('takes Ctrl+F from the browser to open find in note in zoom and in a Focus pa
   for (const frame of ['pane', 'zoom', 'inline'] as const) {
     // A Focus pane shows its note's panel in the rail it is given, so the pane reports the section it opens.
     const onChange = vi.fn();
-    const documentPanel = frame === 'pane' ? { target: null, mode: null, onChange } : undefined;
+    const documentPanel = frame === 'pane' ? { owns: true, target: null, mode: null, onChange } : undefined;
     render(createElement(PanelProvider, null, createElement(NoteEditor, { note, frame, active: true, documentPanel, statuses: [], onSave: async () => note, onRestoreFile: async () => null, branch: 'main', draftScope: 'src:main' })));
     const event = new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', ctrlKey: true, bubbles: true, cancelable: true });
     act(() => {

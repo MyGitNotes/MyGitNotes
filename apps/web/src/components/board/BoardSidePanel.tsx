@@ -7,6 +7,7 @@ import { boardCardKey } from '../../lib/board/panel.js';
 import { clampPanelWidth, readBoardPanelWidth, saveBoardPanelWidth } from '../../lib/board/storage.js';
 import { useNotebookBoards } from '../../lib/board/use-notebook-boards.js';
 import { repositoryNotebooks } from '../../lib/compilation-rows.js';
+import { useDocumentPanelOwner } from '../../lib/document-panel/rail.js';
 import { useTranslation } from '../../lib/i18n/index.js';
 import { useNoteEditing } from '../../lib/note-editing.js';
 import { compilationsRoute } from '../../lib/routes.js';
@@ -37,6 +38,8 @@ export function BoardSidePanel({ note, row, notebooks, actions, leaving = false,
   const [width, setWidth] = useState(readBoardPanelWidth);
   const drag = useRef<{ x: number; width: number; } | null>(null);
   const aside = useRef<HTMLElement>(null);
+  // The panel's editor shows its document tools in the rail, as the active Focus pane's does, over a book's sections behind it.
+  const documentPanel = useDocumentPanelOwner({ rank: 'panel', note });
   // React 18 has no `inert` prop: the attribute keeps typing out of the editor while its note is saved for Back or Forward.
   useEffect(() => {
     if (leaving) aside.current?.setAttribute('inert', '');
@@ -150,7 +153,7 @@ export function BoardSidePanel({ note, row, notebooks, actions, leaving = false,
         </p>
       )}
       <div className='board-panel-editor'>
-        <HostedNoteEditor notebookId={note.notebookId} path={note.path} frame='pane' active documentPanel={actions.documentPanel} />
+        <HostedNoteEditor notebookId={note.notebookId} path={note.path} frame='pane' active documentPanel={documentPanel} />
       </div>
     </aside>
   );

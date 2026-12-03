@@ -8,6 +8,7 @@ import { BOARD_TEXT_COLORS } from '@mygitnotes/core/compilation';
 import type { NoteRef } from '@mygitnotes/core/note-query';
 import { type CompilationActions, CompilationActionsProvider } from '../../lib/compilation-actions.js';
 import { PanelProvider } from '../../lib/panel-context.js';
+import { DocumentPanelProvider } from '../../lib/document-panel/rail.js';
 import { setNoteQueryScope } from '../../lib/use-note-queries.js';
 import { CompilationView, type CompilationViewProps } from '../CompilationView.js';
 
@@ -108,7 +109,9 @@ export function openBoard({ path, notebookId, raw, notes, members = [], links = 
       <RouterProbe />
       <QueryClientProvider client={client}>
         <PanelProvider>
-          <CompilationActionsProvider value={actions}>{children}</CompilationActionsProvider>
+          <DocumentPanelProvider>
+            <CompilationActionsProvider value={actions}>{children}</CompilationActionsProvider>
+          </DocumentPanelProvider>
         </PanelProvider>
       </QueryClientProvider>
     </>

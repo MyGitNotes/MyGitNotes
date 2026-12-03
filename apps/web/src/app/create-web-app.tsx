@@ -10,6 +10,7 @@ import { KeyboardRoot } from '../lib/keyboard/KeyboardDispatcher.js';
 import { WorkspaceGate } from '../components/WorkspaceSetup.js';
 import { ConnectionState } from '../components/AuthControls.js';
 import { PanelProvider } from '../lib/panel-context.js';
+import { DocumentPanelProvider } from '../lib/document-panel/rail.js';
 import { UpdateNotice } from '../components/UpdateNotice.js';
 import { registerServiceWorker } from '../pwa/register.js';
 import '../index.css';
@@ -102,14 +103,16 @@ export function WebApp({ features = [] }: Omit<WebAppOptions, 'themes'>) {
             <BrowserRouter {...demo ? { basename: DEMO_BASE } : {}}>
               <PopGuardSync />
               <PanelProvider>
-                <DemoProvider value={demo}>
-                  <Routes>
-                    {APP_ROUTE_PATHS.map(path => <Route key={path} path={path} element={<App />} />)}
-                    {demo && <Route path='/:scenario' element={<App />} />}
-                    {features.flatMap(feature => feature.routes ?? []).map(route => <Route key={route.path} path={route.path} element={route.element} />)}
-                    <Route path='*' element={<App />} />
-                  </Routes>
-                </DemoProvider>
+                <DocumentPanelProvider>
+                  <DemoProvider value={demo}>
+                    <Routes>
+                      {APP_ROUTE_PATHS.map(path => <Route key={path} path={path} element={<App />} />)}
+                      {demo && <Route path='/:scenario' element={<App />} />}
+                      {features.flatMap(feature => feature.routes ?? []).map(route => <Route key={route.path} path={route.path} element={route.element} />)}
+                      <Route path='*' element={<App />} />
+                    </Routes>
+                  </DemoProvider>
+                </DocumentPanelProvider>
               </PanelProvider>
             </BrowserRouter>
           </NuqsAdapter>

@@ -40,7 +40,7 @@ interface RightPanelProps {
   repositoryHeading?: (repository: string | undefined) => string;
   /** Reports the panel's current desired width in pixels (0 while hidden) so the layout can size its splitter panel. */
   onWidthChange?: (width: number) => void;
-  /** While a Focus is displayed: the rail offers the active pane's document panel, which its editor renders into the container. */
+  /** While a host owns the rail's document tools (`useDocumentPanelRail`): the rail offers them, and the owner's editor renders the open one into the container. */
   documentPanel?: { enabled: boolean; onContainer: (element: HTMLDivElement | null) => void; };
   /** A phone's Notes page: no rail, and the open tool is a full-height sheet that the note's "⋯" sheet opens. */
   phoneSheet?: boolean;

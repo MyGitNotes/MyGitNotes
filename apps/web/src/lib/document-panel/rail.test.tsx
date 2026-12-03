@@ -1,0 +1,90 @@
+// @vitest-environment jsdom
+import { act, cleanup, render } from '@testing-library/react';
+import { createElement, type ReactNode } from 'react';
+import { afterEach, expect, it } from 'vitest';
+import { PanelProvider, usePanelContext } from '../panel-context.js';
+import { DocumentPanelProvider, type DocumentPanelRequest, type DocumentPanelSeat, UNSEATED, useDocumentPanelOwner, useDocumentPanelRail } from './rail.js';
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
+
+const a = { notebookId: 'nb', path: 'notes/a.md' }, b = { notebookId: 'nb', path: 'notes/b.md' };
+const seats = new Map<string, DocumentPanelSeat>();
+let rail: ReturnType<typeof useDocumentPanelRail>;
+let panel: ReturnType<typeof usePanelContext>;
+
+function Host({ name, request }: { name: string; request: DocumentPanelRequest | null; }) {
+  seats.set(name, useDocumentPanelOwner(request));
+  return null;
+}
+function Rail() {
+  /* eslint-disable react/globals -- The test probe captures the hooks' results for assertions after React commits. */
+  rail = useDocumentPanelRail();
+  panel = usePanelContext();
+  /* eslint-enable react/globals */
+  return rail?.enabled ? createElement('div', { ref: rail.onContainer, id: 'rail-target' }) : null;
+}
+const workspace = (...hosts: ReactNode[]) => createElement(PanelProvider, null, createElement(DocumentPanelProvider, null, createElement(Rail), ...hosts));
+
+it('offers the tools only while a host owns the rail, enabled while it shows a note, and seats that host alone', () => {
+  const view = render(workspace(createElement(Host, { key: 'focus', name: 'focus', request: null })));
+  expect(rail).toBeUndefined();
+  expect(seats.get('focus')).toBe(UNSEATED);
+
+  view.rerender(workspace(createElement(Host, { key: 'focus', name: 'focus', request: { rank: 'focus', note: null } })));
+  expect(rail).toEqual({ enabled: false, onContainer: expect.any(Function) });
+  expect(seats.get('focus')).toMatchObject({ owns: true, target: null });
+
+  view.rerender(workspace(createElement(Host, { key: 'focus', name: 'focus', request: { rank: 'focus', note: a } }), createElement(Host, { key: 'other', name: 'other', request: null })));
+  expect(rail?.enabled).toBe(true);
+  act(() => panel.openTool('outline'));
+  expect(seats.get('focus')).toMatchObject({ owns: true, target: document.getElementById('rail-target'), mode: 'outline' });
+  expect(seats.get('other')).toBe(UNSEATED);
+
+  // The owner's seat opens and closes the rail's sections.
+  act(() => seats.get('focus')!.onChange('find'));
+  expect(panel).toMatchObject({ isOpen: true, activeTool: 'find' });
+  act(() => seats.get('focus')!.onChange(null));
+  expect(panel.isOpen).toBe(false);
+  expect(seats.get('focus')).toMatchObject({ owns: true, mode: null });
+});
+
+it('releases the rail when the host withdraws its request or unmounts, handing it to the host still claiming', () => {
+  const panelHost = createElement(Host, { key: 'panel', name: 'panel', request: { rank: 'panel', note: a } });
+  const sectionHost = createElement(Host, { key: 'section', name: 'section', request: { rank: 'section', note: b } });
+  const view = render(workspace(panelHost, sectionHost));
+  expect(seats.get('panel')?.owns).toBe(true);
+  expect(seats.get('section')).toBe(UNSEATED);
+
+  view.rerender(workspace(sectionHost));
+  expect(seats.get('section')?.owns).toBe(true);
+  view.rerender(workspace(createElement(Host, { key: 'section', name: 'section', request: null })));
+  expect(seats.get('section')).toBe(UNSEATED);
+  expect(rail).toBeUndefined();
+
+  view.rerender(workspace(sectionHost));
+  expect(rail?.enabled).toBe(true);
+  view.rerender(workspace());
+  expect(rail).toBeUndefined();
+});
+
+it('hands the rail between sections in the order they claim it, whichever lets go first', () => {
+  const section = (name: string, claiming: boolean, note = a) => createElement(Host, { key: name, name, request: claiming ? { rank: 'section', note } : null });
+  const view = render(workspace(section('one', true), section('two', false, b)));
+  expect(seats.get('one')?.owns).toBe(true);
+  // The next section claims in the same commit as the first lets go.
+  view.rerender(workspace(section('one', false), section('two', true, b)));
+  expect(seats.get('two')?.owns).toBe(true);
+  expect(seats.get('one')).toBe(UNSEATED);
+  // Both claim: the later one keeps it.
+  view.rerender(workspace(section('one', true), section('two', true, b)));
+  expect(seats.get('one')?.owns).toBe(true);
+  expect(seats.get('two')).toBe(UNSEATED);
+});
+
+it('never seats a host outside a workspace, which has no rail', () => {
+  render(createElement(Host, { name: 'alone', request: { rank: 'panel', note: a } }));
+  expect(seats.get('alone')).toBe(UNSEATED);
+});

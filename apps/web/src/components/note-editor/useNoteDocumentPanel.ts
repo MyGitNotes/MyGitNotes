@@ -9,6 +9,7 @@ import { insideAssistantDock } from '../../lib/assistant-dock.js';
 import { DOCUMENT_PANEL_OPEN_STORAGE_KEY, DOCUMENT_PANEL_STORAGE_KEY } from '../../lib/panel-state.js';
 import { vimOwnsEscape } from '../../lib/vim-mode.js';
 import { isPhoneViewport } from '../../lib/use-phone.js';
+import type { DocumentPanelSeat } from '../../lib/document-panel/rail.js';
 
 export interface UseNoteDocumentPanelParams {
   frame: 'zoom' | 'pane' | 'inline';
@@ -17,7 +18,8 @@ export interface UseNoteDocumentPanelParams {
   content: string;
   editorMode: MarkdownEditorMode;
   setEditorMode: (mode: MarkdownEditorMode) => void;
-  documentPanel?: { target: HTMLElement | null; mode: NotePanelMode | null; onChange: (mode: NotePanelMode | null) => void; };
+  /** The seat the editor's host holds at the rail's document tools; without one (zoom) the editor keeps its own panel. */
+  documentPanel?: DocumentPanelSeat;
   /** Owned by the host `NoteEditor`, which renders the `MarkdownEditor` this ref points to. */
   editorRef: React.RefObject<MarkdownEditorHandle>;
   metadata: Record<string, unknown>;
@@ -45,7 +47,7 @@ function savedPanel(isMarkdown: boolean): NotePanelMode {
 /** The document panel's visibility, find/outline navigation, its frontmatter form/tag state, and its keyboard leader menu. */
 export function useNoteDocumentPanel({ frame, active, isMarkdown, content, editorMode, setEditorMode, documentPanel, editorRef, metadata, notePath, branch, draftScope, readOnly, onCommitShortcut }: UseNoteDocumentPanelParams) {
   const lastNotePanel = useRef<NotePanelMode>(savedPanel(isMarkdown));
-  // A zoomed note reopens its panel as the user left it; a Focus pane follows the rail, which remembers its own. On a phone the panel is a
+  // A zoomed note reopens its panel as the user left it; an editor seated at the rail follows it, which remembers its own. On a phone the panel is a
   // full-height sheet over the note, which only the person opening it should bring up, so it never starts open nor changes what a larger screen remembers.
   const [ownPanel, updateNotePanel] = useState<NotePanelMode | null>(() => {
     try {
@@ -54,16 +56,17 @@ export function useNoteDocumentPanel({ frame, active, isMarkdown, content, edito
       return null;
     }
   });
-  const notePanel = frame === 'pane' ? documentPanel?.mode ?? null : ownPanel;
+  // The host decides where the panel shows (useDocumentPanelOwner): a seated editor's is the rail's while its host owns it, none otherwise.
+  const notePanel = documentPanel ? documentPanel.mode : ownPanel;
   const setNotePanel = (next: NotePanelMode | null) => {
     try {
       if (next) {
         lastNotePanel.current = next;
         localStorage.setItem(PANEL_KEY, next);
       }
-      if (frame !== 'pane' && !isPhoneViewport()) localStorage.setItem(PANEL_OPEN_KEY, String(next !== null));
+      if (!documentPanel && !isPhoneViewport()) localStorage.setItem(PANEL_OPEN_KEY, String(next !== null));
     } catch { /* The in-memory preference remains available. */ }
-    if (frame === 'pane') documentPanel?.onChange(next);
+    if (documentPanel) documentPanel.onChange(next);
     else updateNotePanel(next);
   };
 

@@ -18,6 +18,7 @@ import type { LiveEditorCarry, LiveMarkdownHandle } from './LiveMarkdownEditor.j
 import { MarkdownEditor, type MarkdownEditorHandle, type MarkdownEditorMode } from './MarkdownEditor.js';
 import type { NoteItem } from '../lib/types.js';
 import { usePanelContext } from '../lib/panel-context.js';
+import type { DocumentPanelSeat } from '../lib/document-panel/rail.js';
 import { usePhone } from '../lib/use-phone.js';
 import { useDoubleTap } from '../lib/double-tap.js';
 import { type NoteEditorSessionState, useNoteEditorSession } from './note-editor/useNoteEditorSession.js';
@@ -34,7 +35,7 @@ import { FileManagerDialog } from './files/index.js';
 import { today, type VersionText } from '../lib/history-api.js';
 import { useNoteDiffStats } from './note-editor/useNoteDiffStats.js';
 import { noteViewStyle, useNoteViewPreferences, useToolbarPreferences } from '../lib/editor-preferences.js';
-import type { NoteEditorSession, NoteEditorSharedProps, NotePanelMode } from './note-editor/types.js';
+import type { NoteEditorSession, NoteEditorSharedProps } from './note-editor/types.js';
 import { createCaretStore } from '../lib/pi-agent/caret-store.js';
 import type { BookSectionAgent } from '../lib/pi-agent/book-target.js';
 import { usePublishAgentTarget } from '../lib/pi-agent/session.js';
@@ -72,8 +73,11 @@ export interface NoteEditorProps extends NoteEditorSharedProps {
   continuous?: boolean;
   /** The active editor answers document-level shortcuts and Escape. */
   active: boolean;
-  /** Pane frame: the right rail chooses the document panel section and hosts it. */
-  documentPanel?: { target: HTMLElement | null; mode: NotePanelMode | null; onChange: (mode: NotePanelMode | null) => void; };
+  /**
+   * The seat its host holds at the right rail's document tools (`useDocumentPanelOwner`): while the host owns the rail the rail
+   * chooses the document panel section and hosts it, otherwise the editor shows none. Without one (zoom) the editor keeps its own panel.
+   */
+  documentPanel?: DocumentPanelSeat;
   /** Zoom frame: saves, then leaves zoom. */
   onClose?: () => void;
   /** Opens the folder picker that moves the note; absent when its notebook is read-only. */
@@ -502,7 +506,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
       {/* The live editor holds the note: the direct editor beneath it is read-only, and what it says of a browser draft is the live editor's to say. */}
       {!liveEdit.editorShown && <NoteEditorNotices session={session} notePath={note.path} />}
       {inline && phone ? liveEditButton : <div className='editor-notices'>{liveEdit.notices}</div>}
-      {live && liveEdit.checkout ? live.editor.kind === 'builtin' ? <LiveCollabEditor renderToolbar={renderToolbar} beforeLeaveRef={liveLeave} checkout={liveEdit.checkout} editor={live.editor} title={session.title} scope={draftScope} onRefetch={liveEdit.refetch} onDismissRecovery={liveEdit.close} onCheckedIn={liveEdit.checkedIn} onReleased={liveEdit.released} onDiscarded={liveEdit.discarded} onMergeConflict={live.onMergeConflict} onUnsavedChange={liveEdit.unsavedChange} onLive={setLiveSession} editorRef={collabEditorRef} slides={isSlideNote(session.metadata)} noteLang={noteLang} showLineNumbers={lineNumbersShown} overviewRail={overviewRail} mode={isMarkdown ? editorMode : 'raw'} body={liveBody}>{shared && !inline && <NoteEditorDocumentPanel frame={frame} target={documentPanel?.target} notePanel={docPanel.notePanel} panel={panel} />}</LiveCollabEditor> : <LiveEditorFrame renderToolbar={renderToolbar} beforeLeaveRef={liveLeave} checkout={liveEdit.checkout} editor={live.editor} theme={liveTheme} title={session.title} onRefetch={liveEdit.refetch} onCheckedIn={liveEdit.checkedIn} onDiscarded={liveEdit.discarded} /> : renderToolbar()}
+      {live && liveEdit.checkout ? live.editor.kind === 'builtin' ? <LiveCollabEditor renderToolbar={renderToolbar} beforeLeaveRef={liveLeave} checkout={liveEdit.checkout} editor={live.editor} title={session.title} scope={draftScope} onRefetch={liveEdit.refetch} onDismissRecovery={liveEdit.close} onCheckedIn={liveEdit.checkedIn} onReleased={liveEdit.released} onDiscarded={liveEdit.discarded} onMergeConflict={live.onMergeConflict} onUnsavedChange={liveEdit.unsavedChange} onLive={setLiveSession} editorRef={collabEditorRef} slides={isSlideNote(session.metadata)} noteLang={noteLang} showLineNumbers={lineNumbersShown} overviewRail={overviewRail} mode={isMarkdown ? editorMode : 'raw'} body={liveBody}>{shared && <NoteEditorDocumentPanel zoom={frame === 'zoom'} seat={documentPanel} notePanel={docPanel.notePanel} panel={panel} />}</LiveCollabEditor> : <LiveEditorFrame renderToolbar={renderToolbar} beforeLeaveRef={liveLeave} checkout={liveEdit.checkout} editor={live.editor} theme={liveTheme} title={session.title} onRefetch={liveEdit.refetch} onCheckedIn={liveEdit.checkedIn} onDiscarded={liveEdit.discarded} /> : renderToolbar()}
       {!inline && formatToolbarShown && !liveEdit.checkout && <div ref={setToolbarSlot} className='note-format-toolbar' />}
       {!liveEdit.checkout && (
         <div
@@ -539,7 +543,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
             noteLang={noteLang}
             overviewRail={overviewRail}
           />
-          {!inline && <NoteEditorDocumentPanel frame={frame} target={documentPanel?.target} notePanel={docPanel.notePanel} panel={panel} />}
+          <NoteEditorDocumentPanel zoom={frame === 'zoom'} seat={documentPanel} notePanel={docPanel.notePanel} panel={panel} />
         </div>
       )}
       {!inline && !phone && !liveEdit.checkout && <EditorFooter content={session.content} path={note.path} state={session.editorState} status={session.editorStatus} actions={quickActions} />}

@@ -1,5 +1,5 @@
-import type React from 'react';
 import { RightPanel } from '../components/RightPanel.js';
+import { useDocumentPanelRail } from '../lib/document-panel/rail.js';
 import type { NotebookConfig } from '../lib/types.js';
 import type { useChangeDialog } from './useChangeDialog.js';
 import type { useDeletionUndo } from './useDeletionUndo.js';
@@ -15,8 +15,6 @@ type Overview = ReturnType<typeof useWorkspaceOverview>;
 
 interface Props {
   phoneNotes: boolean;
-  /** The active Focus pane's document panel, while the Notes page shows a Focus. */
-  documentPanel: React.ComponentProps<typeof RightPanel>['documentPanel'];
   filePanel: ReturnType<typeof useFilePanel>;
   notebooks: NotebookConfig[];
   selectedNotebookId: string;
@@ -38,9 +36,13 @@ interface Props {
   refreshAfterSync: () => Promise<void>;
 }
 
-/** The workspace's right panel: Calendar, Todo and Changes, or a Focus pane's document panel; a remote workspace's trash is its drafts. */
-export function WorkspaceRightPanel({ phoneNotes, documentPanel, filePanel, notebooks, selectedNotebookId, currentFolder, remote, gitStatus, repoRoot, updateDraft, changeCount, remoteTrash, repositoryHeading, deletedNotes, handleRestoreNote, changeDialog, canWrite, handleOpenNote, handleSaveNote, readNoteForChange, refreshAfterSync }: Props) {
+/**
+ * The workspace's right panel: Calendar, Todo and Changes, and the document tools of the editor that owns the rail (see
+ * `useDocumentPanelOwner`); a remote workspace's trash is its drafts.
+ */
+export function WorkspaceRightPanel({ phoneNotes, filePanel, notebooks, selectedNotebookId, currentFolder, remote, gitStatus, repoRoot, updateDraft, changeCount, remoteTrash, repositoryHeading, deletedNotes, handleRestoreNote, changeDialog, canWrite, handleOpenNote, handleSaveNote, readNoteForChange, refreshAfterSync }: Props) {
   const { setRightPanelWidth } = filePanel;
   const { openCommitModal, panelRemoteChanges, panelGetPreview } = changeDialog;
+  const documentPanel = useDocumentPanelRail();
   return <RightPanel phoneSheet={phoneNotes} documentPanel={documentPanel} notebooks={notebooks} selectedNotebookId={selectedNotebookId} currentFolder={currentFolder} onOpenNote={handleOpenNote} onSaveNote={handleSaveNote} onReadNote={readNoteForChange} gitStatus={gitStatus} changeCount={remote ? changeCount - remoteTrash.length : changeCount} deletedNotes={remote ? remoteTrash : deletedNotes} onRestoreNote={remote ? note => updateDraft(note.notebookId, note.path, null) : handleRestoreNote} onOpenCommitModal={openCommitModal} writable={canWrite} remoteChanges={panelRemoteChanges} getPreview={panelGetPreview} onSynced={remote ? undefined : refreshAfterSync} repositoryHeading={repositoryHeading} repoRoot={repoRoot} onWidthChange={setRightPanelWidth} />;
 }

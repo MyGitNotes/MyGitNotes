@@ -16,7 +16,7 @@ export interface FocusPaneContext {
   /** A compilation tab: the compilation at `path`, read in `notebookId` (the notebook holding it), in `pane`. */
   renderCompilation: (path: string, notebookId: string, pane: string, controls?: ReactNode, active?: boolean) => ReactNode;
   onZoomNote: (path: string) => void;
-  /** The rail container and section the active pane's editor renders its document panel into. */
+  /** The Focus's seat at the rail's document tools (`useDocumentPanelOwner`), which the active pane's editor sits in; the others are unseated. */
   documentPanel?: NoteEditorProps['documentPanel'];
   /** The paths matching the toolbar search while it dims the Focus; null when it is inactive. */
   searchMatches?: ReadonlySet<string> | null;

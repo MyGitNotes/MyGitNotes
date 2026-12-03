@@ -197,7 +197,7 @@ describe('a note in the collab editor', () => {
   it('renders the panel into a Focus pane’s rail', async () => {
     const target = document.createElement('div');
     document.body.append(target);
-    await open({ frame: 'pane', onClose: undefined, documentPanel: { target, mode: 'frontmatter', onChange: () => {} } });
+    await open({ frame: 'pane', onClose: undefined, documentPanel: { owns: true, target, mode: 'frontmatter', onChange: () => {} } });
     expect(within(target).getByRole('checkbox', { name: 'Hide note' })).toBeInTheDocument();
     target.remove();
   });

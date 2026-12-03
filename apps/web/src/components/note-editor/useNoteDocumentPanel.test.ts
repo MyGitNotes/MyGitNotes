@@ -189,7 +189,7 @@ it('opens and closes the links tab like the others: remembered for zoom, reopene
   expect(second.result.current.isLinksOpen).toBe(false);
   // A Focus pane follows the rail: choosing the tab asks the rail for it, and the rail's choice shows it.
   const onChange = vi.fn();
-  const pane = renderHook(() => useNoteDocumentPanel({ ...props, frame: 'pane', documentPanel: { target: null, mode: 'links', onChange } }));
+  const pane = renderHook(() => useNoteDocumentPanel({ ...props, frame: 'pane', documentPanel: { owns: true, target: null, mode: 'links', onChange } }));
   expect(pane.result.current.isLinksOpen).toBe(true);
   act(() => pane.result.current.setNotePanel(null));
   expect(onChange).toHaveBeenCalledWith(null);
