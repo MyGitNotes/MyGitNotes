@@ -285,6 +285,8 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
   }
   /* eslint-enable react/refs */
   const actions = footerActions({ frame, readOnly, session, refresh, canCommit: Boolean(onCommitFile) });
+  // The editor's root, which a phone's title bar and the document panel's keys read.
+  const [rootElement, setRootElement] = useState<HTMLElement | null>(null);
   const docPanel = useNoteDocumentPanel({
     frame,
     active,
@@ -299,6 +301,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
     branch,
     draftScope,
     readOnly,
+    scope: rootElement,
     onCommitShortcut: () => {
       if (givenReadOnly) return;
       // The live button owns availability and check-in; click() on a disabled button is a no-op.
@@ -434,7 +437,6 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
   const canCommitNow = Boolean(actions.onCommit);
   const vimRoot = useVimCommands({ write: async () => canCommitNow ? session.commitNote() : !autoSave && !readOnly && session.hasUnsavedChanges ? session.handleExplicitSave() : true, quit: frame === 'zoom' && onClose ? session.close : undefined });
   // A phone's note screen: the title bar rides over the text and slides away while it scrolls down, unless a notice, the formatting toolbar or the live editor needs the room the bar would cover.
-  const [rootElement, setRootElement] = useState<HTMLElement | null>(null);
   const rootRef = useCallback((node: HTMLElement | null) => {
     vimRoot(node);
     setRootElement(node);

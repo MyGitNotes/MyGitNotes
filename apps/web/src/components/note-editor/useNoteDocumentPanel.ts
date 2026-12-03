@@ -28,6 +28,8 @@ export interface UseNoteDocumentPanelParams {
   draftScope?: string;
   readOnly: boolean;
   onCommitShortcut?: () => void;
+  /** The editor's root: a book section owning the rail answers the keys pressed in it or in the rail, and no others. */
+  scope?: HTMLElement | null;
 }
 
 const PANEL_KEY = DOCUMENT_PANEL_STORAGE_KEY;
@@ -45,7 +47,7 @@ function savedPanel(isMarkdown: boolean): NotePanelMode {
 }
 
 /** The document panel's visibility, find/outline navigation, its frontmatter form/tag state, and its keyboard leader menu. */
-export function useNoteDocumentPanel({ frame, active, isMarkdown, content, editorMode, setEditorMode, documentPanel, editorRef, metadata, notePath, branch, draftScope, readOnly, onCommitShortcut }: UseNoteDocumentPanelParams) {
+export function useNoteDocumentPanel({ frame, active, isMarkdown, content, editorMode, setEditorMode, documentPanel, editorRef, metadata, notePath, branch, draftScope, readOnly, onCommitShortcut, scope }: UseNoteDocumentPanelParams) {
   const lastNotePanel = useRef<NotePanelMode>(savedPanel(isMarkdown));
   // A zoomed note reopens its panel as the user left it; an editor seated at the rail follows it, which remembers its own. On a phone the panel is a
   // full-height sheet over the note, which only the person opening it should bring up, so it never starts open nor changes what a larger screen remembers.
@@ -155,9 +157,13 @@ export function useNoteDocumentPanel({ frame, active, isMarkdown, content, edito
     chooseOutline(nextIndex, false);
   };
   const shortcutAction = useRef<(event: KeyboardEvent) => boolean>(() => false);
+  const answers = useRef<(target: EventTarget | null) => boolean>(() => false);
   const commitShortcut = useRef(onCommitShortcut);
   /* eslint-disable react/refs -- The editor keeps current draft and event callbacks in refs for async saves and imperative keyboard handlers. */
   commitShortcut.current = onCommitShortcut;
+  // The active editor answers keys pressed anywhere; a section owning the rail only those pressed in it or in the rail, so the book's
+  // own controls (adding a chapter, its contents drawer) keep their Escape.
+  answers.current = target => active || (target instanceof Node && Boolean(documentPanel?.target?.contains(target) || scope?.contains(target)));
   shortcutAction.current = event => {
     const slashKey = event.code === 'Slash' || event.key === '/';
     // The leader (Mod+Shift+E in the table) opens the note commands in zoom and in a Focus pane, not in an inline editor or an outline.
@@ -210,7 +216,7 @@ export function useNoteDocumentPanel({ frame, active, isMarkdown, content, edito
   useEffect(() => {
     if (!listening) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || !answers.current(event.target)) return;
       // The assistant, help and quick open own their own keys, Escape included.
       const inOtherScope = insideAssistantDock(event.target) || (event.target instanceof Element && event.target.closest('[data-key-scope="help"], [data-key-scope="palette"]'));
       if ((frame === 'zoom' || frame === 'pane') && matchesCommand(event, 'editor.commit')) {

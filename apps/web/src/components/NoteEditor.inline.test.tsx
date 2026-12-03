@@ -113,9 +113,19 @@ it("shows its document tools in the rail while its book section owns the rail, a
   expect(goToLine).toHaveBeenCalledWith(5, expect.anything());
   rerender(seated('find'));
   expect(rail.querySelector('.note-document-panel')).toHaveAttribute('data-panel', 'find');
-  // Escape closes the rail's section, though a section is never the active editor.
-  fireEvent.keyDown(document.body, { key: 'Escape' });
+  // Escape closes the rail's section, though a section is never the active editor: pressed in the section or in the rail.
+  fireEvent.keyDown(screen.getByLabelText('Note content'), { key: 'Escape' });
   expect(onChange).toHaveBeenLastCalledWith(null);
+  onChange.mockClear();
+  fireEvent.keyDown(rail.querySelector('.note-document-panel')!, { key: 'Escape' });
+  expect(onChange).toHaveBeenLastCalledWith(null);
+  // Review F002: pressed elsewhere on the page (the book's chapter field, its contents drawer), Escape is theirs.
+  onChange.mockClear();
+  const field = document.body.appendChild(document.createElement('input'));
+  const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+  field.dispatchEvent(escape);
+  expect(escape.defaultPrevented).toBe(false);
+  expect(onChange).not.toHaveBeenCalled();
   rerender(seated(null));
   expect(rail).toBeEmptyDOMElement();
   // Another section or the note panel owns the rail: this one shows nothing there and leaves its keys alone.
