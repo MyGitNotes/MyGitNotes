@@ -295,3 +295,36 @@ it('offers the original file for a linked file that is not text, and says a miss
   }
   expect(reads.length).toBe(before);
 });
+
+it('opens the note a site URL names by slugs, and lists no folder for a link whose candidate is a note', async () => {
+  const { setNoteQueryScope } = await import('../lib/use-note-queries.js');
+  setNoteQueryScope({ sourceId: 'test:slugs', revisions: {}, repositories: {}, drafts: {} });
+  const existing = ['notes/trpg/GM/9.meta.md', 'notes/b.md'];
+  const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+    const asked = init?.body ? (JSON.parse(init.body as string).notes as { notebookId: string; path: string; }[]) : undefined;
+    const notes = asked ? asked.filter(ref => existing.includes(ref.path)).map(ref => ({ ...ref, title: ref.path, content: '# Note' })) : existing.filter(path => String(url).includes(`folder=${encodeURIComponent(path.slice(0, path.lastIndexOf('/')))}`)).map(path => ({ notebookId: 'one', path }));
+    return { ok: true, json: async () => ({ revisions: {}, total: notes.length, notes }) };
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const onOpenNote = vi.fn();
+  const notebooks = [{ id: 'one', title: 'One', root: 'notes', pathAliases: { '/posts/*': 'notes/*' } }];
+  const folders = [{ notebookId: 'one', path: 'trpg/GM', title: 'GM', order: 0 }];
+  const view = render(
+    <WorkspaceLinks notebooks={notebooks} folders={folders} onOpenNote={onOpenNote}>
+      <div data-source-notebook='one'>{link('/posts/trpg/gm/9meta/')}</div>
+    </WorkspaceLinks>,
+    { wrapper },
+  );
+  await act(async () => fireEvent.click(view.getByTestId('link')));
+  expect(onOpenNote).toHaveBeenLastCalledWith(expect.objectContaining({ notebookId: 'one', path: 'notes/trpg/GM/9.meta.md' }), '', view.getByTestId('link'));
+  expect(fetcher.mock.calls.some(([url]) => String(url).includes('folder=notes%2Ftrpg%2FGM'))).toBe(true);
+  fetcher.mockClear();
+  view.rerender(
+    <WorkspaceLinks notebooks={notebooks} folders={folders} onOpenNote={onOpenNote}>
+      <div data-source-notebook='one'>{link('/posts/b/')}</div>
+    </WorkspaceLinks>,
+  );
+  await act(async () => fireEvent.click(view.getByTestId('link')));
+  expect(onOpenNote).toHaveBeenLastCalledWith(expect.objectContaining({ notebookId: 'one', path: 'notes/b.md' }), '', view.getByTestId('link'));
+  expect(fetcher.mock.calls.some(([url]) => String(url).includes('folder='))).toBe(false);
+});
