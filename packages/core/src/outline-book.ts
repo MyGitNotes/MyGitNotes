@@ -42,14 +42,17 @@ type Target = { kind: 'note'; path: string; anchor?: string; } | OutlineBookLink
 /** Says whether a repository path is a note, for a link that names one without its file name (`/posts/a/`, `2024.01.15`). */
 export type IsNote = (path: string) => boolean;
 
-function classify(link: Tokens.Link, outlinePath: string, notebooks: readonly NotebookConfig[], label: string, isNote?: IsNote): Target {
+/** The notes of a folder, for a link that names a note by its site slug (`/posts/a/9meta-ground/` for `9.meta-ground.md`). */
+export type FolderNotes = (folder: string) => Iterable<string>;
+
+function classify(link: Tokens.Link, outlinePath: string, notebooks: readonly NotebookConfig[], label: string, isNote?: IsNote, folderNotes?: FolderNotes): Target {
   const resolved = resolveWorkspaceHref(link.href, outlinePath, [...notebooks]);
   if (resolved?.kind === 'external') return { kind: 'external', label, target: resolved.url };
   if (resolved?.kind !== 'path') return null;
   const anchor = resolved.anchor ? { anchor: resolved.anchor } : {};
   if (NOTE_EXTENSIONS.test(resolved.path) || isCompilationPath(resolved.path)) return { kind: 'note', path: resolved.path, ...anchor };
   // A path that is no note file names a note by its candidates (`noteLinkCandidates`), as a followed link does.
-  const named = isNote && resolveNoteLinkPath(resolved.path, isNote);
+  const named = isNote && resolveNoteLinkPath(resolved.path, isNote, folderNotes);
   if (named) return { kind: 'note', path: named, ...anchor };
   return { kind: 'asset', label, target: resolved.path };
 }
@@ -82,13 +85,13 @@ interface ItemReading {
   annotation: string;
 }
 
-function readItem(item: Tokens.ListItem, outlinePath: string, notebooks: readonly NotebookConfig[], isNote?: IsNote): ItemReading {
+function readItem(item: Tokens.ListItem, outlinePath: string, notebooks: readonly NotebookConfig[], isNote?: IsNote, folderNotes?: FolderNotes): ItemReading {
   const own = ownText(item);
   const newline = own.indexOf('\n');
   const first = newline < 0 ? own : own.slice(0, newline);
   const annotation = newline < 0 ? '' : own.slice(newline + 1).trim();
   const inline = marked.Lexer.lexInline(first);
-  const targets = new Map(inline.flatMap(token => token.type === 'link' ? [[token, classify(token as Tokens.Link, outlinePath, notebooks, tidy(plain((token as Tokens.Link).tokens)), isNote)] as const] : []));
+  const targets = new Map(inline.flatMap(token => token.type === 'link' ? [[token, classify(token as Tokens.Link, outlinePath, notebooks, tidy(plain((token as Tokens.Link).tokens)), isNote, folderNotes)] as const] : []));
   const notes = [...targets.values()].flatMap(target => target?.kind === 'note' ? [{ path: target.path, ...(target.anchor ? { anchor: target.anchor } : {}) }] : []);
   const links = [...targets.values()].filter((target): target is OutlineBookLink => target !== null && target.kind !== 'note');
   const titled = inline.filter(token => {
@@ -102,15 +105,15 @@ function readItem(item: Tokens.ListItem, outlinePath: string, notebooks: readonl
  * The entries an item makes at `depth` (0 a chapter): itself, and on a subsection whatever lies deeper, flattened after it.
  * One note link makes the item that note; several make it a heading with each note one level down, before its children.
  */
-function entriesOf(item: Tokens.ListItem, id: string, depth: number, outlinePath: string, notebooks: readonly NotebookConfig[], isNote?: IsNote): OutlineBookEntry[] {
-  const reading = readItem(item, outlinePath, notebooks, isNote);
+function entriesOf(item: Tokens.ListItem, id: string, depth: number, outlinePath: string, notebooks: readonly NotebookConfig[], isNote?: IsNote, folderNotes?: FolderNotes): OutlineBookEntry[] {
+  const reading = readItem(item, outlinePath, notebooks, isNote, folderNotes);
   const one = reading.notes.length === 1 ? reading.notes[0] : undefined;
   const title = reading.title || (one ? '' : reading.text);
   const entry: OutlineBookEntry = { id, ...(title ? { title } : {}), ...(one ? { note: one } : {}), ...(reading.annotation ? { annotation: reading.annotation } : {}), links: reading.links, children: [] };
   const linked: OutlineBookEntry[] = reading.notes.length > 1 ? reading.notes.map((note, index) => ({ id: `${id}-l${index + 1}`, note, links: [], children: [] })) : [];
   const childItems = item.tokens.filter((token): token is Tokens.List => token.type === 'list').flatMap(list => list.items);
   const below = Math.min(depth + 1, SUBSECTION);
-  const children = [...linked, ...childItems.flatMap((child, index) => entriesOf(child, `${id}-${index + 1}`, below, outlinePath, notebooks, isNote))];
+  const children = [...linked, ...childItems.flatMap((child, index) => entriesOf(child, `${id}-${index + 1}`, below, outlinePath, notebooks, isNote, folderNotes))];
   if (depth >= SUBSECTION) return [entry, ...children];
   entry.children = children;
   return [entry];
@@ -119,11 +122,12 @@ function entriesOf(item: Tokens.ListItem, id: string, depth: number, outlinePath
 /**
  * The book an outline note's Markdown reads as: its list items as chapters, book sections and subsections (deeper items
  * flatten into subsections). Links resolve against `outlinePath`, the outline's repository path; `notebooks` gives path aliases.
- * A link that is no note file (a site URL such as `/posts/a/`) is a note where `isNote` accepts one of its candidates, else a link row.
+ * A link that is no note file (a site URL such as `/posts/a/`) is a note where `isNote` accepts one of its candidates, or
+ * `folderNotes` lists one note of its folder whose file name slugs to its last segment, else a link row.
  * Text outside lists, and the front matter, are not part of the book.
  */
-export function outlineBook(markdown: string, outlinePath: string, notebooks: readonly NotebookConfig[] = [], isNote?: IsNote): OutlineBookEntry[] {
+export function outlineBook(markdown: string, outlinePath: string, notebooks: readonly NotebookConfig[] = [], isNote?: IsNote, folderNotes?: FolderNotes): OutlineBookEntry[] {
   const body = parseNoteContent(markdown).content;
   const items = marked.lexer(body).filter((token): token is Tokens.List => token.type === 'list').flatMap(list => list.items);
-  return items.flatMap((item, index) => entriesOf(item, `o${index + 1}`, 0, outlinePath, notebooks, isNote));
+  return items.flatMap((item, index) => entriesOf(item, `o${index + 1}`, 0, outlinePath, notebooks, isNote, folderNotes));
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { noteLinkCandidates, resolveNoteLinkPath, resolveWorkspaceHref } from '../src/workspace-links.js';
+import { noteLinkCandidates, noteLinkSlugFolder, resolveNoteLinkPath, resolveWorkspaceHref, siteSlug } from '../src/workspace-links.js';
 import type { NotebookConfig } from '../src/types.js';
 
 describe('site-path links', () => {
@@ -44,5 +44,45 @@ describe('extensionless note links', () => {
     expect(resolveNoteLinkPath('p/notes.txt', path => notes.has(path))).toBe('p/notes.txt');
     // A Markdown path is no other note's name.
     expect(resolveNoteLinkPath('p/a.md', path => notes.has(path))).toBeUndefined();
+  });
+});
+
+describe('site slugs of note file names', () => {
+  it('slugs a file name as github-slugger does', () => {
+    expect(siteSlug('9.meta-ground')).toBe('9meta-ground');
+    expect(siteSlug('1.on-what-there-is')).toBe('1on-what-there-is');
+    expect(siteSlug('00-導論-如何看因果模型')).toBe('00-導論-如何看因果模型');
+    expect(siteSlug('Hello World')).toBe('hello-world');
+    expect(siteSlug('a_b  c')).toBe('a_b--c');
+    expect(siteSlug('x+y=z (v2)')).toBe('xyz-v2');
+    expect(siteSlug('É Ü')).toBe('é-ü');
+  });
+
+  const folder = (notes: string[]) => (dir: string) => notes.filter(note => note.slice(0, note.lastIndexOf('/')) === dir);
+
+  it('resolves a site URL to the note of its folder whose file name slugs to its last segment', () => {
+    const notes = ['p/g/9.meta-ground.md', 'p/g/1.On-What-There-Is.mdx', 'p/g/other.md', 'p/h/9.meta-ground.md'];
+    const isNote = (path: string) => notes.includes(path);
+    expect(resolveNoteLinkPath('p/g/9meta-ground', isNote, folder(notes))).toBe('p/g/9.meta-ground.md');
+    expect(resolveNoteLinkPath('p/g/1on-what-there-is', isNote, folder(notes))).toBe('p/g/1.On-What-There-Is.mdx');
+    expect(resolveNoteLinkPath('p/x/9meta-ground', isNote, folder(notes))).toBeUndefined();
+    expect(resolveNoteLinkPath('p/g/9meta-ground', isNote)).toBeUndefined();
+  });
+
+  it('prefers an exact candidate, leaves an ambiguous slug unresolved and slugs only extensionless names', () => {
+    const notes = ['p/a-b.md', 'p/a.b.md', 'p/c.d.md', 'p/c-d.mdx', 'p/E.f.md', 'p/ef.md'];
+    const isNote = (path: string) => notes.includes(path);
+    const listed: string[] = [];
+    const list = (dir: string) => (listed.push(dir), folder(notes)(dir));
+    expect(resolveNoteLinkPath('p/a-b', isNote, list)).toBe('p/a-b.md');
+    expect(listed).toEqual([]);
+    expect(resolveNoteLinkPath('p/ef', isNote, list)).toBe('p/ef.md');
+    expect(resolveNoteLinkPath('p/e', isNote, list)).toBeUndefined();
+    expect(resolveNoteLinkPath('p/a.b', isNote, list)).toBe('p/a.b.md');
+    expect(noteLinkSlugFolder('p/ab')).toBe('p');
+    expect(noteLinkSlugFolder('p/a.b')).toBeUndefined();
+    expect(noteLinkSlugFolder('p/a.md')).toBeUndefined();
+    const twins = ['q/a.b.md', 'q/ab.mdx.md', 'q/A.b.mdx'];
+    expect(resolveNoteLinkPath('q/ab', path => twins.includes(path), folder(twins))).toBeUndefined();
   });
 });

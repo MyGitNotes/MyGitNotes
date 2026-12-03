@@ -40,6 +40,12 @@ Self link: [Self](welcome.md).
     expect(extractNoteLinks(content, 'blog/posts/a/source.mdx', paths, { '/posts/*': 'blog/posts/*' })).toEqual(['blog/posts/a/zero.md', 'blog/posts/a/against.mdx', 'blog/posts/a/guide/index.mdx']);
   });
 
+  it('resolves a site path to the note its last segment is the site slug of, an exact note first', () => {
+    const paths = new Set(['blog/posts/g/9.meta-ground.md', 'blog/posts/g/1.On What.mdx', 'blog/posts/g/ab.md', 'blog/posts/g/a.b.md', 'blog/posts/g/source.md']);
+    const content = '[Ground](/posts/g/9meta-ground/) [On](/posts/g/1on-what) [Exact](/posts/g/ab/) [Elsewhere](/posts/h/9meta-ground/)';
+    expect(extractNoteLinks(content, 'blog/posts/g/source.md', paths, { '/posts/*': 'blog/posts/*' })).toEqual(['blog/posts/g/9.meta-ground.md', 'blog/posts/g/1.On What.mdx', 'blog/posts/g/ab.md']);
+  });
+
   it('resolves a dotted name such as a date to its note, as before', () => {
     const paths = new Set(['notes/2024.01.15.md', 'notes/foo.v2/index.md', 'notes/source.md']);
     expect(extractNoteLinks('[Day](2024.01.15) [Foo](foo.v2)', 'notes/source.md', paths)).toEqual(['notes/2024.01.15.md', 'notes/foo.v2/index.md']);

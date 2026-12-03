@@ -35,9 +35,40 @@ export function noteLinkCandidates(path: string): string[] {
   return [path, `${path}.md`, `${path}.mdx`, `${path}/index.md`, `${path}/index.mdx`];
 }
 
-/** The note a path link names: the first of its `noteLinkCandidates` that `isNote` accepts. */
-export function resolveNoteLinkPath(path: string, isNote: (candidate: string) => boolean): string | undefined {
-  return noteLinkCandidates(path).find(isNote);
+/**
+ * The slug a static-site generator publishes a file name under, by github-slugger's rule (Astro's content entry ids): lowercase,
+ * without characters other than letters, marks, digits, connector punctuation (`_`), `-` and spaces, each space a `-`.
+ */
+export function siteSlug(name: string): string {
+  return name.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '').replace(/ /g, '-');
+}
+
+/**
+ * The folder whose notes a path link may name by their site slug (`/posts/a/9meta-ground/` for `9.meta-ground.md`): its parent, when
+ * its last segment could be a slug (no dot, as a slug has none); else none.
+ */
+export function noteLinkSlugFolder(path: string): string | undefined {
+  const slash = path.lastIndexOf('/');
+  const name = path.slice(slash + 1);
+  return slash > 0 && name && !name.includes('.') ? path.slice(0, slash) : undefined;
+}
+
+/**
+ * The note a path link names: the first of its `noteLinkCandidates` that `isNote` accepts; failing that, the one note of its
+ * `noteLinkSlugFolder` (as `folderNotes` lists it) whose file name, without `.md`/`.mdx`, slugs to the link's last segment.
+ */
+export function resolveNoteLinkPath(path: string, isNote: (candidate: string) => boolean, folderNotes?: (folder: string) => Iterable<string>): string | undefined {
+  const exact = noteLinkCandidates(path).find(isNote);
+  if (exact !== undefined || !folderNotes) return exact;
+  const folder = noteLinkSlugFolder(path);
+  if (folder === undefined) return undefined;
+  const slug = path.slice(folder.length + 1);
+  const found = new Set<string>();
+  for (const note of folderNotes(folder)) {
+    const match = note.slice(folder.length + 1).match(/^([^/]+)\.mdx?$/i);
+    if (note.startsWith(`${folder}/`) && match && siteSlug(match[1]) === slug) found.add(note);
+  }
+  return found.size === 1 ? [...found][0] : undefined;
 }
 
 let workspaceNotebooksRegistry: NotebookConfig[] = [];

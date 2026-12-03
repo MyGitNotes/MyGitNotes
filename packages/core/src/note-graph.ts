@@ -37,6 +37,25 @@ export interface NoteGraphOptions {
   repositoryOf?: (notebookId: string) => string;
 }
 
+const folderIndexes = new WeakMap<Set<string>, Map<string, string[]>>();
+
+/** The notes of each folder of `paths`, built once per set, for links that name a note by its site slug. */
+function folderNotesOf(paths: Set<string>): (folder: string) => string[] {
+  let index = folderIndexes.get(paths);
+  if (!index) {
+    index = new Map();
+    for (const path of paths) {
+      const folder = path.slice(0, path.lastIndexOf('/'));
+      const notes = index.get(folder);
+      if (notes) notes.push(path);
+      else index.set(folder, [path]);
+    }
+    folderIndexes.set(paths, index);
+  }
+  const built = index;
+  return folder => built.get(folder) ?? [];
+}
+
 /** Link targets among `validNotePaths`, which should hold only the paths of the source note's repository. */
 export function extractNoteLinks(content: string, sourcePath: string, validNotePaths: Set<string>, aliasesOrNotebooks?: Record<string, string> | NotebookConfig[]): string[] {
   if (!content) return [];
@@ -48,7 +67,7 @@ export function extractNoteLinks(content: string, sourcePath: string, validNoteP
     const rawHref = token.href?.trim();
     if (!rawHref) return;
     const resolved = resolveWorkspaceHref(rawHref, sourcePath, aliasesOrNotebooks);
-    const target = resolved?.kind === 'path' ? resolveNoteLinkPath(resolved.path, path => validNotePaths.has(path)) : undefined;
+    const target = resolved?.kind === 'path' ? resolveNoteLinkPath(resolved.path, path => validNotePaths.has(path), folderNotesOf(validNotePaths)) : undefined;
     if (target) targets.add(target);
   });
 
