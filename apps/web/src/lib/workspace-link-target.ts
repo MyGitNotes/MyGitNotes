@@ -5,7 +5,7 @@ import type { AssetItem, FolderItem, NotebookConfig } from './types.js';
 import { overlayDraftLookup } from './draft-overlay.js';
 import { notebookAssetsOptions, noteLookupOptions, notePathsOptions, type NoteQueryScope } from './use-note-queries.js';
 import { filesRoute, notebookRoute, parseWorkspaceRoute } from './routes.js';
-import { notebookOfPath, resolveNoteLinkPath, resolveWorkspaceHref } from './workspace-links.js';
+import { notebookOfPath, type PublishedLinkProblem, publishedLinkProblem, resolveNoteLinkPath, resolveWorkspaceHref } from './workspace-links.js';
 import { keyedLink, linkAliases, linkedNote, type LinkScope, linkScope, noteLinkRefs, slugNoteRef } from './use-linked-note-preload.js';
 
 /**
@@ -18,7 +18,8 @@ export type LinkTarget =
   | { kind: 'anchor'; anchor: string; }
   /** An app page; `note` is the note it opens, read when the link is followed in place. */
   | { kind: 'route'; url: string; note?: NoteListItem; }
-  | { kind: 'note'; note: NoteListItem; notebook: NotebookConfig; anchor: string; }
+  /** `published` says why the link will not work once its source notebook is published (`publishedLinkProblem`). */
+  | { kind: 'note'; note: NoteListItem; notebook: NotebookConfig; anchor: string; published?: PublishedLinkProblem; }
   /** A folder of notes, or of the notebook's assets; `route` is the page that lists it. */
   | { kind: 'folder'; notebook: NotebookConfig; path: string; route: string; }
   | { kind: 'asset'; asset: AssetItem; notebookId: string; }
@@ -80,7 +81,10 @@ export async function resolveLinkTarget(element: HTMLElement, context: LinkTarge
     try {
       const note = await readLinkedNote(context, refs, link.path, reach, content);
       const home = note && notebookOfPath(note.path, reach.notebooks);
-      if (note && home) return { kind: 'note', note, notebook: home, anchor: link.anchor };
+      if (note && home) {
+        const published = publishedLinkProblem(reach.source, home, note.status);
+        return { kind: 'note', note, notebook: home, anchor: link.anchor, ...(published ? { published } : {}) };
+      }
     } catch (error) {
       return { kind: 'error', message: (error as Error).message };
     }

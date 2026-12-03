@@ -2,7 +2,7 @@
 import { createElement, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import type { NotebookConfig } from '../lib/types.js';
 import { HOVER_CARD_CLOSE_MS, HOVER_CARD_OPEN_MS } from '../lib/use-hover-card.js';
@@ -17,6 +17,8 @@ const notebooks: NotebookConfig[] = [{ id: 'n', title: 'Notes', root: 'notes', p
 const BODY = '# Target\n\nThe body with $x^2$ and 中文。\n\n## Part two\n\nMore text, and [the same note](target.md).';
 let client: QueryClient;
 let fetcher: ReturnType<typeof vi.fn>;
+/** The status the linked note `notes/posts/target.md` has; none unless a test sets it. */
+let targetStatus: string | undefined;
 beforeAll(() => {
   // The asset preview is a native dialog, which jsdom does not open.
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
@@ -34,9 +36,10 @@ beforeAll(() => {
 beforeEach(() => {
   window.localStorage.setItem('github-notes:language', 'en');
   vi.useFakeTimers();
+  targetStatus = undefined;
   setNoteQueryScope({ sourceId: 'test:preview', revisions: {}, repositories: {}, drafts: {} });
   // The lookup answers the notes that exist: `notes/posts/target.md`, which a site URL names without its extension.
-  fetcher = vi.fn(async (url: string, init?: RequestInit) => String(url).includes('/api/files/read') ? { ok: false, status: 404, headers: new Headers(), json: async () => ({ error: 'Not found' }) } : ({ ok: true, json: async () => String(url).includes('/assets') ? { assets: [{ name: 'pic.png', path: 'notes/posts/pic.png', rawUrl: '/raw/pic.png', hash: 'h' }] } : String(url).includes('/notes/lookup') ? { revisions: {}, notes: JSON.parse(init!.body as string).notes.filter((note: { path: string; }) => note.path === 'notes/posts/target.md').map((note: { path: string; }) => ({ ...note, id: note.path, notebookId: 'n', title: 'Target', tags: [], metadata: {}, content: BODY })) } : { revisions: {}, notes: [], total: 0 } }));
+  fetcher = vi.fn(async (url: string, init?: RequestInit) => String(url).includes('/api/files/read') ? { ok: false, status: 404, headers: new Headers(), json: async () => ({ error: 'Not found' }) } : ({ ok: true, json: async () => String(url).includes('/assets') ? { assets: [{ name: 'pic.png', path: 'notes/posts/pic.png', rawUrl: '/raw/pic.png', hash: 'h' }] } : String(url).includes('/notes/lookup') ? { revisions: {}, notes: JSON.parse(init!.body as string).notes.filter((note: { path: string; }) => note.path === 'notes/posts/target.md').map((note: { path: string; }) => ({ ...note, id: note.path, notebookId: 'n', title: 'Target', tags: [], metadata: {}, content: BODY, ...(targetStatus ? { status: targetStatus } : {}) })) } : { revisions: {}, notes: [], total: 0 } }));
   vi.stubGlobal('fetch', fetcher);
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 });
@@ -47,7 +50,7 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-const link = (href: string, testId = 'link') => createElement('a', { href, 'data-testid': testId, 'data-workspace-link': href, 'data-source-path': 'notes/a.md' }, 'Link text');
+const link = (href: string, testId = 'link', source = 'notes/a.md') => createElement('a', { href, 'data-testid': testId, 'data-workspace-link': href, 'data-source-path': source }, 'Link text');
 function mount(children: ReactNode, props: Record<string, unknown> = {}) {
   const handlers = { onOpenNote: vi.fn(), onZoomNote: vi.fn(), addToFocus: vi.fn(() => vi.fn()), ...props };
   /* eslint-disable-next-line react/no-children-prop -- The test passes the surface's children as a prop. */
@@ -228,6 +231,43 @@ it('keeps the card while the pointer crosses into it and closes it after leaving
   fireEvent.pointerLeave(shown);
   act(() => vi.advanceTimersByTime(HOVER_CARD_CLOSE_MS));
   expect(card()).toBeNull();
+});
+
+describe('a link in a notebook published as a site', () => {
+  const site: NotebookConfig = { id: 'n', title: 'Notes', root: 'notes', pathAliases: { '/posts/*': 'notes/posts/*' }, statuses: ['draft', { name: 'published', label: { en: 'Live' } }, 'archived'], published_statuses: ['published'] };
+  const warning = (shown: HTMLElement) => shown.querySelector('.link-preview-warning');
+
+  it('warns above the actions that a target whose status is not published will not be reachable', async () => {
+    targetStatus = 'draft';
+    mount(link('/posts/target/'), { notebooks: [site] });
+    await hover(screen.getByTestId('link'));
+    expect(warning(card()!)).toHaveTextContent('Not reachable once published: the target is draft');
+    expect(warning(card()!)!.nextElementSibling).toHaveClass('note-hover-actions');
+  });
+
+  it('says nothing of a published target', async () => {
+    targetStatus = 'published';
+    mount(link('/posts/target/'), { notebooks: [site] });
+    await hover(screen.getByTestId('link'));
+    expect(within(card()!).getByRole('button', { name: 'Target' })).toBeInTheDocument();
+    expect(warning(card()!)).toBeNull();
+  });
+
+  it('warns that a target in another notebook is not on the site', async () => {
+    targetStatus = 'published';
+    const blog: NotebookConfig = { id: 'blog', title: 'Blog', root: 'blog', pathAliases: { '/posts/*': 'blog/*' }, statuses: ['draft', 'published'], published_statuses: ['published'] };
+    mount(link('../notes/posts/target.md', 'link', 'blog/a.md'), { notebooks: [blog, { id: 'n', title: 'Notes', root: 'notes' }] });
+    await hover(screen.getByTestId('link'));
+    expect(warning(card()!)).toHaveTextContent('Not reachable once published: the target is not in a notebook of this site');
+  });
+
+  it('warns of nothing in a notebook without published statuses', async () => {
+    targetStatus = 'draft';
+    mount(link('/posts/target/'));
+    await hover(screen.getByTestId('link'));
+    expect(within(card()!).getByRole('button', { name: 'Target' })).toBeInTheDocument();
+    expect(warning(card()!)).toBeNull();
+  });
 });
 
 it('places the card below the link, above it when there is no room below, and on the roomier side, no taller than it, when neither fits', () => {

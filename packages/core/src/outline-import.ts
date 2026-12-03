@@ -57,7 +57,7 @@ export function planLegacyOutlineImport(page: BookmarksPage, owner: BookmarkOwne
         const url = canonicalizeBookmarkUrl(target.url).replace(/[()<>]/g, char => '%' + char.charCodeAt(0).toString(16).toUpperCase()).replace(/&/g, '&amp;');
         converted.set(entry.id, `[${label}](${url})`);
       } else if (target.kind === 'note' || target.kind === 'compilation') {
-        const link = noteMarkdownLink(input.path, bookmarkRepositoryPath(owner, target.path, notebooks), '');
+        const link = noteMarkdownLink(input.path, bookmarkRepositoryPath(owner, target.path, notebooks), '', notebooks);
         converted.set(entry.id, `[${label}]${link.slice(2)}`);
       }
     }

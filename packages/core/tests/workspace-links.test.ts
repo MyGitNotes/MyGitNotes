@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { noteLinkCandidates, noteLinkSlugFolder, resolveNoteLinkPath, resolveWorkspaceHref, siteSlug } from '../src/workspace-links.js';
+import { notebookSitePrefix, noteLinkCandidates, noteLinkHref, noteLinkSlugFolder, noteMarkdownLink, publishedLinkProblem, resolveNoteLinkPath, resolveWorkspaceHref, siteSlug } from '../src/workspace-links.js';
 import type { NotebookConfig } from '../src/types.js';
 
 describe('site-path links', () => {
@@ -84,5 +84,88 @@ describe('site slugs of note file names', () => {
     expect(noteLinkSlugFolder('p/a.md')).toBeUndefined();
     const twins = ['q/a.b.md', 'q/ab.mdx.md', 'q/A.b.mdx'];
     expect(resolveNoteLinkPath('q/ab', path => twins.includes(path), folder(twins))).toBeUndefined();
+  });
+});
+
+describe('note link hrefs in a notebook published as a site', () => {
+  const blog: NotebookConfig = { id: 'blog', title: 'Blog', root: 'blog/src/content/posts', pathAliases: { '/posts/private/*': 'blog/src/content/posts/*', '/en/posts/private/*': 'blog/src/content/posts/*', '/posts/*': 'blog/src/content/posts/*' }, statuses: ['draft', 'published', 'restricted', 'private', 'archived'] };
+  const notes: NotebookConfig = { id: 'notes', title: 'Notes', root: 'notes' };
+  const notebooks = [blog, notes];
+  const source = 'blog/src/content/posts/phlosophy/metaphysic/identity-grounding/identity-fundamental.mdx';
+
+  it('writes the site URL of a note in the same notebook, through its plain prefix', () => {
+    expect(noteLinkHref(source, 'blog/src/content/posts/phlosophy/metaphysic/identity-grounding/against-zero-grounding.md', notebooks)).toBe('/posts/phlosophy/metaphysic/identity-grounding/against-zero-grounding/');
+    expect(noteLinkHref(source, 'blog/src/content/posts/tech/x.mdx', notebooks)).toBe('/posts/tech/x/');
+    expect(noteMarkdownLink(source, 'blog/src/content/posts/tech/9.meta ground.md', 'Meta', notebooks)).toBe('[Meta](/posts/tech/9.meta%20ground/)');
+  });
+
+  it('drops /index for an index note', () => {
+    expect(noteLinkHref(source, 'blog/src/content/posts/tech/series/index.md', notebooks)).toBe('/posts/tech/series/');
+  });
+
+  it('writes a URL that resolves back to the note', () => {
+    const href = noteLinkHref(source, 'blog/src/content/posts/a/b.md', notebooks);
+    const link = resolveWorkspaceHref(href, source, notebooks);
+    expect(link?.kind === 'path' && noteLinkCandidates(link.path)).toContain('blog/src/content/posts/a/b.md');
+  });
+
+  it('keeps a relative link when the site URL would resolve to another path', () => {
+    // `/posts/private/x/` is read through the `/posts/private/*` alias, which drops the `private` folder.
+    expect(noteLinkHref(source, 'blog/src/content/posts/private/x.md', notebooks)).toBe('../../../private/x.md');
+  });
+
+  it('reverses an alias whose target lies above the notebook root', () => {
+    const site = { id: 'site', title: 'Site', root: 'web/content/posts', pathAliases: { '/c/*': 'web/content/*' } };
+    expect(noteLinkHref('web/content/posts/a.md', 'web/content/posts/b/c.md', [site])).toBe('/c/posts/b/c/');
+  });
+
+  it('keeps relative links to another notebook and from one', () => {
+    expect(noteLinkHref(source, 'notes/a.md', notebooks)).toBe('../../../../../../../notes/a.md');
+    expect(noteLinkHref('notes/a.md', 'blog/src/content/posts/b.md', notebooks)).toBe('../blog/src/content/posts/b.md');
+    expect(noteLinkHref('notes/a.md', 'notes/b/c.md', notebooks)).toBe('b/c.md');
+  });
+
+  it('keeps relative links in a notebook without a site alias', () => {
+    const code = { id: 'code', title: 'Code', root: 'docs', pathAliases: { '@/*': 'docs/*', '/docs-old': 'docs/index.md' } };
+    expect(noteLinkHref('docs/a.md', 'docs/b/c.md', [code])).toBe('b/c.md');
+    expect(noteLinkHref('docs/a.md', 'docs/b/c.md')).toBe('b/c.md');
+  });
+
+  it('keeps relative links when the shortest site prefix is ambiguous', () => {
+    const twin = { id: 'twin', title: 'Twin', root: 'site/posts', pathAliases: { '/posts/*': 'site/posts/*', '/notes/*': 'site/posts/*' } };
+    expect(notebookSitePrefix(twin)).toBeUndefined();
+    expect(noteLinkHref('site/posts/a.md', 'site/posts/b.md', [twin])).toBe('b.md');
+  });
+
+  it('finds the plain site prefix of a notebook', () => {
+    expect(notebookSitePrefix(blog)).toEqual({ site: '/posts', target: 'blog/src/content/posts' });
+    expect(notebookSitePrefix(notes)).toBeUndefined();
+  });
+});
+
+describe('links that will not work once published', () => {
+  const blog: NotebookConfig = { id: 'blog', title: 'Blog', root: 'blog/posts', pathAliases: { '/posts/*': 'blog/posts/*' }, statuses: ['draft', 'published', 'private', 'archived'], published_statuses: ['published', 'private'] };
+  const notes: NotebookConfig = { id: 'notes', title: 'Notes', root: 'notes' };
+
+  it('warns of a target whose status is not published', () => {
+    expect(publishedLinkProblem(blog, blog, 'draft')).toEqual({ kind: 'status', status: 'draft' });
+    expect(publishedLinkProblem(blog, blog, 'archived')).toEqual({ kind: 'status', status: 'archived' });
+    expect(publishedLinkProblem(blog, blog, undefined)).toEqual({ kind: 'status', status: '' });
+    expect(publishedLinkProblem(blog, blog, 'published')).toBeUndefined();
+    expect(publishedLinkProblem(blog, blog, 'private')).toBeUndefined();
+  });
+
+  it('warns of a target in another notebook when the source notebook is a site', () => {
+    expect(publishedLinkProblem(blog, notes, 'published')).toEqual({ kind: 'notebook' });
+    expect(publishedLinkProblem(blog, undefined, undefined)).toEqual({ kind: 'notebook' });
+    expect(publishedLinkProblem({ ...blog, pathAliases: { '/posts/*': 'blog/posts/*', '/notes/*': 'blog/posts/*' } }, notes, 'draft')).toEqual({ kind: 'notebook' });
+    expect(publishedLinkProblem({ ...blog, pathAliases: undefined }, notes, 'draft')).toBeUndefined();
+  });
+
+  it('says nothing for a notebook without published statuses', () => {
+    expect(publishedLinkProblem(notes, notes, 'draft')).toBeUndefined();
+    expect(publishedLinkProblem(notes, blog, 'draft')).toBeUndefined();
+    expect(publishedLinkProblem({ ...blog, published_statuses: undefined }, blog, 'draft')).toBeUndefined();
+    expect(publishedLinkProblem(undefined, blog, 'draft')).toBeUndefined();
   });
 });

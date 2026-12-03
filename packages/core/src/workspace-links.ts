@@ -1,12 +1,62 @@
 export type WorkspaceLink = { kind: 'external'; url: string; } | { kind: 'anchor'; anchor: string; } | { kind: 'path'; path: string; anchor: string; } | { kind: 'route'; url: string; } | { kind: 'asset-hash'; hash: string; };
 
-export function noteLinkHref(sourcePath: string, targetPath: string): string {
+/** What a note link needs of a notebook: where it sits and the aliases its links are read through. */
+export type LinkNotebook = Pick<NotebookConfig, 'id' | 'root' | 'pathAliases'>;
+
+const encodeLinkSegment = (part: string) => encodeURIComponent(part).replace(/[!'()*]/g, value => '%' + value.charCodeAt(0).toString(16).toUpperCase());
+
+function relativeNoteLinkHref(sourcePath: string, targetPath: string): string {
   const source = sourcePath.split('/').slice(0, -1), target = targetPath.split('/');
   while (source.length && target.length && source[0] === target[0]) {
     source.shift();
     target.shift();
   }
-  return [...source.map(() => '..'), ...target.map(part => encodeURIComponent(part).replace(/[!'()*]/g, value => '%' + value.charCodeAt(0).toString(16).toUpperCase()))].join('/');
+  return [...source.map(() => '..'), ...target.map(encodeLinkSegment)].join('/');
+}
+
+/** The site path aliases of a notebook: a pattern that is a site path (`/posts/*`) mapping onto its root or a folder above it. */
+function siteAliasPrefixes(notebook: Pick<NotebookConfig, 'root' | 'pathAliases'>): { site: string; target: string; }[] {
+  return Object.entries(notebook.pathAliases ?? {}).flatMap(([pattern, target]) => {
+    if (!pattern.startsWith('/') || !pattern.endsWith('/*')) return [];
+    const folder = target.replace(/\/\*$/, '').replace(/\/$/, '');
+    return target.includes('*') && !target.endsWith('/*') || folder && notebook.root !== folder && !notebook.root.startsWith(`${folder}/`) ? [] : [{ site: pattern.slice(0, -2), target: folder }];
+  });
+}
+
+/**
+ * The site URL prefix a notebook is published under: of its site path aliases, the one with the shortest pattern, so `/posts/*`
+ * rather than `/posts/private/*` or `/en/posts/*`. None when it has none, or when two share that shortest length.
+ */
+export function notebookSitePrefix(notebook: Pick<NotebookConfig, 'root' | 'pathAliases'>): { site: string; target: string; } | undefined {
+  const prefixes = siteAliasPrefixes(notebook);
+  const shortest = Math.min(...prefixes.map(prefix => prefix.site.length));
+  const found = prefixes.filter(prefix => prefix.site.length === shortest);
+  return found.length === 1 ? found[0] : undefined;
+}
+
+/**
+ * The site URL a note of a notebook published as a site is reached at (`notebookSitePrefix`): its path under the alias target,
+ * without `.md`/`.mdx` or `/index`, with a trailing slash. None when the notebook has no site prefix, the note is not Markdown, or
+ * the URL would not resolve back to the note through the notebook's aliases (an alias listed earlier catches it).
+ */
+function noteSiteUrl(targetPath: string, notebook: LinkNotebook): string | undefined {
+  const prefix = notebookSitePrefix(notebook);
+  if (!prefix || !/\.mdx?$/i.test(targetPath) || prefix.target && !targetPath.startsWith(`${prefix.target}/`)) return undefined;
+  const page = targetPath.slice(prefix.target ? prefix.target.length + 1 : 0).replace(/\.mdx?$/i, '').replace(/(?:^|\/)index$/, '');
+  const url = `${prefix.site}/${page ? `${page.split('/').map(encodeLinkSegment).join('/')}/` : ''}`;
+  const back = resolveRelativeWorkspaceHref(url, targetPath, notebook.pathAliases);
+  return back?.kind === 'path' && noteLinkCandidates(back.path).includes(targetPath) ? url : undefined;
+}
+
+/**
+ * The href a link from one note to another is written with. Within a notebook published as a site (`notebookSitePrefix`) it is the
+ * target's site URL, as the site's own links are, since the site does not rewrite relative file links; otherwise the relative path.
+ * `notebooks` are the browser registry's when omitted.
+ */
+export function noteLinkHref(sourcePath: string, targetPath: string, notebooks: readonly LinkNotebook[] = workspaceNotebooksRegistry): string {
+  const notebook = notebookOfPath(sourcePath, notebooks);
+  const site = notebook && notebookOfPath(targetPath, notebooks) === notebook ? noteSiteUrl(targetPath, notebook) : undefined;
+  return site ?? relativeNoteLinkHref(sourcePath, targetPath);
 }
 
 /** The web app route of a note, relative to the app origin. */
@@ -14,8 +64,23 @@ export function noteWebPath(notebookId: string, relativePath: string): string {
   return `/notebooks/${encodeURIComponent(notebookId)}/notes/${relativePath.split('/').map(encodeURIComponent).join('/')}`;
 }
 
-export function noteMarkdownLink(sourcePath: string, targetPath: string, title: string): string {
-  return `[${title.replace(/[\\[\]]/g, '\\$&').replace(/[\r\n]+/g, ' ')}](${noteLinkHref(sourcePath, targetPath)})`;
+/** Why a link will not work once its notebook is published as a site: its target's status is not published, or the target is not on the site. */
+export type PublishedLinkProblem = { kind: 'status'; status: string; } | { kind: 'notebook'; };
+
+/**
+ * Whether a link from a note of `source` to a note of `target` with `status` breaks once `source` is published: only a notebook with
+ * `published_statuses` is published, and then a target in it whose status is not listed, or, when it is published as a site (it has
+ * site path aliases), a target in another notebook, is not reachable there.
+ */
+export function publishedLinkProblem(source: Pick<NotebookConfig, 'id' | 'root' | 'pathAliases' | 'published_statuses'> | undefined, target: Pick<NotebookConfig, 'id'> | undefined, status: string | null | undefined): PublishedLinkProblem | undefined {
+  if (!source?.published_statuses) return undefined;
+  if (target?.id !== source.id) return siteAliasPrefixes(source).length ? { kind: 'notebook' } : undefined;
+  const name = status?.trim() ?? '';
+  return source.published_statuses.includes(name) ? undefined : { kind: 'status', status: name };
+}
+
+export function noteMarkdownLink(sourcePath: string, targetPath: string, title: string, notebooks?: readonly LinkNotebook[]): string {
+  return `[${title.replace(/[\\[\]]/g, '\\$&').replace(/[\r\n]+/g, ' ')}](${noteLinkHref(sourcePath, targetPath, notebooks)})`;
 }
 
 export function headingSlug(text: string): string {
@@ -74,7 +139,7 @@ export function resolveNoteLinkPath(path: string, isNote: (candidate: string) =>
 let workspaceNotebooksRegistry: NotebookConfig[] = [];
 
 /** The notebook whose root holds a path; the longest root wins, as nested roots allow. */
-export function notebookOfPath(file: string, notebooks: NotebookConfig[]): NotebookConfig | undefined {
+export function notebookOfPath<T extends Pick<NotebookConfig, 'root'>>(file: string, notebooks: readonly T[]): T | undefined {
   return [...notebooks].sort((a, b) => b.root.length - a.root.length).find(notebook => file === notebook.root || file.startsWith(`${notebook.root}/`));
 }
 

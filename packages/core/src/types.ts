@@ -71,6 +71,11 @@ export interface NotebookConfig {
   /** How the notebook's lists are ordered until a person picks another order for it. */
   default_sort?: NotebookDefaultSort;
   statuses?: NotebookStatus[];
+  /**
+   * The statuses whose notes are published when the notebook is published (a blog's `published`, `private`), a subset of
+   * `statuses`; a link to a note with another status is flagged as unreachable once published. Unset: the notebook is not published.
+   */
+  published_statuses?: string[];
   /** The Lucide icon its mark draws, by name (`dice-5`, `BookOpen`); a name Lucide lacks draws the initial. */
   icon?: string;
   /** The palette colour its mark wears, painted through the theme's tokens like a status dot. */

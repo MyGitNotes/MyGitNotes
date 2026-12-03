@@ -1498,6 +1498,8 @@ export const zhTW: Record<TranslationKey, string> = {
   'links.open': '開啟連結',
   'links.invalid': '無法開啟這個連結。',
   'links.missing': '找不到連結的項目或標題。',
+  'links.unpublishedStatus': '發布後連不到：目標是〈{status}〉',
+  'links.unpublishedNotebook': '發布後連不到：目標不在這個網站的筆記本',
   'links.loadFailed': '無法載入連結的資源。',
   'links.locateAsset': '在資源庫中顯示',
   'links.fileTruncated': '僅顯示前 {count} 個字元，其餘請開啟原始檔案。',

@@ -2,7 +2,7 @@ import YAML from 'yaml';
 import path from 'node:path';
 import fs from 'node:fs';
 import { NotebookConfig, NotebookDefaultSort, NotebookMetadataField, NotebookStatus, NoteTemplate, StatusColorName, StatusLabel, WorkspaceConfig } from './types.js';
-import { STATUS_COLOR_NAMES } from './note-status.js';
+import { configuredNoteStatuses, STATUS_COLOR_NAMES } from './note-status.js';
 import { isSortField } from './note-sort.js';
 import { normalizePreferences } from './workspace-preferences.js';
 import { NOTEBOOK_ID_PATTERN } from './notebook-key.js';
@@ -111,6 +111,17 @@ function validateStatuses(notebookId: string, statuses: unknown): NotebookStatus
   return validated;
 }
 
+/** Validates a notebook's `published_statuses`: distinct names, each one of its `statuses` (the defaults when it lists none). */
+function validatePublishedStatuses(notebookId: string, published: unknown, statuses: NotebookStatus[] | undefined): string[] {
+  const names = configuredNoteStatuses({ statuses });
+  if (!Array.isArray(published) || published.some(name => typeof name !== 'string') || new Set(published).size !== published.length) {
+    throw new ConfigValidationError(`Notebook '${notebookId}' published_statuses must be an array of distinct status names`);
+  }
+  const unknown = published.find(name => !names.includes(name));
+  if (unknown !== undefined) throw new ConfigValidationError(`Notebook '${notebookId}' published_statuses names '${unknown}', which is not one of its statuses: ${names.join(', ')}`);
+  return published;
+}
+
 /** A Lucide icon name as Lucide spells it in kebab-case (`dice-5`) or PascalCase (`Dice5`): letters and digits, words joined by single hyphens. */
 const ICON_NAME = /^[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*$/;
 const ICON_NAME_MAX_LENGTH = 64;
@@ -215,6 +226,7 @@ export function validateWorkspaceConfig(config: unknown): WorkspaceConfig {
       validatedStatuses = validateStatuses(item.id as string, item.statuses);
     }
 
+    const validatedPublished = item.published_statuses === undefined ? undefined : validatePublishedStatuses(item.id as string, item.published_statuses, validatedStatuses);
     const validatedDefaultSort = item.default_sort === undefined ? undefined : validateDefaultSort(item.id, item.default_sort);
     const mark = validateMark(item.id, item);
 
@@ -308,7 +320,7 @@ export function validateWorkspaceConfig(config: unknown): WorkspaceConfig {
     const appliedProblem = excludeListError(applied);
     if (appliedProblem !== undefined) throw new ConfigValidationError(`Notebook '${item.id}' exclude, with the workspace exclude, is too large: ${appliedProblem}`);
 
-    validatedNotebooks.push({ id: item.id, title: item.title, root: normalizedRoot, assets: assetPath, default_view: (item.default_view as 'list' | 'card' | 'kanban' | 'flat') || 'list', ...(validatedDefaultSort !== undefined ? { default_sort: validatedDefaultSort } : {}), ...(validatedStatuses !== undefined ? { statuses: validatedStatuses } : {}), ...mark, ...(validatedTemplates !== undefined ? { templates: validatedTemplates } : {}), ...(validatedMetadata !== undefined ? { metadata: validatedMetadata } : {}), ...(validatedPathAliases !== undefined ? { pathAliases: validatedPathAliases } : {}), ...(validatedExclude !== undefined ? { exclude: validatedExclude } : {}), ...(applied.length ? { excluded: applied } : {}) });
+    validatedNotebooks.push({ id: item.id, title: item.title, root: normalizedRoot, assets: assetPath, default_view: (item.default_view as 'list' | 'card' | 'kanban' | 'flat') || 'list', ...(validatedDefaultSort !== undefined ? { default_sort: validatedDefaultSort } : {}), ...(validatedStatuses !== undefined ? { statuses: validatedStatuses } : {}), ...(validatedPublished !== undefined ? { published_statuses: validatedPublished } : {}), ...mark, ...(validatedTemplates !== undefined ? { templates: validatedTemplates } : {}), ...(validatedMetadata !== undefined ? { metadata: validatedMetadata } : {}), ...(validatedPathAliases !== undefined ? { pathAliases: validatedPathAliases } : {}), ...(validatedExclude !== undefined ? { exclude: validatedExclude } : {}), ...(applied.length ? { excluded: applied } : {}) });
   }
 
   // Ensure default_notebook exists

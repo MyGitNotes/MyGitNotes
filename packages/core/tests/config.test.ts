@@ -320,3 +320,27 @@ describe('Notebook icon and color', () => {
     expect(() => parseWorkspaceConfig(withMark(mark))).toThrow(message);
   });
 });
+
+describe('Notebook published_statuses', () => {
+  const withPublished = (lines: string) => `schema_version: 4\nworkspace:\n  title: T\n  default_notebook: blog\nnotebooks:\n  - id: blog\n    title: Blog\n    root: blog/posts\n${lines}`;
+  const statuses = '    statuses: [ draft, published, { name: restricted, color: red }, private, archived ]\n';
+
+  it('keeps the published statuses, and writes them back on save', () => {
+    const config = parseWorkspaceConfig(withPublished(`${statuses}    published_statuses: [ published, restricted, private ]\n`));
+    expect(config.notebooks[0].published_statuses).toEqual(['published', 'restricted', 'private']);
+    expect(parseWorkspaceConfig(serializeWorkspaceConfig(config)).notebooks[0].published_statuses).toEqual(['published', 'restricted', 'private']);
+  });
+
+  it('checks them against the default statuses of a notebook that lists none', () => {
+    expect(parseWorkspaceConfig(withPublished('    published_statuses: [ done ]\n')).notebooks[0].published_statuses).toEqual(['done']);
+  });
+
+  it('leaves them out where the manifest sets none', () => {
+    expect(parseWorkspaceConfig(withPublished(statuses)).notebooks[0]).not.toHaveProperty('published_statuses');
+  });
+
+  it.each([['a status the notebook does not list', `${statuses}    published_statuses: [ published, live ]\n`], ['a string', `${statuses}    published_statuses: published\n`], ['a repeated status', `${statuses}    published_statuses: [ published, published ]\n`], ['a non-string entry', `${statuses}    published_statuses: [ 1 ]\n`]])('rejects %s', (_name, lines) => {
+    expect(() => parseWorkspaceConfig(withPublished(lines))).toThrow(ConfigValidationError);
+    expect(() => parseWorkspaceConfig(withPublished(lines))).toThrow(/published_statuses/);
+  });
+});

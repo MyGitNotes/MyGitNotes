@@ -4,10 +4,12 @@ import { LayoutGrid, Maximize2 } from 'lucide-react';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { isCompilationPath } from '@mygitnotes/core/compilation';
 import { useTranslation } from '../lib/i18n/index.js';
+import { useStatusLabel } from '../lib/status-color.js';
 import type { LinkHoverTarget } from '../lib/use-link-hover-card.js';
 import type { HoverCardProps } from '../lib/use-hover-card.js';
 import type { LinkTarget } from '../lib/workspace-link-target.js';
-import { headingSlug } from '../lib/workspace-links.js';
+import type { NotebookConfig } from '../lib/types.js';
+import { headingSlug, type PublishedLinkProblem } from '../lib/workspace-links.js';
 import { renderNoteKept } from '../lib/rendered-note-cache.js';
 import { noteLanguageTag } from '../lib/note-language.js';
 import { isSlideNote } from '../lib/slides/note.js';
@@ -168,6 +170,7 @@ export function LinkPreviewCard({ target, cardRef, cardProps, resolve, follow, f
             <button type='button' className='link-preview-title' onClick={followFrom(resolved)}>{note.title}</button>
           </h3>
           {!isCompilationPath(note.path) && <NoteBody note={note} anchor={anchor} />}
+          {resolved.kind === 'note' && resolved.published && <PublishedWarning problem={resolved.published} statuses={resolved.notebook.statuses} />}
           <div className='note-hover-actions'>
             {onZoom && (
               <button
@@ -193,6 +196,14 @@ export function LinkPreviewCard({ target, cardRef, cardProps, resolve, follow, f
     // A link in a modal dialog (a deck played with showModal) sits in the top layer, over anything portaled to the body.
     link.closest<HTMLElement>('dialog[open]') ?? document.body,
   );
+}
+
+/** Why the link will not work once its notebook is published: its target's status is not published, or the target is not on the site. */
+function PublishedWarning({ problem, statuses }: { problem: PublishedLinkProblem; statuses: NotebookConfig['statuses']; }) {
+  const { t } = useTranslation();
+  const labelOf = useStatusLabel(statuses ?? []);
+  const text = problem.kind === 'notebook' ? t('links.unpublishedNotebook') : t('links.unpublishedStatus', { status: problem.status ? labelOf(problem.status) : t('notes.noStatus') });
+  return <p className='link-preview-warning'>{text}</p>;
 }
 
 /** A target that is no note: what it is, and the action clicking the link takes; a missing or unreadable one says so. */
