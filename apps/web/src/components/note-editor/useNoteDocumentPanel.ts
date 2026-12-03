@@ -260,12 +260,18 @@ export function useNoteDocumentPanel({ active, isMarkdown, content, editorMode, 
     setIsTagDropdownOpen(false);
   }
 
+  // The outline takes the keyboard when it opens, not when this editor takes the rail with it already open (a book section the
+  // reader scrolled to): the reader stays where they were.
+  const owns = documentPanel ? documentPanel.owns : true;
+  const outlineSeen = useRef({ open: false, owned: owns });
   useEffect(() => {
-    if (!isOutlineOpen || outline.length === 0) return;
+    const inherited = isOutlineOpen && !outlineSeen.current.open && !outlineSeen.current.owned;
+    outlineSeen.current = { open: isOutlineOpen, owned: owns };
+    if (!isOutlineOpen || outline.length === 0 || inherited) return;
     const index = Math.min(outlineIndex, outline.length - 1);
     if (isEditableTarget(document.activeElement)) return;
     requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-outline-index="${index}"]`)?.focus());
-  }, [isOutlineOpen, outline, outlineIndex]);
+  }, [isOutlineOpen, outline, outlineIndex, owns]);
 
   return { editorRef, keepsOwnPanel: !documentPanel, notePanel, setNotePanel, lastNotePanel, isFindOpen, isOutlineOpen, showFrontmatter, isViewPanelOpen, isHistoryOpen, isLinksOpen, findQuery, setFindQuery, findIndex, matches, stepFind, findInputRef, outline, outlineIndex, setOutlineIndex, chooseOutline, moveOutline, openFind, openOutline, toggleEditorMode, isEditorLeaderOpen, setIsEditorLeaderOpen, newFieldKey, setNewFieldKey, frontmatterViewMode, setFrontmatterViewMode, yamlText, setYamlText, yamlError, setYamlError, tagInput, setTagInput, isTagDropdownOpen, setIsTagDropdownOpen };
 }

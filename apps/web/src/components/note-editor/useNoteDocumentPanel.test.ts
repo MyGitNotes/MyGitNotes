@@ -194,3 +194,27 @@ it('opens and closes the links tab like the others: remembered for zoom, reopene
   act(() => pane.result.current.setNotePanel(null));
   expect(onChange).toHaveBeenCalledWith(null);
 });
+
+// Review F003: a book hands the rail to the next section as the reader scrolls; that section's outline, already open in the rail,
+// must not take the keyboard from where the reader is (a contents entry), while an outline the reader opens still does.
+it('moves focus into the outline when it opens, not when the editor takes the rail with the outline already open', async () => {
+  const frame = () => act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+  // A frame an earlier editor asked for (an outline it opened) runs before this one's page exists.
+  await frame();
+  document.body.innerHTML = '<button id="contents">Contents</button><button data-outline-index="0">Alpha</button>';
+  const contents = document.getElementById('contents')!;
+  const outlineItem = document.querySelector<HTMLButtonElement>('[data-outline-index="0"]')!;
+  const seat = (owns: boolean, mode: 'outline' | null) => ({ owns, target: null, mode: owns ? mode : null, onChange: vi.fn() });
+  const props = { active: false, isMarkdown: true, content: '# Alpha', editorMode: 'live' as const, setEditorMode: vi.fn(), editorRef: createRef<MarkdownEditorHandle>(), metadata: {}, notePath: 'notes/a.md', branch: 'main', readOnly: false };
+  const { rerender } = renderHook(({ documentPanel }) => useNoteDocumentPanel({ ...props, documentPanel }), { initialProps: { documentPanel: seat(false, 'outline') } });
+  contents.focus();
+  rerender({ documentPanel: seat(true, 'outline') });
+  await frame();
+  expect(document.activeElement).toBe(contents);
+  // The reader opens the outline (closing it first): it takes the keyboard.
+  rerender({ documentPanel: seat(true, null) });
+  rerender({ documentPanel: seat(true, 'outline') });
+  await frame();
+  expect(document.activeElement).toBe(outlineItem);
+  document.body.innerHTML = '';
+});
