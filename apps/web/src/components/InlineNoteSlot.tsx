@@ -6,6 +6,7 @@ import { Check } from 'lucide-react';
 import { noteRefKey } from '@mygitnotes/core/note-query';
 import { clickSourceOffset } from '../lib/click-source.js';
 import { useCompilationEditingContext } from '../lib/compilation-editing.js';
+import { useDocumentPanelOwner } from '../lib/document-panel/rail.js';
 import { attachDoubleTap, DOUBLE_TAP_GAP_MS } from '../lib/double-tap.js';
 import { useInlineToolbar } from '../lib/inline-toolbar.js';
 import { useLaidOut } from '../lib/laid-out.js';
@@ -205,12 +206,15 @@ function EditorSlot({ slot, notebookId, path, title, layout, page = false, readi
   useLaidOut(readingView, layout === 'grow');
 
   const actionsSlot = toolbar ? toolbar.bound === slot ? toolbar.target : null : undefined;
+  // The section serving the book's toolbar shows its document tools in the rail too, unless a host of a higher rank holds it
+  // (the 合輯 page's note panel, the Focus holding the book); the toolbar and the tools follow it to another section.
+  const documentPanel = useDocumentPanelOwner(editor && toolbar?.bound === slot ? { rank: 'section', note: { notebookId, path } } : null);
   const body = (
     <div className='compilation-inline-body' data-layout={layout}>
       {!(editor && ready) && <div ref={setReadingView} className='compilation-inline-reading'>{reading}</div>}
       {editor && (
         <div ref={setHolder} className='compilation-inline-editor' role='group' aria-label={shown} data-layout={layout} data-pending={ready ? undefined : ''}>
-          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' continuous={!page} active={false} actionsSlot={actionsSlot} agentSection={agentSection} onSession={setSession} />
+          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' continuous={!page} active={false} actionsSlot={actionsSlot} documentPanel={documentPanel} agentSection={agentSection} onSession={setSession} />
         </div>
       )}
     </div>

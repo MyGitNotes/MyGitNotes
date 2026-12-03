@@ -5,7 +5,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { type CompilationEditing, CompilationEditingProvider, useCompilationEditing, useCompilationEditingContext } from '../lib/compilation-editing.js';
+import { DocumentPanelProvider, useDocumentPanelOwner, useDocumentPanelRail } from '../lib/document-panel/rail.js';
 import { InlineToolbarContext } from '../lib/inline-toolbar.js';
+import { PanelProvider } from '../lib/panel-context.js';
 import { InlineNoteSlot, type InlineNoteSlotParts } from './InlineNoteSlot.js';
 
 const flushEditors = vi.fn<(keys?: readonly string[]) => Promise<boolean>>();
@@ -16,7 +18,7 @@ const near = vi.hoisted(() => ({ all: true, slots: new Set<string>() }));
 vi.mock('../lib/near-viewport.js', async importOriginal => ({ ...await importOriginal<typeof import('../lib/near-viewport.js')>(), useNearViewport: (element: HTMLElement | null) => Boolean(element) && (near.all || near.slots.has(element!.dataset.inlineSlot ?? '')) }));
 const editorText = vi.hoisted(() => ({ value: 'body', loading: new Set<string>(), dirty: new Set<string>() }));
 vi.mock('./NoteEditorHost.js', () => ({
-  HostedNoteEditor: ({ path, claim, frame, actionsSlot, onSession }: { path: string; claim?: boolean; frame: string; actionsSlot?: HTMLElement | null; onSession?: (session: { content: string; title: string; dirty: boolean; locked: boolean; } | null) => void; }) => {
+  HostedNoteEditor: ({ path, claim, frame, actionsSlot, documentPanel, onSession }: { path: string; claim?: boolean; frame: string; actionsSlot?: HTMLElement | null; documentPanel?: { owns: boolean; }; onSession?: (session: { content: string; title: string; dirty: boolean; locked: boolean; } | null) => void; }) => {
     const area = useRef<HTMLTextAreaElement>(null);
     const title = path === 'notes/a.md' ? 'Alpha, retitled' : 'Beta';
     const dirty = editorText.dirty.has(path);
@@ -32,7 +34,7 @@ vi.mock('./NoteEditorHost.js', () => ({
       element.value = `${value.slice(0, from)}**${value.slice(from, to)}**${value.slice(to)}`;
     };
     // The structure of the real editor: the note's source textarea sits in the Markdown editor, and cell editors live inside the live editor's own DOM.
-    return createElement('div', { 'data-markdown-editor': '' }, createElement('div', { className: 'raw' }, createElement('div', { className: 'row' }, createElement('textarea', { 'ref': area, 'aria-label': 'Note content', 'data-claim': String(claim), 'data-frame': frame, 'data-actions': actionsSlot ? 'slot' : actionsSlot === null ? 'none' : 'own', 'defaultValue': editorText.value }))), createElement('div', { className: 'cm-content' }, createElement('textarea', { 'aria-label': 'Cell editor', 'defaultValue': 'cell' })), actionsSlot && createPortal(createElement('div', { 'role': 'toolbar', 'aria-label': `Toolbar of ${title}` }, createElement('button', { type: 'button', onMouseDown: (event: MouseEvent) => event.preventDefault(), onClick: bold }, 'Bold')), actionsSlot));
+    return createElement('div', { 'data-markdown-editor': '' }, createElement('div', { className: 'raw' }, createElement('div', { className: 'row' }, createElement('textarea', { 'ref': area, 'aria-label': 'Note content', 'data-claim': String(claim), 'data-frame': frame, 'data-actions': actionsSlot ? 'slot' : actionsSlot === null ? 'none' : 'own', 'data-rail': documentPanel?.owns ? 'owner' : undefined, 'defaultValue': editorText.value }))), createElement('div', { className: 'cm-content' }, createElement('textarea', { 'aria-label': 'Cell editor', 'defaultValue': 'cell' })), actionsSlot && createPortal(createElement('div', { 'role': 'toolbar', 'aria-label': `Toolbar of ${title}` }, createElement('button', { type: 'button', onMouseDown: (event: MouseEvent) => event.preventDefault(), onClick: bold }, 'Bold')), actionsSlot));
   },
 }));
 
@@ -161,6 +163,44 @@ it('keeps the toolbar with the slot that last had focus once focus leaves it ins
   expect(within(bar()).getByRole('toolbar', { name: 'Toolbar of Beta' })).toBeInTheDocument();
   act(() => editingRef.leave());
   expect(within(bar()).getByRole('toolbar', { name: 'Toolbar of Alpha, retitled' })).toBeInTheDocument();
+});
+
+// Owner request (0.61.0): 「合輯右側，如果我正在 edit 某篇，右邊能不能保留有 note editor 的 pane btn」.
+it("hands the rail's document tools to the slot serving the toolbar, the one in view and then the one focus moves to; the note panel keeps them while open; a phone's slots and a host without slots leave the rail without them", async () => {
+  let rail: ReturnType<typeof useDocumentPanelRail>;
+  const Rail = () => {
+    /* eslint-disable react/globals -- The test probe captures the hook's result for assertions after React commits. */
+    rail = useDocumentPanelRail();
+    /* eslint-enable react/globals */
+    return null;
+  };
+  // The 合輯 page's note panel, claiming the rail over the book while it is open.
+  const NotePanel = ({ open }: { open: boolean; }) => {
+    useDocumentPanelOwner(open ? { rank: 'panel', note: { notebookId: 'nb', path: 'notes/c.md' } } : null);
+    return null;
+  };
+  const page = (panel: boolean, book = two()) => createElement(PanelProvider, null, createElement(DocumentPanelProvider, null, createElement(Rail), createElement(NotePanel, { open: panel }), book));
+  const owners = () => ['a', 'b'].map(slot => within(frame(slot)).getByLabelText('Note content').dataset.rail);
+  const view = render(page(false));
+  await waitFor(() => expect(owners()).toEqual(['owner', undefined]));
+  expect(rail!).toEqual({ enabled: true, onContainer: expect.any(Function) });
+  act(() => within(frame('b')).getByLabelText('Note content').focus());
+  await waitFor(() => expect(owners()).toEqual([undefined, 'owner']));
+  view.rerender(page(true));
+  await waitFor(() => expect(owners()).toEqual([undefined, undefined]));
+  view.rerender(page(false));
+  await waitFor(() => expect(owners()).toEqual([undefined, 'owner']));
+  view.rerender(page(false, createElement(Host, null)));
+  expect(rail!).toBeUndefined();
+  view.unmount();
+
+  // A phone's slot edits after a double tap, with its Done bar only.
+  phone(true);
+  render(page(false));
+  doubleTap(screen.getByText('Beta reads here'));
+  await waitFor(() => expect(frame('b')).toHaveAttribute('data-editing'));
+  expect(within(frame('b')).getByLabelText('Note content').dataset.rail).toBeUndefined();
+  expect(rail!).toBeUndefined();
 });
 
 it('focuses the editor of a slot asked to take focus, with the text it names selected, mounting it though it is far', async () => {

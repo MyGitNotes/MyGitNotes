@@ -9,9 +9,11 @@ import { PanelProvider } from '../lib/panel-context.js';
 import { NoteEditor } from './NoteEditor.js';
 import type { MarkdownEditorHandle } from './MarkdownEditor.js';
 
+/** The lines the section's editor was asked to go to. */
+const goToLine = vi.hoisted(() => vi.fn());
 vi.mock('./MarkdownEditor.js', () => ({
   MarkdownEditor: forwardRef<MarkdownEditorHandle, { content: string; mode: string; readOnly: boolean; continuous?: boolean; showLineNumbers?: boolean; onChange: (content: string) => void; }>(({ content, mode, readOnly, continuous, showLineNumbers, onChange }, ref) => {
-    useImperativeHandle(ref, () => ({ insert() {}, insertAnnotated() {}, revealRange() {}, goToLine() {}, getCurrentLine: () => 1, getSelection: () => null, ready: () => true, focus() {} }), []);
+    useImperativeHandle(ref, () => ({ insert() {}, insertAnnotated() {}, revealRange() {}, goToLine, getCurrentLine: () => 1, getSelection: () => null, ready: () => true, focus() {} }), []);
     return createElement('textarea', { 'aria-label': 'Note content', value: content, readOnly, 'data-continuous': continuous ? 'true' : undefined, 'data-line-numbers': String(showLineNumbers), 'data-mode': mode, onChange: (event: ChangeEvent<HTMLTextAreaElement>) => onChange(event.target.value) });
   }),
 }));
@@ -34,6 +36,8 @@ vi.mock('../lib/pi-agent/session.js', async importOriginal => {
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  goToLine.mockClear();
+  document.body.replaceChildren();
 });
 
 const note = { id: 'a', path: 'notes/a/a.md', notebookId: 'a', title: 'Alpha', tags: [], metadata: { title: 'Alpha' }, content: '# Alpha\n' };
@@ -93,6 +97,34 @@ it("offers the Focus pane's mode group unchanged, split included, and nothing el
   expect(urls.at(-1)).toBe('/notebooks/a/notes/a.md?mode=split');
   expect(screen.getByLabelText('Note content')).toHaveAttribute('data-mode', 'split');
   expect(within(group).getByRole('button', { name: 'Split view' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+// Owner request (0.61.0): 「合輯右側，如果我正在 edit 某篇，右邊能不能保留有 note editor 的 pane btn」.
+it("shows its document tools in the rail while its book section owns the rail, as a Focus pane does: the rail's section, its outline going to the section's own lines, its keys while the rail shows them, and nothing while another host owns it", () => {
+  const rail = document.body.appendChild(document.createElement('div'));
+  const onChange = vi.fn();
+  const twoHeadings = { ...note, content: '# Alpha\n\nText.\n\n## Beta\n' };
+  const seated = (mode: 'outline' | 'find' | null) => editor({ note: twoHeadings, documentPanel: { owns: true, target: rail, mode, onChange } });
+  const { container, rerender } = render(seated('outline'));
+  // The tools are the rail's, never inside the continuous section.
+  expect(container.querySelector('.note-document-panel')).toBeNull();
+  expect(rail.querySelector('.note-document-panel')).toHaveAttribute('data-panel', 'outline');
+  fireEvent.click(rail.querySelector<HTMLButtonElement>('[data-outline-index="1"]')!);
+  expect(goToLine).toHaveBeenCalledWith(5, expect.anything());
+  rerender(seated('find'));
+  expect(rail.querySelector('.note-document-panel')).toHaveAttribute('data-panel', 'find');
+  // Escape closes the rail's section, though a section is never the active editor.
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(onChange).toHaveBeenLastCalledWith(null);
+  rerender(seated(null));
+  expect(rail).toBeEmptyDOMElement();
+  // Another section or the note panel owns the rail: this one shows nothing there and leaves its keys alone.
+  onChange.mockClear();
+  rerender(editor({ note: twoHeadings, documentPanel: { owns: false, target: null, mode: null, onChange } }));
+  expect(rail).toBeEmptyDOMElement();
+  expect(container.querySelector('.note-document-panel')).toBeNull();
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(onChange).not.toHaveBeenCalled();
 });
 
 it("keeps the editor's own notices: a conflict still shows above the note, and the note cannot be edited meanwhile", () => {

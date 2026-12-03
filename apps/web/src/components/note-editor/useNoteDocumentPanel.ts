@@ -204,8 +204,11 @@ export function useNoteDocumentPanel({ frame, active, isMarkdown, content, edito
     return false;
   };
   /* eslint-enable react/refs */
+  // A book section owning the rail is never the active editor, yet answers the keys of the tools it shows there (outline steps,
+  // Escape closing them) while the rail shows them; zoom hides the rail, so the section leaves zoom's keys alone.
+  const listening = active || Boolean(documentPanel?.owns && documentPanel.target);
   useEffect(() => {
-    if (!active) return;
+    if (!listening) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       // The assistant, help and quick open own their own keys, Escape included.
@@ -235,7 +238,7 @@ export function useNoteDocumentPanel({ frame, active, isMarkdown, content, edito
     };
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [active, frame]);
+  }, [listening, frame]);
 
   const [panelIdentity, setPanelIdentity] = useState({ notePath, branch, draftScope, readOnly });
   if (panelIdentity.notePath !== notePath || panelIdentity.branch !== branch || panelIdentity.draftScope !== draftScope || panelIdentity.readOnly !== readOnly) {
