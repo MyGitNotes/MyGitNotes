@@ -36,7 +36,7 @@ function Harness({ readOnly = false, initialRequest = false, content = note.cont
       }}
     >
       <button onClick={() => setPending(request)}>Queue link</button>
-      <NoteEditor note={{ ...note, content }} frame='pane' active statuses={[]} autoSave={false} readOnly={readOnly} onSave={saved} onRestoreFile={async () => null} branch='main' draftScope='fixture:a' />
+      <NoteEditor note={{ ...note, content }} frame='pane' documentPanel={{ owns: true, target: null, mode: null, onChange: () => {} }} active statuses={[]} autoSave={false} readOnly={readOnly} onSave={saved} onRestoreFile={async () => null} branch='main' draftScope='fixture:a' />
     </OutlineActionsProvider>
   );
 }

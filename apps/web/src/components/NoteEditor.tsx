@@ -62,22 +62,22 @@ export interface NoteEditorHandle {
   insert: (text: string, at?: number) => void;
 }
 
-export interface NoteEditorProps extends NoteEditorSharedProps {
+/**
+ * Where the editor sits, and so where its document tools show. `zoom` fills the full-screen dialog and keeps its own document
+ * panel; `pane` sits in a Focus pane or the 合輯 page's note panel, and `inline` is a continuous editor in a compilation's card or
+ * Book section: their host hands them its seat at the right rail's document tools (`useDocumentPanelOwner`), and while the host
+ * owns the rail the rail chooses the section and hosts it, otherwise the editor shows none.
+ */
+export type NoteEditorFrame = { frame: 'zoom'; documentPanel?: undefined; } | { frame: 'pane' | 'inline'; documentPanel: DocumentPanelSeat; };
+
+export type NoteEditorProps = NoteEditorBaseProps & NoteEditorFrame;
+
+export interface NoteEditorBaseProps extends NoteEditorSharedProps {
   note: NoteItem;
-  /**
-   * `zoom` fills the full-screen dialog and keeps its own document panel; `pane` sits in a Focus pane;
-   * `inline` is a continuous editor in a compilation's card or Book section.
-   */
-  frame: 'zoom' | 'pane' | 'inline';
   /** Whether the text reads as one continuous column, without page cards and breaks; an inline editor does unless it is false. */
   continuous?: boolean;
   /** The active editor answers document-level shortcuts and Escape. */
   active: boolean;
-  /**
-   * The seat its host holds at the right rail's document tools (`useDocumentPanelOwner`): while the host owns the rail the rail
-   * chooses the document panel section and hosts it, otherwise the editor shows none. Without one (zoom) the editor keeps its own panel.
-   */
-  documentPanel?: DocumentPanelSeat;
   /** Zoom frame: saves, then leaves zoom. */
   onClose?: () => void;
   /** Opens the folder picker that moves the note; absent when its notebook is read-only. */
@@ -288,7 +288,6 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
   // The editor's root, which a phone's title bar and the document panel's keys read.
   const [rootElement, setRootElement] = useState<HTMLElement | null>(null);
   const docPanel = useNoteDocumentPanel({
-    frame,
     active,
     isMarkdown,
     content: session.content,
@@ -302,7 +301,8 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
     draftScope,
     readOnly,
     scope: rootElement,
-    onCommitShortcut: () => {
+    // Save commits a zoomed note or a Focus pane's; a section leaves it to the browser.
+    onCommitShortcut: inline ? undefined : () => {
       if (givenReadOnly) return;
       // The live button owns availability and check-in; click() on a disabled button is a no-op.
       if (liveEdit.checkout) checkInButton.current?.click();
@@ -508,7 +508,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
       {/* The live editor holds the note: the direct editor beneath it is read-only, and what it says of a browser draft is the live editor's to say. */}
       {!liveEdit.editorShown && <NoteEditorNotices session={session} notePath={note.path} />}
       {inline && phone ? liveEditButton : <div className='editor-notices'>{liveEdit.notices}</div>}
-      {live && liveEdit.checkout ? live.editor.kind === 'builtin' ? <LiveCollabEditor renderToolbar={renderToolbar} beforeLeaveRef={liveLeave} checkout={liveEdit.checkout} editor={live.editor} title={session.title} scope={draftScope} onRefetch={liveEdit.refetch} onDismissRecovery={liveEdit.close} onCheckedIn={liveEdit.checkedIn} onReleased={liveEdit.released} onDiscarded={liveEdit.discarded} onMergeConflict={live.onMergeConflict} onUnsavedChange={liveEdit.unsavedChange} onLive={setLiveSession} editorRef={collabEditorRef} slides={isSlideNote(session.metadata)} noteLang={noteLang} showLineNumbers={lineNumbersShown} overviewRail={overviewRail} mode={isMarkdown ? editorMode : 'raw'} body={liveBody}>{shared && <NoteEditorDocumentPanel zoom={frame === 'zoom'} seat={documentPanel} notePanel={docPanel.notePanel} panel={panel} />}</LiveCollabEditor> : <LiveEditorFrame renderToolbar={renderToolbar} beforeLeaveRef={liveLeave} checkout={liveEdit.checkout} editor={live.editor} theme={liveTheme} title={session.title} onRefetch={liveEdit.refetch} onCheckedIn={liveEdit.checkedIn} onDiscarded={liveEdit.discarded} /> : renderToolbar()}
+      {live && liveEdit.checkout ? live.editor.kind === 'builtin' ? <LiveCollabEditor renderToolbar={renderToolbar} beforeLeaveRef={liveLeave} checkout={liveEdit.checkout} editor={live.editor} title={session.title} scope={draftScope} onRefetch={liveEdit.refetch} onDismissRecovery={liveEdit.close} onCheckedIn={liveEdit.checkedIn} onReleased={liveEdit.released} onDiscarded={liveEdit.discarded} onMergeConflict={live.onMergeConflict} onUnsavedChange={liveEdit.unsavedChange} onLive={setLiveSession} editorRef={collabEditorRef} slides={isSlideNote(session.metadata)} noteLang={noteLang} showLineNumbers={lineNumbersShown} overviewRail={overviewRail} mode={isMarkdown ? editorMode : 'raw'} body={liveBody}>{shared && <NoteEditorDocumentPanel seat={documentPanel} notePanel={docPanel.notePanel} panel={panel} />}</LiveCollabEditor> : <LiveEditorFrame renderToolbar={renderToolbar} beforeLeaveRef={liveLeave} checkout={liveEdit.checkout} editor={live.editor} theme={liveTheme} title={session.title} onRefetch={liveEdit.refetch} onCheckedIn={liveEdit.checkedIn} onDiscarded={liveEdit.discarded} /> : renderToolbar()}
       {!inline && formatToolbarShown && !liveEdit.checkout && <div ref={setToolbarSlot} className='note-format-toolbar' />}
       {!liveEdit.checkout && (
         <div
@@ -545,7 +545,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
             noteLang={noteLang}
             overviewRail={overviewRail}
           />
-          <NoteEditorDocumentPanel zoom={frame === 'zoom'} seat={documentPanel} notePanel={docPanel.notePanel} panel={panel} />
+          <NoteEditorDocumentPanel seat={documentPanel} notePanel={docPanel.notePanel} panel={panel} />
         </div>
       )}
       {!inline && !phone && !liveEdit.checkout && <EditorFooter content={session.content} path={note.path} state={session.editorState} status={session.editorStatus} actions={quickActions} />}

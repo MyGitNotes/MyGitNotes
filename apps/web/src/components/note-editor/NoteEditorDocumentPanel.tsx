@@ -9,9 +9,9 @@ import type { DocumentPanelSeat } from '../../lib/document-panel/rail.js';
 
 /**
  * Where the document panel shows: in the right rail's container while the editor's host owns the rail (`seat`), nothing while
- * another host does; without a seat, zoom keeps it beside the body with its own tabs, and other frames show none.
+ * another host does; an editor without a seat (zoom) keeps it beside the body with its own tabs.
  */
-export function NoteEditorDocumentPanel({ zoom, seat, notePanel, panel }: { zoom: boolean; seat?: DocumentPanelSeat; notePanel: NotePanelMode | null; panel: Omit<NoteDocumentPanelProps, 'includeTabs'>; }) {
+export function NoteEditorDocumentPanel({ seat, notePanel, panel }: { seat?: DocumentPanelSeat; notePanel: NotePanelMode | null; panel: Omit<NoteDocumentPanelProps, 'includeTabs'>; }) {
   const { t } = useTranslation();
   const phone = usePhone();
   if (seat) {
@@ -24,7 +24,6 @@ export function NoteEditorDocumentPanel({ zoom, seat, notePanel, panel }: { zoom
       seat.target,
     );
   }
-  if (!zoom) return null;
   // A phone shows the open section as a full-height sheet (a seated editor's goes to the page's tool sheet).
   if (phone) {
     return notePanel

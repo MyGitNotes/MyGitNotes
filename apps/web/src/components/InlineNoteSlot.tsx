@@ -6,7 +6,7 @@ import { Check } from 'lucide-react';
 import { noteRefKey } from '@mygitnotes/core/note-query';
 import { clickSourceOffset } from '../lib/click-source.js';
 import { useCompilationEditingContext } from '../lib/compilation-editing.js';
-import { useDocumentPanelOwner } from '../lib/document-panel/rail.js';
+import { UNSEATED, useDocumentPanelOwner } from '../lib/document-panel/rail.js';
 import { attachDoubleTap, DOUBLE_TAP_GAP_MS } from '../lib/double-tap.js';
 import { useInlineToolbar } from '../lib/inline-toolbar.js';
 import { useLaidOut } from '../lib/laid-out.js';
@@ -364,7 +364,7 @@ function ReadingSlot({ slot, notebookId, path, title, writable, layout, page = f
     ? (
       <div className='compilation-inline-body' data-layout={layout}>
         <div className='compilation-inline-editor' role='group' aria-label={shown} data-layout={layout}>
-          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' continuous={!page} active={false} claim actionsSlot={toolbarTarget === undefined ? undefined : actions} agentSection={agentSection} onSession={setSession} />
+          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' continuous={!page} active={false} documentPanel={UNSEATED} claim actionsSlot={toolbarTarget === undefined ? undefined : actions} agentSection={agentSection} onSession={setSession} />
           {toolbarTarget && createPortal(toolbar, toolbarTarget)}
         </div>
       </div>

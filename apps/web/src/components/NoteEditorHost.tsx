@@ -10,6 +10,7 @@ import { renderNote } from '../lib/markdown.js';
 import { noteLanguageTag } from '../lib/note-language.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { NoteEditor, type NoteEditorHandle, type NoteEditorProps } from './NoteEditor.js';
+import type { DocumentPanelSeat } from '../lib/document-panel/rail.js';
 import { youtubeLabels } from '../lib/youtube-embed.js';
 import { LoadingStatus } from './LoadingStatus.js';
 import { NoteHtml } from './NoteHtml.js';
@@ -29,7 +30,8 @@ export interface HostedNoteEditorProps {
   /** An inline editor reads as one continuous text (a Book section, a card) unless this is false: a paged book's page reads as a pane's note. */
   continuous?: boolean;
   active: boolean;
-  documentPanel?: NoteEditorProps['documentPanel'];
+  /** The host's seat at the rail's document tools (`useDocumentPanelOwner`); zoom borrowing the editor keeps its own panel instead. */
+  documentPanel: DocumentPanelSeat;
   /** Where a pane's tab bar takes the editor's actions. */
   actionsSlot?: HTMLElement | null;
   /** A lone Focus pane's menu and close button, for the end of the editor's actions. */
@@ -142,10 +144,9 @@ export const HostedNoteEditor: React.FC<HostedNoteEditorProps> = ({ notebookId, 
             setPinned(current => current && sameNote(current, saved) ? saved : current);
             return saved;
           }}
-          frame={lending ? 'zoom' : frame}
+          {...lending ? { frame: 'zoom' as const } : { frame, documentPanel }}
           continuous={lending ? undefined : continuous}
           active={lending || (active && !editing.zoom)}
-          documentPanel={lending ? undefined : documentPanel}
           onClose={lending ? editing.closeZoom : undefined}
           onMove={editing.moveNote?.(note)}
           onRename={editing.renameNoteTo && (title => editing.renameNoteTo!(note, title))}

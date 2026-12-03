@@ -147,7 +147,7 @@ it('adds the link 加入大綱 asked for at the end of the live text once the do
     <OutlineActionsProvider value={{ add: () => {}, canAdd: () => true, pending: claimed ? null : request, cancel: () => {}, error: outlineError, consume: () => !claimed && (claimed = true) }}>
       <PhoneNotesProvider value={{ back: () => {}, changesCount: 0 }}>
         <PanelProvider>
-          <NoteEditor {...{ note, frame: 'pane', active: true, statuses: [], autoSave: true, onSave: async () => note, onRestoreFile: async () => null, branch: 'main', draftScope: 'src:main', onClose: () => {}, live } as NoteEditorProps} />
+          <NoteEditor {...{ note, frame: 'pane', documentPanel: { owns: true, target: null, mode: null, onChange: () => {} }, active: true, statuses: [], autoSave: true, onSave: async () => note, onRestoreFile: async () => null, branch: 'main', draftScope: 'src:main', onClose: () => {}, live } as NoteEditorProps} />
         </PanelProvider>
       </PhoneNotesProvider>
     </OutlineActionsProvider>,

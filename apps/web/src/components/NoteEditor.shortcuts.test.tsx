@@ -4,6 +4,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { PanelProvider } from '../lib/panel-context.js';
+import { UNSEATED } from '../lib/document-panel/rail.js';
 import { NoteEditor } from './NoteEditor.js';
 import type { MarkdownEditorHandle } from './MarkdownEditor.js';
 
@@ -34,8 +35,9 @@ it('takes Ctrl+F from the browser to open find in note in zoom and in a Focus pa
   for (const frame of ['pane', 'zoom', 'inline'] as const) {
     // A Focus pane shows its note's panel in the rail it is given, so the pane reports the section it opens.
     const onChange = vi.fn();
-    const documentPanel = frame === 'pane' ? { owns: true, target: null, mode: null, onChange } : undefined;
-    render(createElement(PanelProvider, null, createElement(NoteEditor, { note, frame, active: true, documentPanel, statuses: [], onSave: async () => note, onRestoreFile: async () => null, branch: 'main', draftScope: 'src:main' })));
+    // An inline editor that does not own the rail stands for every other section.
+    const placement = frame === 'zoom' ? { frame } : { frame, documentPanel: frame === 'pane' ? { owns: true, target: null, mode: null, onChange } : UNSEATED };
+    render(createElement(PanelProvider, null, createElement(NoteEditor, { note, ...placement, active: true, statuses: [], onSave: async () => note, onRestoreFile: async () => null, branch: 'main', draftScope: 'src:main' })));
     const event = new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', ctrlKey: true, bubbles: true, cancelable: true });
     act(() => {
       document.dispatchEvent(event);
@@ -47,9 +49,25 @@ it('takes Ctrl+F from the browser to open find in note in zoom and in a Focus pa
   }
 });
 
+// Review F005: what keys an editor takes follows whether it owns the rail, not its frame. A book section owning it, never the
+// active editor, opens find and the note commands as a Focus pane does, for keys pressed in it.
+it('opens find in the rail and the note commands for a book section that owns the rail, though it is not the active editor', () => {
+  const onChange = vi.fn();
+  render(createElement(PanelProvider, null, createElement(NoteEditor, { note, frame: 'inline', active: false, documentPanel: { owns: true, target: null, mode: null, onChange }, statuses: [], onSave: async () => note, onRestoreFile: async () => null, branch: 'main', draftScope: 'src:main' })));
+  const field = screen.getByLabelText('Note content');
+  const find = new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', ctrlKey: true, bubbles: true, cancelable: true });
+  act(() => void field.dispatchEvent(find));
+  expect(onChange).toHaveBeenCalledWith('find');
+  expect(find.defaultPrevented).toBe(true);
+  const leader = new KeyboardEvent('keydown', { key: 'E', code: 'KeyE', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true });
+  act(() => void field.dispatchEvent(leader));
+  expect(screen.getByRole('dialog', { name: 'Note commands' })).toBeInTheDocument();
+});
+
 it('opens the note commands leader on Ctrl+Shift+E in zoom and in a Focus pane, not in an inline editor', () => {
   for (const frame of ['pane', 'zoom', 'inline'] as const) {
-    render(createElement(PanelProvider, null, createElement(NoteEditor, { note, frame, active: true, statuses: [], onSave: async () => note, onRestoreFile: async () => null, branch: 'main', draftScope: 'src:main' })));
+    const placement = frame === 'zoom' ? { frame } : { frame, documentPanel: frame === 'pane' ? { owns: true, target: null, mode: null, onChange: () => {} } : UNSEATED };
+    render(createElement(PanelProvider, null, createElement(NoteEditor, { note, ...placement, active: true, statuses: [], onSave: async () => note, onRestoreFile: async () => null, branch: 'main', draftScope: 'src:main' })));
     const event = new KeyboardEvent('keydown', { key: 'E', code: 'KeyE', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true });
     act(() => {
       document.dispatchEvent(event);

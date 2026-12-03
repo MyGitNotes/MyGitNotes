@@ -50,7 +50,7 @@ const editing = { editor: { kind: 'builtin' as const, discard: true as const }, 
 
 function Fixture({ frame, actionsSlot }: { frame: 'zoom' | 'pane'; actionsSlot?: HTMLElement; }) {
   const registry = useNoteEditorRegistry();
-  const props: NoteEditorProps = { note, frame, active: true, statuses: [], onSave: async () => note, onRestoreFile: async () => null, branch: 'main', draftScope: 'toolbar:main', live: editing, onClose: frame === 'zoom' ? onClose : undefined, actionsSlot };
+  const props: NoteEditorProps = { note, ...(frame === 'zoom' ? { frame } : { frame, documentPanel: { owns: true, target: null, mode: null, onChange: () => {} } }), active: true, statuses: [], onSave: async () => note, onRestoreFile: async () => null, branch: 'main', draftScope: 'toolbar:main', live: editing, onClose: frame === 'zoom' ? onClose : undefined, actionsSlot };
   return (
     <PanelProvider>
       <NoteEditingProvider {...registry} editorProps={() => props} refreshNotes={async () => {}} closeZoom={onClose} addToFocus={() => undefined}>

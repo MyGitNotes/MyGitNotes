@@ -5,9 +5,8 @@ import { ArrowLeft } from 'lucide-react';
 import { CompilationPaneActions } from '../../lib/inline-toolbar.js';
 import { Tooltip } from '../Tooltip.js';
 import { useTranslation } from '../../lib/i18n/index.js';
-import type { NoteEditorProps } from '../NoteEditor.js';
 import { HostedNoteEditor } from '../NoteEditorHost.js';
-import { UNSEATED } from '../../lib/document-panel/rail.js';
+import { type DocumentPanelSeat, UNSEATED } from '../../lib/document-panel/rail.js';
 import { Button } from '../Button.js';
 import { usePublishAgentTarget } from '../../lib/pi-agent/session.js';
 import { usePhoneNotes } from '../../lib/phone-notes.js';
@@ -94,4 +93,4 @@ function CompilationAgentTarget({ notebookId, path, active }: { notebookId: stri
 }
 
 /** A note tab's editor: the pane is one host of the note, sharing its single editor with zoom and inline compilation editors. */
-const PaneNoteEditor: React.FC<{ notebookId: string; path: string; active: boolean; documentPanel?: NoteEditorProps['documentPanel']; actionsSlot?: HTMLElement | null; paneControls?: ReactNode; }> = ({ notebookId, path, active, documentPanel, actionsSlot, paneControls }) => <HostedNoteEditor notebookId={notebookId} path={path} frame='pane' active={active} documentPanel={documentPanel} actionsSlot={actionsSlot} paneControls={paneControls} />;
+const PaneNoteEditor: React.FC<{ notebookId: string; path: string; active: boolean; documentPanel: DocumentPanelSeat; actionsSlot?: HTMLElement | null; paneControls?: ReactNode; }> = ({ notebookId, path, active, documentPanel, actionsSlot, paneControls }) => <HostedNoteEditor notebookId={notebookId} path={path} frame='pane' active={active} documentPanel={documentPanel} actionsSlot={actionsSlot} paneControls={paneControls} />;

@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 it("reopens a zoomed note's panel as the user left it, open on its last section or closed", () => {
-  const props = { frame: 'zoom' as const, active: false, isMarkdown: true, content: '# Alpha', editorMode: 'raw' as const, setEditorMode: vi.fn(), editorRef: createRef<MarkdownEditorHandle>(), metadata: {}, notePath: 'notes/a.md', branch: 'main', readOnly: false };
+  const props = { active: false, isMarkdown: true, content: '# Alpha', editorMode: 'raw' as const, setEditorMode: vi.fn(), editorRef: createRef<MarkdownEditorHandle>(), metadata: {}, notePath: 'notes/a.md', branch: 'main', readOnly: false };
   const first = renderHook(() => useNoteDocumentPanel(props));
   expect(first.result.current.notePanel).toBeNull();
   act(() => first.result.current.setNotePanel('history'));
@@ -25,7 +25,7 @@ it("reopens a zoomed note's panel as the user left it, open on its last section 
 
 it('keeps panel drafts across content updates and resets navigation only when the document identity changes', () => {
   const editorRef = createRef<MarkdownEditorHandle>();
-  const initialProps = { frame: 'zoom' as const, active: false, isMarkdown: true, content: '# Alpha\n\nalpha alpha alpha', editorMode: 'raw' as const, setEditorMode: vi.fn(), editorRef, metadata: {}, notePath: 'notes/a.md', branch: 'main', readOnly: false };
+  const initialProps = { active: false, isMarkdown: true, content: '# Alpha\n\nalpha alpha alpha', editorMode: 'raw' as const, setEditorMode: vi.fn(), editorRef, metadata: {}, notePath: 'notes/a.md', branch: 'main', readOnly: false };
   const { result, rerender } = renderHook(props => useNoteDocumentPanel(props), { initialProps });
   act(() => {
     result.current.setNotePanel('find');
@@ -50,7 +50,7 @@ it('keeps panel drafts across content updates and resets navigation only when th
 it('clamps a search selection when matches shrink and keeps the clamped selection when they grow again', () => {
   const revealRange = vi.fn();
   const editorRef = { current: { insert: vi.fn(), insertAnnotated: vi.fn(), revealRange, goToLine: vi.fn(), getCurrentLine: () => 1, getSelection: () => null, ready: () => true, focus() {} } };
-  const initialProps = { frame: 'zoom' as const, active: false, isMarkdown: true, content: 'one one one', editorMode: 'raw' as const, setEditorMode: vi.fn(), editorRef, metadata: {}, notePath: 'notes/a.md', branch: 'main', readOnly: false };
+  const initialProps = { active: false, isMarkdown: true, content: 'one one one', editorMode: 'raw' as const, setEditorMode: vi.fn(), editorRef, metadata: {}, notePath: 'notes/a.md', branch: 'main', readOnly: false };
   const { result, rerender } = renderHook(props => useNoteDocumentPanel(props), { initialProps });
   act(() => {
     result.current.setNotePanel('find');
@@ -69,7 +69,7 @@ it('clamps a search selection when matches shrink and keeps the clamped selectio
 });
 
 it('leaves keys typed in help or quick open to them while a note is zoomed', () => {
-  const props = { frame: 'zoom' as const, active: true, isMarkdown: true, content: '# Alpha', editorMode: 'raw' as const, setEditorMode: vi.fn(), editorRef: createRef<MarkdownEditorHandle>(), metadata: {}, notePath: 'notes/a.md', branch: 'main', readOnly: false };
+  const props = { active: true, isMarkdown: true, content: '# Alpha', editorMode: 'raw' as const, setEditorMode: vi.fn(), editorRef: createRef<MarkdownEditorHandle>(), metadata: {}, notePath: 'notes/a.md', branch: 'main', readOnly: false };
   const { result } = renderHook(() => useNoteDocumentPanel(props));
   act(() => result.current.setNotePanel('outline'));
   act(() => result.current.setIsEditorLeaderOpen(true));
@@ -97,7 +97,7 @@ it('leaves keys typed in help or quick open to them while a note is zoomed', () 
 });
 
 it('closes its panel on Escape, but leaves an Escape typed in the assistant dock beside it to the dock', () => {
-  const props = { frame: 'zoom' as const, active: true, isMarkdown: true, content: '# Alpha', editorMode: 'raw' as const, setEditorMode: vi.fn(), editorRef: createRef<MarkdownEditorHandle>(), metadata: {}, notePath: 'notes/a.md', branch: 'main', readOnly: false };
+  const props = { active: true, isMarkdown: true, content: '# Alpha', editorMode: 'raw' as const, setEditorMode: vi.fn(), editorRef: createRef<MarkdownEditorHandle>(), metadata: {}, notePath: 'notes/a.md', branch: 'main', readOnly: false };
   const { result } = renderHook(() => useNoteDocumentPanel(props));
   const dock = document.body.appendChild(document.createElement('div'));
   dock.className = 'assistant-dock';
@@ -119,7 +119,7 @@ it('closes its panel on Escape, but leaves an Escape typed in the assistant dock
 
 it("switches a Markdown note between live preview and source from the leader's M, in a Focus pane too, and offers no M for other files", () => {
   const setEditorMode = vi.fn();
-  const props = { frame: 'pane' as const, active: true, isMarkdown: true, content: '# Alpha', editorMode: 'live' as const, setEditorMode, editorRef: createRef<MarkdownEditorHandle>(), metadata: {}, notePath: 'notes/a.md', branch: 'main', readOnly: false };
+  const props = { documentPanel: { owns: true, target: null, mode: null, onChange: vi.fn() }, active: true, isMarkdown: true, content: '# Alpha', editorMode: 'live' as const, setEditorMode, editorRef: createRef<MarkdownEditorHandle>(), metadata: {}, notePath: 'notes/a.md', branch: 'main', readOnly: false };
   const press = (key: string) => {
     const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
     act(() => {
@@ -142,7 +142,7 @@ it("switches a Markdown note between live preview and source from the leader's M
 });
 
 it('leaves Escape to Vim outside normal mode and in its prompt, and closes the panel with it in normal mode', () => {
-  const props = { frame: 'zoom' as const, active: true, isMarkdown: true, content: '# Alpha', editorMode: 'live' as const, setEditorMode: vi.fn(), editorRef: createRef<MarkdownEditorHandle>(), metadata: {}, notePath: 'notes/a.md', branch: 'main', readOnly: false };
+  const props = { active: true, isMarkdown: true, content: '# Alpha', editorMode: 'live' as const, setEditorMode: vi.fn(), editorRef: createRef<MarkdownEditorHandle>(), metadata: {}, notePath: 'notes/a.md', branch: 'main', readOnly: false };
   const { result } = renderHook(() => useNoteDocumentPanel(props));
   const editor = document.body.appendChild(document.createElement('div'));
   editor.className = 'cm-editor';
@@ -172,7 +172,7 @@ it('leaves Escape to Vim outside normal mode and in its prompt, and closes the p
 });
 
 it('opens and closes the links tab like the others: remembered for zoom, reopened, and closed by Escape', () => {
-  const props = { frame: 'zoom' as const, active: true, isMarkdown: true, content: '# Alpha', editorMode: 'raw' as const, setEditorMode: vi.fn(), editorRef: createRef<MarkdownEditorHandle>(), metadata: {}, notePath: 'notes/a.md', branch: 'main', readOnly: false };
+  const props = { active: true, isMarkdown: true, content: '# Alpha', editorMode: 'raw' as const, setEditorMode: vi.fn(), editorRef: createRef<MarkdownEditorHandle>(), metadata: {}, notePath: 'notes/a.md', branch: 'main', readOnly: false };
   const first = renderHook(() => useNoteDocumentPanel(props));
   act(() => first.result.current.setNotePanel('links'));
   expect(first.result.current.isLinksOpen).toBe(true);
@@ -189,7 +189,7 @@ it('opens and closes the links tab like the others: remembered for zoom, reopene
   expect(second.result.current.isLinksOpen).toBe(false);
   // A Focus pane follows the rail: choosing the tab asks the rail for it, and the rail's choice shows it.
   const onChange = vi.fn();
-  const pane = renderHook(() => useNoteDocumentPanel({ ...props, frame: 'pane', documentPanel: { owns: true, target: null, mode: 'links', onChange } }));
+  const pane = renderHook(() => useNoteDocumentPanel({ ...props, documentPanel: { owns: true, target: null, mode: 'links', onChange } }));
   expect(pane.result.current.isLinksOpen).toBe(true);
   act(() => pane.result.current.setNotePanel(null));
   expect(onChange).toHaveBeenCalledWith(null);

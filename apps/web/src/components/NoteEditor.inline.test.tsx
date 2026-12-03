@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { EditorModeRouteProvider } from '../app/editor-mode-route.js';
 import { PanelProvider } from '../lib/panel-context.js';
+import { UNSEATED } from '../lib/document-panel/rail.js';
 import { NoteEditor } from './NoteEditor.js';
 import type { MarkdownEditorHandle } from './MarkdownEditor.js';
 
@@ -41,7 +42,7 @@ afterEach(() => {
 });
 
 const note = { id: 'a', path: 'notes/a/a.md', notebookId: 'a', title: 'Alpha', tags: [], metadata: { title: 'Alpha' }, content: '# Alpha\n' };
-const editor = (extra: object = {}) => createElement(PanelProvider, null, createElement(NoteEditor, { note, frame: 'inline', active: false, statuses: [], onSave: async () => note, onRestoreFile: async () => null, branch: 'main', draftScope: 'src:main', ...extra }));
+const editor = (extra: object = {}) => createElement(PanelProvider, null, createElement(NoteEditor, { note, frame: 'inline', active: false, documentPanel: UNSEATED, statuses: [], onSave: async () => note, onRestoreFile: async () => null, branch: 'main', draftScope: 'src:main', ...extra }));
 
 it('shows neither save state nor action controls inside a section', () => {
   const { container } = render(editor());

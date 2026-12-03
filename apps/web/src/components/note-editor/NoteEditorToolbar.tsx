@@ -151,8 +151,11 @@ export function NoteActions({ frame, note, session, docPanel, isMarkdown, autoSa
         {isMarkdown && <TypstPreviewToggle note={note} className='toolbar-icon-button editor-typst-preview-action' />}
         <NoteActionsMenu className='ui-icon-button toolbar-icon-button editor-more-action' path={note.path} notebookId={note.notebookId} noteLang={noteLanguageTag(session.metadata)} title={session.title} content={session.content} copyState={session.copyState} onCopy={session.copyNote} locked={session.locked} onAddToOutline={onAddToOutline} onReadAsBook={onReadAsBook} onFileInto={readOnly ? undefined : onFileInto} onContinue={readOnly ? undefined : onContinue} onMove={onMove} onSaveAsTemplate={onSaveAsTemplate} liveDraft={liveDraft} liveToolbar={liveToolbar} />
       </div>
-      {/* A Focus pane leaves the document panel to its rail and the assistant to the window's own toggle, so several panes do not repeat them. */}
-      {zoom && (
+      {
+        /* An editor keeping its own document panel (zoom) toggles it here, with the assistant; one seated at the rail (a Focus pane) leaves
+          the panel to the rail and the assistant to the window's own toggle, so several panes do not repeat them. */
+      }
+      {docPanel.keepsOwnPanel && (
         <div role='group' className='note-controls-group' aria-label={t('editor.controlsPanels')}>
           <Tooltip label={t('editor.documentPanel')}>
             <button type='button' aria-label={t('editor.documentPanel')} aria-pressed={Boolean(docPanel.notePanel)} onClick={() => togglePanel(docPanel, isMarkdown)} className='ui-icon-button toolbar-icon-button editor-panel-action'>

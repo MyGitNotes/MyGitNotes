@@ -19,7 +19,7 @@ const note = { id: 'a', path: 'notes/untitled.md', notebookId: 'a', title: 'Unti
 const setMetadata = vi.fn();
 const setNotePanel = vi.fn();
 const session = { title: 'Untitled', metadata: { title: 'Untitled', tags: ['alpha'] }, setMetadata, locked: false, isSaving: false, hasUnsavedChanges: false, content: note.content, copyState: 'idle', copyNote: vi.fn(), close: vi.fn() };
-const toolbar = (onRename?: (title: string) => Promise<void> | void, extra: Record<string, unknown> = {}) => createElement(NoteEditorToolbar, { frame: 'zoom', note, session: session as never, docPanel: { notePanel: null, showFrontmatter: false, setNotePanel, lastNotePanel: { current: 'find' } } as never, isMarkdown: false, autoSave: true, readOnly: false, editorMode: 'live', setEditorMode: vi.fn(), showLineNumbers: false, toggleLineNumbers: vi.fn(), showFormatToolbar: false, onClose: vi.fn(), onRename, statuses: ['todo', 'done'], availableTags: ['alpha', 'beta'], ...extra });
+const toolbar = (onRename?: (title: string) => Promise<void> | void, extra: Record<string, unknown> = {}) => createElement(NoteEditorToolbar, { frame: 'zoom', note, session: session as never, docPanel: { keepsOwnPanel: extra.frame !== 'pane', notePanel: null, showFrontmatter: false, setNotePanel, lastNotePanel: { current: 'find' } } as never, isMarkdown: false, autoSave: true, readOnly: false, editorMode: 'live', setEditorMode: vi.fn(), showLineNumbers: false, toggleLineNumbers: vi.fn(), showFormatToolbar: false, onClose: vi.fn(), onRename, statuses: ['todo', 'done'], availableTags: ['alpha', 'beta'], ...extra });
 
 const startEditing = () => {
   fireEvent.click(screen.getByRole('button', { name: 'Edit title: Untitled' }));

@@ -12,7 +12,6 @@ import { isPhoneViewport } from '../../lib/use-phone.js';
 import type { DocumentPanelSeat } from '../../lib/document-panel/rail.js';
 
 export interface UseNoteDocumentPanelParams {
-  frame: 'zoom' | 'pane' | 'inline';
   active: boolean;
   isMarkdown: boolean;
   content: string;
@@ -27,6 +26,7 @@ export interface UseNoteDocumentPanelParams {
   branch: string;
   draftScope?: string;
   readOnly: boolean;
+  /** What Save (Mod+S) does in the active editor, which claims the key even when the note cannot commit; absent, Save is the browser's. */
   onCommitShortcut?: () => void;
   /** The editor's root: a book section owning the rail answers the keys pressed in it or in the rail, and no others. */
   scope?: HTMLElement | null;
@@ -47,7 +47,7 @@ function savedPanel(isMarkdown: boolean): NotePanelMode {
 }
 
 /** The document panel's visibility, find/outline navigation, its frontmatter form/tag state, and its keyboard leader menu. */
-export function useNoteDocumentPanel({ frame, active, isMarkdown, content, editorMode, setEditorMode, documentPanel, editorRef, metadata, notePath, branch, draftScope, readOnly, onCommitShortcut, scope }: UseNoteDocumentPanelParams) {
+export function useNoteDocumentPanel({ active, isMarkdown, content, editorMode, setEditorMode, documentPanel, editorRef, metadata, notePath, branch, draftScope, readOnly, onCommitShortcut, scope }: UseNoteDocumentPanelParams) {
   const lastNotePanel = useRef<NotePanelMode>(savedPanel(isMarkdown));
   // A zoomed note reopens its panel as the user left it; an editor seated at the rail follows it, which remembers its own. On a phone the panel is a
   // full-height sheet over the note, which only the person opening it should bring up, so it never starts open nor changes what a larger screen remembers.
@@ -164,17 +164,20 @@ export function useNoteDocumentPanel({ frame, active, isMarkdown, content, edito
   // The active editor answers keys pressed anywhere; a section owning the rail only those pressed in it or in the rail, so the book's
   // own controls (adding a chapter, its contents drawer) keep their Escape.
   answers.current = target => active || (target instanceof Node && Boolean(documentPanel?.target?.contains(target) || scope?.contains(target)));
+  // An editor shows its document tools where its host's seat says: its own panel without a seat (zoom), the rail while it owns it.
+  const showsTools = !documentPanel || documentPanel.owns;
   shortcutAction.current = event => {
     const slashKey = event.code === 'Slash' || event.key === '/';
-    // The leader (Mod+Shift+E in the table) opens the note commands in zoom and in a Focus pane, not in an inline editor or an outline.
+    // The leader (Mod+Shift+E in the table) opens the note commands of an editor that shows its document tools: zoom, and the
+    // editor owning the rail (the active Focus pane, the 合輯 page's note panel or book section); not another inline editor or an outline.
     if (matchesCommand(event, 'editor.leader')) {
-      if (frame !== 'zoom' && frame !== 'pane') return false;
+      if (!showsTools) return false;
       setIsEditorLeaderOpen(open => !open);
       return true;
     }
-    // Mod+F opens find in the note in zoom and in a Focus pane; the browser's find misses text the editor has not drawn.
+    // Mod+F opens find in the note where the editor shows its document tools; the browser's find misses text the editor has not drawn.
     if (matchesCommand(event, 'editor.leaderFind')) {
-      if (frame !== 'zoom' && frame !== 'pane') return false;
+      if (!showsTools) return false;
       openFind();
       return true;
     }
@@ -210,16 +213,16 @@ export function useNoteDocumentPanel({ frame, active, isMarkdown, content, edito
     return false;
   };
   /* eslint-enable react/refs */
-  // A book section owning the rail is never the active editor, yet answers the keys of the tools it shows there (outline steps,
-  // Escape closing them) while the rail shows them; zoom hides the rail, so the section leaves zoom's keys alone.
-  const listening = active || Boolean(documentPanel?.owns && documentPanel.target);
+  // The active editor listens, and so does the editor owning the rail though it is not the active one (a book section), for the keys
+  // of the tools it shows there pressed in it or in the rail (see `answers`), so zoom's keys and the book's own stay theirs.
+  const listening = active || Boolean(documentPanel?.owns);
   useEffect(() => {
     if (!listening) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || !answers.current(event.target)) return;
       // The assistant, help and quick open own their own keys, Escape included.
       const inOtherScope = insideAssistantDock(event.target) || (event.target instanceof Element && event.target.closest('[data-key-scope="help"], [data-key-scope="palette"]'));
-      if ((frame === 'zoom' || frame === 'pane') && matchesCommand(event, 'editor.commit')) {
+      if (active && commitShortcut.current && matchesCommand(event, 'editor.commit')) {
         // Claim Save before the editor's keymap or the browser, even when the note can't commit.
         event.preventDefault();
         event.stopPropagation();
@@ -244,7 +247,7 @@ export function useNoteDocumentPanel({ frame, active, isMarkdown, content, edito
     };
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [listening, frame]);
+  }, [listening, active]);
 
   const [panelIdentity, setPanelIdentity] = useState({ notePath, branch, draftScope, readOnly });
   if (panelIdentity.notePath !== notePath || panelIdentity.branch !== branch || panelIdentity.draftScope !== draftScope || panelIdentity.readOnly !== readOnly) {
@@ -264,7 +267,7 @@ export function useNoteDocumentPanel({ frame, active, isMarkdown, content, edito
     requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-outline-index="${index}"]`)?.focus());
   }, [isOutlineOpen, outline, outlineIndex]);
 
-  return { editorRef, notePanel, setNotePanel, lastNotePanel, isFindOpen, isOutlineOpen, showFrontmatter, isViewPanelOpen, isHistoryOpen, isLinksOpen, findQuery, setFindQuery, findIndex, matches, stepFind, findInputRef, outline, outlineIndex, setOutlineIndex, chooseOutline, moveOutline, openFind, openOutline, toggleEditorMode, isEditorLeaderOpen, setIsEditorLeaderOpen, newFieldKey, setNewFieldKey, frontmatterViewMode, setFrontmatterViewMode, yamlText, setYamlText, yamlError, setYamlError, tagInput, setTagInput, isTagDropdownOpen, setIsTagDropdownOpen };
+  return { editorRef, keepsOwnPanel: !documentPanel, notePanel, setNotePanel, lastNotePanel, isFindOpen, isOutlineOpen, showFrontmatter, isViewPanelOpen, isHistoryOpen, isLinksOpen, findQuery, setFindQuery, findIndex, matches, stepFind, findInputRef, outline, outlineIndex, setOutlineIndex, chooseOutline, moveOutline, openFind, openOutline, toggleEditorMode, isEditorLeaderOpen, setIsEditorLeaderOpen, newFieldKey, setNewFieldKey, frontmatterViewMode, setFrontmatterViewMode, yamlText, setYamlText, yamlError, setYamlError, tagInput, setTagInput, isTagDropdownOpen, setIsTagDropdownOpen };
 }
 
 /** The document panel state the editor parts that render it share. */
