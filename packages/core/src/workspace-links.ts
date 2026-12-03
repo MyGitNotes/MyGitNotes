@@ -97,25 +97,32 @@ export function noteWebPath(notebookId: string, relativePath: string): string {
  */
 export type PublishedLinkProblem = { kind: 'status'; status: string; } | { kind: 'notebook'; } | { kind: 'app-route'; } | { kind: 'relative'; };
 
-/**
- * Whether the way a link of a note of `source` is written breaks it once `source` is published as a site, whatever it names: with
- * site path aliases, a link resolved (`resolveWorkspaceHref`) to an app route is an address only the app serves; with a site prefix
- * (`notebookSitePrefix`), a path written as `href` relative to its note (`../x.md`) is a file the site does not convert to a URL.
- */
-export function publishedHrefProblem(source: Pick<NotebookConfig, 'root' | 'pathAliases'> | undefined, link: WorkspaceLink, href: string): PublishedLinkProblem | undefined {
-  if (!source || !siteAliasPrefixes(source).length) return undefined;
-  if (link.kind === 'route') return { kind: 'app-route' };
-  return link.kind === 'path' && notebookSitePrefix(source) && !/^(?:[a-z][a-z\d+.-]*:|\/|#)/i.test(href.trim()) ? { kind: 'relative' } : undefined;
+/** Whether a notebook is published as a site: it has site path aliases (`/posts/*` onto its root or a folder above it). */
+function publishedAsSite(source: Pick<NotebookConfig, 'root' | 'pathAliases'> | undefined): source is Pick<NotebookConfig, 'root' | 'pathAliases'> {
+  return Boolean(source && siteAliasPrefixes(source).length);
 }
 
 /**
- * Whether a link from a note of `source` to a note of `target` with `status` breaks once `source` is published: only a notebook with
- * `published_statuses` is published, and then a target in it whose status is not listed, or, when it is published as a site (it has
- * site path aliases), a target in another notebook, is not reachable there.
+ * Whether the way a link of a note of `source` is written breaks it once `source` is published as a site (`publishedAsSite`),
+ * whatever it names: a link resolved (`resolveWorkspaceHref`) to an app route is an address only the app serves, and a path written
+ * as `href` relative to its note (`../x.md`) is a file the site does not convert to a URL, unless it is an outline, which the site
+ * publishes no page for.
+ */
+export function publishedHrefProblem(source: Pick<NotebookConfig, 'root' | 'pathAliases'> | undefined, link: WorkspaceLink, href: string): PublishedLinkProblem | undefined {
+  if (!publishedAsSite(source)) return undefined;
+  if (link.kind === 'route') return { kind: 'app-route' };
+  return link.kind === 'path' && !isOutlinePath(link.path) && !/^(?:[a-z][a-z\d+.-]*:|\/|#)/i.test(href.trim()) ? { kind: 'relative' } : undefined;
+}
+
+/**
+ * Whether a link from a note of `source` to a note of `target` with `status` breaks once `source` is published as a site
+ * (`publishedAsSite`): a target in another notebook is not on the site, and, where `source` lists `published_statuses`, a target
+ * whose status is not listed is not published.
  */
 export function publishedLinkProblem(source: Pick<NotebookConfig, 'id' | 'root' | 'pathAliases' | 'published_statuses'> | undefined, target: Pick<NotebookConfig, 'id'> | undefined, status: string | null | undefined): PublishedLinkProblem | undefined {
-  if (!source?.published_statuses) return undefined;
-  if (target?.id !== source.id) return siteAliasPrefixes(source).length ? { kind: 'notebook' } : undefined;
+  if (!publishedAsSite(source)) return undefined;
+  if (target?.id !== source.id) return { kind: 'notebook' };
+  if (!source.published_statuses) return undefined;
   const name = status?.trim() ?? '';
   return source.published_statuses.includes(name) ? undefined : { kind: 'status', status: name };
 }

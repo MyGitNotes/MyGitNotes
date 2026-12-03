@@ -234,12 +234,13 @@ it('keeps the card while the pointer crosses into it and closes it after leaving
 });
 
 describe('a link in a notebook published as a site', () => {
-  const site: NotebookConfig = { id: 'n', title: 'Notes', root: 'notes', pathAliases: { '/posts/*': 'notes/posts/*' }, statuses: ['draft', { name: 'published', label: { en: 'Live' } }, 'archived'], published_statuses: ['published'] };
+  // A notebook is published as a site when a site path alias maps onto its root.
+  const site: NotebookConfig = { id: 'n', title: 'Notes', root: 'notes', pathAliases: { '/posts/*': 'notes/*' }, statuses: ['draft', { name: 'published', label: { en: 'Live' } }, 'archived'], published_statuses: ['published'] };
   const warning = (shown: HTMLElement) => shown.querySelector('.link-preview-warning');
 
   it('warns above the actions that a target whose status is not published will not be reachable', async () => {
     targetStatus = 'draft';
-    mount(link('/posts/target/'), { notebooks: [site] });
+    mount(link('/posts/posts/target/'), { notebooks: [site] });
     await hover(screen.getByTestId('link'));
     expect(warning(card()!)).toHaveTextContent('Not reachable once published: the target is draft');
     expect(warning(card()!)!.nextElementSibling).toHaveClass('note-hover-actions');
@@ -247,7 +248,7 @@ describe('a link in a notebook published as a site', () => {
 
   it('says nothing of a published target', async () => {
     targetStatus = 'published';
-    mount(link('/posts/target/'), { notebooks: [site] });
+    mount(link('/posts/posts/target/'), { notebooks: [site] });
     await hover(screen.getByTestId('link'));
     expect(within(card()!).getByRole('button', { name: 'Target' })).toBeInTheDocument();
     expect(warning(card()!)).toBeNull();
@@ -262,13 +263,11 @@ describe('a link in a notebook published as a site', () => {
   });
 
   it('warns that a link written as an app address is not reachable once published', async () => {
-    // A notebook is published as a site when a site path alias maps onto its root.
-    const root: NotebookConfig = { ...site, pathAliases: { '/posts/*': 'notes/*' } };
-    mount(link('/notebooks/n/notes/posts/target.md'), { notebooks: [root] });
+    mount(link('/notebooks/n/notes/posts/target.md'), { notebooks: [site] });
     await hover(screen.getByTestId('link'));
     expect(warning(card()!)).toHaveTextContent('Not reachable once published: this is a MyGitNotes app address');
     cleanup();
-    mount(link('/assets'), { notebooks: [root] });
+    mount(link('/assets'), { notebooks: [site] });
     await hover(screen.getByTestId('link'));
     expect(warning(card()!)).toHaveTextContent('Not reachable once published: this is a MyGitNotes app address');
     cleanup();
@@ -278,13 +277,12 @@ describe('a link in a notebook published as a site', () => {
   });
 
   it('warns that a relative file link is not converted by the site', async () => {
-    const root: NotebookConfig = { ...site, pathAliases: { '/posts/*': 'notes/*' } };
     targetStatus = 'published';
-    mount(link('posts/target.md'), { notebooks: [root] });
+    mount(link('posts/target.md'), { notebooks: [site] });
     await hover(screen.getByTestId('link'));
     expect(warning(card()!)).toHaveTextContent('Not reachable once published: relative file link, the site does not convert it');
     cleanup();
-    mount(link('/posts/posts/target/'), { notebooks: [root] });
+    mount(link('/posts/posts/target/'), { notebooks: [site] });
     await hover(screen.getByTestId('link'));
     expect(within(card()!).getByRole('button', { name: 'Target' })).toBeInTheDocument();
     expect(warning(card()!)).toBeNull();

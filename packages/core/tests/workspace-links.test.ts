@@ -233,9 +233,17 @@ describe('links that will not work once published', () => {
     }
     expect(publishedHrefProblem(blog, { kind: 'anchor', anchor: 'x' }, '#x')).toBeUndefined();
     expect(publishedHrefProblem({ ...blog, pathAliases: undefined }, { kind: 'path', path: 'blog/posts/x.md', anchor: '' }, '../x.md')).toBeUndefined();
-    // Two prefixes of the same length leave no site prefix.
+    // Any site alias makes the notebook a published site, even two prefixes of the same length.
     const twin = { ...blog, pathAliases: { '/posts/*': 'blog/posts/*', '/notes/*': 'blog/posts/*' } };
-    expect(publishedHrefProblem(twin, { kind: 'path', path: 'blog/posts/x.md', anchor: '' }, '../x.md')).toBeUndefined();
+    expect(publishedHrefProblem(twin, { kind: 'path', path: 'blog/posts/x.md', anchor: '' }, '../x.md')).toEqual({ kind: 'relative' });
+    // An outline is no page of the site: a relative link to it is how it is meant to be written.
+    expect(publishedHrefProblem(blog, { kind: 'path', path: 'blog/posts/plan.outline.md', anchor: '' }, 'plan.outline.md')).toBeUndefined();
+  });
+
+  it('takes a notebook with site aliases as published, and checks statuses only where it lists published ones', () => {
+    expect(publishedLinkProblem({ ...blog, published_statuses: undefined }, notes, 'published')).toEqual({ kind: 'notebook' });
+    expect(publishedLinkProblem({ ...blog, published_statuses: undefined }, blog, 'draft')).toBeUndefined();
+    expect(publishedLinkProblem({ ...blog, pathAliases: undefined }, blog, 'draft')).toBeUndefined();
   });
 
   it('warns of a target in another notebook when the source notebook is a site', () => {
