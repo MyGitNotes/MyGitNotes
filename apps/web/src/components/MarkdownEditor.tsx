@@ -8,7 +8,7 @@ import { Bold, ChartColumn, ChevronRight, Code, Code2, Eye, Heading1, Heading2, 
 import type { LiveEditorCarry, LiveMarkdownHandle } from './LiveMarkdownEditor.js';
 import { type TranslationKey, useTranslation } from '../lib/i18n/index.js';
 import { noteCompletionAt, useNoteCandidates } from '../lib/note-completion.js';
-import { noteLinkHref, noteMarkdownLink } from '@mygitnotes/core/workspace-links';
+import { linkNotebooksOf, noteLinkHref, noteMarkdownLink } from '../lib/workspace-links.js';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { blockInsertion, DIRECTIVE_TEMPLATES, GRID_COLUMN_OPTIONS, localizedDirectiveSnippet } from '../lib/directive-editing.js';
 import { wrapImage } from '../lib/annotations/edit.js';
@@ -265,7 +265,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, Props>(({ content
   const pickerCandidates = useNoteCandidates(picker ? query : null, path, isOutlinePath(path) ? notebookId : undefined);
   const accept = (note: NoteListItem) => {
     if (!match) return;
-    const insert = noteLinkHref(path, note.path) + (content[match.to] === ')' ? '' : ')');
+    const insert = noteLinkHref(path, note.path, linkNotebooksOf(path, notebookId)) + (content[match.to] === ')' ? '' : ')');
     changeSource(content.slice(0, match.from) + insert + content.slice(match.to));
     setDismissed(true);
     requestAnimationFrame(() => {
@@ -275,7 +275,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, Props>(({ content
     });
   };
   const insertPicked = (note: NoteListItem) => {
-    const text = noteMarkdownLink(path, note.path, note.title);
+    const text = noteMarkdownLink(path, note.path, note.title, linkNotebooksOf(path, notebookId));
     if (mode === 'live') live.current?.insert(text);
     else {
       const position = source.current?.selectionStart ?? content.length;

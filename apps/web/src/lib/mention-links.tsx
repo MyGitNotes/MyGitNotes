@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, type RefObject, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { type NoteRef, noteRefKey } from '@mygitnotes/core/note-query';
-import { noteMarkdownLink } from '@mygitnotes/core/workspace-links';
+import { linkNotebooksOf, noteMarkdownLink } from './workspace-links.js';
 import { type BodyEditor, type EditorWriteState, useEditorWrite } from './editor-write.js';
 import { linkMention } from './backlinks.js';
 import { useTranslation } from './i18n/index.js';
@@ -71,7 +71,7 @@ export function useMentionLinking(note: NoteRef, state: EditorWriteState, editor
   const matches = Boolean(pending && noteRefKey(pending.mention) === noteRefKey(note));
   useEditorWrite(matches, state, editor, (content, body) => {
     if (!links || !pending) return;
-    const change = linkMention(content, pending.target.title, text => noteMarkdownLink(note.path, pending.target.path, text));
+    const change = linkMention(content, pending.target.title, text => noteMarkdownLink(note.path, pending.target.path, text, linkNotebooksOf(note.path, note.notebookId)));
     if (!links.consume(pending.id)) return;
     if (!change) return links.error(t('mentions.gone', { title: pending.target.title }));
     body.insert(change.text, change.from, change.to);

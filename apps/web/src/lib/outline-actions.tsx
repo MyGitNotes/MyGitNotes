@@ -39,7 +39,7 @@ export function useOutlineInsertion(note: NoteItem, state: EditorWriteState, edi
   const matches = Boolean(pending && noteRefKey(pending.destination) === noteRefKey(note));
   useEditorWrite(Boolean(actions && matches), state, editor, (content, body) => {
     if (!actions || !pending) return;
-    const change = outlineLinkInsertion(content, note.path, pending.source);
+    const change = outlineLinkInsertion(content, note.path, pending.source, note.notebookId);
     if (!actions.consume(pending.id)) return;
     if (!change) return actions.error(t('outline.unsafeEnd'));
     body.insert(change.text, change.at);

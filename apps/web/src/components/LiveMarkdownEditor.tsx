@@ -17,7 +17,7 @@ import { useTranslation } from '../lib/i18n/index.js';
 import { useQueryClient } from '@tanstack/react-query';
 import { fetchNoteCandidates, noteCompletionAt } from '../lib/note-completion.js';
 import { useNoteQueryScope } from '../lib/use-note-queries.js';
-import { noteLinkHref } from '@mygitnotes/core/workspace-links';
+import { linkNotebooksOf, noteLinkHref } from '../lib/workspace-links.js';
 import { TASK_TOKEN_ICON_SVG } from '../lib/task-icons.js';
 import { LiveMarkdownTable, tableUIState } from './LiveMarkdownTable.js';
 import { infographicDrafts } from './infographic-editor/drafts.js';
@@ -348,7 +348,7 @@ export const LiveMarkdownEditor = forwardRef<LiveMarkdownHandle, Props>(({ conte
               const path = currentPath.current;
               const notes = await fetchNoteCandidates(client, current, match.query, path, isOutlinePath(path) ? notebookId : undefined);
               if (context.aborted) return null;
-              return { from: match.from, to: match.to, filter: false, options: notes.map(note => ({ label: note.title, detail: `${note.notebookId} · ${note.path}`, apply: noteLinkHref(path, note.path) + (text[context.pos] === ')' ? '' : ')') })) };
+              return { from: match.from, to: match.to, filter: false, options: notes.map(note => ({ label: note.title, detail: `${note.notebookId} · ${note.path}`, apply: noteLinkHref(path, note.path, linkNotebooksOf(path, notebookId)) + (text[context.pos] === ')' ? '' : ')') })) };
             }],
           }),
           inlineIconAtomicRanges(view => view.state.field(field).decorations),

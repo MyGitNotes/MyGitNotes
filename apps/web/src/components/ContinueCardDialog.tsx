@@ -84,7 +84,7 @@ export function ContinueCardDialog({ note, notebooks, canWrite, newNotesLive, cr
     if ('refusal' in where) return false;
     let receipt: BoardNoteReceipt;
     try {
-      receipt = await create({ ...where, title: t('createNote.untitled'), body: continuationBody(where.folder, note, t('continue.prefix')) });
+      receipt = await create({ ...where, title: t('createNote.untitled'), body: continuationBody(where.folder, note, t('continue.prefix'), where.notebookId) });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
       return false;

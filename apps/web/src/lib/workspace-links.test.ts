@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { headingSlug, resolveWorkspaceHref } from './workspace-links.js';
+import { headingSlug, linkNotebooksOf, noteLinkHref, resolveWorkspaceHref, setWorkspaceNotebooks } from './workspace-links.js';
 it('resolves relative notes, cross-notebook references, encoded assets and anchors', () => {
   const source = 'notes/a/folder/readme.md';
   expect(resolveWorkspaceHref('../next.md#Part%202', source)).toEqual({ kind: 'path', path: 'notes/a/next.md', anchor: 'Part 2' });
@@ -37,4 +37,16 @@ it('resolves alias paths from notebook pathAliases', () => {
   const notebooks = [{ id: 'blog', title: 'Blog', root: 'blog/src/content/posts', pathAliases: { '@/*': 'blog/src/*' } }];
   const source = 'blog/src/content/posts/tech/note.md';
   expect(resolveWorkspaceHref('@/assets/images/pic.png', source, notebooks)).toEqual({ kind: 'path', path: 'blog/src/assets/images/pic.png', anchor: '' });
+});
+
+it('writes a note link among the notebooks of its own repository, not one of another with the same root', () => {
+  const site = (id: string, alias: string) => ({ id, title: id, root: 'blog', pathAliases: { [`/${alias}/*`]: 'blog/*' } });
+  setWorkspaceNotebooks([site('one~blog', 'posts'), site('two~blog', 'other')]);
+  try {
+    expect(linkNotebooksOf('blog/a.md', 'two~blog').map(notebook => notebook.id)).toEqual(['two~blog']);
+    expect(noteLinkHref('blog/a.md', 'blog/b.md', linkNotebooksOf('blog/a.md', 'two~blog'))).toBe('/other/b/');
+    expect(noteLinkHref('blog/a.md', 'blog/b.md', linkNotebooksOf('blog/a.md', 'one~blog'))).toBe('/posts/b/');
+  } finally {
+    setWorkspaceNotebooks([]);
+  }
 });

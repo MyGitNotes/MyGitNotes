@@ -43,7 +43,7 @@ export function useCompilationContinue({ row, notebooks, page, writable, capture
     if (!now || item?.kind !== 'note') return;
     const where = cardTarget(now, notebooks);
     if ('refusal' in where) return;
-    const card = { ...where, title: t('createNote.untitled'), body: continuationBody(where.folder, { path: item.path, title }, t('continue.prefix')) };
+    const card = { ...where, title: t('createNote.untitled'), body: continuationBody(where.folder, { path: item.path, title }, t('continue.prefix'), where.notebookId) };
     void insertNewCard({ row: now, at: { after: itemId }, card, capture, finish, create: taking, current, change, save, onError }).then(placed => placed && open(placed.note));
   };
   return {

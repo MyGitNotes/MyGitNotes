@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { OUTLINE_SUFFIX } from '@mygitnotes/core/outline';
-import { noteMarkdownLink } from '@mygitnotes/core/workspace-links';
+import { linkNotebooksOf, noteMarkdownLink } from '../lib/workspace-links.js';
 import type { QueryClient } from '@tanstack/react-query';
 import { fetchGitStatus, renderNoteTemplate, saveNote } from '../lib/api.js';
 import { buildNewNoteDraft, type LivePathPrompt, livePathPrompts } from '../lib/new-note.js';
@@ -176,7 +176,7 @@ export function useCreateNote({ config, selectedNotebookId, setSelectedNotebookI
       const tags = opts.tags || (opts.tag ? [opts.tag] : templateTags);
       const draft = buildNewNoteDraft({ slug, title, tags, status, body: t('createNote.body'), template });
       if (opts.initialLink && opts.initialLink.notebookId !== notebook.id) throw new Error(t('outline.changed'));
-      const content = kind === 'outline' ? `- ${opts.initialLink ? noteMarkdownLink(notePath, opts.initialLink.path, opts.initialLink.title) : ''}` : draft.content;
+      const content = kind === 'outline' ? `- ${opts.initialLink ? noteMarkdownLink(notePath, opts.initialLink.path, opts.initialLink.title, linkNotebooksOf(notePath, notebook.id)) : ''}` : draft.content;
       // A note takes its title from its heading, so editing the heading renames it; an outline has no heading to read.
       const { title: _title, ...untitled } = draft.metadata;
       const metadata = withNoteStatus(kind === 'outline' || template ? draft.metadata : untitled, draft.status);

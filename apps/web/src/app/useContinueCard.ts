@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { type CompilationRow, isCompilationPath } from '@mygitnotes/core/compilation';
 import type { NoteListItem, NoteRef } from '@mygitnotes/core/note-query';
-import { noteMarkdownLink } from '@mygitnotes/core/workspace-links';
+import { linkNotebooksOf, noteMarkdownLink } from '../lib/workspace-links.js';
 import type { FilingActions, FilingNote } from '../lib/filing-actions.js';
 
 /**
@@ -9,10 +9,13 @@ import type { FilingActions, FilingNote } from '../lib/filing-actions.js';
  * link to A, and whose item comes right after A's in a custom compilation. A itself is not written.
  */
 
-/** The text a card continuing `note` starts with: the prefix (「接續：」) and the link to the note, relative to the folder the card goes to. */
-export function continuationBody(folder: string, note: Pick<NoteRef, 'path'> & { title: string; }, prefix: string): string {
+/**
+ * The text a card continuing `note` starts with: the prefix (「接續：」) and the link to the note, from the folder the card goes to in
+ * `notebookId`, among the notebooks of its repository.
+ */
+export function continuationBody(folder: string, note: Pick<NoteRef, 'path'> & { title: string; }, prefix: string, notebookId?: string): string {
   const card = [folder.replace(/\/+$/, ''), 'card.md'].filter(Boolean).join('/');
-  return `${prefix}${noteMarkdownLink(card, note.path, note.title)}\n\n`;
+  return `${prefix}${noteMarkdownLink(card, note.path, note.title, linkNotebooksOf(card, notebookId))}\n\n`;
 }
 
 /** The id of `note`'s item in a custom compilation (its first, when it is pinned twice); undefined when the compilation holds no item of it. */
