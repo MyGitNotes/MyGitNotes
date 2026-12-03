@@ -140,12 +140,12 @@ describe('an image annotation block', () => {
 });
 
 describe('a site URL in a notebook published as a site', () => {
-  const blog = { id: 'blog', title: 'Blog', root: 'blog/posts', pathAliases: { '/posts/private/*': 'blog/posts/*', '/posts/*': 'blog/posts/*' } };
+  const blog = { id: 'blog', title: 'Blog', root: 'blog/posts', pathAliases: { '/posts/private/*': 'blog/posts/*', '/en/posts/*': 'blog/posts/*', '/posts/*': 'blog/posts/*' } };
   const site = (files: Record<string, string>): FileSnapshot => ({ ...snapshot(files), notebooks: [blog] });
 
   it('follows a moved note, staying a site URL with its anchor', () => {
-    const plan = planFileChange(site({ 'blog/posts/tech/b.md': '# B\n', 'blog/posts/a.md': '[B](/posts/tech/b/#part) [P](/posts/private/tech/b/) [Other](/posts/tech/c/)\n', 'blog/posts/tech/c.md': '# C\n', 'blog/posts/life/x.md': '' }), { kind: 'move', notebookId: 'blog', path: 'blog/posts/tech/b.md', destination: 'blog/posts/life/b2.md' });
-    expect(text(plan, 'blog/posts/a.md')).toBe('[B](/posts/life/b2/#part) [P](/posts/life/b2/) [Other](/posts/tech/c/)\n');
+    const plan = planFileChange(site({ 'blog/posts/tech/b.md': '# B\n', 'blog/posts/a.md': '[B](/posts/tech/b/#part) [P](/posts/private/tech/b/) [E](/en/posts/tech/b/#h) [Other](/posts/tech/c/)\n', 'blog/posts/tech/c.md': '# C\n', 'blog/posts/life/x.md': '' }), { kind: 'move', notebookId: 'blog', path: 'blog/posts/tech/b.md', destination: 'blog/posts/life/b2.md' });
+    expect(text(plan, 'blog/posts/a.md')).toBe('[B](/posts/life/b2/#part) [P](/posts/private/life/b2/) [E](/en/posts/life/b2/#h) [Other](/posts/tech/c/)\n');
   });
 
   it('follows a note a site URL names by slugs, and a folder move', () => {
@@ -153,6 +153,12 @@ describe('a site URL in a notebook published as a site', () => {
     expect(text(planFileChange(site(files), { kind: 'move', notebookId: 'blog', path: 'blog/posts/trpg/GM/9.meta.md', destination: 'blog/posts/trpg/GM/meta.md' }), 'blog/posts/a.md')).toBe('[M](/posts/trpg/GM/meta/)\n');
     const folder = planFolderChange({ notebooks: [blog], directories: ['blog/posts', 'blog/posts/trpg', 'blog/posts/trpg/GM', 'blog/posts/rpg'], protectedPaths: [], files: new Map(Object.entries(files)) }, { kind: 'move', notebookId: 'blog', path: 'trpg/GM', parent: 'rpg' });
     expect(folder.files.get('blog/posts/a.md')).toBe('[M](/posts/rpg/GM/9.meta/)\n');
+  });
+
+  it('keeps a site URL whose new address would not lead back to the moved note', () => {
+    // `/posts/private/x/` is read through `/posts/private/*`, which drops the `private` folder.
+    const plan = planFileChange(site({ 'blog/posts/x.md': '# X\n', 'blog/posts/a.md': '[X](/posts/x/)\n', 'blog/posts/private/y.md': '' }), { kind: 'move', notebookId: 'blog', path: 'blog/posts/x.md', destination: 'blog/posts/private/x.md' });
+    expect(text(plan, 'blog/posts/a.md')).toBe('[X](/posts/x/)\n');
   });
 
   it('keeps a site URL whose note does not move when its own note moves', () => {

@@ -38,10 +38,9 @@ export function notebookSitePrefix(notebook: Pick<NotebookConfig, 'root' | 'path
  * The site URL a note of a notebook published as a site is reached at (`notebookSitePrefix`): its path under the alias target,
  * without `.md`/`.mdx` or `/index`, with a trailing slash. None when the notebook has no site prefix, the note is not Markdown or is
  * an outline (an app document the site does not publish as a page), or the URL would not resolve back to the note through the
- * notebook's aliases (an alias listed earlier catches it).
+ * notebook's aliases (an alias listed earlier catches it). `prefix` is one of the notebook's site aliases to write it under instead.
  */
-function noteSiteUrl(targetPath: string, notebook: LinkNotebook): string | undefined {
-  const prefix = notebookSitePrefix(notebook);
+function noteSiteUrl(targetPath: string, notebook: LinkNotebook, prefix = notebookSitePrefix(notebook)): string | undefined {
   if (!prefix || !/\.mdx?$/i.test(targetPath) || isOutlinePath(targetPath) || prefix.target && !targetPath.startsWith(`${prefix.target}/`)) return undefined;
   const page = targetPath.slice(prefix.target ? prefix.target.length + 1 : 0).replace(/\.mdx?$/i, '').replace(/(?:^|\/)index$/, '');
   const url = `${prefix.site}/${page ? `${page.split('/').map(encodeLinkSegment).join('/')}/` : ''}`;
@@ -58,6 +57,22 @@ export function noteLinkHref(sourcePath: string, targetPath: string, notebooks: 
   const notebook = notebookOfPath(sourcePath, notebooks);
   const site = notebook && notebookOfPath(targetPath, notebooks) === notebook ? noteSiteUrl(targetPath, notebook) : undefined;
   return site ?? relativeNoteLinkHref(sourcePath, targetPath);
+}
+
+/**
+ * The href a site URL (`href`, written in `sourceFile`) takes once the note it names has moved to `moved` and its own note to
+ * `newFile`: the moved note's URL under the same site alias the href was written under (`/en/posts/…` stays `/en/posts/…`), with
+ * its query and fragment, when that URL resolves back to the moved note from `newFile`. None when it does not, or `href` is under
+ * no site alias of `sourceFile`'s notebook; the caller keeps `href` then.
+ */
+export function relocatedSiteHref(href: string, sourceFile: string, newFile: string, moved: string, notebooks: readonly LinkNotebook[]): string | undefined {
+  const notebook = notebookOfPath(sourceFile, notebooks);
+  const [, path, rest] = /^([^?#]*)(.*)$/.exec(href)!;
+  const prefix = notebook && siteAliasPrefixes(notebook).find(candidate => path.startsWith(`${candidate.site}/`));
+  const url = prefix && noteSiteUrl(moved, notebook, prefix);
+  if (!url) return undefined;
+  const back = resolveRelativeWorkspaceHref(url, newFile, notebookOfPath(newFile, notebooks)?.pathAliases);
+  return back?.kind === 'path' && noteLinkCandidates(back.path).includes(moved) ? url + rest : undefined;
 }
 
 /** The web app route of a note, relative to the app origin. */

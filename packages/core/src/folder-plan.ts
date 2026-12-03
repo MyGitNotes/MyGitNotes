@@ -7,7 +7,7 @@ import { relocateWorkspaceDocuments } from './workspace-documents.js';
 import { isCompilationPath, relocateCompilation } from './compilation.js';
 import type { FolderItem, NotebookConfig } from './types.js';
 import { mayLinkToMove } from './move-retention.js';
-import { type FolderTree, folderTree, type LinkNotebook, notebookOfPath, noteLinkHref, resolveNoteLinkPath, resolveWorkspaceHref } from './workspace-links.js';
+import { type FolderTree, folderTree, type LinkNotebook, notebookOfPath, relocatedSiteHref, resolveNoteLinkPath, resolveWorkspaceHref } from './workspace-links.js';
 import { CASE_COLLISION_ERROR, differsOnlyInCase, foldedIndex, foldName } from './case-collision.js';
 
 const relative = z.string().max(512).refine(value => !value || !/[\\\0]/.test(value) && value.split('/').every(part => part && part !== '.' && part !== '..'));
@@ -167,7 +167,7 @@ function siteLinkTarget(href: string, file: string, relocate: (file: string) => 
 
 /**
  * Resolve links against the original document, then express them from its new location. Given `site`, a site URL (`/posts/a/`)
- * that names a moved note is written as that note's new URL (`noteLinkHref`), as a link to it is written; one naming a note that
+ * that names a moved note is written as that note's new URL under the same site alias (`relocatedSiteHref`); one naming a note that
  * stays is kept, since it does not depend on where its own note lies.
  */
 export function relocateLinks(raw: string, oldFile: string, newFile: string, relocate: (file: string) => string, site?: SiteLinks): string {
@@ -177,7 +177,7 @@ export function relocateLinks(raw: string, oldFile: string, newFile: string, rel
       const target = siteLinkTarget(href, oldFile, relocate, site);
       if (target !== undefined) {
         const moved = relocate(target);
-        return moved === target ? href : noteLinkHref(newFile, moved, site.notebooks) + /^[^?#]*(.*)$/.exec(href)![1];
+        return moved === target ? href : relocatedSiteHref(href, oldFile, newFile, moved, site.notebooks) ?? href;
       }
     }
     if (href.startsWith('/raw-assets/') && !href.startsWith('/raw-assets/by-hash/')) {
