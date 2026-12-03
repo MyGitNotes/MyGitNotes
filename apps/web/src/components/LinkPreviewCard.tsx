@@ -202,12 +202,12 @@ export function LinkPreviewCard({ target, cardRef, cardProps, resolve, follow, f
 
 /**
  * Why the link will not work once its notebook is published: its target's status is not published, the target is not on the site,
- * or it is written as an app address.
+ * or it is written as an app address or a relative file link.
  */
 function PublishedWarning({ problem, statuses }: { problem: PublishedLinkProblem; statuses: NotebookConfig['statuses']; }) {
   const { t } = useTranslation();
   const labelOf = useStatusLabel(statuses ?? []);
-  const text = problem.kind === 'notebook' ? t('links.unpublishedNotebook') : problem.kind === 'app-route' ? t('links.unpublishedAppRoute') : t('links.unpublishedStatus', { status: problem.status ? labelOf(problem.status) : t('notes.noStatus') });
+  const text = problem.kind === 'notebook' ? t('links.unpublishedNotebook') : problem.kind === 'app-route' ? t('links.unpublishedAppRoute') : problem.kind === 'relative' ? t('links.unpublishedRelative') : t('links.unpublishedStatus', { status: problem.status ? labelOf(problem.status) : t('notes.noStatus') });
   return <p className='link-preview-warning'>{text}</p>;
 }
 

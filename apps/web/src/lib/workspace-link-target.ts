@@ -82,7 +82,9 @@ export async function resolveLinkTarget(element: HTMLElement, context: LinkTarge
       const note = await readLinkedNote(context, refs, link.path, reach, content);
       const home = note && notebookOfPath(note.path, reach.notebooks);
       if (note && home) {
-        const published = publishedLinkProblem(reach.source, home, note.status);
+        // A target off the site is not reachable however the link is written; else how it is written breaks it whatever its status.
+        const off = publishedLinkProblem(reach.source, home, note.status);
+        const published = off?.kind === 'notebook' ? off : publishedHrefProblem(reach.source, link, href) ?? off;
         return { kind: 'note', note, notebook: home, anchor: link.anchor, ...(published ? { published } : {}) };
       }
     } catch (error) {
@@ -123,7 +125,7 @@ async function routeTarget(url: string, href: string, sourcePath: string, reach:
   const routed = parseWorkspaceRoute(parsed.pathname, parsed.search);
   if (routed.note && context.notebooks.some(nb => nb.id === routed.notebook) && !reach.notebooks.some(nb => nb.id === routed.notebook)) return { kind: 'missing' };
   // An app address is no page of the site its source notebook is published as.
-  const problem = publishedHrefProblem(reach.source, { kind: 'route', url });
+  const problem = publishedHrefProblem(reach.source, { kind: 'route', url }, href);
   const published = problem ? { published: problem } : {};
   if (!content) return { kind: 'route', url, ...published };
   const refs = linkedNote(href, sourcePath, reach, context.origin);

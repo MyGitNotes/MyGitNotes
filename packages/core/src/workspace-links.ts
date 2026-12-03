@@ -66,17 +66,20 @@ export function noteWebPath(notebookId: string, relativePath: string): string {
 
 /**
  * Why a link will not work once its notebook is published as a site: its target's status is not published, the target is not on
- * the site, or the link is written as a MyGitNotes app address (`/notebooks/…`), which the site does not serve.
+ * the site, the link is written as a MyGitNotes app address (`/notebooks/…`), which the site does not serve, or as a relative file
+ * link (`../x.md`), which the site does not convert.
  */
-export type PublishedLinkProblem = { kind: 'status'; status: string; } | { kind: 'notebook'; } | { kind: 'app-route'; };
+export type PublishedLinkProblem = { kind: 'status'; status: string; } | { kind: 'notebook'; } | { kind: 'app-route'; } | { kind: 'relative'; };
 
 /**
- * Whether the way a link of a note of `source` is written breaks it once `source` is published as a site (it has site path
- * aliases), whatever it names: a link resolved (`resolveWorkspaceHref`) to an app route is an address only the app serves.
+ * Whether the way a link of a note of `source` is written breaks it once `source` is published as a site, whatever it names: with
+ * site path aliases, a link resolved (`resolveWorkspaceHref`) to an app route is an address only the app serves; with a site prefix
+ * (`notebookSitePrefix`), a path written as `href` relative to its note (`../x.md`) is a file the site does not convert to a URL.
  */
-export function publishedHrefProblem(source: Pick<NotebookConfig, 'root' | 'pathAliases'> | undefined, link: WorkspaceLink): PublishedLinkProblem | undefined {
+export function publishedHrefProblem(source: Pick<NotebookConfig, 'root' | 'pathAliases'> | undefined, link: WorkspaceLink, href: string): PublishedLinkProblem | undefined {
   if (!source || !siteAliasPrefixes(source).length) return undefined;
-  return link.kind === 'route' ? { kind: 'app-route' } : undefined;
+  if (link.kind === 'route') return { kind: 'app-route' };
+  return link.kind === 'path' && notebookSitePrefix(source) && !/^(?:[a-z][a-z\d+.-]*:|\/|#)/i.test(href.trim()) ? { kind: 'relative' } : undefined;
 }
 
 /**

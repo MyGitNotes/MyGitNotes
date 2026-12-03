@@ -1500,6 +1500,7 @@ export const en = {
   'links.unpublishedStatus': 'Not reachable once published: the target is {status}',
   'links.unpublishedNotebook': 'Not reachable once published: the target is not in a notebook of this site',
   'links.unpublishedAppRoute': 'Not reachable once published: this is a MyGitNotes app address',
+  'links.unpublishedRelative': 'Not reachable once published: relative file link, the site does not convert it',
   'links.loadFailed': 'Could not load the linked resource.',
   'links.locateAsset': 'Show in library',
   'links.fileTruncated': 'Showing the first {count} characters. Open the original file for the rest.',

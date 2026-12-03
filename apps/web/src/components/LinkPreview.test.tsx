@@ -277,6 +277,19 @@ describe('a link in a notebook published as a site', () => {
     expect(warning(card()!)).toBeNull();
   });
 
+  it('warns that a relative file link is not converted by the site', async () => {
+    const root: NotebookConfig = { ...site, pathAliases: { '/posts/*': 'notes/*' } };
+    targetStatus = 'published';
+    mount(link('posts/target.md'), { notebooks: [root] });
+    await hover(screen.getByTestId('link'));
+    expect(warning(card()!)).toHaveTextContent('Not reachable once published: relative file link, the site does not convert it');
+    cleanup();
+    mount(link('/posts/posts/target/'), { notebooks: [root] });
+    await hover(screen.getByTestId('link'));
+    expect(within(card()!).getByRole('button', { name: 'Target' })).toBeInTheDocument();
+    expect(warning(card()!)).toBeNull();
+  });
+
   it('warns of nothing in a notebook without published statuses', async () => {
     targetStatus = 'draft';
     mount(link('/posts/target/'));

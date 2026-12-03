@@ -194,11 +194,22 @@ describe('links that will not work once published', () => {
 
   it('warns of a link written as an app address in a notebook published as a site', () => {
     for (const href of ['/notebooks/blog/notes/a.md', '/notes?q=x', '/assets', '/screen', '/graph', '/boards']) {
-      expect(publishedHrefProblem(blog, resolveWorkspaceHref(href, 'blog/posts/a.md', [blog])!)).toEqual({ kind: 'app-route' });
+      expect(publishedHrefProblem(blog, resolveWorkspaceHref(href, 'blog/posts/a.md', [blog])!, href)).toEqual({ kind: 'app-route' });
     }
-    expect(publishedHrefProblem(blog, resolveWorkspaceHref('/posts/a/', 'blog/posts/a.md', [blog])!)).toBeUndefined();
-    expect(publishedHrefProblem({ ...blog, pathAliases: undefined }, { kind: 'route', url: '/notebooks/blog' })).toBeUndefined();
-    expect(publishedHrefProblem(undefined, { kind: 'route', url: '/notebooks/blog' })).toBeUndefined();
+    expect(publishedHrefProblem(blog, resolveWorkspaceHref('/posts/a/', 'blog/posts/a.md', [blog])!, '/posts/a/')).toBeUndefined();
+    expect(publishedHrefProblem({ ...blog, pathAliases: undefined }, { kind: 'route', url: '/notebooks/blog' }, '/notebooks/blog')).toBeUndefined();
+    expect(publishedHrefProblem(undefined, { kind: 'route', url: '/notebooks/blog' }, '/notebooks/blog')).toBeUndefined();
+  });
+
+  it('warns of a relative file link in a notebook with a site prefix', () => {
+    for (const href of ['../x.md', 'x.md', './tech/b.md#part']) {
+      expect(publishedHrefProblem(blog, resolveWorkspaceHref(href, 'blog/posts/a/b.md', [blog])!, href)).toEqual({ kind: 'relative' });
+    }
+    expect(publishedHrefProblem(blog, { kind: 'anchor', anchor: 'x' }, '#x')).toBeUndefined();
+    expect(publishedHrefProblem({ ...blog, pathAliases: undefined }, { kind: 'path', path: 'blog/posts/x.md', anchor: '' }, '../x.md')).toBeUndefined();
+    // Two prefixes of the same length leave no site prefix.
+    const twin = { ...blog, pathAliases: { '/posts/*': 'blog/posts/*', '/notes/*': 'blog/posts/*' } };
+    expect(publishedHrefProblem(twin, { kind: 'path', path: 'blog/posts/x.md', anchor: '' }, '../x.md')).toBeUndefined();
   });
 
   it('warns of a target in another notebook when the source notebook is a site', () => {
