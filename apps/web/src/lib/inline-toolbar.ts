@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { NoteEditorProps } from '../components/NoteEditor.js';
 
 /** When a Focus pane hides its compilation header, its tab bar takes the section actions instead. */
 export const CompilationPaneActions = createContext<HTMLElement | null>(null);
@@ -15,6 +16,8 @@ export interface InlineToolbar {
   formatTarget?: HTMLElement | null;
   /** The slot whose editor puts its toolbar there: the one that has or last had focus, else the one in view. */
   bound: string | null;
+  /** The right rail's document panel, which the bound slot's editor shows its document tools in, as a Focus pane's does (the 合輯 page). */
+  documentPanel?: NoteEditorProps['documentPanel'];
 }
 
 /** The compilation's shared note toolbar; `undefined` outside a host that has one. */

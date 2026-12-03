@@ -18,7 +18,7 @@ export interface BoardPanelActions {
   /** Opens the note in zoom (全螢幕). */
   fullscreen: (note: NoteListItem) => void;
   /** The right rail's document panel, which the panel's editor shows its document tools in as a Focus pane's does. */
-  documentPanel?: { target: HTMLElement | null; mode: NotePanelMode | null; onChange: (mode: NotePanelMode | null) => void; };
+  documentPanel?: { target: HTMLElement | null; mode: NotePanelMode | null; onChange: (mode: NotePanelMode | null) => void; claim?: () => () => void; };
 }
 
 /** The history state of the entry opening a card pushed, so ✕ goes back to the entry before it instead of adding one. */

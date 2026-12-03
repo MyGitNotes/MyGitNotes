@@ -40,7 +40,7 @@ const portalled = new Set<string>();
 /** Whether each mounted editor reads continuously (a section) or as a Focus pane's note (a page), by note path. */
 const continuity = vi.hoisted(() => new Map<string, boolean | undefined>());
 vi.mock('./NoteEditorHost.js', () => ({
-  HostedNoteEditor: ({ path, continuous, onSession, actionsSlot, agentSection }: { path: string; continuous?: boolean; actionsSlot?: HTMLElement | null; agentSection?: { compilation: string; caret: boolean; }; onSession?: (session: { content: string; title: string; dirty: boolean; locked: boolean; } | null) => void; }) => {
+  HostedNoteEditor: ({ path, continuous, onSession, actionsSlot, agentSection, documentPanel }: { path: string; continuous?: boolean; actionsSlot?: HTMLElement | null; agentSection?: { compilation: string; caret: boolean; }; documentPanel?: unknown; onSession?: (session: { content: string; title: string; dirty: boolean; locked: boolean; } | null) => void; }) => {
     continuity.set(path, continuous);
     useEffect(() => {
       onSession?.({ content: 'body', title: `Editing ${path}`, dirty: false, locked: false });
@@ -50,7 +50,7 @@ vi.mock('./NoteEditorHost.js', () => ({
     // mode group whatever modes the host hands it.
     const host = useInlineToolbar() as { modes?: ReactNode; } | undefined;
     const toolbar = actionsSlot && createPortal(createElement('div', { 'role': 'toolbar', 'aria-label': `Toolbar of ${path}` }, createElement('div', { 'role': 'group', 'aria-label': 'Editor modes' }, host?.modes)), actionsSlot);
-    const editor = createElement('textarea', { 'aria-label': portalled.has(path) ? 'Zoom editor' : 'Note content', 'defaultValue': 'body', 'data-agent': agentSection && `${agentSection.compilation}${agentSection.caret ? ' caret' : ''}`, 'onChange': (event: { target: { value: string; }; }) => typed(path, event.target.value) });
+    const editor = createElement('textarea', { 'aria-label': portalled.has(path) ? 'Zoom editor' : 'Note content', 'defaultValue': 'body', 'data-agent': agentSection && `${agentSection.compilation}${agentSection.caret ? ' caret' : ''}`, 'data-rail': documentPanel ? 'bound' : undefined, 'onChange': (event: { target: { value: string; }; }) => typed(path, event.target.value) });
     return createElement(Fragment, null, portalled.has(path) ? createPortal(editor, document.body) : editor, toolbar);
   },
 }));
@@ -166,6 +166,28 @@ it('names the section being read to the agent: the one in view, then the one foc
   expect(published.size).toBe(0);
   view.rerender(book({ row: pairRow, readOnly: false, focusPane: { active: false } }));
   await waitFor(() => expect(editors().map(editor => editor.dataset.agent)).toEqual([undefined, undefined]));
+});
+
+// Owner request (0.61.0): 「合輯右側，如果我正在 edit 某篇，右邊能不能保留有 note editor 的 pane btn」.
+it("hands the rail's document panel to the section whose editor serves the toolbar: the one in view, then the one focus moves to; a phone's section, and a book given none, show no tools there", async () => {
+  nearSlots.all = true;
+  laneOverride.current = { notes: [noteA, noteB] as never, loading: false, error: '', hasMore: false, loadingMore: false, loadMore: () => {} };
+  const rail = { target: null, mode: null, onChange: () => {} };
+  const view = render(book({ row: pairRow, readOnly: false, documentPanel: rail }), { wrapper });
+  await waitFor(() => expect(chapters()).toHaveLength(2));
+  const editors = () => chapters().map(chapter => within(chapter).getByLabelText('Note content'));
+  await waitFor(() => expect(editors().map(editor => editor.dataset.rail)).toEqual(['bound', undefined]));
+  act(() => editors()[1].focus());
+  await waitFor(() => expect(editors().map(editor => editor.dataset.rail)).toEqual([undefined, 'bound']));
+  view.rerender(book({ row: pairRow, readOnly: false }));
+  await waitFor(() => expect(editors().map(editor => editor.dataset.rail)).toEqual([undefined, undefined]));
+  view.unmount();
+
+  phone();
+  render(book({ readOnly: false, documentPanel: rail }), { wrapper });
+  await editNote('Note A');
+  await waitFor(() => expect(chapters()[0]).toHaveAttribute('data-editing'));
+  expect(within(chapters()[0]).getByLabelText('Note content').dataset.rail).toBeUndefined();
 });
 
 // Coordinator follow-up: a focused section scrolled out of view must not stay named, or "line 28" edits the article left behind.

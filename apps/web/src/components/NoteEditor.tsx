@@ -72,8 +72,11 @@ export interface NoteEditorProps extends NoteEditorSharedProps {
   continuous?: boolean;
   /** The active editor answers document-level shortcuts and Escape. */
   active: boolean;
-  /** Pane frame: the right rail chooses the document panel section and hosts it. */
-  documentPanel?: { target: HTMLElement | null; mode: NotePanelMode | null; onChange: (mode: NotePanelMode | null) => void; };
+  /**
+   * Pane frame, or the inline editor of the book section that serves the book's toolbar: the right rail chooses the document
+   * panel section and hosts it. An inline editor claims the rail with `claim` while it holds it, so the rail offers the tools.
+   */
+  documentPanel?: { target: HTMLElement | null; mode: NotePanelMode | null; onChange: (mode: NotePanelMode | null) => void; claim?: () => () => void; };
   /** Zoom frame: saves, then leaves zoom. */
   onClose?: () => void;
   /** Opens the folder picker that moves the note; absent when its notebook is read-only. */
@@ -302,6 +305,12 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
       else if (!session.isSaving) void actions.onCommit?.();
     },
   });
+  // The book section that serves the book's toolbar shows its document tools in the rail, as a Focus pane does, and claims
+  // the rail while it does so the rail offers them; the other sections show none.
+  const panelShown = !inline || Boolean(documentPanel);
+  const panelFrame = inline ? 'pane' as const : frame;
+  const claimRail = inline ? documentPanel?.claim : undefined;
+  useEffect(() => claimRail?.(), [claimRail]);
   // Find reads the note's body; the collab editor's text has the frontmatter's lines before it.
   const overviewRail = useOverviewRail(frame, session.content, docPanel.isFindOpen ? docPanel.matches : null, shared ? liveFrontmatter.lineOffset : 0);
   // The active editor is the file the agent panel names to Pi, with the line its caret is on.
@@ -502,7 +511,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
       {/* The live editor holds the note: the direct editor beneath it is read-only, and what it says of a browser draft is the live editor's to say. */}
       {!liveEdit.editorShown && <NoteEditorNotices session={session} notePath={note.path} />}
       {inline && phone ? liveEditButton : <div className='editor-notices'>{liveEdit.notices}</div>}
-      {live && liveEdit.checkout ? live.editor.kind === 'builtin' ? <LiveCollabEditor renderToolbar={renderToolbar} beforeLeaveRef={liveLeave} checkout={liveEdit.checkout} editor={live.editor} title={session.title} scope={draftScope} onRefetch={liveEdit.refetch} onDismissRecovery={liveEdit.close} onCheckedIn={liveEdit.checkedIn} onReleased={liveEdit.released} onDiscarded={liveEdit.discarded} onMergeConflict={live.onMergeConflict} onUnsavedChange={liveEdit.unsavedChange} onLive={setLiveSession} editorRef={collabEditorRef} slides={isSlideNote(session.metadata)} noteLang={noteLang} showLineNumbers={lineNumbersShown} overviewRail={overviewRail} mode={isMarkdown ? editorMode : 'raw'} body={liveBody}>{shared && !inline && <NoteEditorDocumentPanel frame={frame} target={documentPanel?.target} notePanel={docPanel.notePanel} panel={panel} />}</LiveCollabEditor> : <LiveEditorFrame renderToolbar={renderToolbar} beforeLeaveRef={liveLeave} checkout={liveEdit.checkout} editor={live.editor} theme={liveTheme} title={session.title} onRefetch={liveEdit.refetch} onCheckedIn={liveEdit.checkedIn} onDiscarded={liveEdit.discarded} /> : renderToolbar()}
+      {live && liveEdit.checkout ? live.editor.kind === 'builtin' ? <LiveCollabEditor renderToolbar={renderToolbar} beforeLeaveRef={liveLeave} checkout={liveEdit.checkout} editor={live.editor} title={session.title} scope={draftScope} onRefetch={liveEdit.refetch} onDismissRecovery={liveEdit.close} onCheckedIn={liveEdit.checkedIn} onReleased={liveEdit.released} onDiscarded={liveEdit.discarded} onMergeConflict={live.onMergeConflict} onUnsavedChange={liveEdit.unsavedChange} onLive={setLiveSession} editorRef={collabEditorRef} slides={isSlideNote(session.metadata)} noteLang={noteLang} showLineNumbers={lineNumbersShown} overviewRail={overviewRail} mode={isMarkdown ? editorMode : 'raw'} body={liveBody}>{shared && panelShown && <NoteEditorDocumentPanel frame={panelFrame} target={documentPanel?.target} notePanel={docPanel.notePanel} panel={panel} />}</LiveCollabEditor> : <LiveEditorFrame renderToolbar={renderToolbar} beforeLeaveRef={liveLeave} checkout={liveEdit.checkout} editor={live.editor} theme={liveTheme} title={session.title} onRefetch={liveEdit.refetch} onCheckedIn={liveEdit.checkedIn} onDiscarded={liveEdit.discarded} /> : renderToolbar()}
       {!inline && formatToolbarShown && !liveEdit.checkout && <div ref={setToolbarSlot} className='note-format-toolbar' />}
       {!liveEdit.checkout && (
         <div
@@ -539,7 +548,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
             noteLang={noteLang}
             overviewRail={overviewRail}
           />
-          {!inline && <NoteEditorDocumentPanel frame={frame} target={documentPanel?.target} notePanel={docPanel.notePanel} panel={panel} />}
+          {panelShown && <NoteEditorDocumentPanel frame={panelFrame} target={documentPanel?.target} notePanel={docPanel.notePanel} panel={panel} />}
         </div>
       )}
       {!inline && !phone && !liveEdit.checkout && <EditorFooter content={session.content} path={note.path} state={session.editorState} status={session.editorStatus} actions={quickActions} />}

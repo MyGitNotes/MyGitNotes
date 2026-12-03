@@ -9,9 +9,11 @@ import { PanelProvider } from '../lib/panel-context.js';
 import { NoteEditor } from './NoteEditor.js';
 import type { MarkdownEditorHandle } from './MarkdownEditor.js';
 
+/** The lines the section's editor was asked to go to. */
+const goToLine = vi.hoisted(() => vi.fn());
 vi.mock('./MarkdownEditor.js', () => ({
   MarkdownEditor: forwardRef<MarkdownEditorHandle, { content: string; mode: string; readOnly: boolean; continuous?: boolean; showLineNumbers?: boolean; onChange: (content: string) => void; }>(({ content, mode, readOnly, continuous, showLineNumbers, onChange }, ref) => {
-    useImperativeHandle(ref, () => ({ insert() {}, insertAnnotated() {}, revealRange() {}, goToLine() {}, getCurrentLine: () => 1, getSelection: () => null, ready: () => true, focus() {} }), []);
+    useImperativeHandle(ref, () => ({ insert() {}, insertAnnotated() {}, revealRange() {}, goToLine, getCurrentLine: () => 1, getSelection: () => null, ready: () => true, focus() {} }), []);
     return createElement('textarea', { 'aria-label': 'Note content', value: content, readOnly, 'data-continuous': continuous ? 'true' : undefined, 'data-line-numbers': String(showLineNumbers), 'data-mode': mode, onChange: (event: ChangeEvent<HTMLTextAreaElement>) => onChange(event.target.value) });
   }),
 }));
@@ -34,6 +36,8 @@ vi.mock('../lib/pi-agent/session.js', async importOriginal => {
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  goToLine.mockClear();
+  document.body.replaceChildren();
 });
 
 const note = { id: 'a', path: 'notes/a/a.md', notebookId: 'a', title: 'Alpha', tags: [], metadata: { title: 'Alpha' }, content: '# Alpha\n' };
@@ -93,6 +97,33 @@ it("offers the Focus pane's mode group unchanged, split included, and nothing el
   expect(urls.at(-1)).toBe('/notebooks/a/notes/a.md?mode=split');
   expect(screen.getByLabelText('Note content')).toHaveAttribute('data-mode', 'split');
   expect(within(group).getByRole('button', { name: 'Split view' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+// Owner request (0.61.0): 「合輯右側，如果我正在 edit 某篇，右邊能不能保留有 note editor 的 pane btn」.
+it("shows its document tools in the rail's panel while the book binds it there, as a Focus pane does: the rail's tool, its outline going to the section's own lines, and the rail claimed until it lets go", () => {
+  const rail = document.body.appendChild(document.createElement('div'));
+  const release = vi.fn();
+  const claim = vi.fn(() => release);
+  const onChange = vi.fn();
+  const twoHeadings = { ...note, content: '# Alpha\n\nText.\n\n## Beta\n' };
+  const bound = (mode: 'outline' | 'find' | null) => editor({ note: twoHeadings, documentPanel: { target: rail, mode, onChange, claim } });
+  const { container, rerender } = render(bound('outline'));
+  expect(claim).toHaveBeenCalledOnce();
+  // The tools are the rail's, never inside the continuous section.
+  expect(container.querySelector('.note-document-panel')).toBeNull();
+  expect(rail.querySelector('.note-document-panel')).toHaveAttribute('data-panel', 'outline');
+  fireEvent.click(rail.querySelector<HTMLButtonElement>('[data-outline-index="1"]')!);
+  expect(goToLine).toHaveBeenCalledWith(5, expect.anything());
+  rerender(bound('find'));
+  expect(rail.querySelector('.note-document-panel')).toHaveAttribute('data-panel', 'find');
+  rerender(bound(null));
+  expect(rail).toBeEmptyDOMElement();
+  expect(release).not.toHaveBeenCalled();
+  // Another section takes the toolbar: this one shows nothing in the rail and lets it go.
+  rerender(editor({ note: twoHeadings }));
+  expect(release).toHaveBeenCalledOnce();
+  expect(rail).toBeEmptyDOMElement();
+  expect(claim).toHaveBeenCalledOnce();
 });
 
 it("keeps the editor's own notices: a conflict still shows above the note, and the note cannot be edited meanwhile", () => {

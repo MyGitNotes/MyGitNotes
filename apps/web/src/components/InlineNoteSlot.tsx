@@ -205,12 +205,14 @@ function EditorSlot({ slot, notebookId, path, title, layout, page = false, readi
   useLaidOut(readingView, layout === 'grow');
 
   const actionsSlot = toolbar ? toolbar.bound === slot ? toolbar.target : null : undefined;
+  // The slot serving the toolbar shows its document tools in the rail where the host has one.
+  const documentPanel = toolbar?.bound === slot ? toolbar.documentPanel : undefined;
   const body = (
     <div className='compilation-inline-body' data-layout={layout}>
       {!(editor && ready) && <div ref={setReadingView} className='compilation-inline-reading'>{reading}</div>}
       {editor && (
         <div ref={setHolder} className='compilation-inline-editor' role='group' aria-label={shown} data-layout={layout} data-pending={ready ? undefined : ''}>
-          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' continuous={!page} active={false} actionsSlot={actionsSlot} agentSection={agentSection} onSession={setSession} />
+          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' continuous={!page} active={false} actionsSlot={actionsSlot} documentPanel={documentPanel} agentSection={agentSection} onSession={setSession} />
         </div>
       )}
     </div>

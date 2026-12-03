@@ -21,6 +21,7 @@ import { useWorkspaceNotes } from './app/useWorkspaceNotes.js';
 import { useBrowseRoute } from './app/useBrowseRoute.js';
 import { useBrowseFacets } from './app/useBrowseFacets.js';
 import { useFocusPanes } from './app/useFocusPanes.js';
+import { railDocumentPanel } from './app/rail-document-panel.js';
 import { useOldFocusConversion } from './app/useOldFocusConversion.js';
 import { fetchGitStatus } from './lib/api.js';
 import { settleNoteQueries } from './lib/use-note-queries.js';
@@ -195,7 +196,7 @@ export const AppContent: React.FC = () => {
   const sameRepository = (notebookId: string) => Boolean(repositoryFor(notebookId)) && repositoryFor(notebookId)?.id === repositoryFor(selectedNotebookId)?.id;
   // The named Focuses are compilation files, written as the compilations of the other pages are.
   const focusFileActions = useCompilationActionsValue({ remote, canWriteNotebook, repositoryId: notebookId => repositoryFor(notebookId)?.id, revisionFor, save: handleSaveNote, remove: handleDeleteNote, stageWorkingNote, invalidateNotes, setGitStatus, createNote: undefined, createBoardNote: undefined, createCard: undefined, newNotesLive: undefined });
-  const { hasActiveTab, focusCapacity, noteFocus, focusDisplay, focusNarrowView, setFocusNarrowView, addingToFocus, setAddingToFocus, activePaneNote, activeNotePath, focusDocumentPanel, setDocumentContainer, showFocus, focusDialog, setFocusDialog } = useFocusPanes({ selectedNotebookId, notebookRepository: repositoryFor(selectedNotebookId)?.id ?? '', focusPage, remote, sourceId, repoRoot, activeTab, route, canWrite: canWriteNotebook(selectedNotebookId), editorRegistry, location, navigate, editorRoute, resolveBareNotebook, focusNoteRoute: noteLink.inFocus, notebookRoot: config?.notebooks.find(nb => nb.id === selectedNotebookId)?.root, notebooks: config?.notebooks ?? NO_NOTEBOOKS, sameRepository, compilationActions: focusFileActions });
+  const { hasActiveTab, focusCapacity, noteFocus, focusDisplay, focusNarrowView, setFocusNarrowView, addingToFocus, setAddingToFocus, activePaneNote, activeNotePath, focusDocumentPanel, setDocumentContainer, railClaimed, showFocus, focusDialog, setFocusDialog } = useFocusPanes({ selectedNotebookId, notebookRepository: repositoryFor(selectedNotebookId)?.id ?? '', focusPage, remote, sourceId, repoRoot, activeTab, route, canWrite: canWriteNotebook(selectedNotebookId), editorRegistry, location, navigate, editorRoute, resolveBareNotebook, focusNoteRoute: noteLink.inFocus, notebookRoot: config?.notebooks.find(nb => nb.id === selectedNotebookId)?.root, notebooks: config?.notebooks ?? NO_NOTEBOOKS, sameRepository, compilationActions: focusFileActions });
 
   const navigation = useWorkspaceNavigation({ repositoryId: browseRepositoryId, filterVocabulary: browseFacets.filterVocabulary, location, queryState, selectedFolders, setFilterQuery, navigate, route, activeTab, selectedNotebookId, folderRoot, viewMode, selectedFolder, config, editorRegistry, fileManagerRef, loading, editorRoute, resolveBareNotebook });
   const { changeFilters, clearFilters, changeAllNotebooks, setActiveTab, openFiles, navigateSettings, agentSystemRef, resourceNavigationBusy, setResourceNavigationBusy, notebookSwitchBusy, setSelectedNotebookId, setSelectedFolder } = navigation;
@@ -296,8 +297,10 @@ export const AppContent: React.FC = () => {
   const editorProps = noteEditorProps({ config, remote, sourceId, gitStatus, assets, activeWorkingNotes, repositoryFor, refreshWorkspace, stageWorkingNote, updateDraft, discardShownDraft, setActionError, navigate, search: location.search, facets: facetsQuery.facets, availableTags, invalidateNotes, isTemplate, handleOpenNote, closeZoom, handleSaveNote, handleRestoreNoteFile, handleDeleteNote, commitNoteFile, handleUploadAsset, handleDeleteAsset, handleMoveAsset, beforeFileChange, onFilesChanged, returnToFocus, frameSelection, liveHandover, noteMove, templateActions, followMoved, routedPath });
 
   const phoneNotes = phone && activeTab === 'notes' && !route.study;
-  // The 合輯 page's note panel shows its editor's document tools in the rail, as the active Focus pane does; a phone has no note panel.
+  // The 合輯 page's note panel, or else the book section serving the book's toolbar, shows its editor's document tools in the rail, as the
+  // active Focus pane does; a phone has no note panel.
   const notePanelShown = activeTab === 'compilations' && !phone && Boolean(compilationsQuery(location.search).note);
+  const railDocument = railDocumentPanel({ tab: activeTab, phone, focusShown: Boolean(noteFocus.layout), activePaneNote, notePanel: notePanelShown, claimed: railClaimed });
   const phoneNoteScreen = phoneNotes && phoneNotesScreen({ hasFocus: Boolean(noteFocus.layout), hasActiveTab, view: focusNarrowView }) === 'note';
   // What the Changes tool counts: pending changes, and for a local workspace the deletions awaiting commit.
   const phoneChangesCount = remote ? changeCount : changeCount + deletedNotes.length;
@@ -384,7 +387,7 @@ export const AppContent: React.FC = () => {
                   <AssistantDock onOpenAgents={() => setActiveTab('agent')} agentsDisabled={noteEditorOpen || isCommitOpen} swipe={(activeTab === 'notes' && !filtersOpen) || noteEditorOpen} />
                 </>
               }
-              rightPanel={<WorkspaceRightPanel phoneNotes={phoneNotes} documentPanel={activeTab === 'notes' && noteFocus.layout ? { enabled: activePaneNote, onContainer: setDocumentContainer } : notePanelShown ? { enabled: true, onContainer: setDocumentContainer } : undefined} filePanel={filePanel} notebooks={config?.notebooks || []} selectedNotebookId={selectedNotebookId} currentFolder={selectedFolder && notebookRoot ? `${notebookRoot}/${selectedFolder}` : undefined} remote={remote} gitStatus={gitStatus} repoRoot={repoRoot} updateDraft={updateDraft} changeCount={changeCount} remoteTrash={remoteTrash} repositoryHeading={repositoryHeading} deletedNotes={deletedNotes} handleRestoreNote={handleRestoreNote} changeDialog={changeDialog} canWrite={canWrite} handleOpenNote={handleOpenNote} handleSaveNote={handleSaveNote} readNoteForChange={readNoteForChange} refreshAfterSync={refreshAfterSync} />}
+              rightPanel={<WorkspaceRightPanel phoneNotes={phoneNotes} documentPanel={railDocument && { ...railDocument, onContainer: setDocumentContainer }} filePanel={filePanel} notebooks={config?.notebooks || []} selectedNotebookId={selectedNotebookId} currentFolder={selectedFolder && notebookRoot ? `${notebookRoot}/${selectedFolder}` : undefined} remote={remote} gitStatus={gitStatus} repoRoot={repoRoot} updateDraft={updateDraft} changeCount={changeCount} remoteTrash={remoteTrash} repositoryHeading={repositoryHeading} deletedNotes={deletedNotes} handleRestoreNote={handleRestoreNote} changeDialog={changeDialog} canWrite={canWrite} handleOpenNote={handleOpenNote} handleSaveNote={handleSaveNote} readNoteForChange={readNoteForChange} refreshAfterSync={refreshAfterSync} />}
             >
               {notebookUnavailable && ['notes', 'compilations'].includes(activeTab) && <NotebookUnavailableRoute notebookTitle={selectedNotebook?.title ?? selectedNotebookId} unavailable={notebookUnavailable} />}
               {!notebookUnavailable && activeTab === 'notes' && !route.study && renderNotesPage(focusArea)}

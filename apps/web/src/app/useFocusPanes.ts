@@ -16,6 +16,7 @@ import type { NotePanelMode } from '../components/note-editor/types.js';
 import type { WorkspaceState } from './workspace-state.js';
 import { isPhoneViewport } from '../lib/use-phone.js';
 import type { FocusMenuDialog } from '../components/focus/FocusMenuDialogs.js';
+import { useRailClaims } from './rail-document-panel.js';
 
 interface Params {
   selectedNotebookId: WorkspaceState['selectedNotebookId'];
@@ -81,7 +82,10 @@ export function useFocusPanes({ selectedNotebookId, notebookRepository, focusPag
   /** The path of the note the active pane shows, if it shows one. */
   const activeNotePath = activeKey?.startsWith('note:') ? activeKey.slice('note:'.length) : undefined;
   const activePaneNote = Boolean(activeKey?.startsWith('note:') && !isCompilationPath(activeKey.slice('note:'.length)));
+  // A book section on the 合輯 page claims the rail while it shows its tools there; the page offers them while one does.
+  const { claimed: railClaimed, claim } = useRailClaims();
   const focusDocumentPanel = {
+    claim,
     target: documentContainer,
     mode: panel.isOpen && isDocumentTool(panel.activeTool) ? panel.activeTool : null,
     onChange: (mode: NotePanelMode | null) => {
@@ -100,5 +104,5 @@ export function useFocusPanes({ selectedNotebookId, notebookRepository, focusPag
   };
   /** The open dialog of the Focus menu, whichever surface (the header's menu, a phone's sheet, the palette) opened it. */
   const [focusDialog, setFocusDialog] = useState<FocusMenuDialog | null>(null);
-  return { focusDialog, setFocusDialog, hasActiveTab, focusCapacity, noteFocus, focusDisplay, focusNarrowView, setFocusNarrowView, addingToFocus, setAddingToFocus, activePaneNote, activeNotePath, focusDocumentPanel, setDocumentContainer, showFocus };
+  return { focusDialog, setFocusDialog, hasActiveTab, focusCapacity, noteFocus, focusDisplay, focusNarrowView, setFocusNarrowView, addingToFocus, setAddingToFocus, activePaneNote, activeNotePath, focusDocumentPanel, setDocumentContainer, railClaimed, showFocus };
 }

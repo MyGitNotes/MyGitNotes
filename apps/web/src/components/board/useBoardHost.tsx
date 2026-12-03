@@ -78,7 +78,9 @@ export function useBoardHost({ frame, row, notebooks, sidePanel }: Params) {
     if (!sidePanel) return display;
     return <NotePanelFrame open={Boolean(panel.note)}>{display} {panel.note && <BoardSidePanel key={panel.note.notebookId} note={panel.note} row={current} notebooks={notebooks} actions={sidePanel} leaving={panel.leaving} selectTitle={panel.selectTitle} onTitleSelected={panel.titleSelected} onClose={() => void panel.close()} />}</NotePanelFrame>;
   };
-  return { page, display, keepDisplay, visit, reveal, openCard, openCreated, openWritten, openLink, links: enabled, withPanel, saved: panel.saved, panelNote: panel.note ? noteRefKey(panel.note) : undefined };
+  /** The rail's document panel for a book's sections: the note panel's editor holds it while the panel shows a note. */
+  const bookDocumentPanel = enabled && !panel.note ? sidePanel?.documentPanel : undefined;
+  return { page, display, keepDisplay, visit, reveal, openCard, openCreated, openWritten, openLink, links: enabled, withPanel, saved: panel.saved, panelNote: panel.note ? noteRefKey(panel.note) : undefined, bookDocumentPanel };
 }
 
 /**

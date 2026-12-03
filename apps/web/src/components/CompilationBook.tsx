@@ -9,7 +9,7 @@ import { type BookPage, type BookPart, pageIndexOf, partOfAnchor } from '../lib/
 import { BOOK_SCOPE_ALL, BOOK_SCOPE_HIDDEN, BookScopeProvider } from '../lib/book-scope-context.js';
 import { useBookReadingMode, writeBookReadingMode } from '../lib/book-reading.js';
 import { noteViewStyle, useNoteViewPreferences } from '../lib/editor-preferences.js';
-import { InlineToolbarContext, useCompilationPaneActions } from '../lib/inline-toolbar.js';
+import { type InlineToolbar, InlineToolbarContext, useCompilationPaneActions } from '../lib/inline-toolbar.js';
 import { useSlotInView } from '../lib/near-viewport.js';
 import { BookAgentContext, useSlotShown } from '../lib/pi-agent/book-target.js';
 import { useContentsColumn } from '../lib/contents-column.js';
@@ -51,7 +51,7 @@ const headings = (root: HTMLElement | null, anchor: string) => [...(root?.queryS
  * full Markdown and edit in place; assets show a preview, YouTube the player and folders their notes as
  * sub-sections. The body scrolls inside the compilation and the contents follow it.
  */
-export function CompilationBook({ row, nesting, notebooks, assets, folders = [], onOpen, study, facets, dragDisabled, focusPane, outline, onStudyChange, onSort, onEditOrder, onEditFilter, onArrange, onAdd, onCreateInSource, onRemove, ...header }: Omit<CompilationContentProps, 'notes'> & BookHeader & { row: CompilationRow; /** Removes an item or a chapter heading from a writable custom compilation, from its row in the 合輯 page's contents column. */ onRemove?: (id: string) => void; study: StudyController; dragDisabled?: boolean; facets?: Record<string, NotebookFacets>; /** Names and orders the chapters of a dynamic compilation grouped by folder. */ folders?: FolderItem[]; /** The book fills a Focus pane, the active one when `active`: its contents open as a drawer from 目錄, never in the Notes page's list column. */ focusPane?: { active: boolean; }; /** An outline read as a book: its entries are the chapters (`row` holds the notes they link), and its structure, edited in the outline, is fixed here. */ outline?: readonly OutlineNode[]; }) {
+export function CompilationBook({ row, nesting, notebooks, assets, folders = [], onOpen, study, facets, dragDisabled, focusPane, outline, documentPanel, onStudyChange, onSort, onEditOrder, onEditFilter, onArrange, onAdd, onCreateInSource, onRemove, ...header }: Omit<CompilationContentProps, 'notes'> & BookHeader & { row: CompilationRow; /** Removes an item or a chapter heading from a writable custom compilation, from its row in the 合輯 page's contents column. */ onRemove?: (id: string) => void; study: StudyController; dragDisabled?: boolean; facets?: Record<string, NotebookFacets>; /** Names and orders the chapters of a dynamic compilation grouped by folder. */ folders?: FolderItem[]; /** The book fills a Focus pane, the active one when `active`: its contents open as a drawer from 目錄, never in the Notes page's list column. */ focusPane?: { active: boolean; }; /** An outline read as a book: its entries are the chapters (`row` holds the notes they link), and its structure, edited in the outline, is fixed here. */ outline?: readonly OutlineNode[]; /** The 合輯 page's right rail document panel, which the section serving the toolbar shows its tools in; a phone's sections show none. */ documentPanel?: InlineToolbar['documentPanel']; }) {
   const { t } = useTranslation();
   // In a Focus pane the book takes the pane's whole width and opens its contents as a drawer, so its width stays when its pane becomes the
   // active one; on the 合輯 page its contents are the page's contents column; elsewhere (a phone) they stand beside it until it is too
@@ -321,7 +321,9 @@ export function CompilationBook({ row, nesting, notebooks, assets, folders = [],
   const agentCaret = Boolean(agentSlot && caretSlot === agentSlot);
   const agentBook = useMemo(() => ({ slot: agentSlot, caret: agentCaret, compilation: row.path }), [agentSlot, agentCaret, row.path]);
   const toolbarTarget = everyEditor ? noteTarget : paneActions ?? barTarget;
-  const toolbar = useMemo(() => ({ target: toolbarTarget, formatTarget, bound }), [toolbarTarget, formatTarget, bound]);
+  // The same section shows its document tools in the 合輯 page's rail; a phone's section edits with its Done bar only.
+  const railPanel = everyEditor ? documentPanel : undefined;
+  const toolbar = useMemo(() => ({ target: toolbarTarget, formatTarget, bound, documentPanel: railPanel }), [toolbarTarget, formatTarget, bound, railPanel]);
   const actions = (
     <>
       <div ref={setNoteTarget} className='compilation-note-actions' />

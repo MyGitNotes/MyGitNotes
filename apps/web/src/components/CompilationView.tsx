@@ -385,7 +385,7 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
       },
     };
     // A `focus` arrangement reads as a book until the Notes page shows a compilation's own Focus.
-    if (shown === 'book') return host.withPanel(<CompilationBook {...common} focusPane={frame === 'pane' ? { active } : undefined} />, current);
+    if (shown === 'book') return host.withPanel(<CompilationBook {...common} focusPane={frame === 'pane' ? { active } : undefined} documentPanel={host.bookDocumentPanel} />, current);
     if (shown === 'board') {
       // A board draws its items where the file places them; its status filter does not apply, and on a phone it is for looking.
       const createInSource = () => {

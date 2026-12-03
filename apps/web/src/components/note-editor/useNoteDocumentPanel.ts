@@ -54,16 +54,18 @@ export function useNoteDocumentPanel({ frame, active, isMarkdown, content, edito
       return null;
     }
   });
-  const notePanel = frame === 'pane' ? documentPanel?.mode ?? null : ownPanel;
+  // The book section that serves the book's toolbar is handed the rail's panel too, and follows it as a pane does.
+  const rail = frame === 'pane' || (frame === 'inline' && Boolean(documentPanel));
+  const notePanel = rail ? documentPanel?.mode ?? null : ownPanel;
   const setNotePanel = (next: NotePanelMode | null) => {
     try {
       if (next) {
         lastNotePanel.current = next;
         localStorage.setItem(PANEL_KEY, next);
       }
-      if (frame !== 'pane' && !isPhoneViewport()) localStorage.setItem(PANEL_OPEN_KEY, String(next !== null));
+      if (!rail && !isPhoneViewport()) localStorage.setItem(PANEL_OPEN_KEY, String(next !== null));
     } catch { /* The in-memory preference remains available. */ }
-    if (frame === 'pane') documentPanel?.onChange(next);
+    if (rail) documentPanel?.onChange(next);
     else updateNotePanel(next);
   };
 
@@ -201,8 +203,10 @@ export function useNoteDocumentPanel({ frame, active, isMarkdown, content, edito
     return false;
   };
   /* eslint-enable react/refs */
+  // The section holding the rail's panel answers its keys (outline steps, Escape closing it) as the active pane does.
+  const listening = active || (frame === 'inline' && rail);
   useEffect(() => {
-    if (!active) return;
+    if (!listening) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       // The assistant, help and quick open own their own keys, Escape included.
@@ -232,7 +236,7 @@ export function useNoteDocumentPanel({ frame, active, isMarkdown, content, edito
     };
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);
-  }, [active, frame]);
+  }, [listening, frame]);
 
   const [panelIdentity, setPanelIdentity] = useState({ notePath, branch, draftScope, readOnly });
   if (panelIdentity.notePath !== notePath || panelIdentity.branch !== branch || panelIdentity.draftScope !== draftScope || panelIdentity.readOnly !== readOnly) {
