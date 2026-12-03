@@ -88,3 +88,39 @@ it('never seats a host outside a workspace, which has no rail', () => {
   render(createElement(Host, { name: 'alone', request: { rank: 'panel', note: a } }));
   expect(seats.get('alone')).toBe(UNSEATED);
 });
+
+// Review F001: a book handing the rail from section to section as it scrolls must not re-render every host (the whole app among them).
+it('re-renders only the hosts whose ownership changed, and only the owner when the rail opens or switches a section', () => {
+  const renders = new Map<string, number>();
+  function Counted({ name, request }: { name: string; request: DocumentPanelRequest | null; }) {
+    renders.set(name, (renders.get(name) ?? 0) + 1);
+    seats.set(name, useDocumentPanelOwner(request));
+    return null;
+  }
+  const section = (name: string, claiming: boolean) => createElement(Counted, { key: name, name, request: claiming ? { rank: 'section', note: a } : null });
+  // The app (a Focus not shown) and a section that never serves the toolbar stand by.
+  const page = (first: boolean) => workspace(createElement(Counted, { key: 'app', name: 'app', request: null }), section('one', first), section('two', !first), section('idle', false));
+  const view = render(page(true));
+  const before = () => Object.fromEntries(renders);
+  let counts = before();
+  act(() => panel.openTool('outline'));
+  expect(renders.get('app')).toBe(counts.app);
+  expect(renders.get('idle')).toBe(counts.idle);
+  expect(renders.get('two')).toBe(counts.two);
+  expect(renders.get('one')).toBeGreaterThan(counts.one);
+  expect(seats.get('one')).toMatchObject({ owns: true, mode: 'outline' });
+
+  // The page re-renders the sections whose request changed; the bystanders render only as the page's own children do.
+  counts = before();
+  view.rerender(page(false));
+  const settled = before();
+  expect(seats.get('two')).toMatchObject({ owns: true, mode: 'outline' });
+  act(() => panel.openTool('find'));
+  expect(renders.get('app')).toBe(settled.app);
+  expect(renders.get('idle')).toBe(settled.idle);
+  expect(renders.get('one')).toBe(settled.one);
+  expect(renders.get('two')).toBeGreaterThan(settled.two);
+  // The hand-over itself rendered each bystander once, as the rerender did, and no more.
+  expect(settled.app - counts.app).toBe(1);
+  expect(settled.idle - counts.idle).toBe(1);
+});
