@@ -174,12 +174,14 @@ export abstract class LiveSource extends SnapshotSource {
     const relink = (file: string) => kept.has(file) ? file : relocate(file);
     const why = (error: unknown) => error instanceof Error ? error.message : 'The live note could not be taken along.';
     const links = (await live.links()).filter(link => link.checkout.path !== null && kept.has(link.checkout.path));
+    // A site URL follows a note the relocation moves, as a link written by path does.
+    const site = { notebooks: (await this.config()).notebooks };
     for (const link of links) {
       const from = link.checkout.path!;
       const destination = moves.find(entry => entry.file === link.path)?.destination;
       const relinkOnce = async () => {
         const read = await live.read(link.checkout.id);
-        const relinked = normalizeLiveText(relocateLinks(read.content, from, from, relink));
+        const relinked = normalizeLiveText(relocateLinks(read.content, from, from, relink, site));
         if (relinked !== read.content) await live.write(link.checkout.id, relinked, read.liveRevision, false);
       };
       let linksBroken: string | undefined, stays: string | undefined;

@@ -193,7 +193,7 @@ export function planFileChange(snapshot: FileSnapshot, input: unknown, { stays }
       const raw = /\.(md|markdown)$/i.test(file) ? decodeTextFile(bytes) : undefined;
       // A compilation pins paths of its notebook; they follow the move like a link does.
       const pinned = isCompilationPath(file) && bytes.length ? relocateCompilation(decodeTextFile(bytes) ?? '', relocate) : null;
-      const relinked = pinned !== null ? Buffer.from(pinned) : raw === undefined ? bytes : Buffer.from(relocateMovedLinks(raw, file, next, relocate, command.path));
+      const relinked = pinned !== null ? Buffer.from(pinned) : raw === undefined ? bytes : Buffer.from(relocateMovedLinks(raw, file, next, relocate, command.path, { notebooks: snapshot.notebooks, files: snapshot.files }));
       // The moved note takes its new title in the same write, so the move never leaves the old title behind.
       const text = title && file === command.path && !isDirectory && isNoteFile(file) && !isCompilationPath(file) ? decodeTextFile(relinked) : undefined;
       files.set(next, text === undefined ? relinked : Buffer.from(retitleNoteFile(text, next, title!)));

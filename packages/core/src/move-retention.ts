@@ -1,5 +1,6 @@
 import { SourceError } from './github-api.js';
 import type { RemoteSnapshot, RemoteSource } from './remote-source.js';
+import { siteSlug } from './workspace-links.js';
 
 /** What a move, rename or folder removal may keep in memory of the files that can link to what moved. */
 export const MOVE_RETAINED_BYTES = 32 * 1024 * 1024;
@@ -19,11 +20,13 @@ export const unescaped = (raw: string) =>
 
 /**
  * Whether a note that stays where it is can hold a link to `source` or a file under it: such a link names `source` by
- * its last path segment, plainly or percent-escaped, or spells a raw-file query, where `+` stands for a space.
+ * its last path segment, plainly, percent-escaped or as its site slug (`/posts/a/9meta/` for `9.meta.md`), or spells a
+ * raw-file query, where `+` stands for a space.
  */
 export function mayLinkToMove(raw: string, source: string) {
   const name = source.slice(source.lastIndexOf('/') + 1);
-  return Boolean(name) && (raw.includes(name) || raw.includes('/api/files/raw?') || unescaped(raw).includes(name));
+  const slug = siteSlug(name.replace(/\.mdx?$/i, ''));
+  return Boolean(name) && (raw.includes(name) || raw.includes('/api/files/raw?') || unescaped(raw).includes(name) || Boolean(slug) && raw.includes(slug));
 }
 
 /**

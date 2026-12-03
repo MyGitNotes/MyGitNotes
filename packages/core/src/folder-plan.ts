@@ -7,6 +7,7 @@ import { relocateWorkspaceDocuments } from './workspace-documents.js';
 import { isCompilationPath, relocateCompilation } from './compilation.js';
 import type { FolderItem, NotebookConfig } from './types.js';
 import { mayLinkToMove } from './move-retention.js';
+import { type FolderTree, folderTree, type LinkNotebook, notebookOfPath, noteLinkHref, resolveNoteLinkPath, resolveWorkspaceHref } from './workspace-links.js';
 import { CASE_COLLISION_ERROR, differsOnlyInCase, foldedIndex, foldName } from './case-collision.js';
 
 const relative = z.string().max(512).refine(value => !value || !/[\\\0]/.test(value) && value.split('/').every(part => part && part !== '.' && part !== '..'));
@@ -116,15 +117,69 @@ function markdownCodeRanges(raw: string): [number, number][] {
  * has no link to rewrite, and a note that stays where it is is returned without being parsed. A note that moves with
  * `source` still has its own relative links rewritten.
  */
-export function relocateMovedLinks(raw: string, oldFile: string, newFile: string, relocate: (file: string) => string, source: string): string {
+export function relocateMovedLinks(raw: string, oldFile: string, newFile: string, relocate: (file: string) => string, source: string, site?: SiteLinks): string {
   if (oldFile === newFile && !mayLinkToMove(raw, source)) return raw;
-  return relocateLinks(raw, oldFile, newFile, relocate);
+  return relocateLinks(raw, oldFile, newFile, relocate, site);
 }
 
-/** Resolve links against the original document, then express them from its new location. */
-export function relocateLinks(raw: string, oldFile: string, newFile: string, relocate: (file: string) => string): string {
+/**
+ * What a relocation needs to follow site URLs (`/posts/a/`, read through the source notebook's path aliases): the workspace's
+ * notebooks, and the files it knows of, by which a URL naming a note by its site slug or slugged folders finds it. Without
+ * `files`, a URL follows only a note it names by one of its candidates (`noteLinkCandidates`) that the relocation moves.
+ */
+export interface SiteLinks {
+  notebooks: readonly LinkNotebook[];
+  files?: { has(file: string): boolean; keys(): Iterable<string>; };
+}
+
+const siteFileIndexes = new WeakMap<object, { notes: Map<string, string[]>; tree: FolderTree; }>();
+
+/** The notes of each folder of `files`, and their folder tree, built once per file set. */
+function siteFileIndex(files: NonNullable<SiteLinks['files']>) {
+  let index = siteFileIndexes.get(files);
+  if (!index) {
+    const notes = new Map<string, string[]>();
+    for (const file of files.keys()) {
+      if (!/\.mdx?$/i.test(file)) continue;
+      const folder = file.slice(0, Math.max(file.lastIndexOf('/'), 0));
+      notes.set(folder, [...notes.get(folder) ?? [], file]);
+    }
+    index = { notes, tree: folderTree(notes.keys()) };
+    siteFileIndexes.set(files, index);
+  }
+  return index;
+}
+
+/**
+ * The note a site URL of `file`'s notebook names, read through its path aliases: none when the notebook has none, or `href` is no
+ * aliased URL (a repository path such as `/notes/a.md`, which the caller relocates as such).
+ */
+function siteLinkTarget(href: string, file: string, relocate: (file: string) => string, site: SiteLinks): string | undefined {
+  const notebook = notebookOfPath(file, site.notebooks);
+  if (!notebook?.pathAliases) return undefined;
+  const link = resolveWorkspaceHref(href, file, notebook.pathAliases);
+  const plain = resolveWorkspaceHref(href, file, {});
+  if (link?.kind !== 'path' || plain?.kind === 'path' && plain.path === link.path) return undefined;
+  if (!site.files) return resolveNoteLinkPath(link.path, candidate => relocate(candidate) !== candidate);
+  const index = siteFileIndex(site.files);
+  return resolveNoteLinkPath(link.path, candidate => site.files!.has(candidate), folder => index.notes.get(folder) ?? [], index.tree);
+}
+
+/**
+ * Resolve links against the original document, then express them from its new location. Given `site`, a site URL (`/posts/a/`)
+ * that names a moved note is written as that note's new URL (`noteLinkHref`), as a link to it is written; one naming a note that
+ * stays is kept, since it does not depend on where its own note lies.
+ */
+export function relocateLinks(raw: string, oldFile: string, newFile: string, relocate: (file: string) => string, site?: SiteLinks): string {
   const rewrite = (href: string) => {
     if (!href || /^(?:[a-z][a-z\d+.-]*:|#|\/\/)/i.test(href)) return href;
+    if (site && href.startsWith('/') && !href.startsWith('/raw-assets/') && !href.startsWith('/api/')) {
+      const target = siteLinkTarget(href, oldFile, relocate, site);
+      if (target !== undefined) {
+        const moved = relocate(target);
+        return moved === target ? href : noteLinkHref(newFile, moved, site.notebooks) + /^[^?#]*(.*)$/.exec(href)![1];
+      }
+    }
     if (href.startsWith('/raw-assets/') && !href.startsWith('/raw-assets/by-hash/')) {
       const match = /^([^?#]*)(.*)$/.exec(href.slice('/raw-assets/'.length))!;
       try {
@@ -219,7 +274,7 @@ export function planFolderChange(snapshot: FolderSnapshot, input: unknown, { sta
     const next = relocate(file);
     if (file !== next && (snapshot.files.has(next) && !inside(next, source) || snapshot.directories.includes(next) || snapshot.protectedPaths.includes(next))) throw new Error('Destination already exists.');
     if (file !== next) assertCase(next);
-    files.set(next, /\.(md|markdown)$/i.test(file) ? relocateMovedLinks(raw, file, next, relocate, source) : isCompilationPath(file) ? relocateCompilation(raw, relocate) ?? raw : raw);
+    files.set(next, /\.(md|markdown)$/i.test(file) ? relocateMovedLinks(raw, file, next, relocate, source, { notebooks: snapshot.notebooks, files: snapshot.files }) : isCompilationPath(file) ? relocateCompilation(raw, relocate) ?? raw : raw);
   }
   if (command.kind === 'create') {
     directories.add(destination);

@@ -313,11 +313,12 @@ export async function callNoteShell(reader: RemoteSource, operation: string, arg
       // An overwritten destination's old body must not replace the moved source.
       const notes = blobs.filter(entry => /\.(md|markdown)$/i.test(entry.path) && !destinations.has(entry.path) && !live.kept.has(entry.path)).map(entry => entry.path);
       let bytes = 0;
+      const site = { notebooks, files: new Set(blobs.map(entry => entry.path)) };
       for await (const [file, content] of snapshotFileBatches(reader, snapshot, notes)) {
         const raw = decodeTextFile(content);
         if (raw === undefined) continue;
         const target = relocate(file);
-        const rewritten = relocateMovedLinks(raw, file, target, relocate, from);
+        const rewritten = relocateMovedLinks(raw, file, target, relocate, from, site);
         if (rewritten === raw) continue;
         bytes += Buffer.byteLength(rewritten);
         if (bytes > MOVE_RETAINED_BYTES) throw moveRetainedError();

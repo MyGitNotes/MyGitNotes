@@ -138,3 +138,25 @@ describe('an image annotation block', () => {
     expect(relocateLinks(block(ref), 'notes/a/review.md', 'notes/a/deep/review.md', file => file)).toContain(`![home](${ref})`);
   });
 });
+
+describe('a site URL in a notebook published as a site', () => {
+  const blog = { id: 'blog', title: 'Blog', root: 'blog/posts', pathAliases: { '/posts/private/*': 'blog/posts/*', '/posts/*': 'blog/posts/*' } };
+  const site = (files: Record<string, string>): FileSnapshot => ({ ...snapshot(files), notebooks: [blog] });
+
+  it('follows a moved note, staying a site URL with its anchor', () => {
+    const plan = planFileChange(site({ 'blog/posts/tech/b.md': '# B\n', 'blog/posts/a.md': '[B](/posts/tech/b/#part) [P](/posts/private/tech/b/) [Other](/posts/tech/c/)\n', 'blog/posts/tech/c.md': '# C\n', 'blog/posts/life/x.md': '' }), { kind: 'move', notebookId: 'blog', path: 'blog/posts/tech/b.md', destination: 'blog/posts/life/b2.md' });
+    expect(text(plan, 'blog/posts/a.md')).toBe('[B](/posts/life/b2/#part) [P](/posts/life/b2/) [Other](/posts/tech/c/)\n');
+  });
+
+  it('follows a note a site URL names by slugs, and a folder move', () => {
+    const files = { 'blog/posts/trpg/GM/9.meta.md': '# M\n', 'blog/posts/a.md': '[M](/posts/trpg/gm/9meta/)\n' };
+    expect(text(planFileChange(site(files), { kind: 'move', notebookId: 'blog', path: 'blog/posts/trpg/GM/9.meta.md', destination: 'blog/posts/trpg/GM/meta.md' }), 'blog/posts/a.md')).toBe('[M](/posts/trpg/GM/meta/)\n');
+    const folder = planFolderChange({ notebooks: [blog], directories: ['blog/posts', 'blog/posts/trpg', 'blog/posts/trpg/GM', 'blog/posts/rpg'], protectedPaths: [], files: new Map(Object.entries(files)) }, { kind: 'move', notebookId: 'blog', path: 'trpg/GM', parent: 'rpg' });
+    expect(folder.files.get('blog/posts/a.md')).toBe('[M](/posts/rpg/GM/9.meta/)\n');
+  });
+
+  it('keeps a site URL whose note does not move when its own note moves', () => {
+    const plan = planFileChange(site({ 'blog/posts/tech/c.md': '# C\n', 'blog/posts/a.md': '[C](/posts/tech/c/)\n', 'blog/posts/deep/x.md': '' }), { kind: 'move', notebookId: 'blog', path: 'blog/posts/a.md', destination: 'blog/posts/deep/a.md' });
+    expect(text(plan, 'blog/posts/deep/a.md')).toBe('[C](/posts/tech/c/)\n');
+  });
+});
