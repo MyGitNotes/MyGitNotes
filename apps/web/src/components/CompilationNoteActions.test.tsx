@@ -45,14 +45,14 @@ it('keeps the actions available in the Focus tab bar when the pane hides the com
   await screen.findAllByRole('textbox', { name: 'Live body' });
   expect(within(tabBar).getByRole('button', { name: 'Formatting toolbar' })).toBeTruthy();
   expect(within(tabBar).getByRole('button', { name: 'Paged' })).toBeTruthy();
-  expect(document.querySelector('.screen-lane-actions .note-controls')).toBeNull();
+  expect(document.querySelector('.screen-lane-header .note-controls')).toBeNull();
 });
 
 it('binds Focus actions in the compilation header and one optional format row immediately below it to the focused section', async () => {
   renderBook();
   const [alpha, beta] = await screen.findAllByRole('textbox', { name: 'Live body' });
   const header = document.querySelector<HTMLElement>('.screen-lane-header')!;
-  const controls = within(header.querySelector<HTMLElement>('.screen-lane-actions')!);
+  const controls = within(header.querySelector<HTMLElement>('.focus-pane-note-actions')!);
   expect(controls.getByRole('button', { name: 'More actions' })).toBeInTheDocument();
   expect(controls.getByRole('button', { name: 'Line Numbers' })).toBeInTheDocument();
   // The Focus pane's mode group, unchanged; the book's reading modes are a group of their own.

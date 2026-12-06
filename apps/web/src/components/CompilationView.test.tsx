@@ -195,10 +195,12 @@ it("keeps the title row's ⋯ there, and no list control in the header", async (
   expect(within(document.querySelector<HTMLElement>('.screen-lane-heading')!).getByRole('button', { name: 'More compilation actions: Reading' })).toBeInTheDocument();
 });
 
-it('leaves the second row to the note toolbar, and puts the list controls with the contents: status, add and the list ⋯ holding Arrange contents', async () => {
+it('gives the title row the note toolbar, and puts the list controls with the contents: status, add and the list ⋯ holding Arrange contents', async () => {
   open(custom, undefined, undefined, { frame: 'page' });
   await screen.findByText('Body: Note A');
-  const second = document.querySelector<HTMLElement>('.screen-lane-header .screen-lane-actions')!;
+  const second = document.querySelector<HTMLElement>('.screen-lane-heading > .focus-pane-note-actions')!;
+  // One row: the header holds nothing beside its title row.
+  expect(document.querySelector('.screen-lane-header')!.children).toHaveLength(1);
   expect(within(second).getByRole('group', { name: 'Reading mode' })).toBeInTheDocument();
   expect(within(second).queryByRole('combobox')).toBeNull();
   expect(within(second).queryByRole('button', { name: /Reading$/ })).toBeNull();

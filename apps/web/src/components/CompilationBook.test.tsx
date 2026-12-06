@@ -134,7 +134,7 @@ const editNote = async (name: string) => {
   tap();
 };
 /** The book's bar, where the one toolbar goes. */
-const bookBar = () => document.querySelector<HTMLElement>('.screen-lane-header .screen-lane-actions')!;
+const bookBar = () => document.querySelector<HTMLElement>('.screen-lane-heading > .focus-pane-note-actions')!;
 
 it("makes each note section its note's editor at once, as a Focus pane is: typing in a section goes to that section's note, and the contents follow the editor's title", async () => {
   nearSlots.all = true;

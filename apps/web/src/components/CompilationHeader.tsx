@@ -38,9 +38,9 @@ export interface CompilationHeaderProps {
   scrollButton?: (direction: ScrollDirection) => ButtonHTMLAttributes<HTMLButtonElement>;
   /** The compilation's ⋯ menu, after the display switch. */
   menu?: ReactNode;
-  /** The pane's own controls (its menu and ✕) where the compilation is a lone Focus tab: the end of the toolbar row, as in a note's toolbar. */
+  /** The pane's own controls (its menu and ✕) where the compilation is a lone Focus tab: the end of the row, as in a note's toolbar. */
   trailing?: ReactNode;
-  /** The Focus pane's note toolbar for the section in view: the second row. */
+  /** The Focus pane's note toolbar for the section in view: after the title, wrapping under it only where the row is too narrow. */
   noteActions?: ReactNode;
   /** The button that opens the compilation's list (目錄 or 清單) where the list is not in the list column: first in the title row. */
   listButton?: ReactNode;
@@ -56,15 +56,14 @@ function sourceSummary(source: Extract<CompilationRow, { kind: 'dynamic'; }>['so
 }
 
 /**
- * The compilation's header, from the Focus pane's note header: a title row with the compilation's own properties (its name, count and
- * source, the display switch and its ⋯), then a row with only the Focus note toolbar for the section in view, ending with the pane's ✕.
+ * The compilation's header, from the Focus pane's note header: one row with the compilation's name, count and source, the Focus note
+ * toolbar for the section in view, then its own properties (the display switch and its ⋯) and the pane's ✕. Where the row is too narrow,
+ * the toolbar wraps under the title rather than leaving both rows half empty.
  * Its list's controls (status, sort, add, arrange) are not here: they sit with the list, in the list column or the list drawer.
  */
 export function CompilationHeader({ row, count, disabled, readOnly, onView, onRename, scrollButton, menu, trailing, noteActions, listButton, hideArrangement = false }: CompilationHeaderProps) {
   const { t } = useTranslation();
   const source = row.kind === 'dynamic' ? sourceSummary(row.source, t) : '';
-  // A display with no note toolbar (a whiteboard) has no second row: the pane's controls end the title row.
-  const toolbarRow = Boolean(noteActions);
   const forVisit = useContext(DisplayForVisitContext) && Boolean(readOnly);
   return (
     <header className='screen-lane-header'>
@@ -97,6 +96,7 @@ export function CompilationHeader({ row, count, disabled, readOnly, onView, onRe
             </span>
           </Tooltip>
         )}
+        {noteActions}
         <div className='screen-lane-properties'>
           {(!readOnly || forVisit) && !hideArrangement && <Select className='screen-view-select' aria-label={`${t('screen.display')}: ${row.name}`} value={shownView(row.view)} disabled={disabled && !forVisit} onValueChange={value => onView?.(value as CompilationRow['view'])} options={COMPILATION_SWITCH_VIEWS.map(value => ({ value, label: displayLabel(value, t) }))} />}
           {/* A lane that scrolls sideways goes with the display: after its switch. */}
@@ -111,10 +111,9 @@ export function CompilationHeader({ row, count, disabled, readOnly, onView, onRe
             </>
           )}
           {menu}
-          {!toolbarRow && trailing}
+          {trailing}
         </div>
       </div>
-      {toolbarRow && <div className='screen-lane-actions'>{noteActions} {trailing}</div>}
     </header>
   );
 }
