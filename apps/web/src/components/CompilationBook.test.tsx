@@ -517,7 +517,7 @@ it("lists a folder's notes as sub-sections under it, in the book and in the cont
   expect(within(chapters()[0]).getByRole('heading', { level: 2, name: 'sub' })).toBeInTheDocument();
   expect(await readingOf('Note A')).toHaveTextContent('The body of note A.');
   const entries = within(screen.getByRole('navigation', { name: 'Contents' })).getAllByRole('listitem');
-  expect(entries.map(entry => [entry.textContent, entry.getAttribute('data-level')])).toEqual([['sub', '0'], ['Note A', '1']]);
+  expect(entries.map(entry => [entry.querySelector('.compilation-book-jump')?.textContent, entry.getAttribute('data-level')])).toEqual([['sub', '0'], ['Note A', '1']]);
 });
 
 it('shows the empty message and an empty contents list for a compilation with no members', () => {
@@ -1182,7 +1182,7 @@ it("reads a chapter from another notebook of the repository as that notebook's n
 });
 
 const chapteredRow: CompilationRow = { ...row, items: [{ id: 'item-1', kind: 'note', notebookId: 'nb1', path: 'notes/nb1/a.md' }, { id: 'internal', kind: 'heading', title: 'Internal meetings' }, { id: 'item-2', kind: 'note', notebookId: 'nb1', path: 'notes/nb1/gone.md' }, { id: 'item-3', kind: 'youtube', videoId: 'dQw4w9WgXcQ', start: 0, title: 'A talk' }, { id: 'later', kind: 'heading', title: 'Later' }] };
-const levels = () => within(screen.getByRole('navigation', { name: 'Contents' })).getAllByRole('listitem').map(entry => [entry.textContent, entry.getAttribute('data-level')]);
+const levels = () => within(screen.getByRole('navigation', { name: 'Contents' })).getAllByRole('listitem').map(entry => [entry.querySelector('.compilation-book-jump')?.textContent, entry.getAttribute('data-level')]);
 
 const current = () => contentsButtons().filter(entry => entry.getAttribute('aria-current') === 'location').map(entry => entry.textContent);
 

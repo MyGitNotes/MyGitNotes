@@ -13,7 +13,7 @@ import { openInNotePanel } from '../../lib/note-panel-links.js';
 import { PanelProvider } from '../../lib/panel-context.js';
 import { compilationsQuery, compilationsRoute } from '../../lib/routes.js';
 import { setNoteQueryScope } from '../../lib/use-note-queries.js';
-import { chooseDisplay, openMenu } from '../compilation-test-helpers.js';
+import { chooseDisplay, openMenu, stubScrollIntoView } from '../compilation-test-helpers.js';
 import { CompilationsPage } from './CompilationsPage.js';
 
 /** No section is near the view, so the book shows its notes' text and mounts no editor. */
@@ -45,6 +45,7 @@ const tagged: CompilationRow = { id: 'reading', path: READING, notebookId, name:
 const sidePanel = { focusNotebook: notebookId, openInFocus: vi.fn(), fullscreen: vi.fn() };
 const onOpenNote = vi.fn();
 const save = vi.fn<(ref: NoteRef, text: string) => Promise<void>>();
+const updateStatus = vi.fn<(note: NoteListItem, status: string) => Promise<boolean>>();
 type CardRequest = { notebookId: string; folder?: string; tags?: string[]; title: string; body: string; };
 let cardCount = 0;
 /** The card writer: each card gets the next stamp in the folder asked, as `createCard` names them. */
@@ -91,7 +92,7 @@ function openPage(url: string, { files = [book, other], notes = [noteA, noteB, n
     }),
   );
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
-  const actions = { save, canWrite: () => !readOnly, remove: vi.fn(), create: vi.fn(), repository: () => undefined, createCard, newNotesLive: () => live };
+  const actions = { save, canWrite: () => !readOnly, remove: vi.fn(), create: vi.fn(), repository: () => undefined, createCard, newNotesLive: () => live, noteStatus: { statuses: () => ['todo', 'done'], update: updateStatus } };
   const wrapper = ({ children }: { children: ReactNode; }) => (
     <MemoryRouter initialEntries={[url]}>
       <Probe />
@@ -127,6 +128,7 @@ function viewport(width: number) {
 
 beforeEach(() => {
   save.mockReset().mockResolvedValue();
+  updateStatus.mockReset().mockResolvedValue(true);
   createCard.mockClear();
   cardCount = 0;
   hosted.mockReset();
@@ -187,6 +189,31 @@ describe('the contents column', () => {
     await waitFor(() => expect(query().compilation).toBe(OTHER));
     expect(await row('Note C')).toBeInTheDocument();
     expect(await tops()).toEqual(['Other', 'Reading']);
+  });
+
+  it("leads each note row with the notes list's status dot, which sets the note's status; a chapter has none", async () => {
+    stubScrollIntoView();
+    openPage(compilationsRoute(notebookId, READING), { notes: [noteA, { ...noteB, status: 'done' }, noteC] });
+    await row('Note B');
+    const contents = await column();
+    const dot = within(contents).getByRole('combobox', { name: 'Status for Note A' });
+    expect(dot).toHaveClass('status-cell-dot');
+    expect(dot.querySelector('.status-dot')).toHaveClass('status-dot-empty');
+    expect(within(contents).getByRole('combobox', { name: 'Status for Note B' })).toHaveTextContent('done');
+    expect(within(contents).queryByRole('combobox', { name: 'Status for Chapter' })).toBeNull();
+    act(() => dot.focus());
+    fireEvent.keyDown(dot, { key: 'Enter' });
+    const option = await screen.findByRole('option', { name: 'todo' });
+    act(() => option.focus());
+    fireEvent.keyDown(option, { key: 'Enter' });
+    await waitFor(() => expect(updateStatus).toHaveBeenCalledWith(expect.objectContaining({ path: noteA.path }), 'todo'));
+    expect(query().compilation).toBe(READING);
+  });
+
+  it('shows the status dots of a read-only notebook without letting them change', async () => {
+    openPage(compilationsRoute(notebookId, READING), { readOnly: true });
+    await row('Note B');
+    expect(within(await column()).getByRole('combobox', { name: 'Status for Note A' })).toBeDisabled();
   });
 
   it("lists a dynamic compilation's members with its filter as chips that cannot be removed, and its list ⋯ edits the filter", async () => {

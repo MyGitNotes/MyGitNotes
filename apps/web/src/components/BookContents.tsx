@@ -8,6 +8,9 @@ import type { BookEntry } from '../lib/book-chapters.js';
 import type { ContentsDragItem } from '../lib/book-contents.js';
 import { moveShortcuts, moveStep, moveTarget, useCompilationMove, useKeptFocus } from '../lib/compilation-move.js';
 import { useTranslation } from '../lib/i18n/index.js';
+import { useOptionalCompilationActions } from '../lib/compilation-actions.js';
+import { useLiveLock } from './live/live-drafts.js';
+import { NoteStatusSelect } from './NoteStatusSelect.js';
 import { Button } from './Button.js';
 import { InsertEnd } from './CompilationInsert.js';
 
@@ -81,6 +84,8 @@ function contentsGroups(entries: readonly BookEntry[], dragItems: ReadonlyMap<st
  */
 export function BookContents({ entries, dragItems, active, hasMore, loadingMore, onLoadMore, onJump, addRow = true, chapterTitle = false, removable, onRemove, continuing }: BookContentsProps) {
   const { t } = useTranslation();
+  const actions = useOptionalCompilationActions();
+  const liveLock = useLiveLock();
   const nav = useRef<HTMLElement>(null);
   const move = useCompilationMove();
   const order = dragItems ? [...dragItems.values()] : [];
@@ -109,11 +114,14 @@ export function BookContents({ entries, dragItems, active, hasMore, loadingMore,
   };
   const jump = (entry: BookEntry, item?: ContentsDragItem) => {
     const removed = onRemove && removable?.get(entry.anchor);
+    const { note } = entry, status = actions?.noteStatus;
     const continued = continuing?.items.get(entry.anchor);
     // A heading leaves alone, its items staying in the chapter before; an item leaves the compilation, its note staying where it is.
     const removeLabel = `${t(entry.heading ? 'compilation.removeChapter' : 'compilation.removeItem')}: ${entry.title}`;
     return (
       <>
+        {/* A note's row leads with its status, the notes list's own control: the dot, which opens the menu that sets it. */}
+        {note && <NoteStatusSelect unreadable={note.frontmatterInvalid} dotOnly statuses={[...status?.statuses(note.notebookId) ?? []]} status={note.status} readOnly={!status || !actions?.canWrite(note.notebookId)} lockedReason={liveLock(note, 'other')} label={t('notes.statusFor', { title: entry.title })} onChange={value => void status?.update(note, value)} />}
         <Tooltip label={entry.title}>
           <button type='button' className='compilation-book-jump' aria-current={entry.anchor === active ? 'location' : undefined} aria-keyshortcuts={item && move ? moveShortcuts('vertical') : undefined} onClick={() => onJump(entry.anchor)} onKeyDown={item ? event => moveByKey(event, item) : undefined}>
             <span>{entry.title}</span>

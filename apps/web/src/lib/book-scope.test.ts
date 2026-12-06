@@ -30,9 +30,9 @@ it("pages every item, a heading's items one by one, an empty heading as itself, 
   const book = [note('a'), heading('h', [note('c'), folder('f')]), nested('n'), heading('k', [])];
   expect(bookPages(book, new Map()).map(page => page.anchor)).toEqual(['chapter:a', 'chapter:c', 'chapter:f', 'chapter:n', 'chapter:k']);
   const sections = new Map<string, BookEntry[]>([
-    ['f', [{ anchor: 'chapter:f/x.md', title: 'X', level: 1, note: true }, { anchor: 'chapter:f/y.md', title: 'Y', level: 1, note: true }]],
+    ['f', [{ anchor: 'chapter:f/x.md', title: 'X', level: 1 }, { anchor: 'chapter:f/y.md', title: 'Y', level: 1 }]],
     // A nested compilation's heading is no page; its folder gives way to the folder's notes.
-    ['n', [{ anchor: 'chapter:n/i', title: 'Inner part', level: 1, heading: true }, { anchor: 'chapter:n/j', title: 'J', level: 2, note: true }, { anchor: 'chapter:n/g', title: 'G', level: 2 }, { anchor: 'chapter:n/g/z.md', title: 'Z', level: 2, note: true }]],
+    ['n', [{ anchor: 'chapter:n/i', title: 'Inner part', level: 1, heading: true }, { anchor: 'chapter:n/j', title: 'J', level: 2 }, { anchor: 'chapter:n/g', title: 'G', level: 2 }, { anchor: 'chapter:n/g/z.md', title: 'Z', level: 2 }]],
   ]);
   const pages = bookPages(book, sections, new Map([['chapter:c', 'C as typed']]));
   expect(pages.map(page => [page.anchor, page.title])).toEqual([['chapter:a', 'Note a'], ['chapter:c', 'C as typed'], ['chapter:f/x.md', 'X'], ['chapter:f/y.md', 'Y'], ['chapter:n/j', 'J'], ['chapter:n/g/z.md', 'Z'], ['chapter:k', 'Part k']]);

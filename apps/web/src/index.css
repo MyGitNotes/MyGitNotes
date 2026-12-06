@@ -192,6 +192,13 @@ input, textarea, [contenteditable='true'] { caret-color: var(--color-text); }
 .select-trigger.status-cell-empty { color: var(--color-muted); font-weight: 400; }
 .status-cell-value { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .status-cell-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A note list's row status, the dot alone (the notes list, a book's contents): a hit area a little larger than the dot. */
+:is(.focus-row, .compilation-book-contents) .status-cell-dot.select-trigger { width: 24px; min-width: 24px; min-height: 24px; height: 24px; padding: 0; justify-content: center; }
+:is(.focus-row, .compilation-book-contents) .status-cell-dot .select-value { flex: none; display: inline-flex; justify-content: center; }
+:is(.focus-row, .compilation-book-contents) .status-cell-dot .select-chevron { display: none; }
+:is(.focus-row, .compilation-book-contents) .status-cell-dot:not(:disabled):hover { background: color-mix(in srgb, var(--color-text) 12%, transparent); }
+:is(.focus-row, .compilation-book-contents) .status-cell-dot .status-dot { width: 9px; height: 9px; }
+:is(.focus-row, .compilation-book-contents) .status-cell-dot:disabled { opacity: 1; cursor: default; }
 .status-cell .select-chevron { color: var(--color-muted); opacity: 0; transition: opacity 120ms ease; }
 /* A note whose frontmatter cannot be read: a warning where its status would be, in every list and the editor, the status chip's size; icon-only where a row has only a dot. */
 .note-frontmatter-invalid { display: inline-flex; flex: none; align-items: center; gap: 4px; min-width: 0; max-width: 100%; min-height: 28px; padding: 2px 6px; color: var(--color-danger); font-size: 12px; font-weight: 500; line-height: 18px; }

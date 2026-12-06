@@ -125,8 +125,8 @@ export function FoldedBookDots({ entries, active, onJump }: FoldedBookDotsProps)
   const { t } = useTranslation();
   const labelOf = useStatusLabel();
   const dots = entries.map((entry): FoldedDot => {
-    const detail = entry.missing ? t('screen.missing') : entry.note ? (entry.status ? labelOf(entry.status) : t('notes.noStatus')) : undefined;
-    return { key: entry.anchor, title: entry.title, shape: entry.heading ? 'dash' : 'dot', ...(entry.status ? { status: entry.status } : {}), ...(detail ? { detail } : {}) };
+    const detail = entry.missing ? t('screen.missing') : entry.note ? (entry.note.status ? labelOf(entry.note.status) : t('notes.noStatus')) : undefined;
+    return { key: entry.anchor, title: entry.title, shape: entry.heading ? 'dash' : 'dot', ...(entry.note?.status ? { status: entry.note.status } : {}), ...(detail ? { detail } : {}) };
   });
   return <FoldedDots dots={dots} current={active} label={t('book.foldedContents')} onPick={onJump} />;
 }

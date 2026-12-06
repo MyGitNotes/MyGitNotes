@@ -93,7 +93,7 @@ it('reads the outline as a book: top items as chapters, their children as book s
   // The header names the outline by its title.
   expect(within(document.querySelector('.screen-lane-header')!).getByRole('heading', { level: 3 })).toHaveTextContent('論文計畫');
   // Each chapter is a part of the book: the contents list them all, and the next part is the next chapter.
-  const contents = [...document.querySelectorAll('.compilation-book-aside li')].map(row => [row.textContent, row.getAttribute('data-level')]);
+  const contents = [...document.querySelectorAll('.compilation-book-aside li')].map(row => [row.querySelector('.compilation-book-jump')?.textContent, row.getAttribute('data-level')]);
   expect(contents).toEqual([['第一章 導論', '0'], ['Method', '1'], ['細節', '2'], ['第二章', '0'], ['不存在', '1'], ['延伸', '1']]);
   await act(async () => fireEvent.click(screen.getByRole('button', { name: /Next section/ })));
   await waitFor(() => expect(heading('第二章').tagName).toBe('H2'));

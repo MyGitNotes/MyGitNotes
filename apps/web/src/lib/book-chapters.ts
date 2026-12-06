@@ -45,9 +45,8 @@ export interface BookEntry {
   missing?: boolean;
   /** The entry is a chapter heading. */
   heading?: boolean;
-  /** The entry is a note's section; `status` is that note's status. */
-  note?: boolean;
-  status?: string;
+  /** The note whose section the entry is, once it has loaded: its row shows and sets the note's status. */
+  note?: NoteListItem;
 }
 
 export const chapterAnchor = (item: CompilationItem) => `chapter:${item.id}`;
@@ -97,7 +96,7 @@ export function bookEntries(chapters: readonly BookChapter[], sections: Readonly
   const titled = (entry: BookEntry): BookEntry => ({ ...entry, title: liveTitles.get(entry.anchor) || entry.title });
   // A heading, or an item and the note sections of its folder; the chapters under either sit one level further in.
   const entry = (chapter: BookChapter, level: BookEntry['level']): BookEntry[] => {
-    const own = chapter.kind === 'heading' ? [titled({ anchor: chapter.anchor, title: chapter.title, level, heading: true })] : [titled({ anchor: chapter.anchor, title: chapter.title, level, ...(chapter.missing ? { missing: true } : {}), ...(chapter.kind === 'note' ? { note: true, ...(chapter.note?.status ? { status: chapter.note.status } : {}) } : {}) }), ...(sections.get(chapter.id) ?? []).map(section => titled({ ...section, level: Math.min(2, level + section.level) as BookEntry['level'] }))];
+    const own = chapter.kind === 'heading' ? [titled({ anchor: chapter.anchor, title: chapter.title, level, heading: true })] : [titled({ anchor: chapter.anchor, title: chapter.title, level, ...(chapter.missing ? { missing: true } : {}), ...(chapter.kind === 'note' && chapter.note ? { note: chapter.note } : {}) }), ...(sections.get(chapter.id) ?? []).map(section => titled({ ...section, level: Math.min(2, level + section.level) as BookEntry['level'] }))];
     return [...own, ...(chapter.members ?? []).flatMap(member => entry(member, deeper(level)))];
   };
   return chapters.flatMap(chapter => entry(chapter, 0));

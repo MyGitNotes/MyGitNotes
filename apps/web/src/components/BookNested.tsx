@@ -82,7 +82,7 @@ export function BookNested({ chapter, nesting, level, notebooks, folders, assets
     });
   }, []);
   const entries = bookEntries(inner, sections).map(entry => ({ ...entry, level: Math.min(2, entry.level + 1) as BookEntry['level'] }));
-  const signature = entries.map(entry => [entry.anchor, entry.title, entry.level, entry.status ?? '', entry.missing ? 'missing' : '', entry.heading ? 'heading' : ''].join('\t')).join('\n');
+  const signature = entries.map(entry => [entry.anchor, entry.title, entry.level, entry.note?.status ?? '', entry.missing ? 'missing' : '', entry.heading ? 'heading' : ''].join('\t')).join('\n');
   useEffect(() => {
     onEntries(chapter.id, entries);
     return () => onEntries(chapter.id, [], true);

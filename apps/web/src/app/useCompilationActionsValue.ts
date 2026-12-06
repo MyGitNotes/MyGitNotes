@@ -18,10 +18,11 @@ interface Params {
   createBoardNote: CompilationActions['createBoardNote'];
   createCard: CompilationActions['createCard'];
   newNotesLive: CompilationActions['newNotesLive'];
+  noteStatus: CompilationActions['noteStatus'];
 }
 
 /** What compilation views may do to the workspace, wired to the same handlers notes use. */
-export function useCompilationActionsValue({ remote, canWriteNotebook, repositoryId, revisionFor, save, remove, stageWorkingNote, invalidateNotes, setGitStatus, createNote, createBoardNote, createCard, newNotesLive }: Params): CompilationActions {
+export function useCompilationActionsValue({ remote, canWriteNotebook, repositoryId, revisionFor, save, remove, stageWorkingNote, invalidateNotes, setGitStatus, createNote, createBoardNote, createCard, newNotesLive, noteStatus }: Params): CompilationActions {
   return useMemo(() => ({
     canWrite: canWriteNotebook,
     save: (note, content, metadata) => save({ path: note.path, notebookId: note.notebookId, content, metadata }),
@@ -42,5 +43,6 @@ export function useCompilationActionsValue({ remote, canWriteNotebook, repositor
     createBoardNote,
     createCard,
     newNotesLive,
-  }), [remote, canWriteNotebook, repositoryId, revisionFor, save, remove, stageWorkingNote, invalidateNotes, setGitStatus, createNote, createBoardNote, createCard, newNotesLive]);
+    noteStatus,
+  }), [remote, canWriteNotebook, repositoryId, revisionFor, save, remove, stageWorkingNote, invalidateNotes, setGitStatus, createNote, createBoardNote, createCard, newNotesLive, noteStatus]);
 }

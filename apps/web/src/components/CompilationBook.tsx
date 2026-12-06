@@ -135,7 +135,7 @@ export function CompilationBook({ row, nesting, notebooks, assets, folders = [],
 
   const onEntries = useCallback((chapterId: string, next: BookEntry[]) => {
     setSections(current => {
-      const same = (current.get(chapterId) ?? []).length === next.length && next.every((entry, index) => current.get(chapterId)![index].anchor === entry.anchor && current.get(chapterId)![index].title === entry.title && current.get(chapterId)![index].status === entry.status);
+      const same = (current.get(chapterId) ?? []).length === next.length && next.every((entry, index) => current.get(chapterId)![index].anchor === entry.anchor && current.get(chapterId)![index].title === entry.title && current.get(chapterId)![index].note?.status === entry.note?.status);
       if (same || (!next.length && !current.has(chapterId))) return current;
       const copy = new Map(current);
       if (next.length) copy.set(chapterId, next);

@@ -115,7 +115,7 @@ it('lets the dots dance after the page sits untouched, and stops them at the nex
   expect(within(list).getAllByRole('listitem').map(item => item.style.getPropertyValue('--dot-index'))).toEqual(['0', '1', '2']);
 });
 
-const entries: BookEntry[] = [{ anchor: 'chapter:a', title: 'Welcome', level: 0, note: true, status: 'todo' }, { anchor: 'chapter:h', title: 'Part two', level: 0, heading: true }, { anchor: 'chapter:b', title: 'Spec draft', level: 1, note: true }, { anchor: 'chapter:v', title: 'A talk', level: 1 }];
+const entries: BookEntry[] = [{ anchor: 'chapter:a', title: 'Welcome', level: 0, note: note('a.md', 'Welcome', 'todo') }, { anchor: 'chapter:h', title: 'Part two', level: 0, heading: true }, { anchor: 'chapter:b', title: 'Spec draft', level: 1, note: note('b.md', 'Spec draft') }, { anchor: 'chapter:v', title: 'A talk', level: 1 }];
 
 // Boss: 「你怎麼沒有做收納起來的 dot 列表？」 A book's contents folded with the list column keep a dot per section.
 it("keeps a book's contents as a dot per note section in its status colour and a dash per chapter heading, the entry in view marked, and jumps to the one pressed", () => {

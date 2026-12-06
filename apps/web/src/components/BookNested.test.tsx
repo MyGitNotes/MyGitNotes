@@ -66,7 +66,7 @@ const wrapper = ({ children }: { children: ReactNode; }) => createElement(QueryC
 const book = (props: Partial<Parameters<typeof CompilationBook>[0]> = {}) => createElement(CompilationBook, { row, nesting: 0, study, notebooks, assets: [], onOpen: () => {}, disabled: false, readOnly: true, ...props });
 const chapters = () => [...document.querySelectorAll<HTMLElement>('.compilation-book > .compilation-book-section')];
 const headings = (root: HTMLElement, level: number) => within(root).getAllByRole('heading', { level }).map(heading => heading.textContent);
-const levels = () => within(screen.getByRole('navigation', { name: 'Contents' })).getAllByRole('listitem').map(entry => [entry.textContent, entry.getAttribute('data-level')]);
+const levels = () => within(screen.getByRole('navigation', { name: 'Contents' })).getAllByRole('listitem').map(entry => [entry.querySelector('.compilation-book-jump')?.textContent, entry.getAttribute('data-level')]);
 const nextSection = () => within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('button', { name: /^Next/ });
 
 it('reads a nested compilation before the first heading as a chapter of its items, its headings one level down, and nothing deeper than a subsection', async () => {
@@ -134,7 +134,7 @@ it('reads the compilation items of a book in a Focus pane (level 1) as reference
   expect(headings(chapters()[0], 3)).toEqual(['Note A', 'Inner']);
   expect(within(chapters()[0]).queryAllByRole('heading', { level: 4 })).toEqual([]);
   fireEvent.click(screen.getByRole('button', { name: 'Show contents' }));
-  expect(within(within(screen.getByRole('dialog', { name: 'Contents' })).getByRole('navigation', { name: 'Contents' })).getAllByRole('listitem').map(entry => [entry.textContent, entry.getAttribute('data-level')])).toEqual([['Inner', '0'], ['Part one', '0'], ['Note A', '1'], ['Inner', '1']]);
+  expect(within(within(screen.getByRole('dialog', { name: 'Contents' })).getByRole('navigation', { name: 'Contents' })).getAllByRole('listitem').map(entry => [entry.querySelector('.compilation-book-jump')?.textContent, entry.getAttribute('data-level')])).toEqual([['Inner', '0'], ['Part one', '0'], ['Note A', '1'], ['Inner', '1']]);
 });
 
 // Coordinator review (2026-11-30): at level 1 a compilation item is one entry of the book, so the pager and its parts or pages come from

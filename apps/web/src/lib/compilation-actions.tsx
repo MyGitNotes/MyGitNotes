@@ -29,6 +29,11 @@ export interface CompilationActions {
   createCard?: (card: { notebookId: string; folder?: string; tags?: string[]; title: string; body: string; }) => Promise<BoardNoteReceipt>;
   /** Whether a notebook's new notes start as pending live notes, with no Git path until their first check-in. */
   newNotesLive?: (notebookId: string) => boolean;
+  /**
+   * A member note's status, set from its contents row as the notes list sets it: the statuses its notebook offers, and the write
+   * the notes list makes (refused for a note edited live or with unreadable frontmatter). Absent, the rows only show it.
+   */
+  noteStatus?: { statuses: (notebookId: string) => readonly string[]; update: (note: NoteListItem, status: string) => Promise<boolean>; };
 }
 
 /** A note the 卡片 tool created, and how to take it away again: a hosted draft is dropped, a local file deleted. */
@@ -41,6 +46,11 @@ const CompilationActionsContext = createContext<CompilationActions | null>(null)
 
 export function CompilationActionsProvider({ value, children }: { value: CompilationActions; children: ReactNode; }) {
   return <CompilationActionsContext.Provider value={value}>{children}</CompilationActionsContext.Provider>;
+}
+
+/** The workspace's compilation actions where a view may also stand without them (a book's contents only show statuses then). */
+export function useOptionalCompilationActions(): CompilationActions | null {
+  return useContext(CompilationActionsContext);
 }
 
 export function useCompilationActions(): CompilationActions {

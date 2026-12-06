@@ -1,5 +1,7 @@
 import type { CompilationRow } from '@mygitnotes/core/compilation';
 import type { ReactNode } from 'react';
+import type { NoteListItem } from '@mygitnotes/core/note-query';
+import { configuredNoteStatuses } from '@mygitnotes/core/note-status';
 import { CompilationView } from '../components/CompilationView.js';
 import { planNewCompilation } from '../lib/compilation-create.js';
 import { initialCompilationStatus } from '../lib/compilation-status.js';
@@ -43,12 +45,14 @@ interface Params {
   flushEditors: () => Promise<boolean>;
   /** The 卡片 tool's notes. */
   boardNotes: ReturnType<typeof useBoardNoteCreation>;
+  /** The notes list's status write, which a compilation's contents rows make too. */
+  updateNoteStatus: (note: NoteListItem, status: string) => Promise<boolean>;
 }
 
 /** Compilations: their actions, a new one, and a compilation shown in a Focus pane. */
-export function useCompilations({ config, remote, folders, canWriteNotebook, repositoryFor, revisionFor, stageWorkingNote, setGitStatus, setActionError, invalidateNotes, facets, t, selectedNotebookId, folderRoot, setSelectedFolder, handleSaveNote, handleDeleteNote, createNote, handleOpenNote, openInFocus, flushEditors, boardNotes }: Params) {
+export function useCompilations({ config, remote, folders, canWriteNotebook, repositoryFor, revisionFor, stageWorkingNote, setGitStatus, setActionError, invalidateNotes, facets, t, selectedNotebookId, folderRoot, setSelectedFolder, handleSaveNote, handleDeleteNote, createNote, handleOpenNote, openInFocus, flushEditors, boardNotes, updateNoteStatus }: Params) {
   const navigate = useNavigate();
-  const compilationActions = useCompilationActionsValue({ remote, canWriteNotebook, repositoryId: notebookId => repositoryFor(notebookId)?.id, revisionFor, save: handleSaveNote, remove: handleDeleteNote, stageWorkingNote, invalidateNotes, setGitStatus, createNote: options => void createNote(options), createBoardNote: boardNotes.createBoardNote, createCard: boardNotes.createCard, newNotesLive: boardNotes.newNotesLive });
+  const compilationActions = useCompilationActionsValue({ remote, canWriteNotebook, repositoryId: notebookId => repositoryFor(notebookId)?.id, revisionFor, save: handleSaveNote, remove: handleDeleteNote, stageWorkingNote, invalidateNotes, setGitStatus, createNote: options => void createNote(options), createBoardNote: boardNotes.createBoardNote, createCard: boardNotes.createCard, newNotesLive: boardNotes.newNotesLive, noteStatus: { statuses: notebookId => configuredNoteStatuses(config?.notebooks.find(notebook => notebook.id === notebookId)), update: updateNoteStatus } });
   /** Writes a new compilation at the notebook root, the path rule of 新增合輯. */
   const writeCompilation = async (row: CompilationRow) => {
     const notebook = config?.notebooks.find(nb => nb.id === row.notebookId);
