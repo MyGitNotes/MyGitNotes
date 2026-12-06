@@ -26,6 +26,8 @@ import { useNoteDocumentPanel } from './note-editor/useNoteDocumentPanel.js';
 import { useInlineToolbar } from '../lib/inline-toolbar.js';
 import { EditorModeGroup } from './note-editor/EditorModeGroup.js';
 import { NoteActions, NoteEditorToolbar } from './note-editor/NoteEditorToolbar.js';
+import type { NoteRowProps } from './note-editor/NoteRow.js';
+import { PublishPageRow } from './note-editor/PublishPageRow.js';
 import { NoteEditorDocumentPanel } from './note-editor/NoteEditorDocumentPanel.js';
 import { NoteEditorLeader } from './note-editor/NoteEditorLeader.js';
 import { useVimCommands } from './note-editor/useVimCommands.js';
@@ -90,6 +92,8 @@ export interface NoteEditorBaseProps extends NoteEditorSharedProps {
   paneControls?: ReactNode;
   /** Reports the session whenever it changes, and null when the editor unmounts. */
   onSession?: (session: NoteEditorSession | null) => void;
+  /** A paged book puts the editor's note row in its sticky heading. */
+  onPageRow?: (row: NoteRowProps | null) => void;
   onCaret?: (position: number) => void;
   /**
    * Inline frame: set while the book names this editor's note to the agent panel as the section being read, with the
@@ -108,7 +112,7 @@ function footerActions({ frame, readOnly, session, refresh, canCommit }: { frame
 /** How long after the last frontmatter change of a live note the lists read it again: its typing reaches the server first. */
 const LIST_REFETCH_MS = 500;
 
-export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note, frame, continuous, active, documentPanel, actionsSlot, paneControls, onClose, onMove, onRename, onSession, onCaret, agentSection, statuses, metadataFields, readOnly: givenReadOnly = false, autoSave = true, draftMode = false, remoteBase, conflictReason, onMarkConflict, onSave, onReadRemote, onMoved, onRestoreFile, onCommitFile, readDiff, isDirty: propIsDirty = false, availableTags = [], beforeFileChange, onFilesChanged, branch, draftScope, template = false, onSaveAsTemplate, live, zoomNavigation }, ref) => {
+export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note, frame, continuous, active, documentPanel, actionsSlot, paneControls, onClose, onMove, onRename, onSession, onPageRow, onCaret, agentSection, statuses, metadataFields, readOnly: givenReadOnly = false, autoSave = true, draftMode = false, remoteBase, conflictReason, onMarkConflict, onSave, onReadRemote, onMoved, onRestoreFile, onCommitFile, readDiff, isDirty: propIsDirty = false, availableTags = [], beforeFileChange, onFilesChanged, branch, draftScope, template = false, onSaveAsTemplate, live, zoomNavigation }, ref) => {
   const isMarkdown = /\.(md|markdown|mdx)$/i.test(note.path);
   // A note of a repository with a live editor is read here and edited there; `refresh` is declared below and read only after render.
   const inline = frame === 'inline';
@@ -478,8 +482,9 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
   // The YAML view stays writable while the block does not parse, so it can be fixed there; the form is disabled by `frontmatterInvalid`.
   const panel = shared ? { ...directPanel, history: liveHistory, onRename: liveRename, lineNumberOffset: liveFrontmatter.lineOffset, readOnly: false, locked: !shared.online, yamlSource: liveFrontmatter.yaml, frontmatterInvalid: liveFrontmatter.valid ? undefined : liveFrontmatter.error ?? '', liveNote: true } : directPanel;
   const actionProps = { frame: inline ? 'pane' as const : frame, note, session, docPanel, isMarkdown, autoSave, readOnly, editorMode, setEditorMode, editorModes, showLineNumbers: lineNumbersShown, toggleLineNumbers, showFormatToolbar, toggleFormatToolbar: isMarkdown && !session.locked ? toggleFormatToolbar : undefined, phoneEditing: liveSection && !sectionFocused ? undefined : phoneEditing, onRefresh: refresh, onClose, toggleZoom, hasZoomNavigation: Boolean(zoomNavigation), onMove: moveNote, onAddToOutline: addToOutline, onReadAsBook: readAsBook, onFileInto: fileInto, onContinue: continueCard, onPlaySlides: slideDeck, onSaveAsTemplate: readOnly || template || !onSaveAsTemplate ? undefined : () => onSaveAsTemplate({ title: session.title, metadata: session.metadata, content: session.content }), liveDraft, checkInButton, paneControls };
+  const row = { onRename: shared ? liveRename : directPanel.onRename, frontmatterInvalid: shared ? !liveFrontmatter.valid : unreadable, template, statuses, availableTags };
   const toolbar = (liveToolbar?: LiveToolbarState) => {
-    if (!inline) return <NoteEditorToolbar {...actionProps} liveToolbar={liveToolbar} beforeLeave={beforeLeave} onRename={shared ? liveRename : directPanel.onRename} frontmatterInvalid={shared ? !liveFrontmatter.valid : unreadable} template={template} statuses={statuses} availableTags={availableTags} actionsSlot={actionsSlot} phoneChrome={phone ? { quickActions, hasHistory: Boolean(history), overlay: barOverlay, hidden: barHidden, liveBadge: liveEdit.badgeShown, liveEditing: Boolean(liveEdit.checkout) } : undefined} />;
+    if (!inline) return <NoteEditorToolbar {...actionProps} {...row} liveToolbar={liveToolbar} beforeLeave={beforeLeave} actionsSlot={actionsSlot} phoneChrome={phone ? { quickActions, hasHistory: Boolean(history), overlay: barOverlay, hidden: barHidden, liveBadge: liveEdit.badgeShown, liveEditing: Boolean(liveEdit.checkout) } : undefined} />;
     if (!actionsSlot) return null;
     // A phone's double-tap editor keeps its mode buttons beside Done, not desktop pane actions.
     const controls = phone ? isMarkdown ? <EditorModeGroup mode={editorMode} modes={editorModes} onChange={setEditorMode} /> : null : <NoteActions {...actionProps} liveToolbar={liveToolbar} />;
@@ -505,6 +510,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
   );
   return (
     <div ref={rootRef} className='note-editor' data-frame={frame} data-source-notebook={note.notebookId} data-phone-bar={phone && !inline ? barOverlay ? 'overlay' : 'flow' : undefined} data-bar-hidden={barHidden || undefined} style={noteViewStyle(viewPreferences)}>
+      {inline && onPageRow && session.ready && !row.frontmatterInvalid && <PublishPageRow row={{ ...row, path: note.path, session, docPanel, panelUnavailable: !documentPanel.owns }} publish={onPageRow} />}
       {/* The live editor holds the note: the direct editor beneath it is read-only, and what it says of a browser draft is the live editor's to say. */}
       {!liveEdit.editorShown && <NoteEditorNotices session={session} notePath={note.path} />}
       {inline && phone ? liveEditButton : <div className='editor-notices'>{liveEdit.notices}</div>}
@@ -550,19 +556,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
       )}
       {!inline && !phone && !liveEdit.checkout && <EditorFooter content={session.content} path={note.path} state={session.editorState} status={session.editorStatus} actions={quickActions} />}
       {docPanel.isEditorLeaderOpen && <NoteEditorLeader docPanel={docPanel} isMarkdown={isMarkdown} />}
-      {deck && (
-        <SlideDeck
-          content={session.content}
-          path={note.path}
-          notebookId={note.notebookId}
-          noteLang={noteLang}
-          title={session.title}
-          lineNumberOffset={session.baseNote.lineNumberOffset || 0}
-          view={deck.view}
-          opener={deck.opener}
-          onClose={() => setDeck(null)}
-        />
-      )}
+      {deck && <SlideDeck content={session.content} path={note.path} notebookId={note.notebookId} noteLang={noteLang} title={session.title} lineNumberOffset={session.baseNote.lineNumberOffset || 0} view={deck.view} opener={deck.opener} onClose={() => setDeck(null)} />}
       {restoring !== null && <LiveRestoreDialog onAnswer={answerRestore} />}
       {imagePickerOpen && <FileManagerDialog notebookId={note.notebookId} writable={!readOnly} mode='pick-image' onInsert={session.locked ? undefined : insertImage} beforeChange={beforeFileChange} onChanged={onFilesChanged} onClose={() => setImagePickerOpen(false)} />}
     </div>

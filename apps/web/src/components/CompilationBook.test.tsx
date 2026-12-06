@@ -941,18 +941,17 @@ it('opens paged on the chapter that edits without remounting its editor, so noth
 });
 
 // Coordinator review of b7619978: paged showed no title at all, so only the contents said which note was open.
-it("heads a note page with the Focus pane's title row: the note's title as its editor names it, and its status read only", async () => {
+it('keeps the page heading and its last listed status read-only on a phone before editing starts', async () => {
   writeBookReadingMode('paged');
-  nearSlots.all = true;
+  phone();
   laneOverride.current = lane([{ ...noteA, status: 'todo' }, noteB]);
   render(book({ row: pairRow }), { wrapper });
   await waitFor(() => expect(plainTitle()).toEqual(['Note A']));
   const head = chapters()[0].querySelector<HTMLElement>('.compilation-book-page-head')!;
   expect(head).toBeInTheDocument();
-  expect(head).toHaveClass('border-b', 'bg-sidebar/60');
-  // The heading is the row's own, visible, and follows the editor's title.
-  const heading = within(head).getByRole('heading', { level: 2 });
-  await waitFor(() => expect(heading).toHaveTextContent('Editing notes/nb1/a.md'));
+  expect(head).toHaveClass('border-b');
+  const heading = within(head).getByRole('heading', { level: 2, name: 'Note A' });
+  expect(heading).toHaveAttribute('tabindex', '-1');
   expect(heading).toHaveAttribute('data-book-anchor', 'chapter:item-1');
   expect(within(head).getByRole('combobox', { name: 'Status' })).toBeDisabled();
   fireEvent.click(next());

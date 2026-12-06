@@ -38,6 +38,7 @@ export interface HostedNoteEditorProps {
   paneControls?: ReactNode;
   editorRef?: React.Ref<NoteEditorHandle>;
   onSession?: NoteEditorProps['onSession'];
+  onPageRow?: NoteEditorProps['onPageRow'];
   onCaret?: NoteEditorProps['onCaret'];
   agentSection?: NoteEditorProps['agentSection'];
   /** Mounted because the person asked to edit here: the host takes the note's editor from its owner instead of showing the preview. */
@@ -51,7 +52,7 @@ export interface HostedNoteEditorProps {
  * control that moves editing there. A host whose note the page followed to where it moved (another person moved or
  * renamed it, §20.4) keeps its editor and its place among the note's hosts; another note shown in its place is another editor.
  */
-export const HostedNoteEditor: React.FC<HostedNoteEditorProps> = ({ notebookId, path, frame, continuous, active, documentPanel, actionsSlot, paneControls, editorRef, onSession, onCaret, agentSection, claim = false }) => {
+export const HostedNoteEditor: React.FC<HostedNoteEditorProps> = ({ notebookId, path, frame, continuous, active, documentPanel, actionsSlot, paneControls, editorRef, onSession, onPageRow, onCaret, agentSection, claim = false }) => {
   const { t } = useTranslation();
   const editing = useNoteEditing();
   const { hosts } = editing;
@@ -156,6 +157,7 @@ export const HostedNoteEditor: React.FC<HostedNoteEditorProps> = ({ notebookId, 
             setTyping(Boolean(session?.dirty));
             onSession?.(session);
           }}
+          onPageRow={onPageRow}
           onCaret={onCaret}
           agentSection={agentSection}
         />,

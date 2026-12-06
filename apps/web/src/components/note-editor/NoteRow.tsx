@@ -10,10 +10,11 @@ import { NoteTitleEdit } from './NoteTitleEdit.js';
 import type { NoteDocumentPanelState } from './useNoteDocumentPanel.js';
 import type { NoteEditorSessionState } from './useNoteEditorSession.js';
 
-interface NoteRowProps {
+export interface NoteRowProps {
   path: string;
-  session: NoteEditorSessionState;
-  docPanel: NoteDocumentPanelState;
+  session: Pick<NoteEditorSessionState, 'title' | 'metadata' | 'locked' | 'setMetadata'>;
+  docPanel: Pick<NoteDocumentPanelState, 'showFrontmatter' | 'setNotePanel'>;
+  panelUnavailable?: boolean;
   statuses: string[];
   availableTags: string[];
   /** Renames the note from its title; absent where it cannot be renamed, which shows the title as text. */
@@ -33,7 +34,7 @@ interface NoteRowProps {
 const NARROW_BELOW = 240;
 
 /** The note's common metadata in one row: its title (renamed in place), status and tags, and the button that opens the full frontmatter. */
-export function NoteRow({ path, session, docPanel, statuses, availableTags, onRename, template = false, trailing, frontmatterInvalid = false }: NoteRowProps) {
+export function NoteRow({ path, session, docPanel, statuses, availableTags, onRename, template = false, trailing, frontmatterInvalid = false, panelUnavailable }: NoteRowProps) {
   const { t } = useTranslation();
   const row = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(false);
@@ -65,7 +66,7 @@ export function NoteRow({ path, session, docPanel, statuses, availableTags, onRe
         </>
       )}
       <Tooltip label={t('editor.frontmatter')}>
-        <button type='button' className='note-row-frontmatter ui-icon-button toolbar-icon-button' aria-pressed={docPanel.showFrontmatter} aria-label={t('editor.frontmatter')} onClick={() => docPanel.setNotePanel(docPanel.showFrontmatter ? null : 'frontmatter')}>
+        <button type='button' className='note-row-frontmatter ui-icon-button toolbar-icon-button' aria-pressed={docPanel.showFrontmatter} disabled={panelUnavailable} aria-label={t('editor.frontmatter')} onClick={() => docPanel.setNotePanel(docPanel.showFrontmatter ? null : 'frontmatter')}>
           <Braces aria-hidden='true' />
         </button>
       </Tooltip>

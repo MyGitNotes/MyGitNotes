@@ -21,6 +21,15 @@ describe("a paged book's ground", () => {
     expect(page).toMatch(/background:\s*transparent/);
   });
 
+  it('pins an opaque note row above the scrolling page and reserves its height for anchor jumps', () => {
+    const head = rule('.compilation-book-page-head');
+    expect(head).toMatch(/position:\s*sticky/);
+    expect(head).toMatch(/top:\s*0/);
+    expect(head).toMatch(/z-index:\s*[1-9]/);
+    expect(head).toMatch(/background:\s*var\(--color-sidebar\)/);
+    expect(rule(".compilation-book-view[data-reading='paged'] .compilation-book")).toMatch(/scroll-padding-top:\s*var\(--book-page-head-height/);
+  });
+
   it("shows the note page's title row, never clipped out of sight", () => {
     expect(rule('.compilation-book-page-head')).toMatch(/display:\s*flex/);
     // The title is the Focus row's: its type, not a book heading's.

@@ -1,5 +1,5 @@
 import { Tooltip } from './Tooltip.js';
-import { type ReactNode, useEffect, useMemo } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { useTranslation } from '../lib/i18n/index.js';
 import { useNoteEditing } from '../lib/note-editing.js';
@@ -10,6 +10,7 @@ import { youtubeLabels } from '../lib/youtube-embed.js';
 import { InlineNoteSlot, type InlineNoteSlotParts } from './InlineNoteSlot.js';
 import { LoadingStatus } from './LoadingStatus.js';
 import { NoteHtml } from './NoteHtml.js';
+import { NoteRow } from './note-editor/NoteRow.js';
 import { NoteStatusSelect } from './NoteStatusSelect.js';
 
 export interface BookSectionProps {
@@ -45,19 +46,32 @@ function SectionFrame({ anchor, level, page, parts, noteTitle, status, title: fi
     return () => onLiveTitle(anchor, undefined);
   }, [anchor, live, onLiveTitle]);
   const Heading = (['h2', 'h3', 'h4'] as const)[level - 2];
-  // A page reads as a Focus pane's note: the pane's title row (the title, its status read only), then the note's own card. The section
-  // keeps its shape either way, so turning a section into a page keeps its editor mounted.
+  const head = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = head.current, book = el?.closest<HTMLElement>('.compilation-book');
+    if (!page || !el || !book) return;
+    // Tags and narrow or touch layouts can take another line; scroll targets clear the actual sticky row.
+    const measure = () => book.style.setProperty('--book-page-head-height', `${el.offsetHeight}px`);
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(el);
+    return () => {
+      observer?.disconnect();
+      book.style.removeProperty('--book-page-head-height');
+    };
+  }, [page]);
+  // Keep the section's shape either way, so turning a section into a page keeps its editor mounted.
   return (
     <section className='compilation-book-section' data-level={level} data-page={page ? '' : undefined} {...frameProps}>
       {page
         ? (
-          <div className='compilation-book-page-head px-4 py-2 border-b border-line bg-sidebar/60'>
-            <Heading className='compilation-book-heading note-title font-semibold text-fg text-sm' data-book-anchor={anchor} tabIndex={-1}>
+          <div ref={head} className='compilation-book-page-head px-4 py-2 border-b border-line'>
+            <Heading className={`compilation-book-heading note-title font-semibold text-fg text-sm${parts.pageRow ? ' sr-only' : ''}`} data-book-anchor={anchor} tabIndex={-1}>
               <Tooltip label={title}>
                 <span>{title}</span>
               </Tooltip>
             </Heading>
-            {status && <NoteStatusSelect status={status} statuses={[]} readOnly onChange={() => {}} label={t('editor.status')} />}
+            {parts.pageRow ? <NoteRow {...parts.pageRow} /> : status && <NoteStatusSelect status={status} statuses={[]} readOnly onChange={() => {}} label={t('editor.status')} />}
           </div>
         )
         : (

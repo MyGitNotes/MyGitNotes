@@ -183,8 +183,14 @@ export function CompilationBook({ row, nesting, notebooks, assets, folders = [],
     const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     pin.current?.();
     pin.current = null;
-    if (pinned) pin.current = pinScroll(body, () => heading.isConnected ? heading : headings(body, anchor) ?? null, { behavior: reduced ? 'auto' : behavior });
-    else body.scrollTo({ top: body.scrollTop + heading.getBoundingClientRect().top - body.getBoundingClientRect().top, behavior: reduced ? 'auto' : behavior });
+    // A sticky page heading stays on screen as its body scrolls. Jump to the page's start, not its pinned heading.
+    const scrollTarget = (element: HTMLElement) => element.closest<HTMLElement>('.compilation-book-section[data-page]') ?? element;
+    if (pinned) {
+      pin.current = pinScroll(body, () => {
+        const current = heading.isConnected ? heading : headings(body, anchor);
+        return current ? scrollTarget(current) : null;
+      }, { behavior: reduced ? 'auto' : behavior });
+    } else body.scrollTo({ top: body.scrollTop + scrollTarget(heading).getBoundingClientRect().top - body.getBoundingClientRect().top, behavior: reduced ? 'auto' : behavior });
     if (focus) focusEntry(heading, editor);
   };
   // A turn leaves the editors shown only once they are saved (P5); a failed save keeps the reader where they were with the editor's notice.

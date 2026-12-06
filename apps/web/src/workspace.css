@@ -161,10 +161,12 @@
 .compilation-book-view[data-reading='paged'] .compilation-book { overscroll-behavior-x: contain; }
 /* A paged book reads as a Focus pane: the body is the pane's ground with no page container, a note page has no section frame, its
    title row is the pane's, and the note's card is the editor's own at the pane's width (the rail's room is the body's, not the card's). */
-.compilation-book-view[data-reading='paged'] .compilation-book { gap: 0; padding-top: 0; background: var(--color-bg); }
+.compilation-book-view[data-reading='paged'] .compilation-book { gap: 0; padding-top: 0; scroll-padding-top: var(--book-page-head-height, 8px); background: var(--color-bg); }
 .compilation-book > .compilation-book-section[data-page] { --overview-rail-space: 0px; max-width: none; border: 0; border-radius: 0; background: transparent; }
 .compilation-book-view[data-reading='paged'] .compilation-book > .compilation-book-pager { max-width: 912px; margin: 8px auto 0; padding-inline: 16px; }
-.compilation-book-page-head { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 45px; }
+.compilation-book-page-head { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 45px; background: var(--color-sidebar); }
+.compilation-book-section[data-page] > .compilation-inline-body { isolation: isolate; }
+.compilation-book-page-head:has(.sr-only:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: -2px; }
 .compilation-book-page-head > .compilation-book-heading { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; font-family: inherit; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 767px), (pointer: coarse) { .compilation-book-bar .compilation-book-contents-button { min-height: 44px; } .screen-lane-heading .compilation-list-button { width: 44px; height: 44px; } .compilation-book-modes > .toolbar-icon-button { width: 44px; height: 44px; } }
 .compilation-book-layout { display: grid; flex: 1 1 auto; grid-template-columns: minmax(160px, 240px) minmax(0, 1fr); gap: 16px; min-height: 0; }

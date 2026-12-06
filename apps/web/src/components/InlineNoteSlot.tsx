@@ -6,13 +6,14 @@ import { Check } from 'lucide-react';
 import { noteRefKey } from '@mygitnotes/core/note-query';
 import { clickSourceOffset } from '../lib/click-source.js';
 import { useCompilationEditingContext } from '../lib/compilation-editing.js';
-import { UNSEATED, useDocumentPanelOwner } from '../lib/document-panel/rail.js';
+import { useDocumentPanelOwner } from '../lib/document-panel/rail.js';
 import { attachDoubleTap, DOUBLE_TAP_GAP_MS } from '../lib/double-tap.js';
 import { useInlineToolbar } from '../lib/inline-toolbar.js';
 import { isEditableTarget } from '../lib/keyboard/context.js';
 import { useLaidOut } from '../lib/laid-out.js';
 import { scrollerOf, useNearViewport } from '../lib/near-viewport.js';
 import { useTranslation } from '../lib/i18n/index.js';
+import type { NoteRowProps } from './note-editor/NoteRow.js';
 import type { NoteEditorSession } from './note-editor/types.js';
 import { Button } from './Button.js';
 import { HostedNoteEditor } from './NoteEditorHost.js';
@@ -35,6 +36,8 @@ export interface InlineNoteSlotParts {
   editing: boolean;
   /** The note's title, following its editor's. */
   title: string;
+  /** The current page editor's session and controls for its title row. Null while reading or without usable frontmatter. */
+  pageRow: NoteRowProps | null;
   /** Spread on the element that frames the slot. */
   frameProps: HTMLAttributes<HTMLElement> & { 'ref': (element: HTMLElement | null) => void; 'data-inline-slot': string; 'data-inline-key': string; };
 }
@@ -162,6 +165,7 @@ function EditorSlot({ slot, notebookId, path, title, layout, page = false, readi
   const [holder, setHolder] = useState<HTMLElement | null>(null);
   const [readingView, setReadingView] = useState<HTMLElement | null>(null);
   const [session, setSession] = useState<NoteEditorSession | null>(null);
+  const [pageRow, setPageRow] = useState<NoteRowProps | null>(null);
   const near = useNearViewport(frame);
   const asked = request?.slot === slot ? request : null;
   const editor = near || focused?.slot === slot || Boolean(asked) || Boolean(session?.dirty);
@@ -215,7 +219,7 @@ function EditorSlot({ slot, notebookId, path, title, layout, page = false, readi
       {!(editor && ready) && <div ref={setReadingView} className='compilation-inline-reading'>{reading}</div>}
       {editor && (
         <div ref={setHolder} className='compilation-inline-editor' role='group' aria-label={shown} data-layout={layout} data-pending={ready ? undefined : ''}>
-          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' continuous={!page} active={false} actionsSlot={actionsSlot} documentPanel={documentPanel} agentSection={agentSection} onSession={setSession} />
+          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' continuous={!page} active={false} actionsSlot={actionsSlot} documentPanel={documentPanel} agentSection={agentSection} onSession={setSession} onPageRow={page ? setPageRow : undefined} />
         </div>
       )}
     </div>
@@ -227,7 +231,7 @@ function EditorSlot({ slot, notebookId, path, title, layout, page = false, readi
     const target = event.target as Node;
     if (event.currentTarget.contains(target) || (documentPanel.target?.contains(target) && isEditableTarget(target))) enter({ slot, key });
   };
-  return children({ body, editing: false, title: shown, frameProps: { 'ref': setFrame, 'onFocus': onFocus, 'data-inline-slot': slot, 'data-inline-key': key } });
+  return children({ body, pageRow: page && editor ? pageRow : null, editing: false, title: pageRow?.session.title || shown, frameProps: { 'ref': setFrame, 'onFocus': onFocus, 'data-inline-slot': slot, 'data-inline-key': key } });
 }
 
 /** The nearest ancestor that scrolls vertically, which keeps a Book section's heading still while its neighbours resize. */
@@ -251,6 +255,8 @@ function ReadingSlot({ slot, notebookId, path, title, writable, layout, page = f
   const toolbarTarget = useInlineToolbar()?.target;
   const key = noteRefKey({ notebookId, path });
   const editing = current?.slot === slot;
+  const [pageRow, setPageRow] = useState<NoteRowProps | null>(null);
+  const documentPanel = useDocumentPanelOwner(page && editing ? { rank: 'section', note: { notebookId, path } } : null);
   const [session, setSession] = useState<NoteEditorSession | null>(null);
   const [frame, setFrame] = useState<HTMLElement | null>(null);
   const [readingView, setReadingView] = useState<HTMLElement | null>(null);
@@ -291,7 +297,7 @@ function ReadingSlot({ slot, notebookId, path, title, writable, layout, page = f
   useEffect(() => {
     if (editing || !refocus.current) return;
     refocus.current = false;
-    // A page's title is out of sight and not a button: its heading takes focus.
+    // A page's stable heading takes focus when its editable row goes away.
     (frame?.querySelector<HTMLElement>(page ? '[data-book-anchor]' : '.compilation-book-title, .screen-card-title'))?.focus();
   }, [editing, frame, page]);
 
@@ -368,7 +374,7 @@ function ReadingSlot({ slot, notebookId, path, title, writable, layout, page = f
     ? (
       <div className='compilation-inline-body' data-layout={layout}>
         <div className='compilation-inline-editor' role='group' aria-label={shown} data-layout={layout}>
-          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' continuous={!page} active={false} documentPanel={UNSEATED} claim actionsSlot={toolbarTarget === undefined ? undefined : actions} agentSection={agentSection} onSession={setSession} />
+          <HostedNoteEditor notebookId={notebookId} path={path} frame='inline' continuous={!page} active={false} documentPanel={documentPanel} onPageRow={page ? setPageRow : undefined} claim actionsSlot={toolbarTarget === undefined ? undefined : actions} agentSection={agentSection} onSession={setSession} />
           {toolbarTarget && createPortal(toolbar, toolbarTarget)}
         </div>
       </div>
@@ -379,7 +385,7 @@ function ReadingSlot({ slot, notebookId, path, title, writable, layout, page = f
       </div>
     );
   const frameProps = { 'ref': setFrame, 'data-inline-slot': slot, 'data-inline-key': key, ...(editing ? { 'data-editing': '', 'data-key-scope': 'compilation-edit', 'onKeyDown': onKeyDown } : {}) };
-  return children({ body, editing, title: shown, frameProps });
+  return children({ body, pageRow: page && editing ? pageRow : null, editing, title: pageRow?.session.title || shown, frameProps });
 }
 
 /**
