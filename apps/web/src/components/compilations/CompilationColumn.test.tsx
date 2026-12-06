@@ -177,6 +177,18 @@ describe('the contents column', () => {
     expect(at.type).toBe('PUSH');
   });
 
+  it('lists the open compilation first, its contents right under it, whatever its place in the listing', async () => {
+    const tops = async () => within(await screen.findByRole('navigation', { name: 'Compilations and contents' })).getAllByRole('button', { name: /^(Reading|Other)$/ }).map(button => button.textContent);
+    openPage(compilationsRoute(notebookId, READING));
+    await row('Note B');
+    // Listed by title (neither was edited), Other comes before Reading; the open one leads anyway.
+    expect(await tops()).toEqual(['Reading', 'Other']);
+    fireEvent.click(within(await column()).getByRole('button', { name: 'Other' }));
+    await waitFor(() => expect(query().compilation).toBe(OTHER));
+    expect(await row('Note C')).toBeInTheDocument();
+    expect(await tops()).toEqual(['Other', 'Reading']);
+  });
+
   it("lists a dynamic compilation's members with its filter as chips that cannot be removed, and its list ⋯ edits the filter", async () => {
     openPage(compilationsRoute(notebookId, READING), { files: [tagged] });
     expect(await row('Note A')).toBeInTheDocument();

@@ -34,7 +34,8 @@ export function CompilationColumn({ path, tiles, outlines, controls, folded, dra
   useEffect(() => {
     if (drawer && open) panel.current?.querySelector('input')?.focus();
   }, [drawer, open]);
-  const listed = [...tiles ?? [], ...outlines ?? []].some(tile => tile.path === path);
+  const listedRow = [...tiles ?? [], ...outlines ?? []].find(tile => tile.path === path);
+  const listed = Boolean(listedRow);
   useEffect(() => {
     if (!drawer || open) current.current?.firstElementChild?.scrollIntoView?.({ block: 'nearest' });
   }, [path, listed, folded, drawer, open]);
@@ -90,9 +91,11 @@ export function CompilationColumn({ path, tiles, outlines, controls, folded, dra
   };
   // A direct address can load its display before the listing returns; its contents still have a home.
   const pending: Row | null = path && !listed ? { path, title: path.split('/').pop()!.replace(/\.compilation\.ya?ml$|\.outline\.md$/, ''), display: 'book', outline: isOutlinePath(path) || undefined } : null;
-  // Map the pending and listed row in the same keyed collection so the portal and its editors stay mounted.
-  const compilationRows = pending && !pending.outline ? [...tiles ?? [], pending] : tiles;
-  const outlineRows = pending?.outline ? [...outlines ?? [], pending] : outlines;
+  // The open compilation or outline leads the tree, its contents right under the controls; the others keep their order.
+  // The pending row and its listed successor share the leading slot, so the portal and its editors stay mounted.
+  const currentRow: Row | null = listedRow ?? pending;
+  const compilationRows = tiles?.filter(tile => tile.path !== path);
+  const outlineRows = outlines?.filter(tile => tile.path !== path);
   const toggle = t(drawer ? 'book.closeContents' : 'compilations.foldContents');
   const column = (
     <aside ref={panel} className='compilations-contents' role={drawer ? 'dialog' : undefined} aria-modal={drawer || undefined} aria-label={label} onKeyDown={onKeyDown}>
@@ -103,6 +106,7 @@ export function CompilationColumn({ path, tiles, outlines, controls, folded, dra
         </Tooltip>
       </div>
       <NavTree aria-label={t('compilations.tree')} className='compilations-tree'>
+        {currentRow && row(currentRow)}
         {compilationRows?.map(row)}
         {Boolean(outlineRows?.length) && (
           <div role='group' aria-label={t('outline.list')}>
