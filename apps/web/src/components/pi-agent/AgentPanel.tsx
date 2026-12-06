@@ -339,7 +339,7 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
   const ready = live && agent.connected;
   // The conversation and its controls appear once the session's history has; a reconnect to the same session keeps them.
   const initialized = live && agent.historyLoaded;
-  // Starting Pi, or joining one that runs, shows only that it is under way: nothing yet to end, renew or write to.
+  // The composer and session controls wait for history, but a startup dialog may need an answer before history can arrive.
   const loading = starting || (live && !initialized);
   // No session and none ended on its own: the start button wakes Pi, so this is a resting state, not a problem.
   const resting = !live && !starting && session?.status !== 'exited';
@@ -474,7 +474,7 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
         </div>
       )}
       {/* Pi's questions scroll with the conversation, so a tall one never pushes the composer out of the panel. */}
-      {initialized && <AgentTranscript transcript={agent.transcript} links={links}>{agent.transcript.dialogs.map(dialog => <AgentDialogCard key={dialog.id} dialog={dialog} onAnswer={answer => agent.answer(dialog, answer)} />)}</AgentTranscript>}
+      {live && (agent.historyLoaded || agent.transcript.dialogs.length > 0) && <AgentTranscript transcript={agent.transcript} links={links}>{agent.transcript.dialogs.map(dialog => <AgentDialogCard key={dialog.id} dialog={dialog} onAnswer={answer => agent.answer(dialog, answer)} />)}</AgentTranscript>}
       {!initialized ? null : noModel ? <ModelSetup onCheck={agent.checkModels} /> : (
         <form
           className='pi-agent-composer'

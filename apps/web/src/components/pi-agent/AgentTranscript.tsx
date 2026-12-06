@@ -180,7 +180,7 @@ export function AgentTranscript({ transcript, links, children }: { transcript: T
   return (
     <div ref={list} className='pi-agent-transcript' aria-live='polite' onScroll={onScroll}>
       <div ref={content} className='pi-agent-transcript-content'>
-        {transcript.entries.length === 0 && !transcript.streaming && <p className='pi-agent-empty'>{t('piAgent.empty')}</p>}
+        {transcript.entries.length === 0 && !transcript.streaming && transcript.dialogs.length === 0 && <p className='pi-agent-empty'>{t('piAgent.empty')}</p>}
         {transcript.entries.map(entry => {
           if (entry.kind === 'user') {
             return (

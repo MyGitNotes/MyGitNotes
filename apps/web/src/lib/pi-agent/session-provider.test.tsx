@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useEffect, useMemo, useRef } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { AgentPanel } from '../../components/pi-agent/AgentPanel.js';
 import type { NotebookConfig } from '../types.js';
 import { type WebFeature, WebFeaturesProvider } from '../web-features.js';
 import { agentSocketTarget, PiAgentProvider, type PiAgentValue, type PiSessionInfo, usePiAgent, usePublishAgentTarget, type WebToolHandler } from './session.js';
@@ -128,6 +129,33 @@ it('joins a Pi already running when the page loads, starting nothing, and counts
   act(() => socket.onclose?.());
   expect(agent.current?.connected).toBe(false);
   expect(agent.current?.historyLoaded).toBe(true);
+});
+
+it('answers a startup confirm in the panel before Pi can send its history', async () => {
+  running = live({ status: 'starting' });
+  render(
+    <PiAgentProvider enabled defaultRepository={home} notebooks={notebooks} repositories={[]}>
+      <AgentPanel />
+    </PiAgentProvider>,
+  );
+  await waitFor(() => expect(FakeSocket.last).toBeDefined());
+  const socket = FakeSocket.last!;
+  act(() => {
+    socket.readyState = FakeSocket.OPEN;
+    socket.onopen?.();
+    socket.receive({ type: 'extension_ui_request', method: 'confirm', id: 'consent', title: 'Use project memory?' });
+  });
+  expect(screen.queryByRole('textbox', { name: 'Message to Pi' })).toBeNull();
+  const card = screen.getByRole('group', { name: 'Use project memory?' });
+  fireEvent.click(within(card).getByRole('button', { name: 'Yes' }));
+  expect(socket.sent.at(-1)).toEqual({ type: 'extension_ui_response', id: 'consent', confirmed: true });
+  expect(screen.queryByRole('group', { name: 'Use project memory?' })).toBeNull();
+
+  act(() => {
+    socket.receive({ type: 'bridge_status', session: live() });
+    socket.receive({ type: 'response', command: 'get_messages', id: socket.sent.find(command => command.type === 'get_messages')!.id, success: true, data: { messages: [] } });
+  });
+  expect(screen.getByRole('textbox', { name: 'Message to Pi' })).toBeTruthy();
 });
 
 it('joins nothing on load when the session there has ended, leaving it to a start', async () => {
@@ -263,7 +291,7 @@ it('forgets the conversation when the session is ended or the workspace is switc
   expect(JSON.parse(localStorage.getItem('mygitnotes.piAgent.location')!)).toEqual({ repository: home, folder: 'blog' });
 });
 
-it('keeps the status lines and widgets replayed on attach when the conversation history arrives after them', async () => {
+it('keeps the open dialogs, status lines and widgets replayed on attach when the conversation history arrives after them', async () => {
   const agent = mount();
   await waitFor(() => expect(FakeSocket.last).toBeDefined());
   const socket = FakeSocket.last!;
@@ -273,10 +301,12 @@ it('keeps the status lines and widgets replayed on attach when the conversation 
   });
   await waitFor(() => expect(socket.sent.some(command => command.type === 'get_messages')).toBe(true));
   act(() => {
+    socket.receive({ type: 'extension_ui_request', id: 'd1', method: 'input', title: 'Name it' });
     socket.receive({ type: 'extension_ui_request', id: 'u1', method: 'setStatus', statusKey: 'usage-status', statusText: 'usage 12%' });
     socket.receive({ type: 'extension_ui_request', id: 'u2', method: 'setWidget', widgetKey: 'lsp', widgetLines: ['ts: ready'] });
     socket.receive({ type: 'response', id: socket.sent.find(command => command.type === 'get_messages')!.id, command: 'get_messages', success: true, data: { messages: [] } });
   });
+  expect(agent.current?.transcript.dialogs).toMatchObject([{ id: 'd1', method: 'input', title: 'Name it' }]);
   expect(agent.current?.transcript.statuses).toEqual({ 'usage-status': 'usage 12%' });
   expect(agent.current?.transcript.widgets).toEqual({ lsp: ['ts: ready'] });
 });
