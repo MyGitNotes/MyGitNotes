@@ -8,6 +8,7 @@ import { normalizeGitLabUrl, sourceIdentity } from './source-config.js';
 import { gitBlobId, REMOTE_CACHE_MAX_VALUE, REMOTE_CACHE_TTL, type RemoteCache } from './remote-cache.js';
 import { reaching, type RepositoryScope } from './repository.js';
 import type { CommitRenames, LastCommit } from './remote-edit-dates.js';
+import { type GitLabHead, GitLabHeads, type GitLabProject } from './gitlab-heads.js';
 
 /** The entries of one commit's tree. */
 interface Listing {
@@ -72,9 +73,12 @@ function nextPageToken(link: string | null, site: string): string | null {
 export class GitLabSource extends RemoteSource {
   readonly url: string;
   private blobs = new Map<string, Promise<Buffer>>();
+  /** The project and branch heads this process read with this reader's credential. */
+  private heads: GitLabHeads;
   constructor(url: string, repository: string, branch: string, token: string | undefined, private request: typeof fetch, cache: RemoteCache | undefined, scope: RepositoryScope, author?: CommitAuthor) {
     super(repository, branch, token, cache, scope, author);
     this.url = normalizeGitLabUrl(url);
+    this.heads = new GitLabHeads(request, this.url, repository, token);
   }
   get id() {
     return sourceIdentity({ type: 'gitlab', url: this.url, repository: this.repository, branch: this.branch });
@@ -101,16 +105,37 @@ export class GitLabSource extends RemoteSource {
   private async json(endpoint: string, init?: RequestInit): Promise<any> {
     return (await this.response(endpoint, init)).json();
   }
+  /**
+   * The project and the branch head, as this process read them for this credential a moment ago (`GitLabHeads`), since
+   * every request opens its own reader; a fresh snapshot, which a write checks its revision against, reads the head
+   * from GitLab. Commits still check GitLab's head themselves (`publishChanges`).
+   */
   protected async loadSnapshot(): Promise<RemoteSnapshot> {
-    const project = await reaching('no-access', async () => {
-      const found = await this.json('');
-      if (found.visibility !== 'public' && !this.token) throw new SourceError('Sign in to read this private repository.', 401);
-      return found;
-    });
-    const branch = await reaching('missing-branch', () => this.json(`/repository/branches/${encodeURIComponent(this.branch)}`));
+    const projectRead = () => reaching('no-access', () => this.heads.projectInfo(() => this.readProject()));
+    const { project, cached } = await projectRead();
+    let head: GitLabHead;
+    try {
+      head = await reaching('missing-branch', () => this.heads.head(this.branch, () => this.readHead(), this.fresh));
+    } catch (error) {
+      // A credential refused the branch may have lost the project since it was read: reading it again names that refusal as it did before.
+      if (cached && error instanceof SourceError && [401, 403, 404].includes(error.status)) {
+        this.heads.forgetProject();
+        await projectRead();
+      }
+      throw error;
+    }
+    return { sha: head.sha, treeSha: head.sha, entries: await this.listing(head.sha), info: { private: project.visibility !== 'public', default_branch: project.default_branch, permissions: { push: Boolean(this.token && head.canPush) } } };
+  }
+  private async readProject(): Promise<GitLabProject> {
+    const found = await this.json('');
+    if (found.visibility !== 'public' && !this.token) throw new SourceError('Sign in to read this private repository.', 401);
+    return { visibility: String(found.visibility), default_branch: found.default_branch };
+  }
+  private async readHead(): Promise<GitLabHead> {
+    const branch = await this.json(`/repository/branches/${encodeURIComponent(this.branch)}`);
     const sha = branch.commit?.id;
     if (typeof sha !== 'string' || !/^[a-f0-9]{40,64}$/.test(sha)) throw new SourceError('GitLab returned an invalid branch revision.', 502);
-    return { sha, treeSha: sha, entries: await this.listing(sha), info: { private: project.visibility !== 'public', default_branch: project.default_branch, permissions: { push: Boolean(this.token && branch.can_push) } } };
+    return { sha, canPush: Boolean(branch.can_push) };
   }
   private memory() {
     let memory = processListings.get(this.request);
@@ -512,13 +537,21 @@ export class GitLabSource extends RemoteSource {
       written.set(change.path, gitBlobId(bytes, snapshot.sha.length));
       actions.push({ action: existing ? 'update' : 'create', file_path: change.path, content: bytes.toString('base64'), encoding: 'base64', ...(lastCommit ? { last_commit_id: lastCommit } : {}) });
     }
-    // Refresh permissions and the branch after preparing actions; GitLab validates file versions atomically.
-    const branch = await this.json(`/repository/branches/${encodeURIComponent(this.branch)}`);
-    if (!branch.can_push) throw new SourceError('Write access on the main workspace branch is required.', 403);
-    if (branch.commit?.id !== snapshot.sha) throw new SourceError('The repository changed. Reload before saving.', 409);
-    // GitLab records the author it is given and keeps the token's account as the committer.
-    const commit = await this.json('/repository/commits', { method: 'POST', body: JSON.stringify({ branch: this.branch, commit_message: message, actions, force: false, ...(author ? { author_name: author.name, author_email: author.email } : {}) }) });
-    if (typeof commit.id !== 'string' || !/^[a-f0-9]{40,64}$/.test(commit.id)) throw new SourceError('GitLab returned no commit revision. Reload to check whether the change was saved.', 502);
+    let commit: { id: string; parent_ids?: unknown; };
+    try {
+      // Refresh permissions and the branch after preparing actions, from GitLab whatever this process holds; GitLab validates file versions atomically.
+      const branch = await this.json(`/repository/branches/${encodeURIComponent(this.branch)}`);
+      if (!branch.can_push) throw new SourceError('Write access on the main workspace branch is required.', 403);
+      if (branch.commit?.id !== snapshot.sha) throw new SourceError('The repository changed. Reload before saving.', 409);
+      // GitLab records the author it is given and keeps the token's account as the committer.
+      commit = await this.json('/repository/commits', { method: 'POST', body: JSON.stringify({ branch: this.branch, commit_message: message, actions, force: false, ...(author ? { author_name: author.name, author_email: author.email } : {}) }) });
+      if (typeof commit.id !== 'string' || !/^[a-f0-9]{40,64}$/.test(commit.id)) throw new SourceError('GitLab returned no commit revision. Reload to check whether the change was saved.', 502);
+    } catch (error) {
+      // The head moved, access changed or the commit's fate is unknown: every request reads the head from GitLab again.
+      this.heads.forgetHeads(this.branch);
+      throw error;
+    }
+    this.heads.committed(this.branch, commit.id);
     // The commit is published whatever happens to its listing, so the save answers once that has had a few seconds. A
     // listing that comes later is still kept; one that fails or never comes is the next read's to follow.
     await within(this.adopt(snapshot, written, commit), ADOPT_WAIT);

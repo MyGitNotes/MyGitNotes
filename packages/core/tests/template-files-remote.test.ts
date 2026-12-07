@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { gitlabFixture } from './fixtures/gitlab.js';
 import { openRemoteRepository } from '../src/remote-factory.js';
 import { lookupNotes, workspaceCatalog } from '../src/note-catalog.js';
@@ -7,6 +7,7 @@ import { classifyResource } from '../src/classifier.js';
 import { parseNoteContent } from '../src/frontmatter.js';
 import { historyFile } from '../src/note-history.js';
 import { gitBlobId, MemoryRemoteCache } from '../src/remote-cache.js';
+import { HEAD_TTL } from '../src/gitlab-heads.js';
 
 const READING = '---\ntemplate:\n  name: Reading\n  path: reading/{{book}}.md\n  placeholders:\n    book: The book\ntags: [reading]\n---\n# {{title}}\n\n> {{takeaway}}\n';
 const MANIFEST = 'schema_version: 1\nworkspace:\n  title: Test\n  default_notebook: ex\nnotebooks:\n  - id: ex\n    title: Example\n    root: notes/ex\n    templates:\n      - id: registered\n        title: Registered\n        file: kept/registered.md\n';
@@ -108,6 +109,15 @@ describe('a remote notebook’s template list', () => {
     return f.calls.filter(call => call.url.includes('/repository/blobs/') && ids.has(decodeURIComponent(call.url.split('/repository/blobs/')[1].split(/[/?]/)[0]))).length;
   };
 
+  /** Another writer moved the head; the next request comes after the process's head window, so it reads the new head. */
+  const later = () => {
+    if (!vi.isFakeTimers()) vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + HEAD_TTL);
+  };
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('is cached by the content of the template files: a second reader reads none of them, a note edit keeps it, and an edited template is seen at once', async () => {
     const cache = new MemoryRemoteCache();
     const f = gitlabFixture(undefined, files);
@@ -122,16 +132,19 @@ describe('a remote notebook’s template list', () => {
     // Another commit of the notebook's notes leaves the template files, and so the cached list, as they were.
     f.files.set('notes/ex/a.md', '# Alpha, edited\n');
     f.setHead('c'.repeat(40));
+    later();
     expect(await reader().templates('ex')).toEqual(first);
     expect(blobReads(f)).toBe(cold);
 
     f.files.set('notes/ex/.templates/reading.md', '---\ntemplate:\n  name: Changed\n---\n# {{title}}\n');
     f.setHead('d'.repeat(40));
+    later();
     expect((await reader().templates('ex')).map(template => template.name)).toEqual(['Registered', 'meeting', 'Changed']);
     expect(blobReads(f, /reading\.md$/)).toBe(1);
     // A manifest-registered template lies outside .templates/: its own file's content keys it.
     f.files.set('notes/ex/kept/registered.md', '---\ntemplate:\n  description: Now described\n---\n# {{title}}\n');
     f.setHead('e'.repeat(40));
+    later();
     expect((await reader().templates('ex'))[0]).toMatchObject({ id: 'registered', description: 'Now described' });
   });
 
@@ -163,6 +176,7 @@ describe('a remote notebook’s template list', () => {
     // A note created from a template since then moves its last use.
     f.files.set('notes/ex/frankenstein.md', stamped('2026-11-12T08:00:00.000Z'));
     f.setHead('c'.repeat(40));
+    later();
     expect((await reader().listedTemplates('ex')).find(template => template.id === 'reading')?.lastUsed).toBe('2026-11-12T08:00:00.000Z');
     expect((await reader().template('ex', 'reading')).raw).toBe(READING);
   });

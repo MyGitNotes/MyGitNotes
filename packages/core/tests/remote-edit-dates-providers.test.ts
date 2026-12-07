@@ -4,6 +4,7 @@ import { gitlabFixture } from './fixtures/gitlab.js';
 import { githubFixture } from './fixtures/github.js';
 import type { RemoteSource } from '../src/remote-source.js';
 import { gitBlobId } from '../src/remote-cache.js';
+import { HEAD_TTL } from '../src/gitlab-heads.js';
 
 const site = 'https://gitlab.example.test/gitlab';
 const prefix = `${site}/api/v4/projects/group%2Fsubgroup%2Fproject`;
@@ -175,9 +176,14 @@ it('dates GitLab notes past the commits .git-blame-ignore-revs lists at the head
   expect(await datesOf(reader(), ['notes/ex/a.md', 'notes/ex/folder/b.md'])).toEqual({ 'notes/ex/a.md': [start, start], 'notes/ex/folder/b.md': [start, start] });
   // The ignored commit's parent is asked once for every note it sent back.
   expect(calls.filter(call => call.startsWith('graphql')).slice(1)).toEqual(['graphql c notes/ex/a.md,notes/ex/old-b.md']);
-  // A list without the commit (a new head) dates by it again.
+  // A list without the commit (a new head) dates by it again, once a request reads that head after the process's head window.
   f.files.set('.git-blame-ignore-revs', '# nothing\n');
-  expect((await datesOf(reader(), ['notes/ex/a.md']))['notes/ex/a.md'][0]).toBe('2026-03-01T00:00:00.000Z');
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + HEAD_TTL });
+  try {
+    expect((await datesOf(reader(), ['notes/ex/a.md']))['notes/ex/a.md'][0]).toBe('2026-03-01T00:00:00.000Z');
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('dates GitHub notes past the commits .git-blame-ignore-revs lists at the head, and again once the list changes', async () => {

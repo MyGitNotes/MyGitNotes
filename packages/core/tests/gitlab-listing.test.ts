@@ -6,8 +6,13 @@ import { gitWorktree } from './fixtures/git-worktree.js';
 import { documentationTree, gitlabRepository, sealedCache, type TreePage } from './fixtures/gitlab-repository.js';
 
 type Repository = ReturnType<typeof gitlabRepository>;
-/** One request of a server process: a reader of its own, as the server opens one per request. */
-const open = (repository: Repository, process: typeof fetch, cache?: RemoteCache) => openRemoteRepository({ type: 'gitlab', url: repository.site, repository: repository.project, branch: 'main' }, 'token', process, cache).reader;
+let requests = 0;
+/**
+ * One request of a server process: a reader of its own, as the server opens one per request. Each has a credential of
+ * its own, as each person's request has, so it reads the project and the branch head itself while the process shares
+ * listings across them (the heads one credential shares across requests: gitlab-head-cache.test.ts).
+ */
+const open = (repository: Repository, process: typeof fetch, cache?: RemoteCache) => openRemoteRepository({ type: 'gitlab', url: repository.site, repository: repository.project, branch: 'main' }, `token-${++requests}`, process, cache).reader;
 /** A repository of about seven thousand entries, the pages its full listing takes, and one server process that has read it. */
 async function large(cache?: RemoteCache) {
   const repository = gitlabRepository(documentationTree());
