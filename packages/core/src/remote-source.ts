@@ -104,7 +104,8 @@ export abstract class RemoteSource extends NoteSource {
   async save(file: string, content: string, metadata: NoteMetadata | undefined, expected: string, createOnly = false, agent = false) {
     // A `live:` revision, which only a read of a checked-out note hands out, writes the note's text into the live editor.
     const base = parseLiveBase(expected);
-    const snapshot = await this.getSnapshot(!base);
+    // A live write checks its access on the provider's head too, since the live editor checks none.
+    const snapshot = base ? await this.writerSnapshot() : await this.getSnapshot(true);
     if (base) {
       if (!this.canWrite(snapshot)) throw new SourceError('Write access on the main workspace branch is required.', 403);
     } else await this.assertMutable(snapshot, expected, [file], () => editedLiveError(file));

@@ -110,6 +110,14 @@ export abstract class SnapshotSource {
     this.snapshot ??= this.loadSnapshot();
     return this.snapshot;
   }
+  /**
+   * The snapshot a write that GitLab or GitHub does not check itself, such as one into the live editor, checks its
+   * access on: read from the provider, not the head a provider keeps for a moment across requests, unless this reader
+   * already read one so in this request.
+   */
+  protected writerSnapshot(): Promise<RemoteSnapshot> {
+    return this.fresh && this.snapshot ? this.snapshot : this.getSnapshot(true);
+  }
   /** Whether this reader holds the credential a write needs; an edition adapter overrides it for a signed-in person without a token. */
   protected mayWrite(): boolean {
     return Boolean(this.token);

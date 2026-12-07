@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openRemoteRepository } from '../src/remote-factory.js';
 import { gitlabFixture } from './fixtures/gitlab.js';
+import { liveBase, type LiveRepository } from '../src/live-repository.js';
+import type { RemoteSource } from '../src/remote-source.js';
 
 const site = 'https://gitlab.example.test/gitlab';
 const source = { type: 'gitlab' as const, url: site, repository: 'group/subgroup/project', branch: 'main' };
@@ -88,6 +90,55 @@ describe('GitLab project and branch head reads across requests', () => {
     const f = gitlabFixture();
     await reader(f).getSnapshot();
     await expect(reader(f, null).getSnapshot()).rejects.toMatchObject({ reason: 'no-access' });
+  });
+  it('checks push access on GitLab for every live write, while reads keep the held head', async () => {
+    const f = gitlabFixture();
+    const written: string[] = [];
+    const note = 'notes/ex/a.md', checkout = { id: 'c1', path: note };
+    // A live editor that holds a.md and takes every write it is given; it checks no access itself.
+    const live = (reader: RemoteSource) => {
+      reader.useLive({ discards: true, links: async () => [{ path: note, checkout, notebook: { id: 'ex', title: 'Example', root: 'notes/ex' } }], append: async (_id: string, text: string) => (written.push(text), { liveRevision: 'r2' }), write: async (_id: string, text: string) => (written.push(text), { liveRevision: 'r2', changed: true }), read: async () => ({ content: '# Alpha\n', liveRevision: 'r1' }), discard: async () => (written.push('discard'), { discarded: true }), checkIn: async () => (written.push('check-in'), { committed: false }) } as unknown as LiveRepository);
+      return reader;
+    };
+    await live(reader(f)).appendLive(note, 'while allowed', false);
+    expect(written).toEqual(['while allowed']);
+    // GitLab takes the push right away; a read within the head window still serves the head it held.
+    f.readOnly();
+    const held = reader(f);
+    expect(held.canWrite(await held.getSnapshot())).toBe(true);
+    const record = { id: 'c1', contentHash: 'a'.repeat(64), liveRevision: 'r1' };
+    await expect(live(reader(f)).appendLive(note, 'refused', false)).rejects.toMatchObject({ status: 403 });
+    await expect(live(reader(f)).writeLive(note, 'refused', record, false)).rejects.toMatchObject({ status: 403 });
+    await expect(live(reader(f)).save(note, 'refused', undefined, liveBase(record))).rejects.toMatchObject({ status: 403 });
+    await expect(live(reader(f)).discardLive(note, true)).rejects.toMatchObject({ status: 403 });
+    await expect(live(reader(f)).checkInLive(note)).rejects.toMatchObject({ status: 403 });
+    expect(written).toEqual(['while allowed']);
+  });
+  it('keeps no head another credential read from before a commit', async () => {
+    const f = gitlabFixture();
+    let release = () => {}, asked = () => {};
+    const held = new Promise<void>(resolve => release = resolve), arrived = new Promise<void>(resolve => asked = resolve);
+    let hold = true;
+    // GitLab answers the other credential's branch read with the head before the commit, after the commit landed.
+    const request = (async (input: string | URL | Request, init?: RequestInit) => {
+      const answer = await f.request(input, init);
+      if (hold && String(input).includes('/repository/branches/') && (init?.headers as Record<string, string>)?.Authorization === 'Bearer other-token') {
+        hold = false;
+        asked();
+        await held;
+      }
+      return answer;
+    }) as typeof fetch;
+    const open = (token: string) => openRemoteRepository(source, token, request).reader;
+    const before = f.head;
+    const reading = open('other-token').getSnapshot();
+    await arrived;
+    const receipt = await open('fixture-token').save('notes/ex/folder/b.md', '# Changed', {}, before);
+    release();
+    expect((await reading).sha).toBe(before);
+    const asks = branchCalls(f);
+    expect((await open('other-token').getSnapshot()).sha).toBe(receipt.revision);
+    expect(branchCalls(f)).toBe(asks + 1);
   });
   it('serves the head of its own commit to the next request', async () => {
     const f = gitlabFixture();

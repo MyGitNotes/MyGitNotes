@@ -44,7 +44,7 @@ export abstract class LiveSource extends SnapshotSource {
    * the person who asks authors the commit, and the note's other editors are its co-authors.
    */
   async checkInLive(file: string) {
-    const snapshot = await this.getSnapshot();
+    const snapshot = await this.writerSnapshot();
     if (!this.canWrite(snapshot)) throw new SourceError('Write access on the main workspace branch is required.', 403);
     const link = await this.liveLinkAt(file);
     if (!link) throw new LiveNotLiveError('This note is not being edited live (編輯中).');
@@ -66,7 +66,7 @@ export abstract class LiveSource extends SnapshotSource {
    * §19), or says why it is kept; a draft someone typed content in needs `confirm`. Any writer may.
    */
   async discardLive(file: string, confirm: boolean) {
-    if (!this.canWrite(await this.getSnapshot())) throw new SourceError('Write access on the main workspace branch is required.', 403);
+    if (!this.canWrite(await this.writerSnapshot())) throw new SourceError('Write access on the main workspace branch is required.', 403);
     const link = await this.liveLink(file);
     if (!link) throw new LiveNotLiveError('This note is not being edited live (編輯中).');
     try {
@@ -379,7 +379,7 @@ export abstract class LiveSource extends SnapshotSource {
    * caller): the editor rebases it over typing since. The receipt says nothing was committed.
    */
   async writeLive(file: string, content: string, base: LiveRecord, agent: boolean) {
-    const snapshot = await this.getSnapshot();
+    const snapshot = await this.writerSnapshot();
     if (!this.canWrite(snapshot)) throw new SourceError('Write access on the main workspace branch is required.', 403);
     const link = await this.liveLink(file);
     // A note released or checked out again since the read: the caller reads it again.
@@ -394,7 +394,7 @@ export abstract class LiveSource extends SnapshotSource {
   }
   /** Appends text to a checked-out note in the live editor; never stale, since nothing is replaced. */
   async appendLive(file: string, content: string, agent: boolean) {
-    const snapshot = await this.getSnapshot();
+    const snapshot = await this.writerSnapshot();
     if (!this.canWrite(snapshot)) throw new SourceError('Write access on the main workspace branch is required.', 403);
     const link = await this.liveLink(file);
     if (!link) throw new LiveStaleError();

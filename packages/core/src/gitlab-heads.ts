@@ -20,10 +20,11 @@ interface Reading<T> {
   promise: Promise<T>;
   order: number;
 }
-/** One branch's heads by credential, as read or being read. */
+/** One branch's heads by credential, as read or being read, and the order of the last time they were forgotten. */
 interface Branch {
   held: Map<string, Held<GitLabHead>>;
   reading: Map<string, Reading<GitLabHead>>;
+  forgotten: number;
 }
 interface Memo {
   projects: Map<string, Held<GitLabProject>>;
@@ -81,7 +82,7 @@ export class GitLabHeads {
     if (!branch) {
       // Room is made first, so the branch added now is not taken for an idle one.
       bound(this.memo.branches, MAX_BRANCHES - 1, (value, now) => !value.reading.size && [...value.held.values()].every(held => held.expires <= now));
-      this.memo.branches.set(key, branch = { held: new Map(), reading: new Map() });
+      this.memo.branches.set(key, branch = { held: new Map(), reading: new Map(), forgotten: 0 });
     }
     return branch;
   }
@@ -140,10 +141,10 @@ export class GitLabHeads {
     void promise.then(done, done);
     return promise;
   }
-  /** Keeps `head` unless a read that started later, or a commit, is kept already. */
+  /** Keeps `head` unless its read started before the branch's heads were last forgotten, or a later read or a commit is kept already. */
   private hold(branch: Branch, credential: string, head: GitLabHead, order: number) {
     const current = branch.held.get(credential);
-    if (current && current.order > order) return;
+    if (order < branch.forgotten || current && current.order > order) return;
     branch.held.delete(credential);
     branch.held.set(credential, { value: head, expires: Date.now() + HEAD_TTL, order });
     bound(branch.held, MAX_HELD, (value, now) => value.expires <= now);
@@ -156,6 +157,7 @@ export class GitLabHeads {
     const branch = this.branch(name), order = ++this.memo.order;
     branch.held.clear();
     branch.reading.clear();
+    branch.forgotten = order;
     return order;
   }
   /**
