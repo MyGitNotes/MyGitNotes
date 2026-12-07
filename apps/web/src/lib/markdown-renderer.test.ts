@@ -134,3 +134,8 @@ it('reports a slide error on the line of its source after a one-line component b
   expect([...window.document.querySelectorAll('p')].find(p => p.textContent === 'text')?.getAttribute('data-source-line')).toBe('4');
   expect(serverRenderer().renderNote(note.replace(':::vertical\n', ''), 'notes/n.mdx')).toMatch(/<\/span><\/div>\n?<p>text<\/p>/);
 });
+
+it("keeps a book page marker's id through the sanitizer, so #p-<n> links to it", () => {
+  const html = serverRenderer().renderNote('text\n\n::page{n="xii" kind="illustration"}\n\nmore', 'notes/book/ch1.md');
+  expect(html).toContain('<p id="p-xii" class="book-page-marker"><small>Page XII (full-page illustration)</small></p>');
+});

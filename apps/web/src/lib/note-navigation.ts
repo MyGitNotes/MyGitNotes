@@ -1,4 +1,5 @@
 import { headingSlug } from './workspace-links.js';
+import { fencedCodeLines, leafBookPage } from './directives.js';
 export interface TextMatch {
   from: number;
   to: number;
@@ -114,4 +115,23 @@ export function noteSection(content: string, anchor: string): NoteSection | null
   const setext = /^\s{0,3}(=+|-+)\s*$/.test(lines[heading.line] ?? '') && !/^\s{0,3}#{1,6}(\s|$)/.test(lines[heading.line - 1]);
   const start = lines.slice(0, heading.line + (setext ? 1 : 0)).reduce((offset, line) => offset + line.length + 1, 0);
   return { heading: heading.label, depth: heading.depth, body: content.slice(Math.min(start, content.length), next ? next.from : content.length).trim() };
+}
+
+/**
+ * The offset in a note a URL fragment (decoded, without `#`) points to: the heading of that slug, else, for `p-<n>`, the `::page{n="<n>"}`
+ * line that marks where the book's page begins. Undefined when it names neither.
+ */
+export function fragmentOffset(content: string, fragment: string): number | undefined {
+  const slug = headingSlug(fragment);
+  const heading = parseMarkdownOutline(content).find(entry => headingSlug(entry.label) === slug);
+  if (heading) return heading.from;
+  const folio = /^p-(.+)$/.exec(fragment)?.[1];
+  if (!folio) return undefined;
+  const inCode = fencedCodeLines();
+  let offset = 0;
+  for (const line of content.split('\n')) {
+    if (!inCode(line) && leafBookPage(line)?.n === folio) return offset;
+    offset += line.length + 1;
+  }
+  return undefined;
 }

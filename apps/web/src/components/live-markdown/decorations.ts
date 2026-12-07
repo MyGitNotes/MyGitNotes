@@ -28,6 +28,8 @@ import { drawsNothingOutsideDeck } from '../../lib/slides/directives.js';
 import { blockLabelText, headingLabelText, type SlideLabelWording } from '../../lib/slides/structure.js';
 import { addInlineIcons } from './inline-icons.js';
 import { addInlineQrCodes, leafQrCode, QrCodeWidget } from './qrcode-widgets.js';
+import { bookPageWidget } from './book-page-widgets.js';
+import { leafBookPage } from '../../lib/directives.js';
 import { LiveMarkdownComponent, noteComponentImports } from '../LiveMarkdownComponent.js';
 import { componentBlocks } from '../../lib/mdx-components/blocks.js';
 import { componentImports } from '../../lib/mdx-components/imports.js';
@@ -330,6 +332,12 @@ export function liveDecorations(state: EditorState, focused: boolean, notePath: 
     const qrcode = leafSpec && !active(line.from, line.to) && !nonMath.some(range => line.from >= range.from && line.to <= range.to) && !mermaidRanges.some(range => line.from >= range.from && line.to <= range.to) ? leafSpec : null;
     if (qrcode) {
       marks.push(Decoration.replace({ widget: new QrCodeWidget(qrcode, line.text, true), block: true }).range(line.from, line.to));
+      continue;
+    }
+    // A `::page{n="…"}` line draws as the book page marker while the caret is elsewhere, unless it is code or in a drawn block.
+    const page = leafBookPage(line.text);
+    if (page && !active(line.from, line.to) && !nonMath.some(range => line.from >= range.from && line.to <= range.to) && !mermaidRanges.some(range => line.from >= range.from && line.to <= range.to)) {
+      marks.push(Decoration.replace({ widget: bookPageWidget(page, t), block: true }).range(line.from, line.to));
       continue;
     }
     // MDX import statement: low-key display when not active/editing

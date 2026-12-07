@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseOutlineHeading, findOutlineIndexForLine, findTextMatches, noteSection, parseMarkdownOutline } from './note-navigation.js';
+import { chooseOutlineHeading, findOutlineIndexForLine, findTextMatches, fragmentOffset, noteSection, parseMarkdownOutline } from './note-navigation.js';
 
 describe('note editor navigation', () => {
   it('finds every case-insensitive, non-overlapping text match', () => {
@@ -65,5 +65,20 @@ describe('note sections', () => {
   it('reads setext headings, and returns null when no heading matches', () => {
     expect(noteSection('Part one\n========\n\nBody one.\n\nPart two\n--------\n\nBody two.\n\nPart three\n==========\n\nBody three.', 'Part one')).toEqual({ heading: 'Part one', depth: 1, body: 'Body one.\n\nPart two\n--------\n\nBody two.' });
     expect(noteSection(weekly, 'Gone')).toBeNull();
+  });
+});
+
+describe('fragmentOffset', () => {
+  const note = '# Intro\n\nText\n\n```\n::page{n="12"}\n```\n\n::page{n="12"}\n\n::page{n="xxvii" kind="illustration"}\n\n## p-12\n';
+  it("finds the heading of the fragment's slug first", () => {
+    expect(fragmentOffset(note, 'Intro')).toBe(0);
+    expect(fragmentOffset(note, 'p-12')).toBe(note.indexOf('## p-12'));
+  });
+  it("finds the book page a p-<n> fragment names, outside code, keeping the folio's case", () => {
+    const pages = note.replace('## p-12\n', '');
+    expect(fragmentOffset(pages, 'p-12')).toBe(pages.lastIndexOf('::page{n="12"}'));
+    expect(fragmentOffset(pages, 'p-xxvii')).toBe(pages.indexOf('::page{n="xxvii"'));
+    expect(fragmentOffset(pages, 'p-XXVII')).toBeUndefined();
+    expect(fragmentOffset(pages, 'p-13')).toBeUndefined();
   });
 });

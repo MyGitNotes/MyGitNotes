@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { blockInsertion, DIRECTIVE_TEMPLATES, findDirectiveBlocks, GRID_COLUMN_OPTIONS, gridColumnCount, localizedDirectiveLabel, localizedDirectiveSnippet, parseDirectiveModel, serializeDirectiveModel, setGridColumns, updateDirectiveType, updateDirectiveVariant } from './directive-editing.js';
-import { fencedCodeLines, indentedCodeLines, localizedHandoutVariants, parseDirectiveAttributes, parseDirectiveOpen, parseDirectiveTitle, stripMdxImports, transformDirectives, transformMdxComponents } from './directives.js';
+import { fencedCodeLines, indentedCodeLines, leafBookPage, localizedHandoutVariants, parseDirectiveAttributes, parseDirectiveOpen, parseDirectiveTitle, stripMdxImports, transformDirectives, transformMdxComponents } from './directives.js';
 import { en, type TranslationKey } from './i18n/en.js';
 import { marked } from 'marked';
 
@@ -598,5 +598,31 @@ describe('directive opening fences', () => {
     expect(parseDirectiveOpen(`:::note{${'"" '.repeat(40)}}x`)).toBeNull();
     expect(parseDirectiveOpen(`:::note{${attrs}}`)?.attrs.k39).toBe('v');
     expect(performance.now() - started).toBeLessThan(50);
+  });
+});
+
+describe('the ::page book folio', () => {
+  const render = (md: string) => `<p>${md.trim()}</p>`;
+  it('marks where a printed page begins, linkable by #p-<n>, in the language asked for', () => {
+    expect(transformDirectives('a\n::page{n="12"}\nb', render, undefined, 'zh-TW')).toBe('a\n\n<p id="p-12" class="book-page-marker"><small>書頁 12</small></p>\n\nb');
+    expect(transformDirectives('::page{n="12"}', render, undefined, 'en')).toContain('<small>Page 12</small>');
+  });
+  it('takes a capital letter and a lower-case Roman numeral, printing the numeral in capitals but keeping it in the fragment', () => {
+    expect(transformDirectives('::page{n="A"}', render, undefined, 'zh-TW')).toContain('<p id="p-A" class="book-page-marker"><small>書頁 A</small></p>');
+    expect(transformDirectives('::page{n="xxvii"}', render, undefined, 'zh-TW')).toContain('<p id="p-xxvii" class="book-page-marker"><small>書頁 XXVII</small></p>');
+  });
+  it('says a full-page illustration is one', () => {
+    expect(transformDirectives('::page{n="12" kind="illustration"}', render, undefined, 'zh-TW')).toContain('<small>書頁 12（全頁插圖）</small>');
+    expect(transformDirectives('::page{n="12" kind="illustration"}', render, undefined, 'en')).toContain('<small>Page 12 (full-page illustration)</small>');
+  });
+  it('leaves a folio or kind it does not take as written', () => {
+    for (const line of ['::page{n="0"}', '::page{n="AB"}', '::page{n="iiii"}', '::page{n=""}', '::page{}', '::page{n="3" kind="map"}', '::page[3]']) {
+      expect(leafBookPage(line)).toBeNull();
+      expect(transformDirectives(line, render)).toBe(line);
+    }
+  });
+  it('marks a page inside a container, and never one in a code block', () => {
+    expect(transformDirectives(':::info\n::page{n="4"}\n:::', render, undefined, 'en')).toContain('id="p-4"');
+    expect(transformDirectives('```\n::page{n="4"}\n```', render)).toBe('```\n::page{n="4"}\n```');
   });
 });

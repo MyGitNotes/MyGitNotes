@@ -8,8 +8,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { codeMirrorTokenTheme, tokenHighlightStyle } from '../lib/codemirror-theme.js';
 import { tags } from '@lezer/highlight';
-import { headingSlug } from '../lib/workspace-links.js';
-import { parseMarkdownOutline } from '../lib/note-navigation.js';
+import { fragmentOffset } from '../lib/note-navigation.js';
 import { useLocation } from 'react-router-dom';
 import { useWorkspaceLinks } from './WorkspaceLinks.js';
 import { componentFileOpener } from './LiveMarkdownComponent.js';
@@ -434,21 +433,21 @@ export const LiveMarkdownEditor = forwardRef<LiveMarkdownHandle, Props>(({ conte
   useEffect(() => {
     const target = notePath + location.hash;
     if (!location.hash || appliedAnchor.current === target) return;
-    let anchor: string;
+    let fragment: string;
     try {
-      anchor = headingSlug(decodeURIComponent(location.hash.slice(1)));
+      fragment = decodeURIComponent(location.hash.slice(1));
     } catch {
       return;
     }
     const frame = requestAnimationFrame(() => {
       const view = editor.current;
-      // CodeMirror renders only the lines around the viewport, so a heading below it has no DOM node to
-      // scroll to; the heading is located in the document text and the editor scrolls to its line. The
+      // CodeMirror renders only the lines around the viewport, so a heading or book page below it has no DOM
+      // node to scroll to; it is located in the document text and the editor scrolls to its line. The
       // anchor applies once per note so that later edits leave the reader where they are.
-      const heading = view && parseMarkdownOutline(view.state.doc.toString()).find(entry => headingSlug(entry.label) === anchor);
-      if (!view || !heading) return;
+      const at = view && fragmentOffset(view.state.doc.toString(), fragment);
+      if (!view || at === undefined) return;
       appliedAnchor.current = target;
-      view.dispatch({ effects: EditorView.scrollIntoView(heading.from, { y: 'start', yMargin: 20 }) });
+      view.dispatch({ effects: EditorView.scrollIntoView(at, { y: 'start', yMargin: 20 }) });
     });
     return () => cancelAnimationFrame(frame);
   }, [location.hash, notePath, content]);

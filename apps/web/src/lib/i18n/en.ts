@@ -2494,6 +2494,8 @@ export const en = {
   'directive.parallelQuote.source': 'Work title',
   'directive.parallelQuote.translationBody': 'Enter the Traditional Chinese translation here.',
   'directive.protected.title': 'Protected content',
+  'directive.page.label': 'Page {n}',
+  'directive.page.illustration': ' (full-page illustration)',
   'directive.cocStat.defaultName': 'Character',
   'directive.cocStat.kicker': 'COC 7E · Character stats',
   'directive.cocStat.ariaLabel': '{name}: CoC stats',

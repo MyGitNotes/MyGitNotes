@@ -69,3 +69,6 @@
 .prose-custom details.optional-directive > summary.optional-summary:hover { background: color-mix(in srgb, var(--color-text) 4%, transparent); }
 
 .prose-custom details.optional-directive > .directive-body { padding: 0 1.2rem 1rem 2.7rem; }
+
+/* Where a printed book's page begins (`::page{n="12"}`): a quiet folio at the right, which `#p-12` links to. */
+.prose-custom p.book-page-marker, .live-md-book-page p.book-page-marker { margin: 0.5rem 0; text-align: right; font-size: 0.8em; opacity: 0.6; }

@@ -386,6 +386,34 @@ export function renderQrCode(attrs: Record<string, string>, label: string | unde
 /** A line that is a `::qrcode{url="…" size="…"}` leaf directive on its own, or `::qrcode[url]`. */
 export const QRCODE_LEAF = /^ {0,3}::qrcode(?:\[([^\]]*)\])?(?:\{([^}]*)\})?\s*$/;
 
+/** A line that is a `::page{n="12"}` book folio on its own, with an optional `kind="illustration"`. */
+const PAGE_LEAF = /^ {0,3}::page\{([^}]*)\}\s*$/;
+/** A lower-case Roman numeral, as a book's front matter numbers its pages. */
+const ROMAN_FOLIO = /^m{0,3}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})$/;
+
+/** Where a printed book's page begins: its folio `n` (a number, a capital letter, or a lower-case Roman numeral) and whether the page is a full-page illustration. */
+export type BookPage = { n: string; illustration: boolean; };
+
+/** The book page a `::page{n="…"}` line marks; null for any other line, and for a folio or kind the directive does not take, which then stays as written. */
+export function leafBookPage(line: string): BookPage | null {
+  const match = PAGE_LEAF.exec(line);
+  if (!match) return null;
+  const { n, kind } = parseDirectiveAttributes(match[1]);
+  if (!n || !(/^(?:[1-9]\d*|[A-Z])$/.test(n) || ROMAN_FOLIO.test(n))) return null;
+  if (kind !== undefined && kind !== 'illustration') return null;
+  return { n, illustration: kind === 'illustration' };
+}
+
+/** What a book page marker reads, `書頁 XII（全頁插圖）` or `Page XII (full-page illustration)`: a Roman folio prints in capitals. */
+export function bookPageLabel(page: BookPage, strings: Pick<Record<TranslationKey, string>, 'directive.page.label' | 'directive.page.illustration'>): string {
+  return fill(strings['directive.page.label'], { n: page.n.toUpperCase() }) + (page.illustration ? strings['directive.page.illustration'] : '');
+}
+
+/** The marker of a book page, `#p-<n>` linking to it; the fragment keeps the folio as written. */
+export function renderBookPage(page: BookPage, strings: Pick<Record<TranslationKey, string>, 'directive.page.label' | 'directive.page.illustration'>): string {
+  return `<p id="p-${escapeHtml(page.n)}" class="book-page-marker"><small>${escapeHtml(bookPageLabel(page, strings))}</small></p>`;
+}
+
 /** `:en[…]` in text, one level of brackets allowed inside; not `::en` and not one that carries `{attributes}`. */
 const ENGLISH_LINE = /(?<![:\w]):en\[((?:[^[\]\n]|\[[^[\]\n]*\])*)\](?!\{)/g;
 /** A text `:en` with attributes, which contour-deck refuses. */
@@ -774,6 +802,14 @@ export function transformDirectives(content: string, renderMarkdown: (md: string
     if (qrcode) {
       // Blank lines keep the element apart from the Markdown around it.
       output.push(`\n${renderQrCode(parseDirectiveAttributes(qrcode[2]), qrcode[1], 'div')}\n`);
+      continue;
+    }
+
+    // Leaf directive: ::page{n="12"}, where a printed book's page begins
+    const bookPage = stack.length === 0 ? leafBookPage(line) : null;
+    if (bookPage) {
+      // Blank lines keep the element apart from the Markdown around it.
+      output.push(`\n${renderBookPage(bookPage, strings)}\n`);
       continue;
     }
 

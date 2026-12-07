@@ -2495,6 +2495,8 @@ export const zhTW: Record<TranslationKey, string> = {
   'directive.parallelQuote.source': '著作名稱',
   'directive.parallelQuote.translationBody': '在此輸入繁體中文譯文。',
   'directive.protected.title': '受保護內容',
+  'directive.page.label': '書頁 {n}',
+  'directive.page.illustration': '（全頁插圖）',
   'directive.cocStat.defaultName': '人物資料',
   'directive.cocStat.kicker': 'COC 7E · 人物數值',
   'directive.cocStat.ariaLabel': '{name}的 CoC 數值',
