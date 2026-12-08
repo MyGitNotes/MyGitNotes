@@ -15,7 +15,7 @@ import { CompilationBook } from './CompilationBook.js';
 
 // Sections read here, far from view: their editors are the book tests' concern.
 vi.mock('../lib/near-viewport.js', async importOriginal => ({ ...await importOriginal<typeof import('../lib/near-viewport.js')>(), useNearViewport: () => false }));
-vi.mock('../lib/note-editing.js', () => ({ useNoteEditing: () => ({ flushEditors: async () => true, refreshNotes: async () => {}, editorProps: () => ({ readOnly: false }) }) }));
+vi.mock('../lib/note-editing.js', () => ({ useNoteEditing: () => ({ flushEditors: async () => true, saveEditors: async () => 'saved' as const, refreshNotes: async () => {}, editorProps: () => ({ readOnly: false }) }) }));
 vi.mock('./NoteEditorHost.js', () => ({ HostedNoteEditor: ({ path }: { path: string; }) => createElement('textarea', { 'aria-label': `Editor ${path}`, 'defaultValue': 'body' }) }));
 /** Every lane's notes, the outer book's and each nested compilation's alike. */
 const lane = vi.hoisted(() => ({ notes: [] as unknown[] }));

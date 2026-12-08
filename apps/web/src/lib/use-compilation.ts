@@ -264,11 +264,11 @@ export function useCompilationController({ actions, register, entries, notebooks
       const waiting = refusal();
       if (waiting) {
         setError(waiting);
-        return false;
+        return 'failed';
       }
-      if (!queued.current.size) return true;
+      if (!queued.current.size) return 'unchanged';
       await flush();
-      return !queued.current.size;
+      return queued.current.size ? 'failed' : 'saved';
     }), [register, registryKey, flush, refusal]);
   useEffect(() => () => {
     if (queued.current.size) void flush();

@@ -3,16 +3,17 @@ import { createElement, type ReactNode } from 'react';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CompilationEditingProvider, holdOrder, useCompilationEditing, useHeldNotes, useHeldOrder } from './compilation-editing.js';
+import type { FlushOutcome } from './note-editing.js';
 
-const flushEditors = vi.fn<(keys?: readonly string[]) => Promise<boolean>>();
+const saveEditors = vi.fn<(keys?: readonly string[]) => Promise<FlushOutcome>>();
 const refreshNotes = vi.fn<() => Promise<void>>();
-vi.mock('./note-editing.js', () => ({ useNoteEditing: () => ({ flushEditors, refreshNotes }) }));
+vi.mock('./note-editing.js', () => ({ useNoteEditing: () => ({ saveEditors, refreshNotes }) }));
 
 const a = { slot: 'item-a', key: 'nb:a.md' };
 const b = { slot: 'item-b', key: 'nb:b.md' };
 
 beforeEach(() => {
-  flushEditors.mockReset().mockResolvedValue(true);
+  saveEditors.mockReset().mockResolvedValue('saved');
   refreshNotes.mockReset().mockResolvedValue();
 });
 afterEach(() => {
@@ -28,9 +29,9 @@ it('edits one slot at a time: starting another saves the first, then switches (p
   expect(result.current.editing).toBeNull();
   await act(async () => void await result.current.start(a));
   expect(result.current.editing).toEqual(a);
-  expect(flushEditors).not.toHaveBeenCalled();
+  expect(saveEditors).not.toHaveBeenCalled();
   await act(async () => void await result.current.start(b));
-  expect(flushEditors).toHaveBeenCalledWith([a.key]);
+  expect(saveEditors).toHaveBeenCalledWith([a.key]);
   expect(refreshNotes).toHaveBeenCalledTimes(1);
   expect(result.current.editing).toEqual(b);
 });
@@ -39,7 +40,7 @@ it('keeps the slot editing, and refuses the switch, when its note cannot be save
   phone();
   const { result } = renderHook(() => useCompilationEditing());
   await act(async () => void await result.current.start(a));
-  flushEditors.mockResolvedValue(false);
+  saveEditors.mockResolvedValue('failed');
   let switched = true;
   await act(async () => void (switched = await result.current.start(b)));
   expect(switched).toBe(false);
@@ -50,11 +51,23 @@ it('keeps the slot editing, and refuses the switch, when its note cannot be save
   expect(result.current.editing).toEqual(a);
 });
 
+it('leaves editing without reading the notes again when its editor had nothing to save (phone)', async () => {
+  phone();
+  const { result } = renderHook(() => useCompilationEditing());
+  await act(async () => void await result.current.start(a));
+  saveEditors.mockResolvedValue('unchanged');
+  await act(async () => void await result.current.start(b));
+  await act(async () => void await result.current.finish());
+  expect(saveEditors).toHaveBeenCalledTimes(2);
+  expect(refreshNotes).not.toHaveBeenCalled();
+  expect(result.current.editing).toBeNull();
+});
+
 it('treats a save that throws as a failed save (phone)', async () => {
   phone();
   const { result } = renderHook(() => useCompilationEditing());
   await act(async () => void await result.current.start(a));
-  flushEditors.mockRejectedValue(new Error('offline'));
+  saveEditors.mockRejectedValue(new Error('offline'));
   await act(async () => void await result.current.finish());
   expect(result.current.editing).toEqual(a);
 });
@@ -64,7 +77,7 @@ it('finishes by saving the slot and clearing the state, then reads the notes as 
   const { result } = renderHook(() => useCompilationEditing());
   await act(async () => void await result.current.start(a));
   await act(async () => void await result.current.finish());
-  expect(flushEditors).toHaveBeenCalledWith([a.key]);
+  expect(saveEditors).toHaveBeenCalledWith([a.key]);
   expect(refreshNotes).toHaveBeenCalled();
   expect(result.current.editing).toBeNull();
 });
@@ -73,10 +86,10 @@ it('finishes without a save when nothing is editing, and restarts the same slot 
   phone();
   const { result } = renderHook(() => useCompilationEditing());
   await act(async () => void await result.current.finish());
-  expect(flushEditors).not.toHaveBeenCalled();
+  expect(saveEditors).not.toHaveBeenCalled();
   await act(async () => void await result.current.start(a));
   await act(async () => void await result.current.start(a));
-  expect(flushEditors).not.toHaveBeenCalled();
+  expect(saveEditors).not.toHaveBeenCalled();
 });
 
 it('still switches when the notes cannot be refreshed after a successful save (phone)', async () => {
@@ -93,9 +106,9 @@ it('runs two quick requests one after the other (phone)', async () => {
   const { result } = renderHook(() => useCompilationEditing());
   await act(async () => void await result.current.start(a));
   const order: string[] = [];
-  flushEditors.mockImplementation(async keys => {
+  saveEditors.mockImplementation(async keys => {
     order.push(`flush ${keys?.join()}`);
-    return true;
+    return 'saved';
   });
   await act(async () => {
     await Promise.all([result.current.start(b), result.current.finish()]);
@@ -158,7 +171,7 @@ it('makes every slot an editor wider than a phone: start asks the slot for focus
   expect(result.current.request).toEqual({ ...a, select: 'x' });
   act(() => result.current.served(a.slot));
   expect(result.current.request).toBeNull();
-  expect(flushEditors).not.toHaveBeenCalled();
+  expect(saveEditors).not.toHaveBeenCalled();
 });
 
 it('follows focus wider than a phone, and finishes by saving every mounted editor and letting focus go', async () => {
@@ -171,16 +184,27 @@ it('follows focus wider than a phone, and finishes by saving every mounted edito
   let finished = false;
   await act(async () => void (finished = await result.current.finish()));
   expect(finished).toBe(true);
-  expect(flushEditors).toHaveBeenCalledWith([b.key]);
+  expect(saveEditors).toHaveBeenCalledWith([b.key]);
   expect(refreshNotes).toHaveBeenCalled();
   expect(result.current.focused).toBeNull();
   act(() => result.current.enter(a));
-  flushEditors.mockResolvedValue(false);
+  saveEditors.mockResolvedValue('failed');
   await act(async () => void (finished = await result.current.finish()));
   expect(finished).toBe(false);
   expect(result.current.focused).toEqual(a);
   act(() => result.current.leave());
   expect(result.current.focused).toBeNull();
+});
+
+it('turns a page wider than a phone without reading every note again when no editor had unsaved text', async () => {
+  const { result } = renderHook(() => useCompilationEditing());
+  result.current.mount(a.key);
+  saveEditors.mockResolvedValue('unchanged');
+  let finished = false;
+  await act(async () => void (finished = await result.current.finish()));
+  expect(finished).toBe(true);
+  expect(saveEditors).toHaveBeenCalledWith([a.key]);
+  expect(refreshNotes).not.toHaveBeenCalled();
 });
 
 it('holds a dynamic list while a slot holds focus, wider than a phone, and applies the live order once focus leaves', () => {

@@ -3,13 +3,14 @@ import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { CompilationRow } from '@mygitnotes/core/compilation';
 import type { CompilationHold } from './use-compilation.js';
+import type { FlushOutcome } from './note-editing.js';
 
 const create = vi.fn(async () => ({}));
 /** The save the controller registers with the editors, which the app runs before a file moves or the page is left. */
-let registered: (() => Promise<boolean>) | undefined;
+let registered: (() => Promise<FlushOutcome>) | undefined;
 vi.mock('./compilation-actions.js', () => ({ useCompilationActions: () => ({ canWrite: () => true, create, save: vi.fn(), remove: vi.fn() }) }));
 vi.mock('./note-editing.js', () => ({
-  useEditorRegistry: () => (_key: string, flush: () => Promise<boolean>) => {
+  useEditorRegistry: () => (_key: string, flush: () => Promise<FlushOutcome>) => {
     registered = flush;
     return () => {};
   },
@@ -30,7 +31,7 @@ it('refuses every other write while held, lets the holder’s through, and write
   expect(result.current.error).toBe('Wait for the card.');
   await act(async () => expect(await result.current.save()).toBe(false));
   act(() => expect(result.current.capture()).toBeUndefined());
-  await act(async () => expect(await registered!()).toBe(false));
+  await act(async () => expect(await registered!()).toBe('failed'));
   // The holder's own edit goes through, and its save writes it.
   act(() => expect(hold.admit(() => result.current.change({ rows: [board] }))).toBe(true));
   await act(async () => expect(await hold.save()).toBe(true));
@@ -39,5 +40,5 @@ it('refuses every other write while held, lets the holder’s through, and write
   // Rows read before the hold are not written after it; rows read now are, and the editors' save goes on.
   act(() => expect(before()).toBe(false));
   expect(result.current.capture()!()).toBe(true);
-  await act(async () => expect(await registered!()).toBe(true));
+  await act(async () => expect(await registered!()).toBe('unchanged'));
 });

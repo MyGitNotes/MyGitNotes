@@ -9,10 +9,11 @@ import { DocumentPanelProvider, useDocumentPanelOwner, useDocumentPanelRail } fr
 import { InlineToolbarContext } from '../lib/inline-toolbar.js';
 import { PanelProvider } from '../lib/panel-context.js';
 import { InlineNoteSlot, type InlineNoteSlotParts } from './InlineNoteSlot.js';
+import type { FlushOutcome } from '../lib/note-editing.js';
 
-const flushEditors = vi.fn<(keys?: readonly string[]) => Promise<boolean>>();
+const saveEditors = vi.fn<(keys?: readonly string[]) => Promise<FlushOutcome>>();
 const refreshNotes = vi.fn<() => Promise<void>>();
-vi.mock('../lib/note-editing.js', () => ({ useNoteEditing: () => ({ flushEditors, refreshNotes }) }));
+vi.mock('../lib/note-editing.js', () => ({ useNoteEditing: () => ({ saveEditors, refreshNotes }) }));
 /** Which slots are near the part in view; all of them while `all` is on. */
 const near = vi.hoisted(() => ({ all: true, slots: new Set<string>() }));
 vi.mock('../lib/near-viewport.js', async importOriginal => ({ ...await importOriginal<typeof import('../lib/near-viewport.js')>(), useNearViewport: (element: HTMLElement | null) => Boolean(element) && (near.all || near.slots.has(element!.dataset.inlineSlot ?? '')) }));
@@ -46,7 +47,7 @@ beforeEach(() => {
   editorText.dirty.clear();
   near.all = true;
   near.slots.clear();
-  flushEditors.mockReset().mockResolvedValue(true);
+  saveEditors.mockReset().mockResolvedValue('saved');
   refreshNotes.mockReset().mockResolvedValue();
 });
 afterEach(() => {
@@ -245,9 +246,9 @@ it('saves every mounted editor when the compilation finishes, and lets the slot 
   let saved = false;
   await act(async () => void (saved = await editingRef.finish()));
   expect(saved).toBe(true);
-  expect(flushEditors).toHaveBeenCalledWith(['nb:notes/a.md', 'nb:notes/b.md']);
+  expect(saveEditors).toHaveBeenCalledWith(['nb:notes/a.md', 'nb:notes/b.md']);
   expect(editingRef.focused).toBeNull();
-  flushEditors.mockResolvedValue(false);
+  saveEditors.mockResolvedValue('failed');
   await act(async () => void (saved = await editingRef.finish()));
   expect(saved).toBe(false);
 });
@@ -317,7 +318,7 @@ it("puts a phone's editing toolbar with Done in the host's bar, and Done or Esca
   expect(within(frame('a')).getByLabelText('Note content')).toHaveAttribute('data-actions', 'slot');
   fireEvent.click(done);
   await waitFor(() => expect(frame('a')).not.toHaveAttribute('data-editing'));
-  expect(flushEditors).toHaveBeenCalledWith(['nb:notes/a.md']);
+  expect(saveEditors).toHaveBeenCalledWith(['nb:notes/a.md']);
   expect(within(frame('a')).getByRole('button', { name: 'Alpha' })).toHaveFocus();
   doubleTap(screen.getByText('Beta reads here'));
   const editor = await within(frame('b')).findByLabelText('Note content');
@@ -332,13 +333,13 @@ it('edits one slot at a time on a phone, and keeps the first when saving it fail
   render(two());
   doubleTap(screen.getByText('Alpha reads here'));
   await within(frame('a')).findByLabelText('Note content');
-  flushEditors.mockResolvedValue(false);
+  saveEditors.mockResolvedValue('failed');
   doubleTap(screen.getByText('Beta reads here'));
-  await waitFor(() => expect(flushEditors).toHaveBeenCalled());
+  await waitFor(() => expect(saveEditors).toHaveBeenCalled());
   await act(async () => {});
   expect(frame('a')).toHaveAttribute('data-editing');
   expect(frame('b')).not.toHaveAttribute('data-editing');
-  flushEditors.mockResolvedValue(true);
+  saveEditors.mockResolvedValue('saved');
   doubleTap(screen.getByText('Beta reads here'));
   await waitFor(() => expect(frame('b')).toHaveAttribute('data-editing'));
   expect(frame('a')).not.toHaveAttribute('data-editing');

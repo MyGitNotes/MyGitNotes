@@ -31,7 +31,7 @@ const renderBook = (tabBar: HTMLElement | null = null) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
       <PanelProvider>
-        <NoteEditingProvider register={() => () => {}} flushEditors={async () => true} refreshNotes={async () => {}} closeZoom={() => {}} addToFocus={() => undefined} editorProps={note => ({ statuses: [], onSave: async () => note, onRestoreFile: async () => null, branch: 'main', draftScope: 'nb' })}>
+        <NoteEditingProvider register={() => () => {}} flushEditors={async () => true} saveEditors={async () => 'saved' as const} refreshNotes={async () => {}} closeZoom={() => {}} addToFocus={() => undefined} editorProps={note => ({ statuses: [], onSave: async () => note, onRestoreFile: async () => null, branch: 'main', draftScope: 'nb' })}>
           <CompilationPaneActions.Provider value={tabBar}>
             <Book />
           </CompilationPaneActions.Provider>

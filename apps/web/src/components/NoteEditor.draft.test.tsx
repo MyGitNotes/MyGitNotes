@@ -2,7 +2,7 @@
 import { type ChangeEvent, createElement, forwardRef } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { NoteEditingProvider } from '../lib/note-editing.js';
+import { type FlushOutcome, NoteEditingProvider } from '../lib/note-editing.js';
 import { PanelProvider } from '../lib/panel-context.js';
 import { getLocalDraft } from '../lib/storage.js';
 import { announceWorkspaceFilesChanged } from '../lib/workspace-changes.js';
@@ -518,15 +518,16 @@ it("reads its note again as soon as the workspace says files changed, adopting a
 });
 
 it('leaves no recovery draft once an editor flush saves, while the editor stays mounted until the notes refresh', async () => {
-  let flush: (() => Promise<boolean>) | undefined;
+  let flush: (() => Promise<FlushOutcome>) | undefined;
   const onSave = vi.fn(async ({ content, metadata }: { content: string; metadata?: Record<string, unknown>; }) => ({ ...note, content, metadata: { ...metadata, updated: 't1' } }));
   const provide = (current: NoteItem) => (
     <NoteEditingProvider
-      register={(_key: string, callback: () => Promise<boolean>) => {
+      register={(_key: string, callback: () => Promise<FlushOutcome>) => {
         flush = callback;
         return () => {};
       }}
       flushEditors={async () => true}
+      saveEditors={async () => 'saved'}
       refreshNotes={async () => {}}
       closeZoom={() => {}}
       addToFocus={() => undefined}
@@ -538,9 +539,9 @@ it('leaves no recovery draft once an editor flush saves, while the editor stays 
   const view = render(provide(note));
   fireEvent.change(screen.getByLabelText('Note content'), { target: { value: '# Alpha\nFlushed.' } });
   expect(getLocalDraft('src:main', note.path)?.content).toBe('# Alpha\nFlushed.');
-  // A compilation slot saves through the registry, then waits for the notes to refresh before it lets the editor go.
+  // A compilation slot saves through the registry, then, as the note was written, waits for the notes to refresh before it lets the editor go.
   await act(async () => {
-    expect(await flush?.()).toBe(true);
+    expect(await flush?.()).toBe('saved');
   });
   expect(onSave).toHaveBeenCalledTimes(1);
   expect(getLocalDraft('src:main', note.path)).toBeNull();
@@ -576,14 +577,15 @@ it('leaves no recovery draft after a close that saved, while the editor stays mo
 });
 
 it('clears a draft that an autosave left behind when a flush finds nothing newer than the note', async () => {
-  let flush: (() => Promise<boolean>) | undefined;
+  let flush: (() => Promise<FlushOutcome>) | undefined;
   const provide = () => (
     <NoteEditingProvider
-      register={(_key: string, callback: () => Promise<boolean>) => {
+      register={(_key: string, callback: () => Promise<FlushOutcome>) => {
         flush = callback;
         return () => {};
       }}
       flushEditors={async () => true}
+      saveEditors={async () => 'saved'}
       refreshNotes={async () => {}}
       closeZoom={() => {}}
       addToFocus={() => undefined}
@@ -595,8 +597,9 @@ it('clears a draft that an autosave left behind when a flush finds nothing newer
   render(provide());
   // A recovery draft equal to the note itself: the edit it recorded was written and the editor went away before clearing it.
   localStorage.setItem('gh_notes_draft:src:main:notes/a.md', JSON.stringify({ path: note.path, content: note.content, metadata: note.metadata, savedAt: 1 }));
+  // Nothing was written, so a compilation slot need not read the notes again.
   await act(async () => {
-    expect(await flush?.()).toBe(true);
+    expect(await flush?.()).toBe('unchanged');
   });
   expect(getLocalDraft('src:main', note.path)).toBeNull();
 });

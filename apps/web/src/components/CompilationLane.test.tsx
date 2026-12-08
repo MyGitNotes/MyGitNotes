@@ -16,6 +16,7 @@ import { renderNote } from '../lib/markdown.js';
 import { publishMdxComponents } from '../lib/mdx-components/availability.js';
 import { CompilationLane } from './CompilationLane.js';
 import { chooseDisplay, chooseListOption } from './compilation-test-helpers.js';
+import type { FlushOutcome } from '../lib/note-editing.js';
 
 /** Which note slots are near the part in view; every one unless a test says otherwise. */
 const nearSlots = vi.hoisted(() => ({ all: true, slots: new Set<string>() }));
@@ -28,10 +29,10 @@ vi.mock('../lib/markdown.js', async importOriginal => {
 /** A component frame, were a card to mount one: a lane's cards never do. */
 const mountFrame = vi.hoisted(() => vi.fn(() => ({ reload() {}, destroy() {} })));
 vi.mock('../lib/mdx-components/frame.js', () => ({ mountComponentFrame: mountFrame }));
-const flushEditors = vi.fn<(keys?: readonly string[]) => Promise<boolean>>();
+const saveEditors = vi.fn<(keys?: readonly string[]) => Promise<FlushOutcome>>();
 const refreshNotes = vi.fn<() => Promise<void>>();
 const editorProps = vi.fn<(note: { notebookId: string; }) => { readOnly: boolean; }>();
-vi.mock('../lib/note-editing.js', () => ({ useNoteEditing: () => ({ flushEditors, refreshNotes, editorProps }) }));
+vi.mock('../lib/note-editing.js', () => ({ useNoteEditing: () => ({ saveEditors, refreshNotes, editorProps }) }));
 /** A note editor, were a card to mount one: a lane's cards never do. */
 vi.mock('./NoteEditorHost.js', () => ({ HostedNoteEditor: ({ path }: { path: string; }) => createElement('textarea', { 'aria-label': `Editor ${path}`, 'defaultValue': 'body' }) }));
 
@@ -67,7 +68,7 @@ let resizeCallbacks: ResizeObserverCallback[];
 beforeEach(() => {
   nearSlots.all = true;
   nearSlots.slots.clear();
-  flushEditors.mockReset().mockResolvedValue(true);
+  saveEditors.mockReset().mockResolvedValue('saved');
   refreshNotes.mockReset().mockResolvedValue();
   editorProps.mockReset().mockReturnValue({ readOnly: false });
   resizeCallbacks = [];

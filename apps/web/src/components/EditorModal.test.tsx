@@ -49,7 +49,7 @@ it('offers the Move action in zoom, where a new note is filed from its root', ()
   const move = vi.fn();
   const moveNote = vi.fn(() => move);
   /* eslint-disable react/no-children-prop -- The provider's props type names its children. */
-  render(createElement(PanelProvider, null, createElement(NoteEditingProvider, { register: () => () => {}, flushEditors: async () => true, refreshNotes: async () => {}, closeZoom: () => {}, addToFocus: () => undefined, moveNote, editorProps: () => ({ statuses: [], onSave: async () => note, onRestoreFile: async () => null, branch: 'main', draftScope: 'src:main' }), children: createElement(EditorModal, { note, loading: false, isOpen: true }) })));
+  render(createElement(PanelProvider, null, createElement(NoteEditingProvider, { register: () => () => {}, flushEditors: async () => true, saveEditors: async () => 'saved' as const, refreshNotes: async () => {}, closeZoom: () => {}, addToFocus: () => undefined, moveNote, editorProps: () => ({ statuses: [], onSave: async () => note, onRestoreFile: async () => null, branch: 'main', draftScope: 'src:main' }), children: createElement(EditorModal, { note, loading: false, isOpen: true }) })));
   /* eslint-enable react/no-children-prop */
   fireEvent.click(screen.getByRole('button', { name: 'Move note' }));
   expect(moveNote).toHaveBeenCalledWith(note);
@@ -59,7 +59,7 @@ it('offers the Move action in zoom, where a new note is filed from its root', ()
 const alpha = { id: 'a', path: 'notes/a.md', notebookId: 'a', title: 'Alpha', tags: [], metadata: {}, content: '# Alpha' };
 const reading = { ...alpha, id: 'c', path: 'notes/reading.compilation.yml', title: 'Reading' };
 /* eslint-disable react/no-children-prop -- The provider's props type names its children. */
-const modal = (props: { note: typeof alpha | null; loading?: boolean; error?: string; }, wrap = (child: ReactNode) => child) => createElement(PanelProvider, null, createElement(Rail), wrap(createElement(NoteEditingProvider, { register: () => () => {}, flushEditors: async () => true, refreshNotes: async () => {}, closeZoom: () => {}, addToFocus: () => undefined, editorProps: () => ({ statuses: [], onSave: async () => alpha, onRestoreFile: async () => null, branch: 'main', draftScope: 'src:main' }), children: createElement(EditorModal, { loading: false, isOpen: true, ...props }) })));
+const modal = (props: { note: typeof alpha | null; loading?: boolean; error?: string; }, wrap = (child: ReactNode) => child) => createElement(PanelProvider, null, createElement(Rail), wrap(createElement(NoteEditingProvider, { register: () => () => {}, flushEditors: async () => true, saveEditors: async () => 'saved' as const, refreshNotes: async () => {}, closeZoom: () => {}, addToFocus: () => undefined, editorProps: () => ({ statuses: [], onSave: async () => alpha, onRestoreFile: async () => null, branch: 'main', draftScope: 'src:main' }), children: createElement(EditorModal, { loading: false, isOpen: true, ...props }) })));
 /* eslint-enable react/no-children-prop */
 
 // A compilation shows on the 合輯 page or as a Focus tab; its note route is replaced by the 合輯 page, so zoom draws nothing for it.

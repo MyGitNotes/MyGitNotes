@@ -2,12 +2,13 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../lib/api.js';
+import type { FlushOutcome } from '../../lib/note-editing.js';
 import type { NoteItem } from '../../lib/types.js';
 import { useNoteEditorSession, type UseNoteEditorSessionParams } from './useNoteEditorSession.js';
 
-const registry = vi.hoisted(() => ({ flushes: [] as (() => Promise<boolean>)[] }));
+const registry = vi.hoisted(() => ({ flushes: [] as (() => Promise<FlushOutcome>)[] }));
 vi.mock('../../lib/note-editing.js', () => ({
-  useEditorRegistry: () => (_key: string, flush: () => Promise<boolean>) => {
+  useEditorRegistry: () => (_key: string, flush: () => Promise<FlushOutcome>) => {
     registry.flushes.push(flush);
     return () => {};
   },
@@ -38,7 +39,7 @@ describe('useNoteEditorSession and a note that changes under it', () => {
     expect(hook.result.current.content).toBe('# New name\n\nBody.\n');
     expect(hook.result.current.hasUnsavedChanges).toBe(false);
     // The editor going away (navigation, hiding, closing) saves nothing: it has no edit of its own.
-    for (const flush of registry.flushes) expect(await act(() => flush())).toBe(true);
+    for (const flush of registry.flushes) expect(await act(() => flush())).toBe('unchanged');
     await act(() => hook.result.current.close());
     expect(onSave).not.toHaveBeenCalled();
   });
@@ -374,7 +375,7 @@ describe('useNoteEditorSession saved before it goes away, while the person still
     const pending: ((value: NoteItem) => void)[] = [];
     onSave.mockImplementation(params => new Promise(resolve => pending.push(() => resolve({ ...note('saved'), content: params.content, metadata: params.metadata ?? {} }))));
     act(() => hook.result.current.setContent('# Old name\n\nA.\n'));
-    let left: boolean | undefined;
+    let left: FlushOutcome | undefined;
     const leaving = registry.flushes.at(-1)!().then(result => void (left = result));
     await vi.waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ content: '# Old name\n\nA.\n' }));
@@ -388,7 +389,7 @@ describe('useNoteEditorSession saved before it goes away, while the person still
     expect(JSON.stringify({ ...localStorage })).toContain('A. B.');
     await act(async () => pending.shift()!(note('saved')));
     await act(() => leaving);
-    expect(left).toBe(true);
+    expect(left).toBe('saved');
     expect(onSave).toHaveBeenCalledTimes(2);
     expect(hook.result.current.hasUnsavedChanges).toBe(false);
   });

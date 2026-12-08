@@ -23,7 +23,7 @@ import { NoteListColumn } from './NoteListColumn.js';
 import { ListFilterButtons } from './ListFilterButtons.js';
 import type { FolderItem } from '../lib/types.js';
 
-vi.mock('../lib/note-editing.js', async importOriginal => ({ ...await importOriginal<typeof import('../lib/note-editing.js')>(), useNoteEditing: () => ({ flushEditors: async () => true, refreshNotes: async () => {}, editorProps: () => ({ readOnly: true }) }) }));
+vi.mock('../lib/note-editing.js', async importOriginal => ({ ...await importOriginal<typeof import('../lib/note-editing.js')>(), useNoteEditing: () => ({ flushEditors: async () => true, saveEditors: async () => 'saved' as const, refreshNotes: async () => {}, editorProps: () => ({ readOnly: true }) }) }));
 
 const kind = { total: 0, statuses: {}, tags: {} };
 const facets: Record<string, NotebookFacets> = { life: { total: 7, hidden: 1, statuses: { todo: 3, done: 4 }, tags: { work: 2 }, directories: {}, outlines: kind, compilations: kind }, work: { total: 1, hidden: 0, statuses: {}, tags: {}, directories: {}, outlines: kind, compilations: kind } };

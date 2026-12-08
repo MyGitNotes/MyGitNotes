@@ -3,7 +3,10 @@ import { followedFrom } from './note-follows.js';
 import type { NoteItem } from './types.js';
 import type { NoteEditorSharedProps } from '../components/note-editor/types.js';
 
-type Flush = () => Promise<boolean>;
+/** What saving an editor's pending edits did: `failed` keeps it as it was, `unchanged` wrote nothing, `saved` wrote the note. */
+export type FlushOutcome = 'failed' | 'unchanged' | 'saved';
+
+type Flush = () => Promise<FlushOutcome>;
 
 /** Zoom shows a note with its own editor, or with the editor of the host that owns it moved into `slot`. */
 export interface ZoomState {
@@ -87,6 +90,8 @@ interface NoteEditingValue {
   claimEditor: (key: string, id: string) => Promise<boolean>;
   /** Saves the mounted editors of the notes `keys` name (`noteRefKey`), or all of them; false when one could not be saved. */
   flushEditors: (keys?: readonly string[]) => Promise<boolean>;
+  /** `flushEditors`, saying whether any editor wrote its note, so a caller reads the notes again only after a write. */
+  saveEditors: (keys?: readonly string[]) => Promise<FlushOutcome>;
   /** Settles the note queries, so a host that opens an editor reads the notes as saved. */
   refreshNotes: () => Promise<void>;
   zoom: ZoomState | null;
@@ -127,23 +132,28 @@ export function useNoteEditorRegistry() {
       editors.current.delete(entry);
     };
   }, []);
-  /** Saves the editors of the notes `keys` name, or all of them; false when one could not be saved. */
-  const flushEditors = useCallback(async (keys?: readonly string[]) => {
+  /** Saves the editors of the notes `keys` name, or all of them: `failed` when one could not be saved, `saved` when one wrote its note. */
+  const saveEditors = useCallback(async (keys?: readonly string[]): Promise<FlushOutcome> => {
+    let outcome: FlushOutcome = 'unchanged';
     /* eslint-disable unicorn/no-useless-spread -- Snapshot the collection because callbacks may mutate subscriptions or editors during iteration. */
     for (const entry of [...editors.current]) {
       if (keys && !keys.includes(entry.key)) continue;
-      if (!await entry.flush()) return false;
+      const flushed = await entry.flush();
+      if (flushed === 'failed') return 'failed';
+      if (flushed === 'saved') outcome = 'saved';
     }
     /* eslint-enable unicorn/no-useless-spread */
-    return true;
+    return outcome;
   }, []);
-  return { register, flushEditors };
+  /** Saves the editors of the notes `keys` name, or all of them; false when one could not be saved. */
+  const flushEditors = useCallback(async (keys?: readonly string[]) => await saveEditors(keys) !== 'failed', [saveEditors]);
+  return { register, flushEditors, saveEditors };
 }
 
 export function NoteEditingProvider({ register, children, ...value }: Omit<NoteEditingValue, 'zoom' | 'setZoom' | 'hosts' | 'claimEditor'> & { register: (key: string, flush: Flush) => () => void; children: ReactNode; }) {
   const [zoom, setZoom] = useState<ZoomState | null>(null);
   const [hosts] = useState(() => new NoteHosts());
-  const { editorProps, flushEditors, refreshNotes, closeZoom, addToFocus, moveNote, renameNote, renameNoteTo } = value;
+  const { editorProps, flushEditors, saveEditors, refreshNotes, closeZoom, addToFocus, moveNote, renameNote, renameNoteTo } = value;
   const claims = useRef(new Map<string, Promise<boolean>>());
   // The claiming host opens its editor from the notes it reads, so a save's refetch lands first.
   // Claims for the same note are chained: a claim never runs its own flush and refresh until
@@ -166,7 +176,7 @@ export function NoteEditingProvider({ register, children, ...value }: Omit<NoteE
     });
     return queued;
   }, [flushEditors, refreshNotes, hosts]);
-  const context = useMemo(() => ({ editorProps, hosts, claimEditor, flushEditors, refreshNotes, closeZoom, addToFocus, moveNote, renameNote, renameNoteTo, zoom, setZoom }), [editorProps, hosts, claimEditor, flushEditors, refreshNotes, closeZoom, addToFocus, moveNote, renameNote, renameNoteTo, zoom]);
+  const context = useMemo(() => ({ editorProps, hosts, claimEditor, flushEditors, saveEditors, refreshNotes, closeZoom, addToFocus, moveNote, renameNote, renameNoteTo, zoom, setZoom }), [editorProps, hosts, claimEditor, flushEditors, saveEditors, refreshNotes, closeZoom, addToFocus, moveNote, renameNote, renameNoteTo, zoom]);
   return (
     <RegistryContext.Provider value={register}>
       <NoteEditingContext.Provider value={context}>{children}</NoteEditingContext.Provider>

@@ -36,7 +36,7 @@ it('writes the status chosen in the page head to the hosted editor session, pres
     <PanelProvider>
       <DocumentPanelProvider>
         <InlineToolbarContext.Provider value={{ bound: 'a', target: null }}>
-          <NoteEditingProvider renameNoteTo={rename} register={() => () => {}} flushEditors={async () => true} refreshNotes={async () => {}} closeZoom={() => {}} addToFocus={() => undefined} editorProps={() => ({ statuses: ['inbox', 'review'], availableTags: ['keep'], onSave: save, onRestoreFile: async () => null, branch: 'main' })}>
+          <NoteEditingProvider renameNoteTo={rename} register={() => () => {}} flushEditors={async () => true} saveEditors={async () => 'saved' as const} refreshNotes={async () => {}} closeZoom={() => {}} addToFocus={() => undefined} editorProps={() => ({ statuses: ['inbox', 'review'], availableTags: ['keep'], onSave: save, onRestoreFile: async () => null, branch: 'main' })}>
             <Section />
           </NoteEditingProvider>
         </InlineToolbarContext.Provider>

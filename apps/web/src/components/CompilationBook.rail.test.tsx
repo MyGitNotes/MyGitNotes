@@ -16,7 +16,7 @@ import { CompilationBook } from './CompilationBook.js';
 
 // Every section is near the part in view, so each is an editor, as on a desktop.
 vi.mock('../lib/near-viewport.js', async importOriginal => ({ ...await importOriginal<typeof import('../lib/near-viewport.js')>(), useNearViewport: (element: HTMLElement | null) => Boolean(element) }));
-vi.mock('../lib/note-editing.js', () => ({ useNoteEditing: () => ({ flushEditors: async () => true, refreshNotes: async () => {}, editorProps: () => ({ readOnly: false }) }) }));
+vi.mock('../lib/note-editing.js', () => ({ useNoteEditing: () => ({ flushEditors: async () => true, saveEditors: async () => 'saved' as const, refreshNotes: async () => {}, editorProps: () => ({ readOnly: false }) }) }));
 /** The hosted editor, standing in for the whole editor: whether its section owns the rail's document tools. */
 vi.mock('./NoteEditorHost.js', () => ({ HostedNoteEditor: ({ documentPanel }: { documentPanel?: { owns: boolean; }; }) => createElement('textarea', { 'aria-label': 'Note content', 'defaultValue': 'body', 'data-rail': documentPanel?.owns ? 'owner' : undefined }) }));
 const noteA = { id: 'notes/nb1/a.md', path: 'notes/nb1/a.md', notebookId: 'nb1', title: 'Note A', tags: [], metadata: {}, content: '# Chapter One\n\nThe body of note A.' };

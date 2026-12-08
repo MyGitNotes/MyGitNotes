@@ -14,7 +14,7 @@ import { openMenu } from '../compilation-test-helpers.js';
 import { OutlineBookView } from './OutlineBookView.js';
 
 const flushEditors = vi.fn<() => Promise<boolean>>();
-vi.mock('../../lib/note-editing.js', () => ({ useNoteEditing: () => ({ flushEditors, refreshNotes: async () => {}, editorProps: () => ({ readOnly: false }) }) }));
+vi.mock('../../lib/note-editing.js', () => ({ useNoteEditing: () => ({ flushEditors, saveEditors: async () => 'saved' as const, refreshNotes: async () => {}, editorProps: () => ({ readOnly: false }) }) }));
 vi.mock('../../lib/near-viewport.js', async importOriginal => ({ ...await importOriginal<typeof import('../../lib/near-viewport.js')>(), useNearViewport: (element: HTMLElement | null) => Boolean(element) }));
 vi.mock('../NoteEditorHost.js', () => ({
   HostedNoteEditor: ({ path, onSession }: { path: string; onSession?: (session: { content: string; title: string; dirty: boolean; locked: boolean; } | null) => void; }) => {

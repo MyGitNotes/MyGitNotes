@@ -54,7 +54,7 @@ export interface CompilationEditing {
  * keeps it in edit mode with the editor's notice.
  */
 export function useCompilationEditing(): CompilationEditing {
-  const { flushEditors, refreshNotes } = useNoteEditing();
+  const { saveEditors, refreshNotes } = useNoteEditing();
   const everyEditor = !usePhone();
   const [editing, setEditing] = useState<EditingSlot | null>(null);
   const [focused, setFocused] = useState<EditingSlot | null>(null);
@@ -70,11 +70,16 @@ export function useCompilationEditing(): CompilationEditing {
     current.current = next;
     setEditing(next);
   }, []);
-  /** Saves `keys`, then reads the notes again so a slot that reads shows them as saved; false when a save failed. */
+  /**
+   * Saves `keys`, then, when an editor wrote its note, reads the notes again so a slot that reads shows them as saved; false when a
+   * save failed. An editor with nothing to save leaves the notes as they are: reading every note again would hold each page turn.
+   */
   const save = useCallback(async (keys: readonly string[]) => {
     if (!keys.length) return true;
     try {
-      if (!await flushEditors(keys)) return false;
+      const outcome = await saveEditors(keys);
+      if (outcome === 'failed') return false;
+      if (outcome === 'unchanged') return true;
     } catch {
       return false;
     }
@@ -84,7 +89,7 @@ export function useCompilationEditing(): CompilationEditing {
       // The editor's own save already succeeded; a stale reading view heals on the next refresh.
     }
     return true;
-  }, [flushEditors, refreshNotes]);
+  }, [saveEditors, refreshNotes]);
   const run = useCallback((task: () => Promise<boolean>) => {
     const result = queue.current.then(task);
     queue.current = result;

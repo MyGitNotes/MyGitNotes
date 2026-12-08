@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { createElement } from 'react';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NoteEditingProvider, NoteHosts, useNoteEditing } from './note-editing.js';
+import { NoteEditingProvider, NoteHosts, useNoteEditing, useNoteEditorRegistry } from './note-editing.js';
 
 afterEach(cleanup);
 
@@ -31,6 +31,24 @@ describe('NoteHosts', () => {
   });
 });
 
+describe('useNoteEditorRegistry', () => {
+  it('says an editor wrote its note only when one did, and fails at the first editor that cannot save', async () => {
+    const { result } = renderHook(() => useNoteEditorRegistry());
+    const { register, saveEditors, flushEditors } = result.current;
+    register('notes/a.md', async () => 'unchanged');
+    register('notes/b.md', async () => 'saved');
+    const failing = vi.fn(async () => 'failed' as const);
+    register('notes/c.md', failing);
+    await expect(saveEditors(['notes/a.md'])).resolves.toBe('unchanged');
+    await expect(saveEditors(['notes/a.md', 'notes/b.md'])).resolves.toBe('saved');
+    await expect(saveEditors()).resolves.toBe('failed');
+    await expect(flushEditors(['notes/a.md'])).resolves.toBe(true);
+    await expect(flushEditors(['notes/b.md'])).resolves.toBe(true);
+    await expect(flushEditors()).resolves.toBe(false);
+    expect(failing).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('claimEditor', () => {
   it('saves the owner before handing the note over, and keeps the owner when saving fails', async () => {
     let captured: ReturnType<typeof useNoteEditing> | undefined;
@@ -48,6 +66,7 @@ describe('claimEditor', () => {
         throw new Error('unused');
       },
       flushEditors,
+      saveEditors: async () => 'saved' as const,
       refreshNotes: async () => {},
       closeZoom: () => {},
       addToFocus: () => undefined,
@@ -81,6 +100,7 @@ describe('claimEditor', () => {
         throw new Error('unused');
       },
       flushEditors: async () => true,
+      saveEditors: async () => 'saved' as const,
       refreshNotes: async () => {
         throw new Error('offline');
       },
@@ -117,6 +137,7 @@ describe('claimEditor', () => {
         throw new Error('unused');
       },
       flushEditors: async () => true,
+      saveEditors: async () => 'saved' as const,
       refreshNotes,
       closeZoom: () => {},
       addToFocus: () => undefined,
@@ -166,6 +187,7 @@ describe('claimEditor', () => {
         throw new Error('unused');
       },
       flushEditors: async () => true,
+      saveEditors: async () => 'saved' as const,
       refreshNotes,
       closeZoom: () => {},
       addToFocus: () => undefined,
