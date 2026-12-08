@@ -36,8 +36,8 @@ export abstract class SnapshotSource {
   protected invalidate() {}
 
   /** Loads cached blobs for the given files; providers extend this with batched platform reads. */
-  async prefetchFiles(files: string[]): Promise<void> {
-    const { entries } = await this.getSnapshot();
+  async prefetchFiles(files: string[], snapshot?: RemoteSnapshot): Promise<void> {
+    const { entries } = snapshot ?? await this.getSnapshot();
     const wanted = new Set(files);
     await this.loadCached(entries.filter(entry => wanted.has(entry.path) && entry.type === 'blob' && entry.mode !== '120000'));
   }

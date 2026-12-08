@@ -13,7 +13,7 @@ import { hashJson, REMOTE_CACHE_MAX_VALUE, REMOTE_CACHE_TTL } from '../remote-ca
 import type { RepositoryCatalog } from '../note-catalog.js';
 import type { NoteListItem } from '../note-query.js';
 import { type LiveLink, liveNoteState } from '../live-repository.js';
-import type { RemoteEntry } from './types.js';
+import type { RemoteEntry, RemoteSnapshot } from './types.js';
 import { HistorySource } from './history.js';
 
 // v5: release 1 of Focus-in-compilations changed the listing metadata (focus counts, compilations, sourceType) and which compilation files are valid.
@@ -28,15 +28,15 @@ export abstract class NoteSource extends HistorySource {
     return this.noteOf(file, true);
   }
   /** One note; with `fresh` false a live text this request already loaded is used, as bulk reads do. */
-  private async noteOf(file: string, fresh: boolean): Promise<NoteItem> {
+  private async noteOf(file: string, fresh: boolean, snapshot?: RemoteSnapshot): Promise<NoteItem> {
     const config = await this.config();
     const link = await this.liveLink(file);
     // A template file directly in `.templates/` is read like a note, so its editor opens it; no other dot path is but a pending live note's.
     const nb = link?.notebook ?? config.notebooks.find(n => file.startsWith(`${n.root}/`) && (isNotebookContent(file.slice(n.root.length + 1), n) || templateFileId(file.slice(n.root.length + 1)) !== undefined));
     if (!nb || !isNoteFile(file)) throw new SourceError('Path is not a configured note.', 403);
-    const raw = link ? (fresh ? await this.readLiveLink(link) : await this.liveTextOf(link)).content : (await this.readFile(file)).toString('utf8');
+    const raw = link ? (fresh ? await this.readLiveLink(link) : await this.liveTextOf(link)).content : (snapshot ? await this.readSnapshotFile(snapshot, file) : await this.readFile(file)).toString('utf8');
     const { metadata, content, title, lineNumberOffset, extra } = parseNoteFile(raw, file, config.notebooks.map(item => item.root));
-    return { id: typeof metadata.id === 'string' ? metadata.id : file, path: file, notebookId: nb.id, title, metadata, content, lineNumberOffset, tags: Array.isArray(metadata.tags) ? metadata.tags.map(String) : [], status: typeof metadata.status === 'string' ? metadata.status : undefined, size: Buffer.byteLength(raw), revision: (await this.getSnapshot()).sha, ...extra, ...(link ? { live: liveNoteState(link.checkout, this.live!.retargets) } : {}) };
+    return { id: typeof metadata.id === 'string' ? metadata.id : file, path: file, notebookId: nb.id, title, metadata, content, lineNumberOffset, tags: Array.isArray(metadata.tags) ? metadata.tags.map(String) : [], status: typeof metadata.status === 'string' ? metadata.status : undefined, size: Buffer.byteLength(raw), revision: (snapshot ?? await this.getSnapshot()).sha, ...extra, ...(link ? { live: liveNoteState(link.checkout, this.live!.retargets) } : {}) };
   }
 
   /** Ordinary notes by default; `allKinds` includes outlines and compilations. */
@@ -265,25 +265,25 @@ export abstract class NoteSource extends HistorySource {
     }
   }
 
-  async notes(notebookId?: string): Promise<NoteItem[]> {
-    return this.readMarkdownNotes(notebookId, false);
+  async notes(notebookId?: string, snapshot?: RemoteSnapshot): Promise<NoteItem[]> {
+    return this.readMarkdownNotes(notebookId, false, snapshot);
   }
   /** All native Markdown bodies, including outlines, for reference safety checks. */
   async markdownNotes(notebookId?: string): Promise<NoteItem[]> {
     return this.readMarkdownNotes(notebookId, true);
   }
-  private async readMarkdownNotes(notebookId: string | undefined, includeOutlines: boolean): Promise<NoteItem[]> {
+  private async readMarkdownNotes(notebookId: string | undefined, includeOutlines: boolean, snapshot?: RemoteSnapshot): Promise<NoteItem[]> {
     const config = await this.config();
-    const { entries } = await this.getSnapshot();
+    const { entries } = snapshot ?? await this.getSnapshot();
     const output: NoteItem[] = [];
     for (const nb of config.notebooks.filter(n => !notebookId || n.id === notebookId)) {
       const { links, away, added } = await this.liveOverlay(nb);
       // Pending live notes are listed at their virtual paths after the notebook's Git notes, and notes moving elsewhere at their targets.
       const files = [...this.notebookFiles(nb, entries, includeOutlines).filter(file => NOTE_EXTENSIONS.test(file.path) && !away.has(file.path)).map(file => file.path), ...added.map(link => link.path)];
-      await this.prefetchFiles(files);
+      await this.prefetchFiles(files, snapshot);
       await this.loadLiveTexts(links.filter(link => files.includes(link.path)));
       // The shared transport coalesces cache misses and serializes upstream requests.
-      for (let i = 0; i < files.length; i += 6) output.push(...await Promise.all(files.slice(i, i + 6).map(file => this.noteOf(file, false))));
+      for (let i = 0; i < files.length; i += 6) output.push(...await Promise.all(files.slice(i, i + 6).map(file => this.noteOf(file, false, snapshot))));
     }
     return output;
   }

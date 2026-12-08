@@ -158,7 +158,8 @@ export async function callWorkspaceRemoteTool(workspace: WorkspaceRepositories<R
     const limit = Number(args.limit || 100);
     const total = paged ? merged.length : pages.reduce((n, r) => n + Number(r.total), 0);
     const entries = paged ? merged.slice(offset, offset + limit) : name === 'search_notes' ? merged.sort((a, b) => Number((b as { score: number; }).score) - Number((a as { score: number; }).score)).slice(0, Number(args.limit || 20)) : merged;
-    return { ...(name === 'ls' ? { path: '.' } : {}), ...(name === 'search_notes' ? { query: args.query || '', isRegex: Boolean(args.isRegex), totalMatches: pages.reduce((n, r) => n + Number(r.totalMatches), 0), truncated: pages.some(r => r.truncated) || merged.length > entries.length } : {}), [field]: entries, total, ...(paged ? { nextOffset: offset + limit < total ? offset + limit : null } : {}), ...(name === 'list_notes' ? { count: entries.length } : {}), revision: await revisions(available), unavailable };
+    const revision = name === 'search_notes' ? encodeWorkspaceRevision(Object.fromEntries(available.map((entry, i) => [entry.ref.id, results[i][0].revision as string]))) : await revisions(available);
+    return { ...(name === 'ls' ? { path: '.' } : {}), ...(name === 'search_notes' ? { query: args.query || '', isRegex: Boolean(args.isRegex), totalMatches: pages.reduce((n, r) => n + Number(r.totalMatches), 0), truncated: pages.some(r => r.truncated) || merged.length > entries.length } : {}), [field]: entries, total, ...(paged ? { nextOffset: offset + limit < total ? offset + limit : null } : {}), ...(name === 'list_notes' ? { count: entries.length } : {}), revision, unavailable };
   }
   const entry = ['cp', 'mv', 'rm'].includes(name) ? await resolvePath(workspace, name, args, assetsFor) : notebookKey ? await workspace.forNotebook(notebookKey) : await resolvePath(workspace, name, args, assetsFor);
   const selectedPath = args.path;

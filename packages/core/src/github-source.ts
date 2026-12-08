@@ -176,8 +176,8 @@ export class GitHubSource extends RemoteSource {
   protected invalidate() {
     this.client.invalidate();
   }
-  async prefetchFiles(files: string[]) {
-    const snapshot = await this.getSnapshot();
+  async prefetchFiles(files: string[], knownSnapshot?: RemoteSnapshot) {
+    const snapshot = knownSnapshot ?? await this.getSnapshot();
     const wanted = new Set(files);
     const candidates = snapshot.entries.filter(entry => wanted.has(entry.path) && entry.type === 'blob' && entry.mode !== '120000' && (entry.size || 0) <= 5 * 1024 * 1024);
     const missing = (await this.loadCached(candidates)).filter(entry => !this.client.hasBlob(entry.sha));

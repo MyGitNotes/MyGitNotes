@@ -346,11 +346,12 @@ async function runRemoteTool(reader: RemoteSource, name: string, args: Record<st
     case 'update_note_metadata':
       return updateNoteMetadata(reader, args, true);
     case 'search_notes': {
-      const notes = await reader.notes(args.notebookId as string | undefined);
+      const snapshot = await reader.getSnapshot();
+      const notes = await reader.notes(args.notebookId as string | undefined, snapshot);
       const result = searchNotes(notes, args as NoteSearchOptions);
       const live = new Map(notes.filter(note => note.live).map(note => [note.path, note.live]));
       const matches = live.size ? result.matches.map(match => ({ ...match, ...liveField(live.get(match.path)) })) : result.matches;
-      return { query: String(args.query ?? ''), isRegex: Boolean(args.isRegex), ...result, matches, totalMatches: result.matches.reduce((acc, m) => acc + m.matchCount, 0) };
+      return { revision: snapshot.sha, query: String(args.query ?? ''), isRegex: Boolean(args.isRegex), ...result, matches, totalMatches: result.matches.reduce((acc, m) => acc + m.matchCount, 0) };
     }
     case 'replace_notes': {
       const notes = await reader.notes(args.notebookId as string | undefined);

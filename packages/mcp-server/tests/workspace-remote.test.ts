@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createWorkspaceRepositories, type RemoteSource, repositoryRef, StaleRevisionError, type WorkspaceConfig } from '@mygitnotes/core';
+import { createWorkspaceRepositories, type RemoteSnapshot, RemoteSource, repositoryRef, StaleRevisionError, type WorkspaceConfig } from '@mygitnotes/core';
 import { callWorkspaceRemoteTool, decodeWorkspaceRevision, encodeWorkspaceRevision } from '../src/workspace-remote.js';
 
 const sha = (letter: string) => letter.repeat(40);
@@ -8,7 +8,7 @@ const other = { type: 'github' as const, repository: 'owner/other', branch: 'mai
 const a = repositoryRef(home).id;
 const b = repositoryRef(other).id;
 
-function fixture(two = true, otherRoot = 'notes/shared') {
+function fixture(two = true, otherRoot = 'notes/shared', makeReader?: (id: string, scope: () => Promise<WorkspaceConfig>) => RemoteSource) {
   const manifests: Record<string, WorkspaceConfig> = { [a]: { schema_version: 4, workspace: { title: 'Test', default_notebook: 'home' }, notebooks: [{ id: 'home', title: 'Home', root: 'notes/shared' }] }, [b]: { schema_version: 4, workspace: { title: 'Other', default_notebook: 'other' }, notebooks: [{ id: 'other', title: 'Other', root: otherRoot }] } };
   const members = [{ ref: repositoryRef(home), alias: 'home', default: true, hidden: false }, ...(two ? [{ ref: repositoryRef(other), alias: 'other', default: false, hidden: false }] : [])];
   const heads: Record<string, string> = { [a]: sha('a'), [b]: sha('b') };
@@ -30,9 +30,37 @@ function fixture(two = true, otherRoot = 'notes/shared') {
         return { success: true, revision: heads[id], changedPaths: ['notes/shared/note.md'], commit: { commitHash: heads[id], message: 'test' } };
       },
     }) as unknown as RemoteSource;
-  const workspace = createWorkspaceRepositories({ members, openRepository: async ({ ref }, scope) => ({ reader: reader(ref.id, scope) }), manifest: ({ ref }) => ({ read: async () => ({ state: 'file' as const, config: manifests[ref.id], revision: heads[ref.id] }), save: async () => ({ revision: heads[ref.id] }) }) });
+  const workspace = createWorkspaceRepositories({ members, openRepository: async ({ ref }, scope) => ({ reader: (makeReader ?? reader)(ref.id, scope) }), manifest: ({ ref }) => ({ read: async () => ({ state: 'file' as const, config: manifests[ref.id], revision: heads[ref.id] }), save: async () => ({ revision: heads[ref.id] }) }) });
   return { workspace, heads, writes };
 }
+
+it.each([1, 2])('search_notes returns the snapshots searched when heads move (%i repositories)', async count => {
+  class MovingHead extends RemoteSource {
+    get id() {
+      return this.repository;
+    }
+    private first = true;
+    async getSnapshot() {
+      return this.loadSnapshot();
+    }
+    protected async loadSnapshot(): Promise<RemoteSnapshot> {
+      const revision = this.first ? sha(this.id === a ? 'a' : 'b') : sha('c');
+      this.first = false;
+      return { sha: revision, treeSha: revision, info: { private: false, default_branch: 'main' }, entries: [{ path: 'notes/shared/note.md', type: 'blob', mode: '100644', sha: revision }] };
+    }
+    protected async readBlob(blob: string) {
+      return Buffer.from(blob === sha('c') ? '# Replacement' : '# Original');
+    }
+    protected async publishChanges(): Promise<string> {
+      throw new Error('Read-only test');
+    }
+  }
+  const { workspace } = fixture(count === 2, 'notes/shared', (id, scope) => new MovingHead(id, 'main', undefined, undefined, scope));
+  const result = await callWorkspaceRemoteTool(workspace, 'search_notes', { query: 'Original' }, false);
+  const ids = count === 2 ? [a, b] : [a];
+  expect.soft(ids.map(id => decodeWorkspaceRevision(result.revision as string, id, count))).toEqual(ids.map(id => sha(id === a ? 'a' : 'b')));
+  expect(result.matches).toHaveLength(count);
+});
 
 it('round trips repository revisions and accepts a bare SHA only for one repository', async () => {
   const set = { [a]: sha('a'), [b]: sha('b') };
