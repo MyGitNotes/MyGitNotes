@@ -86,6 +86,6 @@
     "tailwindcss": "^3.4.11",
     "typescript": "7.0.2",
     "unified": "^11.0.5",
-    "vite": "^8.3.5"
+    "vite": "^8.4.3"
   }
 }
