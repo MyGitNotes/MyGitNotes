@@ -27,11 +27,11 @@ const flush = () =>
     await vi.advanceTimersByTimeAsync(0);
   });
 
-it('shows neither the path nor the actions while the note is clean', () => {
+it('shows the path only in the metadata row and hides quick actions while the note is clean', () => {
   render(editor({}));
   expect(screen.queryByRole('button', { name: /commit/i })).toBeNull();
   expect(screen.queryByRole('button', { name: /restore/i })).toBeNull();
-  expect(screen.queryByText(note.path)).toBeNull();
+  expect(screen.getByText(note.path).closest('.note-row-meta')).not.toBeNull();
 });
 
 it('keeps the footer at the actions height while the note shows no actions', () => {
