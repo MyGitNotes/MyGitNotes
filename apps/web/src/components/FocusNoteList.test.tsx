@@ -163,11 +163,14 @@ it('opens a note on a click and on Enter, and marks the one the active pane show
   expect(rowOf('a')).not.toHaveAttribute('data-open');
 });
 
-it('lets the status dot change the status through its menu without opening the note', async () => {
-  const props = setup();
-  const dot = screen.getAllByRole('combobox', { name: 'Status for Title of a' })[0];
+it.each(['dock', 'table'])('changes the status from the keyboard without opening a note in the %s', async layout => {
+  const props = setup(layout === 'table' ? { tableFolder: () => ({ key: 'projects', label: 'Projects' }) } : {});
+  const dot = within(rowOf('a')).getByRole('combobox', { name: 'Status for Title of a' });
   expect(dot).not.toBeDisabled();
-  expect(dot).toHaveClass('status-cell-dot');
+  expect(dot.classList.contains('status-cell-dot')).toBe(layout === 'dock');
+  // Select mounts its options on first focus. Send the arrow to the focused control, as Tab navigation does.
+  act(() => dot.focus());
+  expect(dot).toHaveFocus();
   fireEvent.keyDown(dot, { key: 'ArrowDown' });
   await act(async () => {
     await Promise.resolve();

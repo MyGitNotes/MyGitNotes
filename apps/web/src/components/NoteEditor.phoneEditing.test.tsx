@@ -84,7 +84,7 @@ it('opens a note read-only on a phone until Edit is pressed, and Done returns to
   expect(edit.textContent).toBe('Edit');
   fireEvent.click(edit);
   expect(content().readOnly).toBe(false);
-  expect(screen.getByText('Editing').closest('.phone-note-bar')?.dataset.editing).toBe('true');
+  expect(screen.getByText('Editing').closest('.phone-note-bar')?.getAttribute('data-editing')).toBe('true');
   const done = screen.getByRole('button', { name: 'Done' });
   expect(done.textContent).toBe('Done');
   fireEvent.click(done);
