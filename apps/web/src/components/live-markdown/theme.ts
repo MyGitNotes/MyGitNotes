@@ -69,7 +69,7 @@ export const theme = EditorView.theme({
   '.cm-line ::selection, .cm-line::selection': { color: 'var(--color-text)' },
   '.live-md-link::selection, .live-md-link *::selection, .live-md-url::selection': { color: 'var(--color-link)' },
   '.live-md-quote::selection, .live-md-quote *::selection': { color: 'var(--color-muted)' },
-  '.live-md-heading': { fontFamily: 'Georgia, var(--font-heading)', fontWeight: '700', lineHeight: '1.4', paddingTop: '12px', paddingBottom: '8px' },
+  '.live-md-heading': { fontFamily: 'var(--font-heading)', fontWeight: '700', lineHeight: '1.4', paddingTop: '12px', paddingBottom: '8px' },
   '.live-md-heading span': { textDecoration: 'none' },
   // The 1em widget buffers CodeMirror places around the hidden '# ' are text-top aligned, which at a
   // heading's 1.4 line height hangs below the line box and makes it 1px taller than while editing.

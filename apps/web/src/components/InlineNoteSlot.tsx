@@ -101,7 +101,7 @@ function focusEditorWhenReady(root: HTMLElement, { select, caret }: { select?: s
   return () => observer.disconnect();
 }
 
-/** A plain-text note is a textarea, which does not grow with its text; a Book section sizes it to its lines so the book scrolls as one document. */
+/** A Book section fits its source textarea to the wrapped text so the book scrolls as one document. */
 function useFittedTextarea(root: HTMLElement | null, on: boolean) {
   useEffect(() => {
     if (!on || !root) return;
@@ -113,7 +113,22 @@ function useFittedTextarea(root: HTMLElement | null, on: boolean) {
       area.style.height = `${area.scrollHeight}px`;
       if (parent && top !== undefined) parent.scrollTop = top;
     };
-    const fitAll = () => root.querySelectorAll<HTMLTextAreaElement>(SOURCE_TEXTAREA).forEach(fit);
+    // A divider or a folded column changes wrapping without input. Ignore the height change caused by fit itself.
+    const widths = new WeakMap<HTMLTextAreaElement, number>();
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(entries => {
+      for (const { target, contentRect } of entries) {
+        if (!(target instanceof HTMLTextAreaElement) || widths.get(target) === contentRect.width) continue;
+        widths.set(target, contentRect.width);
+        fit(target);
+      }
+    });
+    const fitAll = () => {
+      resize?.disconnect();
+      for (const area of root.querySelectorAll<HTMLTextAreaElement>(SOURCE_TEXTAREA)) {
+        fit(area);
+        resize?.observe(area);
+      }
+    };
     const onInput = (event: Event) => {
       if (event.target instanceof HTMLTextAreaElement && event.target.matches(SOURCE_TEXTAREA)) fit(event.target);
     };
@@ -125,6 +140,7 @@ function useFittedTextarea(root: HTMLElement | null, on: boolean) {
     return () => {
       root.removeEventListener('input', onInput);
       observer.disconnect();
+      resize?.disconnect();
     };
   }, [on, root]);
 }

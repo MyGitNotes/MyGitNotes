@@ -253,6 +253,37 @@ it('saves every mounted editor when the compilation finishes, and lets the slot 
   expect(saved).toBe(false);
 });
 
+it('refits a Book source when wrapping changes with the available width, not on its own height change', async () => {
+  const watches = new Map<Element, (width: number) => void>();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(target: Element) {
+        watches.set(target, width => this.callback([{ target, contentRect: { width } } as ResizeObserverEntry], this as unknown as ResizeObserver));
+      }
+      disconnect() {}
+    },
+  );
+  render(createElement(Host, null, createElement(Slot, { slot: 'a', path: 'notes/a.md', title: 'Alpha', layout: 'grow' })));
+  const area = within(frame('a')).getByLabelText('Note content');
+  await waitFor(() => expect(watches.has(area)).toBe(true));
+  const height = vi.fn(() => 220);
+  Object.defineProperty(area, 'scrollHeight', { configurable: true, get: height });
+  const resize = watches.get(area)!;
+  act(() => resize(640));
+  expect(area.style.height).toBe('220px');
+  height.mockReturnValue(412);
+  act(() => resize(320));
+  expect(area.style.height).toBe('412px');
+  height.mockClear();
+  act(() => resize(320));
+  expect(height).not.toHaveBeenCalled();
+  height.mockReturnValue(220);
+  act(() => resize(640));
+  expect(area.style.height).toBe('220px');
+});
+
 it("sizes the source textarea of a Book section to its lines, and leaves a card's alone", async () => {
   let lines = 321;
   Object.defineProperty(HTMLTextAreaElement.prototype, 'scrollHeight', { configurable: true, get: () => lines });
