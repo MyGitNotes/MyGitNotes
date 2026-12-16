@@ -19,9 +19,15 @@ describe('the board beside the Focus', () => {
     expect(rule('.browse-column[hidden]')).toMatch(/display:\s*none/);
   });
 
-  // Boss review (A1): beside the count, the view switch and the toggle, the path had ~85px and cut 「Examples」 to 「Exa…」.
-  it('gives the list path the header beside a note: the count shows only across the note column, and a folder gives way before the notebook', () => {
-    expect(rule('.kanban-focus-split:not([data-board]) .browse-list-count')).toMatch(/display:\s*none/);
+  it('keeps the count beside the notebook in the list but hides it in the narrow board toolbar', () => {
+    const narrow = '.kanban-focus-split:not([data-board])';
+    expect(rule(`${narrow} .browse-list-count`)).toMatch(/margin-right:\s*auto/);
+    expect(rule(`${narrow} .browse-list-count`)).not.toMatch(/display:\s*none/);
+    expect(rule(`${narrow} .browse-list-header[data-board-toolbar] .browse-list-count`)).toMatch(/display:\s*none/);
+  });
+
+  it('lets a lone notebook use the whole path and shrinks folders before the notebook', () => {
+    expect(rule('.kanban-focus-split:not([data-board]) .browse-list-path > span:only-child')).toMatch(/max-width:\s*100%/);
     expect(rule('.browse-list-path > span:first-child')).toMatch(/flex:\s*0 0 auto;\s*max-width:\s*60%/);
     expect(rule('.browse-list-path > .browse-list-segment')).toMatch(/flex:\s*0 100 auto/);
   });
