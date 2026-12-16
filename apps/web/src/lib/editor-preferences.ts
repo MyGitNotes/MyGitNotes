@@ -62,7 +62,8 @@ export const NOTE_VIEW_STORAGE_KEY = 'github-notes:note-view';
 export const NOTE_FONT_SIZES = [16, 18, 20, 22] as const;
 export type NoteFontSize = (typeof NOTE_FONT_SIZES)[number];
 /** Maximum width of the live editor's page; the choice is offered on desktop only. */
-export const NOTE_CONTENT_WIDTHS = { standard: '880px', wide: '1200px', full: 'none' } as const;
+// Includes the 40px inset at each side of a Live Preview line, for a standard reading width of 640px.
+export const NOTE_CONTENT_WIDTHS = { standard: '720px', wide: '1200px', full: 'none' } as const;
 export type NoteContentWidth = keyof typeof NOTE_CONTENT_WIDTHS;
 export interface NoteViewPreferences {
   fontSize: NoteFontSize;
@@ -101,6 +102,6 @@ export function writeNoteViewPreferences(change: Partial<NoteViewPreferences>, s
 }
 
 /** CSS custom properties the live editor theme reads for its body size and page width. */
-export const noteViewStyle = ({ fontSize, contentWidth }: NoteViewPreferences) => ({ '--note-font-size': `${fontSize}px`, '--note-content-width': NOTE_CONTENT_WIDTHS[contentWidth] }) as CSSProperties;
+export const noteViewStyle = ({ fontSize, contentWidth }: NoteViewPreferences) => ({ '--note-font-size': `${fontSize}px`, '--note-content-width': NOTE_CONTENT_WIDTHS[contentWidth], '--note-source-width': contentWidth === 'full' ? '100%' : 'calc(var(--note-content-width) - 80px)' }) as CSSProperties;
 
 export const useNoteViewPreferences = () => useSyncExternalStore(subscribeNoteViewPreferences, getNoteViewPreferences);

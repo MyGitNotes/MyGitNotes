@@ -108,6 +108,7 @@ it("holds the title, status and tags in the note row, the status and tags changi
   expect(within(row).getByRole('button', { name: 'Edit title: Untitled' })).toBeInTheDocument();
   expect(within(row).getByRole('combobox', { name: 'Status' })).toBeInTheDocument();
   const tags = within(row).getByRole('group', { name: /Tags/ });
+  expect(within(row).getByText(note.path).parentElement).toContainElement(tags);
   expect(within(tags).getByText('alpha')).toBeInTheDocument();
   fireEvent.click(within(tags).getByRole('button', { name: 'Remove tag alpha' }));
   expect(setMetadata).toHaveBeenLastCalledWith({ title: 'Untitled', tags: [] });
@@ -260,7 +261,7 @@ it('switches the mode from a group of icon buttons, one per mode offered, the on
   const buttons = within(group).getAllByRole('button');
   expect(buttons.map(button => button.getAttribute('data-mode'))).toEqual(['live', 'raw', 'split']);
   expect(buttons.map(button => button.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
-  for (const button of buttons) expect(button.textContent).toBe('');
+  expect(buttons.map(button => button.textContent)).toEqual(['Live Preview', 'Source', 'Split view']);
   expect(tooltipText(buttons[0])).toEqual(expect.stringMatching(/^Live Preview .+ M$/));
   expect(tooltipText(buttons[1])).toEqual(expect.stringMatching(/^Source .+ M$/));
   expect(tooltipText(buttons[2])).toEqual('Split view');

@@ -77,7 +77,9 @@ describe('Note view preferences', () => {
   });
 
   it('maps preferences to the CSS variables the editor theme reads', () => {
-    expect(noteViewStyle({ fontSize: 18, contentWidth: 'wide', overviewRail: true })).toEqual({ '--note-font-size': '18px', '--note-content-width': '1200px' });
-    expect(noteViewStyle({ fontSize: 22, contentWidth: 'full', overviewRail: false })).toEqual({ '--note-font-size': '22px', '--note-content-width': 'none' });
+    const sourceWidth = 'calc(var(--note-content-width) - 80px)';
+    expect(noteViewStyle({ fontSize: 16, contentWidth: 'standard', overviewRail: true })).toEqual({ '--note-font-size': '16px', '--note-content-width': '720px', '--note-source-width': sourceWidth });
+    expect(noteViewStyle({ fontSize: 18, contentWidth: 'wide', overviewRail: true })).toEqual({ '--note-font-size': '18px', '--note-content-width': '1200px', '--note-source-width': sourceWidth });
+    expect(noteViewStyle({ fontSize: 22, contentWidth: 'full', overviewRail: false })).toEqual({ '--note-font-size': '22px', '--note-content-width': 'none', '--note-source-width': '100%' });
   });
 });

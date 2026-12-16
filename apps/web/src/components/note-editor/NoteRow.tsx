@@ -15,6 +15,8 @@ export interface NoteRowProps {
   session: Pick<NoteEditorSessionState, 'title' | 'metadata' | 'locked' | 'setMetadata'>;
   docPanel: Pick<NoteDocumentPanelState, 'showFrontmatter' | 'setNotePanel'>;
   panelUnavailable?: boolean;
+  /** Editor header only: the tags share a second line with the note's path. */
+  showPath?: boolean;
   statuses: string[];
   availableTags: string[];
   /** Renames the note from its title; absent where it cannot be renamed, which shows the title as text. */
@@ -34,7 +36,7 @@ export interface NoteRowProps {
 const NARROW_BELOW = 240;
 
 /** The note's common metadata in one row: its title (renamed in place), status and tags, and the button that opens the full frontmatter. */
-export function NoteRow({ path, session, docPanel, statuses, availableTags, onRename, template = false, trailing, frontmatterInvalid = false, panelUnavailable }: NoteRowProps) {
+export function NoteRow({ path, session, docPanel, statuses, availableTags, onRename, template = false, trailing, frontmatterInvalid = false, panelUnavailable, showPath = false }: NoteRowProps) {
   const { t } = useTranslation();
   const row = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(false);
@@ -51,6 +53,7 @@ export function NoteRow({ path, session, docPanel, statuses, availableTags, onRe
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+  const tags = !frontmatterInvalid && <NoteRowTags metadata={session.metadata} setMetadata={session.setMetadata} availableTags={availableTags} locked={session.locked} />;
   return (
     <div ref={row} className='note-row' data-narrow={narrow || undefined} role='group' aria-label={t('editor.noteRow')}>
       {template && (
@@ -59,12 +62,17 @@ export function NoteRow({ path, session, docPanel, statuses, availableTags, onRe
         </Tooltip>
       )}
       <NoteTitleEdit title={session.title} path={path} locked={session.locked} onRename={onRename} />
-      {frontmatterInvalid ? <FrontmatterInvalid announce /> : (
-        <>
-          <NoteStatusSelect status={String(session.metadata.status || '')} statuses={statuses} readOnly={session.locked} onChange={status => session.setMetadata(withNoteStatus(session.metadata, status))} label={t('editor.status')} />
-          <NoteRowTags metadata={session.metadata} setMetadata={session.setMetadata} availableTags={availableTags} locked={session.locked} />
-        </>
-      )}
+      {frontmatterInvalid ? <FrontmatterInvalid announce /> : <NoteStatusSelect status={String(session.metadata.status || '')} statuses={statuses} readOnly={session.locked} onChange={status => session.setMetadata(withNoteStatus(session.metadata, status))} label={t('editor.status')} />}
+      {showPath
+        ? (
+          <div className='note-row-meta'>
+            {tags}
+            <Tooltip label={path}>
+              <span className='note-row-path'>{path}</span>
+            </Tooltip>
+          </div>
+        )
+        : tags}
       <Tooltip label={t('editor.frontmatter')}>
         <button type='button' className='note-row-frontmatter ui-icon-button toolbar-icon-button' aria-pressed={docPanel.showFrontmatter} disabled={panelUnavailable} aria-label={t('editor.frontmatter')} onClick={() => docPanel.setNotePanel(docPanel.showFrontmatter ? null : 'frontmatter')}>
           <Braces aria-hidden='true' />

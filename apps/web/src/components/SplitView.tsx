@@ -3,6 +3,7 @@ import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, us
 import { Link2, Link2Off } from 'lucide-react';
 import { useTranslation } from '../lib/i18n/index.js';
 import { renderNote } from '../lib/markdown.js';
+import { sourceLayout } from '../lib/source-layout.js';
 import { mapScroll, type ScrollPoint, scrollPoints } from '../lib/split-scroll.js';
 import { youtubeLabels } from '../lib/youtube-embed.js';
 import { NoteHtml } from './NoteHtml.js';
@@ -43,7 +44,7 @@ type Pane = keyof ScrollPoint;
 interface SplitViewProps {
   /** The source editor, drawn in the left pane. */
   source: ReactNode;
-  /** The source editor's scrolling text area, whose lines are one line height each. */
+  /** The source editor's scrolling text area or a collaborative editor's scroller. */
   sourceScroller: RefObject<HTMLElement | null>;
   content: string;
   path: string;
@@ -77,9 +78,9 @@ export function SplitView({ source, sourceScroller, content, path, notebookId, s
     const textarea = sourceScroller.current, scroller = preview.current;
     if (!textarea || !scroller) return null;
     if (points.current) return points.current;
-    const lineHeight = parseFloat(getComputedStyle(textarea).lineHeight) || 22.75;
+    const layout = sourceLayout(textarea);
     const top = scroller.getBoundingClientRect().top - scroller.scrollTop + (parseFloat(getComputedStyle(scroller).paddingTop) || 0);
-    const anchors = [...scroller.querySelectorAll<HTMLElement>('[data-source-line]')].map(element => ({ source: (Number(element.dataset.sourceLine) - 1) * lineHeight, preview: element.getBoundingClientRect().top - top }));
+    const anchors = [...scroller.querySelectorAll<HTMLElement>('[data-source-line]')].map(element => ({ source: layout.top(Number(element.dataset.sourceLine)) - layout.padding, preview: element.getBoundingClientRect().top - top }));
     points.current = scrollPoints(anchors, { source: textarea.scrollHeight - textarea.clientHeight, preview: scroller.scrollHeight - scroller.clientHeight });
     return points.current;
   };
@@ -124,6 +125,8 @@ export function SplitView({ source, sourceScroller, content, path, notebookId, s
       })
       : null;
     resize?.observe(textarea);
+    const lines = textarea.parentElement?.querySelector(':scope > .source-paint > .source-lines');
+    if (lines) resize?.observe(lines);
     if (preview.current) resize?.observe(preview.current);
     if (preview.current?.firstElementChild) resize?.observe(preview.current.firstElementChild);
     return () => {

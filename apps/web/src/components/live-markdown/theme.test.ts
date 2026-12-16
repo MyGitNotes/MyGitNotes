@@ -19,8 +19,7 @@ it('sizes the content to the room the line-number gutter leaves, not to the whol
   expect(content.minWidth).toBe('0px');
 });
 
-// VQ P3: the gutter sat at the scroller's edge, off the page card, and its rule ran on below the card's end.
-it('keeps the line-number gutter beside the text and as tall as the card, the pair centred where the text alone was', () => {
+it('keeps the line-number gutter beside the text, the pair centred where the text alone was', () => {
   view = new EditorView({ state: EditorState.create({ doc: 'a', extensions: [theme, lineNumbers()] }), parent: document.body });
   const gutters = getComputedStyle(view.dom.querySelector('.cm-gutters')!);
   expect(gutters.marginLeft).toBe('auto');
@@ -44,7 +43,7 @@ it('keeps room on the right for the gutter, out of the margin beside the text, s
   });
   try {
     view = new EditorView({ state: EditorState.create({ doc: 'a', extensions: [theme, lineNumbers(), gutterWidth] }), parent: document.body });
-    expect(getComputedStyle(view.scrollDOM).paddingRight).toBe('calc(16px + var(--overview-rail-space, 0px) + min(var(--cm-gutter-width, 0px), max(0px, (100% - 32px - var(--note-content-width, 880px)) / 2)))');
+    expect(getComputedStyle(view.scrollDOM).paddingRight).toBe('calc(16px + var(--overview-rail-space, 0px) + min(var(--cm-gutter-width, 0px), max(0px, (100% - 32px - var(--note-content-width, 720px)) / 2)))');
     await new Promise(resolve => requestAnimationFrame(resolve));
     await Promise.resolve();
     expect(view.dom.style.getPropertyValue('--cm-gutter-width')).toBe('26px');

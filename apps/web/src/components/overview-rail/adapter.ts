@@ -1,3 +1,4 @@
+import { sourceLayout } from '../../lib/source-layout.js';
 import type { LineColumn } from '../../lib/overview-rail/landmarks.js';
 import { positionsOfOffsets } from '../../lib/overview-rail/landmarks.js';
 import type { Extent } from '../../lib/overview-rail/minimap.js';
@@ -39,34 +40,27 @@ export const RAIL_SPACE_PROPERTY = '--overview-rail-space';
 export const RAIL_SCROLLER_ATTRIBUTE = 'data-overview-rail-scroller';
 
 /**
- * The source textarea's rail. It does not wrap, so every line takes the same height and a line's top is exact. Text set from outside
+ * The source textarea's rail shares wrapped line positions with the gutter and split preview. Text set from outside
  * (another editor, an agent) fires no event; the rail is told of it by its `revision` instead.
  */
 export function textareaRailAdapter(area: HTMLTextAreaElement, slides: boolean, labels: () => RailLabels): RailAdapter {
-  const lineHeight = (style: CSSStyleDeclaration) => Number.parseFloat(style.lineHeight) || 22.75;
-  const top = (line: number, style = getComputedStyle(area)) => (Number.parseFloat(style.paddingTop) || 0) + (line - 1) * lineHeight(style);
   return {
     scroller: () => area.isConnected ? area : null,
     landmarks: () => textLandmarks(area.value, slides, labels()),
     tops(places) {
-      const style = getComputedStyle(area);
-      return places.map(place => top(place.line, style));
+      const layout = sourceLayout(area);
+      return places.map(place => layout.position(place.line, place.column));
     },
     extents(lines) {
-      const style = getComputedStyle(area), height = lineHeight(style);
-      return lines.map(line => {
-        const at = top(line, style);
-        return { top: at, bottom: at + height };
-      });
+      return lines.map(sourceLayout(area).extent);
     },
     metrics() {
-      // The textarea does not wrap: a row holds what its width shows, in a monospace font about 0.6 em wide.
+      // A monospace glyph is about 0.6em wide.
       const style = getComputedStyle(area), width = area.clientWidth - (Number.parseFloat(style.paddingLeft) || 0) - (Number.parseFloat(style.paddingRight) || 0);
-      return { lineHeight: lineHeight(style), columns: Math.max(20, Math.floor(width / ((Number.parseFloat(style.fontSize) || 14) * 0.6))) };
+      return { lineHeight: sourceLayout(area).height, columns: Math.max(20, Math.floor(width / ((Number.parseFloat(style.fontSize) || 14) * 0.6))) };
     },
     cursor: () => positionsOfOffsets(area.value, [area.selectionStart])[0],
-    jumpTo: line => area.scrollTo({ top: Math.max(0, top(line) - 16) }),
-    covers: true,
+    jumpTo: line => area.scrollTo({ top: Math.max(0, sourceLayout(area).top(line) - 16) }),
     remeasure: () => {},
     subscribe(listener) {
       const doc = () => listener('doc'), layout = () => listener('layout');
@@ -75,6 +69,8 @@ export function textareaRailAdapter(area: HTMLTextAreaElement, slides: boolean, 
       // Absent outside a browser (the test DOM); a resize there needs no rail.
       const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(layout);
       resize?.observe(area);
+      const lines = area.parentElement?.querySelector(':scope > .source-paint > .source-lines');
+      if (lines) resize?.observe(lines);
       return () => {
         for (const [name, handler] of events) area.removeEventListener(name, handler);
         resize?.disconnect();

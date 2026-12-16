@@ -10,6 +10,7 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { I18nProvider } from '../lib/i18n/index.js';
 import { MarkdownEditor } from './MarkdownEditor.js';
+import { sourceLayout } from '../lib/source-layout.js';
 
 beforeEach(() => sessionStorage.clear());
 afterEach(cleanup);
@@ -37,6 +38,42 @@ describe('split view', () => {
     fireEvent.change(source, { target: { value: '# Renamed\n\nBody' } });
     await waitFor(() => expect(preview.querySelector('h1')?.textContent).toBe('Renamed'));
     expect(preview.querySelector('p')).toHaveAttribute('data-source-line', '3');
+  });
+
+  it('wraps without inserting newlines and keeps syntax, active line and numbers on logical lines', () => {
+    const initial = `# Title\r\n\r\n[Visit](a.md) ${'words '.repeat(100)}\r\n`;
+    const { container } = open(initial);
+    const source = screen.getByLabelText<HTMLTextAreaElement>('Note content');
+    expect(source.wrap).toBe('soft');
+    expect(source).toHaveAttribute('wrap', 'soft');
+    expect(source.value).toBe(initial.replaceAll('\r\n', '\n'));
+    const lines = container.querySelectorAll<HTMLElement>('.source-text-line');
+    expect(lines).toHaveLength(4);
+    expect(lines[0].closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(lines[0].querySelector('.source-heading:not(.source-mark)')).toHaveTextContent('Title');
+    expect(lines[2].querySelector('.source-link:not(.source-mark)')).toHaveTextContent('Visit');
+    act(() => {
+      source.focus();
+      source.setSelectionRange(16, 16);
+      fireEvent.select(source);
+    });
+    expect(lines[2]).toHaveAttribute('data-active-line');
+    expect(container.querySelector('[data-line-number][data-active-line]')).toHaveTextContent('3');
+  });
+
+  it('maps a wrapped continuation to its logical source line for scrolling and gutter gestures', () => {
+    const { container } = open('short\na long line that wraps\nend');
+    const source = screen.getByLabelText<HTMLTextAreaElement>('Note content');
+    const lines = container.querySelectorAll('.source-text-line');
+    // jsdom has no layout. Give the middle line three visual rows instead of one.
+    for (const [index, top] of [20, 46, 124].entries()) {
+      Object.defineProperties(lines[index], { offsetTop: { value: top }, offsetHeight: { value: index === 1 ? 78 : 26 } });
+    }
+    const layout = sourceLayout(source);
+    expect(layout.extent(2)).toEqual({ top: 46, bottom: 124 });
+    expect(layout.lineAt(123)).toBe(2);
+    expect(layout.lineAt(124)).toBe(3);
+    expect(layout.top(3)).toBe(124);
   });
 
   it('draws the source pane on the page ground, apart from the preview on the surface', () => {

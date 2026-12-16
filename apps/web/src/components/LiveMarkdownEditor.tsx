@@ -1,6 +1,6 @@
 import { forwardRef, type MutableRefObject, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Compartment, EditorState, type Extension, Facet, Prec, StateEffect, StateField, Transaction } from '@codemirror/state';
-import { type DecorationSet, drawSelection, EditorView, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view';
+import { type DecorationSet, drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view';
 import { yUndoManagerKeymap } from 'y-codemirror.next';
 import { autocompletion } from '@codemirror/autocomplete';
 import { history, historyField, isolateHistory } from '@codemirror/commands';
@@ -33,7 +33,7 @@ import { citationLibrary } from './live-markdown/citations.js';
 import { slideNote } from './live-markdown/slide-structure.js';
 import { citationCompletionSource } from './live-markdown/citation-completion-source.js';
 import { useCitationLibrary } from '../lib/typst-preview/use-citation-library.js';
-import { cardBackgroundLayer, gutterWidth, theme } from './live-markdown/theme.js';
+import { gutterWidth, theme } from './live-markdown/theme.js';
 import { attachGutterLineCopy, blockWidgetLineNumbers } from './live-markdown/gutter-line-copy.js';
 import { collabHeadingGutter, headingGutter } from './live-markdown/heading-gutter.js';
 import { caretPlacedIn, restingCaret } from './live-markdown/resting-caret.js';
@@ -306,7 +306,7 @@ export const LiveMarkdownEditor = forwardRef<LiveMarkdownHandle, Props>(({ conte
           markdownEditorKeymap(),
           drawSelection(),
           restingCaret,
-          continuous ? [] : [cardBackgroundLayer, gutterWidth],
+          continuous ? [] : [gutterWidth, highlightActiveLine()],
           collab ? collabHeadingGutter : headingGutter,
           lineNumberGutter.current.of(
             showLineNumbers

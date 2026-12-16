@@ -32,6 +32,7 @@ export function EditorModeGroup({ mode, modes, onChange }: EditorModeGroupProps)
           <Tooltip key={value} label={name} detail={value === 'split' ? undefined : detail}>
             <button type='button' className='ui-icon-button toolbar-icon-button editor-mode-action' data-mode={value} aria-pressed={mode === value} aria-label={name} onClick={() => onChange(value)}>
               <Icon aria-hidden='true' />
+              <span className='note-mode-label'>{name}</span>
             </button>
           </Tooltip>
         );

@@ -44,18 +44,32 @@
 .note-tag-suggestions button { padding: 4px 8px; border-radius: var(--radius-control); font-size: 12px; text-align: left; }
 .note-tag-suggestions button:hover { background: var(--color-sidebar); }
 
-/* A zoom's toolbar is one row: back button, note row, then the actions; on a phone the actions take the line below. */
-.note-toolbar[data-actions='row'] { gap: 8px; }
-.note-toolbar[data-actions='row'] > .note-controls { padding-left: 12px; border-left: 1px solid var(--color-line); }
+/* The mode label is in addition to the accessible name. Narrow panes and portalled controls keep icons only. */
+.note-mode-label { display: none; }
+.note-toolbar[data-actions] { gap: 6px 8px; flex-wrap: wrap; background: var(--color-bg); }
+.note-toolbar[data-actions] > .note-row { display: contents; }
+.note-toolbar .note-row .note-title { max-width: min(40%, 26rem); font-size: 15px; }
+.note-toolbar .note-row .note-status-select { min-width: 0; max-width: min(40%, 11rem); }
+.note-toolbar .note-row-meta { position: relative; order: 10; flex: 1 0 100%; display: flex; align-items: center; min-width: 0; gap: 12px; }
+.note-row-meta .note-tags { flex: 0 1 auto; max-width: 68%; }
+.note-row-meta .note-tag { font-size: 12px; height: 24px; }
+.note-row-meta .note-tag-add { border-radius: 999px; border: 1px dashed var(--color-line-strong); }
+.note-row-path { color: var(--color-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.note-toolbar[data-actions] > .note-controls { flex-wrap: wrap; min-width: 0; max-width: 100%; margin-left: 4px; gap: 4px; }
+.note-toolbar .note-mode-group { background: var(--color-surface); margin-right: 8px; }
+.note-toolbar .note-mode-group > .toolbar-icon-button[aria-pressed='true'] { background: var(--workspace-selection); color: var(--color-text); box-shadow: none; }
+.note-toolbar .note-controls-group { flex-wrap: wrap; margin-right: 10px; }
+.note-toolbar .note-controls-group::before { display: none; }
+.note-toolbar .note-status-select .status-cell { background: var(--color-surface); border-radius: 999px; }
+.note-editor { container: note-editor / inline-size; }
+@container note-editor (min-width: 740px) { .note-toolbar .note-mode-label { display: inline; } .note-editor[data-frame] .note-toolbar[data-actions] .note-mode-group .toolbar-icon-button.editor-mode-action { display: inline-flex; width: auto; gap: 5px; padding-inline: 8px; white-space: nowrap; font-size: 12px; } }
+@container note-editor (max-width: 539px) { .note-toolbar[data-actions] > .note-controls { margin-left: 0; } }
 @media (max-width: 767px) { .note-toolbar[data-actions='row'] { flex-direction: row; flex-wrap: wrap; align-items: flex-start; } .note-toolbar[data-actions='row'] > .note-controls { flex: 1 0 100%; padding-left: 0; border-left: 0; } .note-toolbar[data-actions='row'] > .note-row { flex: 1 1 0; } }
 
-/* A Focus pane keeps the actions in its note row, one tight line under the tab bar; while the pane hides that row they go into the tab bar, ahead of the pane's own buttons. */
-.note-editor[data-frame='pane'] .note-toolbar[data-actions='row'] { min-height: 40px; padding-block: 4px; }
-.note-editor[data-frame='pane'] .note-toolbar[data-actions='row'] > .note-controls { gap: 2px; }
+/* When the note row is hidden, its controls still fit in the pane's tab bar. */
+.note-editor[data-frame='pane'] .note-toolbar[data-actions='row'] { padding-block: 9px; }
 .note-editor[data-frame='pane'] .note-toolbar[data-actions='row'] .note-controls .toolbar-icon-button { width: 30px; min-width: 30px; height: 30px; min-height: 30px; }
 .note-editor[data-frame='pane'] .note-toolbar[data-actions='row'] .note-controls .toolbar-icon-button > svg { width: 15px; height: 15px; }
-/* A pane too narrow for the note row beside the actions puts the actions on a second line, so the row keeps the whole first line with its status; two lines at most. */
-@media (min-width: 768px) { @container focus-pane (max-width: 539px) { .note-editor[data-frame='pane'] .note-toolbar[data-actions='row'] { flex-wrap: wrap; row-gap: 2px; } .note-editor[data-frame='pane'] .note-toolbar[data-actions='row'] > .note-row { flex: 1 0 100%; } .note-editor[data-frame='pane'] .note-toolbar[data-actions='row'] > .note-controls { padding-left: 0; border-left: 0; } } }
 .focus-pane-note-actions { display: flex; flex: none; align-items: center; }
 .focus-pane-note-actions:empty { display: none; }
 .focus-pane-note-actions:not(:empty) { margin-right: 2px; padding-right: 4px; border-right: 1px solid var(--color-line); }
@@ -67,11 +81,11 @@
 .note-toolbar[data-actions='inline'] > .note-controls { order: -1; }
 .note-editor[data-frame='pane'] .note-toolbar[data-actions='inline'] { flex-direction: column; align-items: stretch; gap: 4px; }
 
-/* Where the editor sits in a narrow Focus pane the document card gives way to the pane itself: no frame or margin, only the text's inset, which the toolbar, note row and footer share; with no card to run down, the line-number gutter ends where the text does. A phone has its own rules in index.css and workspace.css. */
+/* Narrow panes share a single inset between the text, toolbar and footer. */
 .focus-pane { container: focus-pane / inline-size; }
 .note-editor[data-frame='pane'] { --note-inset: 16px; }
 .note-editor[data-frame='pane'] .note-toolbar, .note-editor[data-frame='pane'] .note-footer { padding-inline: var(--note-inset); }
-@media (min-width: 768px) { @container focus-pane (max-width: 719px) { .note-editor[data-frame='pane'] .cm-scroller { padding: 0 var(--overview-rail-space, 0px) 0 0 !important; background-color: var(--color-surface) !important; } .note-editor[data-frame='pane'] .cm-card-background { background: transparent !important; box-shadow: none !important; border-radius: 0 !important; } .note-editor[data-frame='pane'] .cm-content { max-width: none !important; padding-top: 20px !important; } .note-editor[data-frame='pane'] .cm-gutters { height: auto !important; } .note-editor[data-frame='pane'] .cm-line { padding-inline: var(--note-inset) !important; } .note-editor[data-frame='pane'] .cm-content > .live-md-directive { --directive-inset: var(--note-inset) !important; } .note-editor[data-frame='pane'] .live-md-quote { padding-left: calc(var(--note-inset) - 2px + (var(--quote-depth, 1) - 1) * 16px) !important; } } }
+@media (min-width: 768px) { @container focus-pane (max-width: 719px) { .note-editor[data-frame='pane'] .cm-scroller { padding: 0 var(--overview-rail-space, 0px) 0 0 !important; } .note-editor[data-frame='pane'] .cm-content { max-width: none !important; padding-top: 20px !important; } .note-editor[data-frame='pane'] .cm-gutters { height: auto !important; } .note-editor[data-frame='pane'] .cm-line { padding-inline: var(--note-inset) !important; } .note-editor[data-frame='pane'] .cm-content > .live-md-directive { --directive-inset: var(--note-inset) !important; } .note-editor[data-frame='pane'] .live-md-quote { padding-left: calc(var(--note-inset) - 2px + (var(--quote-depth, 1) - 1) * 16px) !important; } } }
 
 /* On a phone the tags take a line of their own, all chips shown, with 44px touch targets. */
 @media (max-width: 767px) { .note-row .select-trigger.status-cell { min-height: 44px; } .note-row-frontmatter, .note-row > .note-edit-toggle { order: 2; } .note-tags { order: 3; flex: 1 1 100%; flex-wrap: wrap; } .note-tag-list { flex-wrap: wrap; overflow: visible; } .note-tag[data-clipped] { visibility: visible; } .note-tag-more { display: none; } .note-tag { height: 32px; } .note-tag-remove { width: 44px; height: 44px; margin: -6px -8px -6px -14px; } .note-tag-remove > svg { width: 12px; height: 12px; } .note-tag-add { flex: 1 1 6rem; min-width: 6rem; } .note-tag-input { height: 44px; font-size: 16px; } .note-tag-suggestions button { min-height: 44px; } }

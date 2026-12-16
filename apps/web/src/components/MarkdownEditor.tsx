@@ -32,6 +32,8 @@ import { bindingsFor, keymapEntry, matchesCommand } from '../lib/keyboard/keymap
 import { keyEnvironment } from '../lib/keyboard/platform.js';
 import { IconPickerDialog } from './IconPickerDialog.js';
 import { SplitView } from './SplitView.js';
+import { SourceLines } from './SourceLines.js';
+import { sourceLayout } from '../lib/source-layout.js';
 import type { EditorMode } from '../lib/editor-mode-url.js';
 import type { OverviewRailOptions } from './overview-rail/OverviewRail.js';
 import { SourceOverviewRail } from './overview-rail/SourceOverviewRail.js';
@@ -124,7 +126,6 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, Props>(({ content
 
   const live = useRef<LiveMarkdownHandle>(null);
   const source = useRef<HTMLTextAreaElement>(null);
-  const sourceLineNumbers = useRef<HTMLDivElement>(null);
   const [activeSourceLine, setActiveSourceLine] = useState(1);
   const [draggedSourceRange, setDraggedSourceRange] = useState<[number, number] | null>(null);
   const [sourceGutter, setSourceGutter] = useState<HTMLDivElement | null>(null);
@@ -134,7 +135,6 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, Props>(({ content
   const [formatRefused, setFormatRefused] = useState(false);
   const formatRefusedTimer = useRef<ReturnType<typeof setTimeout>>();
   const isMarkdown = /\.(md|markdown|mdx)$/i.test(path);
-  const sourceLineCount = content.split('\n').length;
   const outline = isOutlinePath(path);
   const rawHistory = useRef(new OutlineRawHistory());
   const rawBeforeInput = useRef<OutlineRawSnapshot | null>(null);
@@ -142,11 +142,13 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, Props>(({ content
   const pendingRawSelection = useRef<OutlineRawSnapshot | null>(null);
   // The source textarea's last selection and scroll, so content written elsewhere (an agent, another editor)
   // can replace the text without moving the reader; edits made here set their own selection instead.
-  const rawView = useRef<{ start: number; end: number; scrollTop: number; } | null>(null);
+  const rawView = useRef<{ start: number; end: number; line: number; within: number; } | null>(null);
   const rawContent = useRef(content);
   const localRawEdit = useRef(false);
   const noteRawView = (target: HTMLTextAreaElement) => {
-    rawView.current = { start: target.selectionStart, end: target.selectionEnd, scrollTop: target.scrollTop };
+    const layout = sourceLayout(target);
+    const line = layout.lineAt(target.scrollTop + layout.padding);
+    rawView.current = { start: target.selectionStart, end: target.selectionEnd, line, within: target.scrollTop - layout.top(line) };
   };
   useLayoutEffect(() => {
     rawHistory.current = new OutlineRawHistory();
@@ -166,10 +168,10 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, Props>(({ content
     const map = (position: number) => position <= change.from ? position : position >= change.to ? position + shift : change.from + change.insert.length;
     target.setSelectionRange(map(saved.start), map(saved.end));
     // Lines added or removed above the first visible line move the text under the reader; follow them.
-    const lineHeight = parseFloat(getComputedStyle(target).lineHeight) || 22.75;
-    const changedLine = previous.slice(0, change.from).split('\n').length - 1;
+    const changedLine = previous.slice(0, change.from).split('\n').length;
     const lineShift = change.insert.split('\n').length - previous.slice(change.from, change.to).split('\n').length;
-    target.scrollTop = saved.scrollTop + (changedLine < Math.floor(saved.scrollTop / lineHeight) ? lineShift * lineHeight : 0);
+    const line = Math.max(1, saved.line + (changedLine < saved.line ? lineShift : 0));
+    target.scrollTop = sourceLayout(target).top(line) + saved.within;
     noteRawView(target);
   }, [content]);
   const updateActiveSourceLine = (target: HTMLTextAreaElement) => {
@@ -244,11 +246,9 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, Props>(({ content
         return Number.isFinite(line) ? line : null;
       },
       lineAtY: y => {
-        const lineHeight = parseFloat(getComputedStyle(textarea).lineHeight) || 22.75;
-        const top = textarea.getBoundingClientRect().top + (parseFloat(getComputedStyle(textarea).paddingTop) || 0);
-        return Math.min(Math.max(Math.floor((y - top + textarea.scrollTop) / lineHeight) + 1, 1), textarea.value.split('\n').length);
+        return sourceLayout(textarea).lineAt(y - textarea.getBoundingClientRect().top + textarea.scrollTop);
       },
-      lineHeight: () => parseFloat(getComputedStyle(textarea).lineHeight) || 22.75,
+      lineHeight: () => sourceLayout(textarea).height,
       // Scrolling repeats the same range every frame; returning the previous state skips the re-render.
       onPreview: range => setDraggedSourceRange(previous => previous?.[0] === range?.[0] && previous?.[1] === range?.[1] ? previous : range),
       onCopy: (first, last) => void copyLinesRef.current(first, last),
@@ -648,7 +648,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, Props>(({ content
       target.setSelectionRange(start, end);
       const line = target.value.slice(0, start).split('\n').length;
       setActiveSourceLine(line);
-      target.scrollTop = Math.max(0, (line - 1) * 22.75 - target.clientHeight / 2);
+      const column = start - target.value.slice(0, start).lastIndexOf('\n') - 1;
+      target.scrollTop = Math.max(0, sourceLayout(target).position(line, column) - target.clientHeight / 2);
       if (focus) target.focus();
     },
     goToLine(line, options = {}) {
@@ -663,7 +664,8 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, Props>(({ content
       for (let currentLine = 1; currentLine < targetLine; currentLine += 1) from = target.value.indexOf('\n', from) + 1;
       target.setSelectionRange(from, from);
       setActiveSourceLine(targetLine);
-      target.scrollTo({ top: Math.max(0, (targetLine - 1) * 22.75 - 16), behavior: options.smooth ? 'smooth' : 'auto' });
+      const layout = sourceLayout(target);
+      target.scrollTo({ top: Math.max(0, layout.top(targetLine) - layout.padding), behavior: options.smooth ? 'smooth' : 'auto' });
       if (options.focus !== false) target.focus();
     },
     getCurrentLine() {
@@ -672,22 +674,20 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, Props>(({ content
       if (!target) return 1;
       const lineCount = target.value.split('\n').length;
       if (target.scrollTop + target.clientHeight >= target.scrollHeight - 2) return lineCount;
-      const lineHeight = Number.parseFloat(getComputedStyle(target).lineHeight) || 22.75;
-      return Math.max(1, Math.min(Math.floor(target.scrollTop / lineHeight) + 1, lineCount));
+      const layout = sourceLayout(target);
+      return layout.lineAt(target.scrollTop + layout.padding);
     },
   }));
 
-  // In split the source takes its pane's ground, which sets it apart from the preview; alone it sits on the surface.
-  const sourceFill = mode === 'split' && isMarkdown ? 'bg-transparent' : 'bg-surface';
   const rawEditor = (
-    <div className={`flex-1 flex flex-col min-h-0 ${sourceFill}`}>
-      {!compact && (
+    <div className='flex-1 flex flex-col min-h-0 min-w-0' data-source-editor>
+      {!compact && !isMarkdown && (
         <div className='note-source-heading px-3 py-1 bg-sidebar border-b border-line text-[11px] font-semibold text-muted uppercase tracking-wider flex items-center justify-between gap-4'>
-          <span>{isMarkdown ? t('editor.rawSource') : t('editor.plainTextSource')}</span>
+          <span>{t('editor.plainTextSource')}</span>
           <span className='font-mono truncate'>{path}</span>
         </div>
       )}
-      <div key={path} className='relative flex-1 flex min-h-0 overflow-hidden'>
+      <div key={path} className='source-surface' data-numbered={showLineNumbers || undefined}>
         {suggestions.length > 0 && (
           <div role='listbox' aria-label={t('editor.findNoteToLink')} className='note-source-completions'>
             {suggestions.map((note, index) => (
@@ -703,19 +703,6 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, Props>(({ content
                 <small>{note.notebookId}{' · '}{note.path}</small>
               </button>
             ))}
-          </div>
-        )}
-        {showLineNumbers && (
-          <div ref={setSourceGutter} data-source-line-numbers aria-hidden='true' className='w-12 shrink-0 overflow-hidden border-r border-line/70 bg-sidebar/60 text-muted/70 touch-none select-none'>
-            <div ref={sourceLineNumbers} className='py-4 pr-3 text-right font-mono text-xs tabular-nums' style={{ lineHeight: '1.421875rem' }}>
-              {Array.from({ length: sourceLineCount }, (_, index) => {
-                const line = index + 1;
-                const rangeStart = draggedSourceRange ? Math.min(...draggedSourceRange) : -1;
-                const rangeEnd = draggedSourceRange ? Math.max(...draggedSourceRange) : -1;
-                const inDraggedRange = line >= rangeStart && line <= rangeEnd;
-                return <div key={index} data-line-number data-body-line={line} data-active-line={line === activeSourceLine ? 'true' : undefined} data-line-copy-selected={inDraggedRange ? 'true' : undefined} className={`cursor-default select-none transition-[background-color,color] duration-150 ${inDraggedRange ? 'bg-fg/10 text-fg' : ''} ${line === activeSourceLine ? 'font-semibold text-muted' : ''}`}>{line + lineNumberOffset}</div>;
-              })}
-            </div>
           </div>
         )}
         <textarea
@@ -779,15 +766,13 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, Props>(({ content
           }}
           onFocus={event => updateActiveSourceLine(event.currentTarget)}
           onSelect={event => updateActiveSourceLine(event.currentTarget)}
-          onScroll={event => {
-            noteRawView(event.currentTarget);
-            if (sourceLineNumbers.current) sourceLineNumbers.current.style.transform = `translateY(-${event.currentTarget.scrollTop}px)`;
-          }}
-          wrap='off'
-          className={`flex-1 min-w-0 min-h-0 px-4 py-4 font-mono text-sm text-fg ${sourceFill} resize-none focus:outline-none`}
-          style={{ lineHeight: '1.421875rem', paddingRight: overviewRail ? 'calc(1rem + var(--overview-rail-space, 0px))' : undefined }}
+          onScroll={event => noteRawView(event.currentTarget)}
+          onCompositionStart={event => event.currentTarget.setAttribute('data-composing', '')}
+          onCompositionEnd={event => event.currentTarget.removeAttribute('data-composing')}
+          wrap='soft'
           spellCheck={false}
         />
+        <SourceLines area={source} gutter={setSourceGutter} content={content} markdown={isMarkdown} numbered={showLineNumbers} offset={lineNumberOffset} active={activeSourceLine} dragged={draggedSourceRange} />
         {overviewRail && <SourceOverviewRail area={source} slides={Boolean(slides)} content={content} matches={overviewRail.matches} />}
       </div>
     </div>

@@ -1,0 +1,20 @@
+.note-editor [data-source-editor]:not(.note-split-pane *) { background: var(--color-bg); }
+.source-surface { --source-gutter: 0px; position: relative; display: flex; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
+.source-surface[data-numbered] { --source-gutter: 48px; }
+.source-surface > textarea, .source-lines { box-sizing: border-box; padding-block: var(--source-top, 22px); margin: 0; border: none; font: 0.875rem/1.625rem ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; font-variant-ligatures: none; letter-spacing: normal; tab-size: 4; white-space: pre-wrap; overflow-wrap: break-word; }
+.source-surface > textarea { --edge: max(16px, (100% - var(--overview-rail-space, 0px) - var(--note-source-width, 640px)) / 2); padding-left: max(var(--edge), calc(var(--source-gutter) + 12px)); padding-right: calc(var(--edge) + var(--overview-rail-space, 0px)); flex: 1; min-height: 0; min-width: 0; width: 100%; resize: none; outline: none; background: transparent; color: transparent; caret-color: var(--color-primary); }
+.source-surface > textarea::selection { color: transparent; background: var(--color-selection); }
+.source-paint { position: absolute; inset: 0; pointer-events: none; user-select: none; overflow: hidden; }
+.source-lines { position: relative; color: var(--color-text); }
+.source-text-line { position: relative; min-height: 1.625rem; }
+.source-text-line[data-active-line] { background: color-mix(in srgb, var(--color-text) 5%, transparent); }
+.source-text-line > [data-line-number] { position: absolute; right: calc(100% + 8px); top: 0; bottom: 0; width: var(--source-gutter); padding-right: 8px; text-align: right; font-size: 0.75rem; color: var(--color-muted); cursor: default; pointer-events: auto; touch-action: none; }
+.source-text-line > [data-line-number]:is([data-active-line], :hover, [data-line-copy-selected]) { font-weight: 600; color: var(--color-text); background: var(--workspace-selection); }
+/* Keep the same glyph advances as the textarea, including in headings. */
+.source-heading { text-shadow: 0.4px 0 currentColor; }
+.source-link { color: var(--color-link); }
+.source-url, .source-mark { color: var(--color-muted); text-shadow: none; }
+.source-surface > textarea[data-composing] { color: var(--color-text); }
+.source-surface:has(> textarea[data-composing]) .source-text { visibility: hidden; }
+@media (max-width: 767px) { .source-surface > textarea, .source-lines { font-size: 1rem; } }
+@media (forced-colors: active), print { .source-surface > textarea { color: var(--color-text); } .source-text { visibility: hidden; } }

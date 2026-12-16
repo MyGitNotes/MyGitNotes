@@ -1,26 +1,5 @@
-import { EditorView, layer, RectangleMarker, ViewPlugin } from '@codemirror/view';
+import { EditorView, ViewPlugin } from '@codemirror/view';
 
-// .cm-content is a non-positioned box, so it always paints above drawSelection()'s
-// negative-z-index selection layer, hiding the tint. This layer paints the "card" background
-// behind the selection layer instead, so .cm-content itself can stay transparent.
-// It must be listed after drawSelection() in the extensions array: CodeMirror z-indexes
-// same-"above" layers by their order (later = more negative), so this needs the later slot
-// to stay behind the selection layer instead of covering it again.
-// Line numbers are part of the page: the card starts at the gutter, which the theme keeps beside the text.
-export const cardBackgroundLayer = layer({
-  above: false,
-  class: 'cm-card-background-layer',
-  update: () => true,
-  markers(view) {
-    const contentRect = view.contentDOM.getBoundingClientRect();
-    const scrollerRect = view.scrollDOM.getBoundingClientRect();
-    const gutters = view.scrollDOM.querySelector<HTMLElement>(':scope > .cm-gutters');
-    const from = gutters && gutters.offsetWidth > 0 ? Math.min(gutters.getBoundingClientRect().left, contentRect.left) : contentRect.left;
-    const left = from - scrollerRect.left + view.scrollDOM.scrollLeft;
-    const top = contentRect.top - scrollerRect.top + view.scrollDOM.scrollTop;
-    return [new RectangleMarker('cm-card-background', left, top, contentRect.right - from, contentRect.height)];
-  },
-});
 /**
  * The line-number gutter's width as `--cm-gutter-width` on the editor, 0px without one: the theme keeps the room the gutter
  * takes off the right of the scroller, so turning line numbers on or off leaves the text where it was.
@@ -43,11 +22,7 @@ export const gutterWidth = ViewPlugin.fromClass(
           if (width === this.width) return;
           this.width = width;
           view.dom.style.setProperty('--cm-gutter-width', `${width}px`);
-          // The text moved without CodeMirror seeing it, which leaves the card where it was: an update after this
-          // measure has the card layer read the page again. A width that holds asks no further update.
-          queueMicrotask(() => {
-            if (view.dom.isConnected) view.dispatch({});
-          });
+          view.requestMeasure();
         },
       });
     }
@@ -62,19 +37,16 @@ export const theme = EditorView.theme({
   // selection-rectangle geometry (rectanglesForRange) reads a line's computed padding to
   // find the text edge for whole-line selection spans; padding on .cm-content itself is
   // invisible to that calculation and left the selection tint jutting into the card margin.
-  '.cm-content': { padding: '32px 0 0', maxWidth: 'var(--note-content-width, 880px)', fontSize: 'var(--note-font-size, inherit)', margin: '0 auto', minHeight: 'calc(100% - 48px)', flex: '1 1 0', minWidth: '0', caretColor: 'var(--color-primary)' },
-  '.cm-card-background': { backgroundColor: 'var(--color-surface)', borderRadius: 'var(--radius-panel)', boxShadow: 'var(--shadow-sm), 0 0 0 1px var(--color-line)' },
+  '.cm-content': { padding: '0', maxWidth: 'var(--note-content-width, 720px)', fontSize: 'var(--note-font-size, inherit)', margin: '0 auto', minHeight: 'calc(100% - 48px)', flex: '1 1 0', minWidth: '0', caretColor: 'var(--color-primary)' },
+  '.cm-activeLine': { backgroundColor: 'transparent' },
   '.cm-line': { padding: '0 40px' },
   '.cm-cursor': { borderLeftColor: 'var(--color-primary)' },
   // Line numbers are controls, not text: a selection that reaches the gutter (easy while a phone reads a note) leaves them out.
-  // They sit on the card beside the text (the free room goes before the gutter, not between it and the text) and run as
-  // far down as the card does, not to the scroller's end (VQ P3). The text stays where it was without them: the scroller
-  // keeps as much room as the gutter takes on its right, out of the margin the text left there, so the card grows to the
-  // left by the gutter and the text moves only where that margin is narrower than the gutter.
-  '.cm-gutters': { backgroundColor: 'transparent', borderRight: '1px solid var(--color-border)', marginLeft: 'auto', height: 'calc(100% - 48px)', touchAction: 'none', WebkitTouchCallout: 'none', userSelect: 'none', WebkitUserSelect: 'none' },
-  '.cm-scroller:has(> .cm-gutters)': { paddingRight: 'calc(16px + var(--overview-rail-space, 0px) + min(var(--cm-gutter-width, 0px), max(0px, (100% - 32px - var(--note-content-width, 880px)) / 2)))' },
+  // Reserve the gutter's width in the opposite margin so toggling numbers does not move the text.
+  '.cm-gutters': { backgroundColor: 'transparent', borderRight: 'none', marginLeft: 'auto', height: 'calc(100% - 48px)', touchAction: 'none', WebkitTouchCallout: 'none', userSelect: 'none', WebkitUserSelect: 'none' },
+  '.cm-scroller:has(> .cm-gutters)': { paddingRight: 'calc(16px + var(--overview-rail-space, 0px) + min(var(--cm-gutter-width, 0px), max(0px, (100% - 32px - var(--note-content-width, 720px)) / 2)))' },
   '.cm-gutters ~ .cm-content': { marginLeft: '0' },
-  '.cm-lineNumbers': { color: 'var(--color-muted)', fontFamily: 'monospace', fontSize: '11px', opacity: '0.55' },
+  '.cm-lineNumbers': { color: 'var(--color-muted)', fontFamily: 'monospace', fontSize: '12px' },
   // The number takes the body text's line box (its font size at the scroller's 1.8 line height),
   // so it sits centred beside a line's first row instead of at the top of a taller box.
   '.cm-lineNumbers .cm-gutterElement': { lineHeight: 'calc(var(--note-font-size, 1rem) * 1.8)', paddingLeft: '8px', paddingRight: '10px', transition: 'color 150ms' },
@@ -97,7 +69,7 @@ export const theme = EditorView.theme({
   '.cm-line ::selection, .cm-line::selection': { color: 'var(--color-text)' },
   '.live-md-link::selection, .live-md-link *::selection, .live-md-url::selection': { color: 'var(--color-link)' },
   '.live-md-quote::selection, .live-md-quote *::selection': { color: 'var(--color-muted)' },
-  '.live-md-heading': { fontWeight: '700', lineHeight: '1.4', paddingTop: '12px', paddingBottom: '8px' },
+  '.live-md-heading': { fontFamily: 'Georgia, var(--font-heading)', fontWeight: '700', lineHeight: '1.4', paddingTop: '12px', paddingBottom: '8px' },
   '.live-md-heading span': { textDecoration: 'none' },
   // The 1em widget buffers CodeMirror places around the hidden '# ' are text-top aligned, which at a
   // heading's 1.4 line height hangs below the line box and makes it 1px taller than while editing.

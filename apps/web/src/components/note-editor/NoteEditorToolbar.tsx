@@ -196,7 +196,7 @@ export function NoteEditorToolbar({ onClose, onRename, template = false, frontma
   const controls: ReactNode = <NoteActions {...actions} phoneEditing={phoneEditing} onClose={onClose} />;
   return (
     <div className='note-toolbar relative shrink-0 px-4 py-2 border-b border-line flex items-center justify-between gap-4 bg-sidebar/60' data-actions={actionsSlot ? 'bar' : zoom || frame === 'pane' ? 'row' : 'inline'}>
-      <NoteRow path={note.path} session={session} docPanel={docPanel} statuses={statuses} availableTags={availableTags} onRename={onRename} template={template} frontmatterInvalid={frontmatterInvalid} trailing={zoom && phoneEditing ? <PhoneEditToggle {...phoneEditing} /> : undefined} />
+      <NoteRow showPath path={note.path} session={session} docPanel={docPanel} statuses={statuses} availableTags={availableTags} onRename={onRename} template={template} frontmatterInvalid={frontmatterInvalid} trailing={zoom && phoneEditing ? <PhoneEditToggle {...phoneEditing} /> : undefined} />
       {actionsSlot ? createPortal(controls, actionsSlot) : controls}
     </div>
   );
