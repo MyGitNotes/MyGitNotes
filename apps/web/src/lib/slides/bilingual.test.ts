@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import { EditorState } from '@codemirror/state';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { ensureSyntaxTree } from '@codemirror/language';
@@ -57,12 +57,15 @@ describe(':en[…] bilingual lines', () => {
   it('agrees in the live editor’s own reading', () => {
     const note = '#### 前言\n\n:en[Preface]\n\n## 開場\n\n:en[Opening]\n\n### 第一頁\n\n:en[Page one]\n\n內容\n\n---\n\n## 二\n\n:en[Two]\n';
     const state = EditorState.create({ doc: note, extensions: [markdown({ base: markdownLanguage }), slideNote.of(true)] });
-    ensureSyntaxTree(state, state.doc.length, 5000);
-    expect(editorSlideStructure(state, findDirectiveBlocks(note, true)).pages).toEqual(deckOutline(blogDeck(note, 'T')).blocks.flatMap(block => block.slides.map(slide => slide.pages.length)));
+    // An editor state without a view still holds its initial, possibly partial tree after parsing finishes.
+    const tree = ensureSyntaxTree(state, state.doc.length, 5000);
+    assert.isNotNull(tree);
+    expect(editorSlideStructure(state, findDirectiveBlocks(note, true), tree).pages).toEqual(deckOutline(blogDeck(note, 'T')).blocks.flatMap(block => block.slides.map(slide => slide.pages.length)));
     // Text after the line makes it a paragraph of more than the English line.
     const mixed = EditorState.create({ doc: '## 一\n\n:en[One]\n文字\n\n### 二\n', extensions: [markdown({ base: markdownLanguage }), slideNote.of(true)] });
-    ensureSyntaxTree(mixed, mixed.doc.length, 5000);
-    expect(editorSlideStructure(mixed, []).pages).toEqual([2]);
+    const mixedTree = ensureSyntaxTree(mixed, mixed.doc.length, 5000);
+    assert.isNotNull(mixedTree);
+    expect(editorSlideStructure(mixed, [], mixedTree).pages).toEqual([2]);
   });
 
   it('is read by readDeck', () => {
