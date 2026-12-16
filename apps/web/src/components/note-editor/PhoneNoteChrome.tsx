@@ -89,9 +89,10 @@ export function PhoneNoteChrome(props: PhoneNoteChromeProps) {
   // The sheet's rows are gone once one is pressed; what they open returns the focus here.
   const trigger = useRef<HTMLButtonElement>(null);
   const title = session.title || t('editor.untitled');
+  const editing = phoneEditing?.editing || props.liveEditing;
   return (
     <>
-      <div className='phone-note-bar' role='group' aria-label={t('phone.noteBar')} data-overlay={overlay || undefined} data-hidden={hidden || undefined} {...(hidden ? { inert: '' } : {})}>
+      <div className='phone-note-bar' role='group' aria-label={t('phone.noteBar')} data-editing={editing || undefined} data-overlay={overlay || undefined} data-hidden={hidden || undefined} {...(hidden ? { inert: '' } : {})}>
         {frame === 'zoom'
           ? (
             <Tooltip label={t('editor.closeNote')}>
@@ -113,7 +114,10 @@ export function PhoneNoteChrome(props: PhoneNoteChromeProps) {
           </Tooltip>
         )}
         <Tooltip label={title}>
-          <div className='phone-note-title'>{title}</div>
+          <div className='phone-note-title'>
+            <span>{title}</span>
+            {editing && <small>{t('filters.liveEditing')}</small>}
+          </div>
         </Tooltip>
         {liveBadge && <LiveBadge live={props.note.live} title={props.note.title} />}
         <LiveStatusBadge status={liveToolbar?.status} />
@@ -127,7 +131,7 @@ export function PhoneNoteChrome(props: PhoneNoteChromeProps) {
         )}
         {phoneEditing && (
           <Tooltip label={t(phoneEditing.editing ? 'editor.finishEditing' : 'editor.startEditing')}>
-            <button type='button' className='ui-icon-button phone-note-edit' aria-pressed={phoneEditing.editing} aria-label={t(phoneEditing.editing ? 'editor.finishEditing' : 'editor.startEditing')} onClick={phoneEditing.editing ? phoneEditing.onDone : phoneEditing.onEdit}>{phoneEditing.editing ? <Check aria-hidden='true' /> : <Pencil aria-hidden='true' />}</button>
+            <button type='button' className='ui-icon-button phone-note-edit' aria-pressed={phoneEditing.editing} aria-label={t(phoneEditing.editing ? 'editor.finishEditing' : 'editor.startEditing')} onClick={phoneEditing.editing ? phoneEditing.onDone : phoneEditing.onEdit}>{phoneEditing.editing ? <Check aria-hidden='true' /> : <Pencil aria-hidden='true' />}{t(phoneEditing.editing ? 'editor.finishEditing' : 'editor.startEditing')}</button>
           </Tooltip>
         )}
         <LiveCheckIn action={liveToolbar?.checkIn} buttonRef={checkInButton} iconOnly />

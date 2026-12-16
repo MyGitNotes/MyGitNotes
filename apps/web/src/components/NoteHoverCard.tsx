@@ -14,7 +14,7 @@ import './focus-list.css';
 import { LiveBadge } from './live/LiveBadge.js';
 import { useLiveLock } from './live/live-drafts.js';
 
-const CARD_WIDTH = 320;
+const CARD_WIDTH = 304;
 const GAP = 8;
 const MARGIN = 8;
 
@@ -61,7 +61,10 @@ function useExcerpt(note: NoteListItem, readNote: NoteHoverCardProps['readNote']
 export function hoverCardPosition(target: Pick<HoverCardTarget, 'rowRect' | 'dockRect'>, size: { width: number; height: number; }, viewport: { width: number; height: number; }): { left: number; top: number; } {
   const beside = target.dockRect?.right ?? target.rowRect.right;
   const left = Math.max(MARGIN, Math.min(beside + GAP, viewport.width - size.width - MARGIN));
-  const top = Math.max(MARGIN, Math.min(target.rowRect.top, viewport.height - size.height - MARGIN));
+  // A full-width row has no dock to its right. Leave that row and its status menu reachable.
+  const row = target.rowRect;
+  const desired = row.width > viewport.width / 2 && left < row.right ? (row.bottom + size.height + MARGIN <= viewport.height ? row.bottom : row.top - size.height) : row.top;
+  const top = Math.max(MARGIN, Math.min(desired, viewport.height - size.height - MARGIN));
   return { left, top };
 }
 

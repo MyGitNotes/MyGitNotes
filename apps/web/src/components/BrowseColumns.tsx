@@ -53,6 +53,7 @@ export function BrowseColumns({ layout, measure, presentation, focusOpen, boardF
   const board = presentation === 'kanban' && !(focusOpen && boardFolded);
   const split = board && focusOpen;
   const listShown = layout.list || board;
+  const browsing = presentation === 'list' && !focusOpen && layout.list;
   const [phase, setPhase] = useState<ListPhase>(listShown ? 'open' : 'closed');
   const [wasShown, setWasShown] = useState(listShown);
   if (wasShown !== listShown) {
@@ -79,7 +80,7 @@ export function BrowseColumns({ layout, measure, presentation, focusOpen, boardF
     const target = toggles.find(toggle => column && toggle.getAttribute('aria-controls') === column) ?? toggles.find(toggle => toggle.getAttribute('aria-controls') === LIST_COLUMN_ID && !layout.list) ?? toggles[0];
     focused.current = null;
     target?.focus();
-  }, [layout.notebooks, layout.list, board, split]);
+  }, [layout.notebooks, layout.list, board, split, browsing]);
   // Stable across renders: a new callback each render would hand `measure` null and the element again on every commit, and its state update
   // would render the page again without end.
   const attach = useCallback((element: HTMLDivElement | null) => {
@@ -91,6 +92,7 @@ export function BrowseColumns({ layout, measure, presentation, focusOpen, boardF
       ref={attach}
       className='browse-columns'
       data-notebooks={layout.notebooks}
+      data-browsing={browsing || undefined}
       data-list={phase === 'open' ? 'open' : 'closed'}
       onFocus={event => {
         focused.current = event.target;
@@ -118,7 +120,7 @@ export function BrowseColumns({ layout, measure, presentation, focusOpen, boardF
             {list}
           </section>
         }
-        focus={<div id={focusId} className='browse-column browse-column-note' hidden={board && !split}>{!board && !layout.list && restore && <div className='browse-column-restore'>{restore}</div>}{split && fold && <div className='browse-column-restore'>{fold}</div>}{(!board || split) && <div className='browse-column-note-body'>{note}</div>}</div>}
+        focus={<div id={focusId} className='browse-column browse-column-note' hidden={browsing || (board && !split)}>{!board && !layout.list && restore && <div className='browse-column-restore'>{restore}</div>}{split && fold && <div className='browse-column-restore'>{fold}</div>}{(!board || split) && <div className='browse-column-note-body'>{note}</div>}</div>}
       />
     </div>
   );

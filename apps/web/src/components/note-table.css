@@ -1,0 +1,18 @@
+/* The same keyboard and drag targets as the dock, with a grid per logical row. */
+.focus-list-rows[role='table'] { container: note-table / inline-size; gap: 0; margin-top: 4px; }
+.focus-list-rows[role='table'] :is(.note-table-heading, .focus-row) { display: grid; grid-template-columns: minmax(0, 40fr) minmax(92px, 12fr) minmax(0, 25fr) minmax(0, 15fr) minmax(82px, 8fr); align-items: center; gap: 8px; min-height: 44px; padding: 4px 20px; border: none; border-radius: 0; color: var(--color-muted); font-size: 13px; }
+.focus-list-rows[role='table'] .note-table-heading { min-height: 38px; font-size: 12px; font-weight: 500; }
+.focus-list-rows[role='table'] [role='row'] + [role='row'] { position: relative; }
+.focus-list-rows[role='table'] [role='row'] + [role='row']::before { content: ''; position: absolute; inset: 0 0 auto; height: 1px; background: var(--workspace-divider); }
+.focus-list-rows[role='table'] [role='cell'] { min-width: 0; }
+.focus-list-rows[role='table'] .focus-row > div { display: flex; align-items: center; gap: 6px; color: var(--color-text); }
+.focus-list-rows[role='table'] .focus-row > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.focus-list-rows[role='table'] :is(.focus-row, .note-table-heading) > :last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.focus-list-rows[role='table'] .note-group-heading { margin: 8px 12px; }
+.focus-list-rows[role='table'] .focus-row-check { margin: 0; }
+.focus-list-rows[role='table'] .note-status-select { max-width: 100%; }
+.focus-list-rows[role='table'] .status-cell { padding-inline: 0; max-width: 100%; color: var(--color-muted); font-size: inherit; }
+.focus-list-rows[role='table'] .status-cell:disabled { opacity: 1; }
+.focus-list-rows[role='table'] .focus-row:hover .select-chevron { opacity: 1; }
+.focus-list-rows[role='table'] .live-badges { min-width: 0; max-width: 50%; flex-wrap: wrap; }
+@container note-table (max-width: 680px) { .focus-list-rows[role='table'] :is(.note-table-heading, .focus-row) { grid-template-columns: minmax(0, 1fr) 96px 80px; padding-inline: 8px; gap: 2px 8px; } .focus-list-rows[role='table'] :is(.note-table-heading, .focus-row) > :nth-child(3) { grid-row: 2; grid-column: 1; } .focus-list-rows[role='table'] :is(.note-table-heading, .focus-row) > :nth-child(4) { grid-row: 2; grid-column: 2 / -1; } }

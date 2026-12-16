@@ -1,6 +1,6 @@
-import React, { useRef } from 'react';
+import React, { useMemo, useRef } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { CircleCheck, GalleryHorizontalEnd, Trash2 } from 'lucide-react';
+import { CircleCheck, GalleryHorizontalEnd, MoreHorizontal, Trash2 } from 'lucide-react';
 import { isCompilationPath } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { noteRefKey } from '@mygitnotes/core/note-query';
@@ -22,15 +22,14 @@ import { useLiveLock } from './live/live-drafts.js';
 import { type BrowseKind, NotesEmptyState } from './NotesEmptyState.js';
 import type { NoteGroupOf } from '../lib/note-groups.js';
 import './focus-list.css';
+import './note-table.css';
 
 /** A row stays one height whatever its title: the title always reserves two lines, or one above the meta line. */
 const TITLE_LINES = 2;
 
-/** A row's second line in the list column: the note's updated date, then its tags. */
-function rowMetaText(note: NoteListItem): string {
-  const updated = noteUpdatedTime(note);
-  const date = updated ? new Date(updated).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—';
-  return [date, ...note.tags].join(' · ');
+function TableHeading() {
+  const { t } = useTranslation();
+  return <div role='row' className='note-table-heading'>{(['editor.title', 'sidebar.status', 'sidebar.tags', 'focusList.folder', 'focusList.updated'] as const).map(key => <span key={key} role='columnheader'>{t(key)}</span>)}</div>;
 }
 
 /**
@@ -67,6 +66,8 @@ interface FocusNoteListProps {
   onToggleSelect?: (note: NoteListItem) => void;
   /** Present while the notes come grouped by folder: a header row starts each folder. */
   groupOf?: NoteGroupOf;
+  /** When the list occupies the empty Focus, columns include each note's folder relative to the notebook. */
+  tableFolder?: NoteGroupOf;
   /** Group keys whose notes are hidden under their heading. */
   collapsedGroups?: ReadonlySet<string>;
   onToggleGroup?: (key: string) => void;
@@ -77,12 +78,17 @@ interface FocusNoteListProps {
   swipeActions?: boolean;
 }
 
-export function FocusNoteList({ notes, uncommitted = [], hasFolderEntries = false, loading = false, statuses, readOnly = false, canDelete = true, confirmDelete = false, onOpenNote, onDeleteNote, onMoveNote, onUpdateNoteStatus, onNewNote, newKind, focusMode, leading, highlightQuery = '', selectedKeys, onToggleSelect, groupOf, collapsedGroups, onToggleGroup, swipeActions = false }: FocusNoteListProps) {
-  const { t } = useTranslation();
+export function FocusNoteList({ notes, uncommitted = [], hasFolderEntries = false, loading = false, statuses, readOnly = false, canDelete = true, confirmDelete = false, onOpenNote, onDeleteNote, onMoveNote, onUpdateNoteStatus, onNewNote, newKind, focusMode, leading, highlightQuery = '', selectedKeys, onToggleSelect, groupOf, tableFolder, collapsedGroups, onToggleGroup, swipeActions = false }: FocusNoteListProps) {
+  const { t, language } = useTranslation();
+  const formatDate = useMemo(() => new Intl.DateTimeFormat(language, { month: 'short', day: 'numeric' }), [language]);
   const liveLock = useLiveLock();
   const touchSelection = useNoteTouchSelection(onToggleSelect, !readOnly && Boolean(onMoveNote));
   const list = useRef<HTMLDivElement>(null);
-  const hover = useNoteHoverCard();
+  const hover = useNoteHoverCard(focusMode?.openPath);
+  const openNote = (note: NoteListItem) => {
+    hover.close();
+    onOpenNote(note);
+  };
   const sheet = useNoteActionSheet();
   const phoneRows = swipeActions && sheet !== null;
   const { pendingDeletePath, requestDelete } = useDeleteConfirm(confirmDelete, path => {
@@ -95,7 +101,7 @@ export function FocusNoteList({ notes, uncommitted = [], hasFolderEntries = fals
   }
 
   const movable = !readOnly && Boolean(onMoveNote) && pointerMovesNotes();
-  const rowMeta = Boolean(focusMode?.rowMeta);
+  const rowMeta = swipeActions || Boolean(focusMode?.rowMeta);
   const selectionActive = Boolean(selectedKeys?.size);
 
   /** Arrow keys move between rows; Enter or Space opens the one focused. */
@@ -103,7 +109,7 @@ export function FocusNoteList({ notes, uncommitted = [], hasFolderEntries = fals
     if (event.target !== event.currentTarget) return;
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      onOpenNote(note);
+      openNote(note);
       return;
     }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
@@ -124,12 +130,24 @@ export function FocusNoteList({ notes, uncommitted = [], hasFolderEntries = fals
     const hovered = hover.target?.note && noteRefKey(hover.target.note) === key;
     const swipes = phoneRows && !draft;
     // A phone's rows have no hover card: focus coming back from the note's menu would otherwise pop one up.
-    const rowHandlers = swipes ? { onKeyDown: () => {} } : hover.rowProps(note);
-    const itemProps = touchSelection.itemProps(note, onOpenNote, !draft);
+    const rowHandlers = swipeActions ? { onKeyDown: () => {} } : hover.rowProps(note);
+    const itemProps = touchSelection.itemProps(note, openNote, !draft);
+    const folder = !draft && tableFolder ? tableFolder(note) : null;
+    const updated = noteUpdatedTime(note);
+    const date = updated ? formatDate.format(updated) : '—';
+    const check = selectionActive && !draft && <NoteSelectBox title={note.title} checked={selected} onToggle={() => onToggleSelect?.(note)} className='focus-row-check' />;
+    const status = <NoteStatusSelect unreadable={note.frontmatterInvalid} dotOnly={!folder} statuses={statuses} status={note.status} readOnly={readOnly || draft} lockedReason={liveLock(note, 'other')} label={t('notes.statusFor', { title: note.title })} onChange={status => onUpdateNoteStatus(note, status)} />;
+    const title = (
+      <span className='focus-row-title' style={{ ['--title-lines' as string]: rowMeta || folder ? 1 : TITLE_LINES }}>
+        {isCompilationPath(note.path) && <GalleryHorizontalEnd className='focus-row-kind' aria-hidden='true' />}
+        <HighlightText text={note.title} query={highlightQuery} />
+      </span>
+    );
+    const badge = <LiveBadge live={note.live} title={note.title} />;
     const row = (
       <div
         key={key}
-        role={swipes ? undefined : 'listitem'}
+        role={folder ? 'row' : swipes ? undefined : 'listitem'}
         data-focus-row=''
         data-open={open || undefined}
         data-selected={selected || undefined}
@@ -148,16 +166,39 @@ export function FocusNoteList({ notes, uncommitted = [], hasFolderEntries = fals
           if (!event.defaultPrevented) onRowKeyDown(note, event);
         }}
       >
-        {selectionActive && !draft && <NoteSelectBox title={note.title} checked={selected} onToggle={() => onToggleSelect?.(note)} className='focus-row-check' />}
-        <NoteStatusSelect unreadable={note.frontmatterInvalid} dotOnly statuses={statuses} status={note.status} readOnly={readOnly || draft} lockedReason={liveLock(note, 'other')} label={t('notes.statusFor', { title: note.title })} onChange={status => onUpdateNoteStatus(note, status)} />
-        <span className='focus-row-text'>
-          <span className='focus-row-title' style={{ ['--title-lines' as string]: rowMeta ? 1 : TITLE_LINES }}>
-            {isCompilationPath(note.path) && <GalleryHorizontalEnd className='focus-row-kind' aria-hidden='true' />}
-            <HighlightText text={note.title} query={highlightQuery} />
-          </span>
-          {rowMeta && <span className='focus-row-meta'>{rowMetaText(note)}</span>}
-        </span>
-        <LiveBadge live={note.live} title={note.title} />
+        {folder
+          ? (
+            <>
+              <div role='cell'>{check}{title}{badge}</div>
+              <div role='cell'>{status}</div>
+              <span role='cell'>{note.tags.join(' · ') || '—'}</span>
+              <span role='cell'>{folder.label}</span>
+              <span role='cell'>{date}</span>
+            </>
+          )
+          : (
+            <>
+              {check}
+              {status}
+              <span className='focus-row-text'>{title} {rowMeta && <span className='focus-row-meta'>{[date, ...note.tags].join(' · ')}</span>}</span>
+              {badge}
+              {open && !swipeActions && (
+                <button
+                  type='button'
+                  className='focus-row-details'
+                  aria-label={t('focusList.cardLabel', { title: note.title })}
+                  aria-expanded={Boolean(hovered)}
+                  onClick={event => {
+                    event.stopPropagation();
+                    if (hovered) hover.close();
+                    else hover.show(note, event.currentTarget.parentElement!);
+                  }}
+                >
+                  <MoreHorizontal aria-hidden='true' />
+                </button>
+              )}
+            </>
+          )}
       </div>
     );
     if (!swipes || !sheet) return row;
@@ -207,10 +248,18 @@ export function FocusNoteList({ notes, uncommitted = [], hasFolderEntries = fals
           <div role='list'>{uncommitted.map(note => renderRow(note, true))}</div>
         </section>
       )}
-      <div role='list' className='focus-list-rows'>
+      <div role={tableFolder ? 'table' : 'list'} className='focus-list-rows' aria-label={tableFolder ? t('browse.listColumn') : undefined}>
+        {tableFolder && notes.length > 0 && <TableHeading />}
         {notes.map((note, index) => {
           const group = groupOf?.(note);
-          const header = group && (index === 0 || groupOf!(notes[index - 1]).key !== group.key) ? <NoteGroupHeading group={group} collapsed={collapsedGroups?.has(group.key) ?? false} onToggle={onToggleGroup} /> : null;
+          const heading = group && (index === 0 || groupOf!(notes[index - 1]).key !== group.key) ? <NoteGroupHeading group={group} collapsed={collapsedGroups?.has(group.key) ?? false} onToggle={onToggleGroup} /> : null;
+          const header = heading && tableFolder
+            ? (
+              <div role='row'>
+                <div role='cell' aria-colspan={5}>{heading}</div>
+              </div>
+            )
+            : heading;
           if (group && collapsedGroups?.has(group.key)) return header ? <React.Fragment key={noteRefKey(note)}>{header}</React.Fragment> : null;
           return header ? <React.Fragment key={noteRefKey(note)}>{header}{renderRow(note)}</React.Fragment> : renderRow(note);
         })}

@@ -1,5 +1,5 @@
 /* The Notes page's three columns: notebooks, note list and note. Widths match lib/browse-columns.ts. */
-.browse-columns { --browse-notebooks-width: 232px; --browse-rail-width: 56px; --browse-list-width: 320px; display: flex; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+.browse-columns { --browse-notebooks-width: 232px; --browse-rail-width: 56px; --browse-list-width: 296px; display: flex; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
 .browse-column { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .browse-column[hidden] { display: none; }
 .browse-column-notebooks { flex: 0 0 var(--browse-notebooks-width); width: var(--browse-notebooks-width); border-right: 1px solid var(--workspace-divider); background: var(--workspace-rail); color: var(--color-text); }
@@ -78,8 +78,10 @@
 .browse-list-path > span:first-child { flex: 0 0 auto; max-width: 60%; }
 .browse-list-path > .browse-list-segment { flex: 0 100 auto; }
 .browse-list-path > .select-trigger { flex: 0 1 auto; }
-/* Beside a note the path needs the header's room, and the notebook rows count the notes already: the count shows only across the note column. */
-.kanban-focus-split:not([data-board]) .browse-list-count { display: none; }
+.kanban-focus-split:not([data-board]) .browse-list-path { flex: 0 1 auto; }
+.kanban-focus-split:not([data-board]) .browse-list-path > span:only-child { max-width: 100%; flex-shrink: 1; }
+.kanban-focus-split:not([data-board]) .browse-list-count { margin-right: auto; }
+.kanban-focus-split:not([data-board]) .browse-list-header[data-board-toolbar] .browse-list-count { display: none; }
 .browse-list-path > .browse-list-separator { flex: none; color: var(--color-muted); font-weight: 400; }
 .browse-list-path .select-trigger { min-width: 0; max-width: 100%; border-color: transparent; background: transparent; font-weight: 600; }
 .browse-list-count { flex: none; color: var(--color-muted); font-size: 12px; white-space: nowrap; }
@@ -90,7 +92,28 @@
 .browse-list-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 12px 10px 16px; border-bottom: 1px solid var(--workspace-divider); }
 .browse-column-list .browse-list-body { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; scrollbar-gutter: stable; padding: 8px 10px 16px; }
 .kanban-focus-split[data-board] .browse-list-body { padding: 12px 24px 24px; }
-/* A book of the active Focus pane holds the column: its contents scroll themselves, so they keep the entry in view visible. */
+.folder-index-file { display: none; }
+.browse-list-body .folder-link.folder-index { width: 100%; min-height: 40px; border: 1px solid var(--color-line-strong); border-radius: 8px; padding: 6px 12px; }
+.browse-list-body .folder-link.folder-index > svg { width: 15px; height: 15px; }
+.browse-list-body .folder-index .folder-link-title { font-weight: 600; }
+.browse-list-body .folder-index .folder-link-arrow { margin-left: auto; }
+.browse-list-header:not([data-board-toolbar]) { min-height: 46px; padding: 6px 4px 4px 16px; gap: 4px; }
+.browse-list-header:not([data-board-toolbar]) .browse-list-count { margin-left: 4px; }
+.browse-list-header:not([data-board-toolbar]) .browse-view-switch { background: var(--color-surface); padding: 1px; }
+.browse-list-header:not([data-board-toolbar]) .browse-view-switch button[aria-pressed='true'] { color: var(--color-text); }
+.browse-list-filters { padding: 2px 10px 12px 12px; }
+.browse-list-filters .list-filter-anchor { max-width: 100%; }
+.browse-list-filters .list-filter-button { padding-inline: 8px; }
+.kanban-focus-split:not([data-board]) .browse-list-body { padding-inline: 8px; }
+.browse-columns[data-browsing] .browse-column-list { --browse-inset: clamp(16px, 3vw, 40px); flex: 1 1 0%; width: auto; border: none; background: var(--color-bg); }
+.browse-columns[data-browsing] .browse-list-header { padding: 22px var(--browse-inset) 12px; gap: 8px; }
+.browse-columns[data-browsing] .browse-list-path, .browse-columns[data-browsing] .browse-list-path .select-trigger { font: 700 1.75rem/1.4 var(--font-heading); }
+.browse-columns[data-browsing] .browse-list-filters { padding: 2px var(--browse-inset) 10px; border: none; }
+.browse-columns[data-browsing] .browse-list-body { padding-inline: var(--browse-inset); }
+.browse-columns[data-browsing] .folder-link.folder-index { min-height: 44px; background: var(--color-surface); padding-inline: 18px; }
+.browse-columns[data-browsing] .folder-link.folder-index:hover { background: var(--workspace-selection); }
+.browse-columns[data-browsing] .folder-index .folder-link-title { font-size: 14px; }
+.browse-columns[data-browsing] .folder-index-file { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-muted); font: 12px ui-monospace, monospace; }
 
 /* The Status, Tags and Sort buttons and their popovers. */
 .list-filter-button { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; height: 28px; padding: 0 10px; border: 1px solid var(--color-line-strong); border-radius: 9999px; color: var(--color-text); font-size: 12px; white-space: nowrap; }

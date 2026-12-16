@@ -85,7 +85,60 @@ it('dates a row by the edit date the server resolved from Git, not its frontmatt
   expect(document.querySelector('.focus-row-meta')!.textContent).toBe(date);
 });
 
-it('keeps the two-line title and no meta line where row meta is not asked for (the phone list)', () => {
+it('uses a labelled table with real folder, status, tags and localized date while browsing', () => {
+  window.localStorage.setItem('github-notes:language', 'zh-TW');
+  const props = setup({ tableFolder: () => ({ key: 'projects', label: 'Projects' }) });
+  const table = within(screen.getByRole('table'));
+  expect(table.getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['標題', '狀態', '標籤', '資料夾', '更新']);
+  const row = rowOf('a');
+  expect(row).toHaveAttribute('role', 'row');
+  expect(row).toHaveAttribute('draggable', 'true');
+  expect(within(row).getAllByRole('cell').map(cell => cell.textContent)).toEqual(['Title of a', 'todo', 'alpha · beta · gamma · delta', 'Projects', '10月20日']);
+  fireEvent.keyDown(row, { key: 'Enter' });
+  expect(props.onOpenNote).toHaveBeenCalledOnce();
+});
+
+it('keeps phone rows informative even without a hover card', () => {
+  setup({ swipeActions: true });
+  expect(rowOf('a').querySelector('.focus-row-meta')).toHaveTextContent('alpha · beta');
+});
+
+it('does not raise a card under a resting pointer on the active note but keeps keyboard actions', async () => {
+  setup({ focusMode: { openPath: note('a').path, onZoomNote: vi.fn(), canDrag: () => false } });
+  const row = rowOf('a');
+  fireEvent.pointerEnter(row, { pointerType: 'mouse' });
+  act(() => vi.advanceTimersByTime(HOVER_CARD_OPEN_MS));
+  expect(screen.queryByRole('group', { name: /Details for/ })).toBeNull();
+  fireEvent.focus(row);
+  act(() => vi.advanceTimersByTime(HOVER_CARD_OPEN_MS));
+  fireEvent.keyDown(row, { key: 'ArrowRight' });
+  expect(screen.getByRole('group', { name: /Details for/ }).contains(document.activeElement)).toBe(true);
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  act(() => vi.advanceTimersByTime(HOVER_CARD_OPEN_MS));
+  expect(screen.queryByRole('group', { name: /Details for/ })).toBeNull();
+  await openCard('b');
+});
+
+it('still offers an explicit details action on the active row without opening the note again', () => {
+  const props = setup({ focusMode: { openPath: note('a').path, onZoomNote: vi.fn(), canDrag: () => false } });
+  const button = within(rowOf('a')).getByRole('button', { name: 'Details for Title of a' });
+  fireEvent.click(button);
+  expect(screen.getByRole('group', { name: 'Details for Title of a' })).toBeInTheDocument();
+  expect(props.onOpenNote).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  expect(screen.queryByRole('group', { name: /Details for/ })).toBeNull();
+});
+
+it('cancels even a pending preview when clicking to open the note', () => {
+  setup();
+  const row = rowOf('a');
+  fireEvent.pointerEnter(row, { pointerType: 'mouse' });
+  fireEvent.click(row);
+  act(() => vi.advanceTimersByTime(HOVER_CARD_OPEN_MS));
+  expect(screen.queryByRole('group', { name: /Details for/ })).toBeNull();
+});
+
+it('keeps the two-line title and no meta line where row meta is not asked for', () => {
   setup();
   expect(document.querySelector('.focus-row-meta')).toBeNull();
 });
@@ -286,6 +339,9 @@ it('places the hover card beside the dock at the row height, never over the list
   const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
   const dock = rect(44, 98, 240, 800);
   expect(hoverCardPosition({ rowRect: rect(50, 200, 228, 56), dockRect: dock }, { width: 320, height: 300 }, { width: 1440, height: 900 })).toEqual({ left: 292, top: 200 });
+  // A wide table has no gap between its rows: leave no other row to cross on the way to the card.
+  expect(hoverCardPosition({ rowRect: rect(280, 220, 1060, 44) }, { width: 304, height: 300 }, { width: 1440, height: 900 }).top).toBe(264);
+  expect(hoverCardPosition({ rowRect: rect(280, 720, 1060, 44) }, { width: 304, height: 300 }, { width: 1440, height: 900 }).top).toBe(420);
   // Near the bottom it slides up instead of running off the window.
   expect(hoverCardPosition({ rowRect: rect(50, 800, 228, 56), dockRect: dock }, { width: 320, height: 300 }, { width: 1440, height: 900 }).top).toBe(592);
   // With no room on the right it stays inside the window.

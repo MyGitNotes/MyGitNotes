@@ -156,6 +156,15 @@ describe('the three columns', () => {
     expect(screen.getByRole('button', { name: 'Show note list' }).closest('.browse-column-note')).not.toBeNull();
   });
 
+  it('gives the visible list the empty Focus space, retaining the way back when folded', () => {
+    const { rerender } = render(<Page />);
+    expect(document.querySelector('.browse-column-note')).not.toBeVisible();
+    expect(listColumn()).toBeVisible();
+    rerender(<Page layout={{ notebooks: 'open', list: false }} />);
+    expect(screen.getByRole('button', { name: 'Show note list' })).toBeVisible();
+    expect(listColumn()).not.toBeVisible();
+  });
+
   it('gives the board all remaining space when no note is open, even if the List was folded', () => {
     render(<Page presentation='kanban' layout={{ notebooks: 'rail', list: false }} />);
     expect(notebooksColumn()).toBeVisible();

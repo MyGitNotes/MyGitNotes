@@ -3,7 +3,7 @@ import type { DisplayNode } from '@mygitnotes/core/focus-page';
 /** The notebooks column's width, open and as its rail, and the note list's width, in px; browse-columns.css uses the same. */
 export const NOTEBOOK_COLUMN_WIDTH = 232;
 export const NOTEBOOK_RAIL_WIDTH = 56;
-export const LIST_COLUMN_WIDTH = 320;
+export const LIST_COLUMN_WIDTH = 296;
 /** Below this viewport width the notebooks column gives way to its rail by itself. */
 export const NOTEBOOK_RAIL_BELOW = 1100;
 /** The note column keeps at least this much room for one pane, and each pane beside it this much more, before the notebooks column gives way. */

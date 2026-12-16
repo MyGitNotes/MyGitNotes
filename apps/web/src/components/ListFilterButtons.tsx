@@ -4,7 +4,7 @@ import { ChevronDown } from 'lucide-react';
 import type { FilterControls } from '../lib/filter-controls.js';
 import type { ListFacets } from '../lib/list-facets.js';
 import { metadataSortKey, type SortField, type SortOrder } from '../lib/note-sort.js';
-import { useTranslation } from '../lib/i18n/index.js';
+import { type I18nContextValue, useTranslation } from '../lib/i18n/index.js';
 import { useStatusLabel } from '../lib/status-color.js';
 import { ListKindOptions } from './ListKindOptions.js';
 import { StatusFilterBody, TagFilterBody, type TagManagement } from './ListFilters.js';
@@ -33,6 +33,8 @@ export interface ListFilterButtonsProps {
 
 /** The short name of each built-in sort field on the Sort button. */
 const SHORT_SORT: Record<string, 'browse.sortUpdated' | 'browse.sortCreated' | 'browse.sortTitle' | 'browse.sortStatus'> = { updated: 'browse.sortUpdated', created: 'browse.sortCreated', title: 'browse.sortTitle', status: 'browse.sortStatus' };
+
+export const sortFieldLabel = (field: SortField, t: I18nContextValue['t']) => metadataSortKey(field) ?? t(SHORT_SORT[field] ?? 'browse.sortUpdated');
 
 /**
  * A button under the list header that opens a small panel below it. The panel is a non-modal dialog: Escape and a press outside close it, and
@@ -111,7 +113,7 @@ export function ListFilterButtons({ filters, counts, notebookId, tagManagement, 
   const sortFace = (
     <>
       <currentSort.Icon aria-hidden='true' />
-      <span>{metadataSortKey(currentField as SortField) ?? t(SHORT_SORT[currentField] ?? 'browse.sortUpdated')}</span>
+      <span>{sortFieldLabel(currentField as SortField, t)}</span>
     </>
   );
   const live = value.live ?? [];
@@ -120,7 +122,7 @@ export function ListFilterButtons({ filters, counts, notebookId, tagManagement, 
   const inForce = statusActive || value.tags.length > 0;
   return (
     <>
-      <FilterPopover label={t('browse.statusButton', { value: statusValue })} title={t('sidebar.status')} active={statusActive}>{() => <StatusFilterBody filters={filters} counts={counts} />}</FilterPopover>
+      <FilterPopover label={t('browse.statusButton', { value: statusValue })} title={t('sidebar.status')} face={statusActive ? undefined : <span>{t('sidebar.status')}</span>} active={statusActive}>{() => <StatusFilterBody filters={filters} counts={counts} />}</FilterPopover>
       <FilterPopover label={value.tags.length > 0 ? t('browse.tagsButton', { count: value.tags.length }) : t('sidebar.tags')} title={t('sidebar.tags')} active={value.tags.length > 0}>{() => <TagFilterBody filters={filters} counts={counts} notebookId={notebookId} management={tagManagement} />}</FilterPopover>
       <FilterPopover label={sortable ? t('browse.sortButton', { value: currentSort.label }) : t('browse.display')} title={sortable ? t('sort.select') : t('browse.display')} face={sortable ? sortFace : undefined}>
         {close => (

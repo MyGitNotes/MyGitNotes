@@ -44,8 +44,8 @@ export function useHoverCard<T extends HoverCardAnchor>() {
   const overCard = useRef(false);
   const overAnchor = useRef(false);
   const menuOpen = useRef(false);
-  /** A pointer press is landing focus on an anchor, which is a click and not keyboard navigation. */
-  const pressing = useRef(false);
+  /** A pointer press or a dismissal is landing focus on an anchor, not fresh keyboard navigation. */
+  const suppressFocus = useRef(false);
 
   const set = useCallback((next: T | null) => {
     targetRef.current = next;
@@ -63,7 +63,11 @@ export function useHoverCard<T extends HoverCardAnchor>() {
     overAnchor.current = false;
     menuOpen.current = false;
     set(null);
-    if (returnFocus && closing?.anchor.isConnected) closing.anchor.focus();
+    if (returnFocus && closing?.anchor.isConnected) {
+      suppressFocus.current = true;
+      closing.anchor.focus();
+      suppressFocus.current = false;
+    }
   }, [set]);
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
@@ -116,14 +120,14 @@ export function useHoverCard<T extends HoverCardAnchor>() {
       else clearTimer();
     },
     pointerDown: () => {
-      pressing.current = true;
+      suppressFocus.current = true;
       setTimeout(() => {
-        pressing.current = false;
+        suppressFocus.current = false;
       }, 0);
     },
     /** Focus landed on the anchor itself. Only focus that came from the keyboard opens the card; a click focuses its anchor too. */
     focus: (element: HTMLElement, make: () => T) => {
-      if (pressing.current || !deviceHovers()) return;
+      if (suppressFocus.current || !deviceHovers()) return;
       open(element, make, HOVER_CARD_OPEN_MS);
     },
     /** Focus left the anchor itself for `next`. */
@@ -172,5 +176,13 @@ export function useHoverCard<T extends HoverCardAnchor>() {
     if (!held && !overCard.current && !overAnchor.current) scheduleClose();
   };
 
-  return { target, card, anchor, cardProps, close, holdOpen };
+  /** Explicit details buttons bypass hover delay and put the keyboard directly in the card. */
+  const show = (next: T) => {
+    clearTimer();
+    set(next);
+    requestAnimationFrame(() => {
+      if (targetRef.current === next && card.current) focusable(card.current)[0]?.focus();
+    });
+  };
+  return { target, card, anchor, cardProps, close, holdOpen, show };
 }

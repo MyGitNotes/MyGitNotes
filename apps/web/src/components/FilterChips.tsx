@@ -11,10 +11,10 @@ import './filter-chips.css';
  * with the sidebar in a drawer): each removable one has an ✕, "Clear all" drops them together, and "+ Filter" and the notebook's chip open
  * the filters.
  */
-export function FilterChips({ filters, onAdd }: { filters: FilterControls; onAdd?: () => void; }) {
+export function FilterChips({ filters, onAdd, searchInBar = false }: { filters: FilterControls; onAdd?: () => void; searchInBar?: boolean; }) {
   const { t } = useTranslation();
   const labelOf = useStatusLabel();
-  const chips = filterChips(filters, t, labelOf);
+  const chips = filterChips(filters, t, labelOf).filter(chip => !searchInBar || chip.id !== 'search');
   const removable = chips.filter(chip => chip.remove).length;
   const add = (
     <button type='button' className='filter-chip filter-chip-add' aria-label={t('focusList.addFilterLabel')} onClick={onAdd}>
@@ -47,7 +47,7 @@ export function FilterChips({ filters, onAdd }: { filters: FilterControls; onAdd
           )
       )}
       {onAdd && add}
-      {onAdd && removable > 1 && <button type='button' className='filter-chip-clear' onClick={filters.onClear}>{t('filters.clear')}</button>}
+      {(onAdd || searchInBar) && removable > 1 && <button type='button' className='filter-chip-clear' onClick={filters.onClear}>{t('filters.clear')}</button>}
     </div>
   );
 }

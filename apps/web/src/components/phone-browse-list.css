@@ -2,10 +2,12 @@
 
 .phone-browse-list { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; height: 100%; }
 
-.phone-browse-path { display: flex; align-items: center; gap: 4px; flex: none; min-height: 30px; padding: 2px 12px 4px 14px; border-bottom: 1px solid var(--workspace-divider); color: var(--color-muted); font-size: 12px; }
+.phone-browse-path { display: flex; align-items: center; gap: 4px; flex: none; min-height: 52px; padding: 4px 16px; color: var(--color-muted); font-size: 0.8125rem; }
 .phone-browse-path-content { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
-.phone-browse-path-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.phone-browse-count { flex: none; font-variant-numeric: tabular-nums; }
+.phone-browse-count { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.phone-browse-filter { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; position: relative; isolation: isolate; height: 44px; min-width: 84px; padding-inline: 12px; color: var(--color-text); font-weight: 500; }
+.phone-browse-filter::before { content: ''; position: absolute; z-index: -1; inset: 6px 0; border: 1px solid var(--color-line-strong); border-radius: 999px; background: var(--color-surface); }
+.phone-browse-filter svg { width: 14px; height: 14px; }
 
 /* The list's own scroll never hands a pull at its top to the browser (Android's reload, iOS's bounce). */
 .phone-browse-scroll { position: relative; flex: 1 1 0; min-height: 0; overscroll-behavior-y: contain; }

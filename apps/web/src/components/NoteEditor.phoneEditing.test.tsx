@@ -80,10 +80,16 @@ const content = () => screen.getByLabelText('Note content') as HTMLTextAreaEleme
 it('opens a note read-only on a phone until Edit is pressed, and Done returns to reading', () => {
   render(editor());
   expect(content().readOnly).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  const edit = screen.getByRole('button', { name: 'Edit' });
+  expect(edit.textContent).toBe('Edit');
+  fireEvent.click(edit);
   expect(content().readOnly).toBe(false);
-  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  expect(screen.getByText('Editing').closest('.phone-note-bar')?.dataset.editing).toBe('true');
+  const done = screen.getByRole('button', { name: 'Done' });
+  expect(done.textContent).toBe('Done');
+  fireEvent.click(done);
   expect(content().readOnly).toBe(true);
+  expect(screen.queryByText('Editing')).toBeNull();
 });
 
 it('keeps tablets and desktops editable without the toggle', () => {

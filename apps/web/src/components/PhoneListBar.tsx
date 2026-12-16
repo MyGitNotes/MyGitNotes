@@ -2,13 +2,15 @@ import { Tooltip } from './Tooltip.js';
 import './note-search.css';
 import './phone-notes.css';
 import { type ReactNode, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { Eye, EyeOff, FolderTree, PanelLeft, Search, X } from 'lucide-react';
+import { Eye, EyeOff, FolderTree, ListFilter, PanelLeft, Search, X } from 'lucide-react';
 import { useTranslation } from '../lib/i18n/index.js';
 import type { SortField, SortOrder } from '../lib/note-sort.js';
 import type { NotebookConfig } from '../lib/types.js';
 import { ViewMode } from '../lib/types.js';
 import { type NoteSearchHandle, noteSortOptions, useClearOrClose } from './note-list-search.js';
-import { NotebookMark } from './NotebookMark.js';
+import { hasNotebookMark, notebookInitial, NotebookMark } from './NotebookMark.js';
+import { LoadingStatus } from './LoadingStatus.js';
+import { sortFieldLabel } from './ListFilterButtons.js';
 import { PhoneSheet } from './PhoneSheet.js';
 import { Select } from './Select.js';
 import { SidebarLinks } from './SidebarLinks.js';
@@ -37,14 +39,25 @@ export interface PhoneListBarProps {
   searchRef?: Ref<NoteSearchHandle>;
 }
 
-/** A phone's list screen top: the sidebar drawer, the notebook switcher, the Focus button and the note search, in one 44px bar. */
+/** A phone's list screen top: the sidebar drawer, the notebook switcher, the Focus button and the note search, with 44px touch targets. */
 export function PhoneListBar({ focusMenu, boardTools, notebooks, selectedNotebookId, onSelectNotebook, notebookDisabled, unavailableNotebooks = [], notebookGroups, query, onQueryChange, filtersOpen, onToggleFilters, searchRef }: PhoneListBarProps) {
   const { t } = useTranslation();
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [opened, setSearchOpen] = useState(Boolean(query));
+  const searchOpen = opened || Boolean(query);
   const searchInput = useRef<HTMLInputElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   // The same one ✕ as the desktop search: it clears a search, then closes the field.
-  const { hasQuery, clearOrClose, closeLabel, onKeyDown } = useClearOrClose({ query, onQueryChange, open: searchOpen, setOpen: setSearchOpen, input: searchInput, toggle });
+  const { hasQuery, clearOrClose, closeLabel, onKeyDown } = useClearOrClose({
+    query,
+    onQueryChange: value => {
+      setSearchOpen(true);
+      onQueryChange(value);
+    },
+    open: searchOpen,
+    setOpen: setSearchOpen,
+    input: searchInput,
+    toggle,
+  });
   // The field is hidden until it is open, so the cursor goes in once the opening has rendered; a frame later is not enough when the open comes with a page change, which React may render after that frame.
   const [focusRequest, setFocusRequest] = useState(0);
   useEffect(() => {
@@ -63,10 +76,23 @@ export function PhoneListBar({ focusMenu, boardTools, notebooks, selectedNoteboo
           <PanelLeft aria-hidden='true' />
         </button>
       </Tooltip>
-      {notebooks.length > 0 && <Select className='phone-list-notebook' aria-label={t('sidebar.notebooks')} value={selectedNotebookId} tooltip={notebooks.find(nb => nb.id === selectedNotebookId)?.title} disabled={notebookDisabled} onValueChange={onSelectNotebook} groups={notebookGroups?.map(group => ({ label: group.label, values: group.notebooks }))} options={notebooks.map(nb => ({ value: nb.id, label: unavailableNotebooks.includes(nb.id) ? `${nb.title} · ${t('notebook.unavailable')}` : nb.title, leading: <NotebookMark notebook={nb} size='tab' className='select-option-mark' /> }))} />}
+      {notebooks.length > 0 && <Select className='phone-list-notebook' aria-label={t('sidebar.notebooks')} value={selectedNotebookId} tooltip={notebooks.find(nb => nb.id === selectedNotebookId)?.title} disabled={notebookDisabled} onValueChange={onSelectNotebook} groups={notebookGroups?.map(group => ({ label: group.label, values: group.notebooks }))} options={notebooks.map(nb => ({ value: nb.id, label: unavailableNotebooks.includes(nb.id) ? `${nb.title} · ${t('notebook.unavailable')}` : nb.title, leading: hasNotebookMark(nb) ? <NotebookMark notebook={nb} size='tab' className='select-option-mark' /> : <span aria-hidden='true' className='phone-notebook-initial'>{notebookInitial(nb.title)}</span> }))} />}
       {boardTools}
       {focusMenu}
-      <button ref={toggle} type='button' className='ui-icon-button note-search-toggle' aria-label={t('header.searchPlaceholder')} aria-expanded={searchOpen} aria-controls='note-toolbar-search' data-active={query.trim() ? true : undefined} onClick={() => setSearchOpen(true)}>
+      <button
+        ref={toggle}
+        type='button'
+        tabIndex={searchOpen ? -1 : undefined}
+        className='ui-icon-button note-search-toggle'
+        aria-label={t('header.searchPlaceholder')}
+        aria-expanded={searchOpen}
+        aria-controls='note-toolbar-search'
+        data-active={query.trim() ? true : undefined}
+        onClick={() => {
+          setSearchOpen(true);
+          setFocusRequest(request => request + 1);
+        }}
+      >
         <Search aria-hidden='true' />
       </button>
       <div id='note-toolbar-search' className='note-toolbar-search' role='search' data-open={searchOpen || undefined} data-query={hasQuery || undefined} onKeyDown={onKeyDown}>
@@ -81,6 +107,20 @@ export function PhoneListBar({ focusMenu, boardTools, notebooks, selectedNoteboo
         </Tooltip>
       </div>
     </div>
+  );
+}
+
+export function PhoneListSummary({ count, searching, sortField, onFilter }: { count: number | null; searching: boolean; sortField: SortField; onFilter: () => void; }) {
+  const { t } = useTranslation();
+  const countLabel = searching ? count === 1 ? 'phone.match' : 'phone.matches' : count === 1 ? 'folder.noteCount' : 'folder.notesCount';
+  return (
+    <>
+      <span className='phone-browse-count' aria-live='polite'>{count === null ? <LoadingStatus as='span'>{t('notes.countsLoading')}</LoadingStatus> : t(countLabel, { count })} {' · '}{t('phone.sortBy', { field: sortFieldLabel(sortField, t) })}</span>
+      <button type='button' className='phone-browse-filter' aria-haspopup='dialog' onClick={onFilter}>
+        <ListFilter aria-hidden='true' />
+        {t('filters.title')}
+      </button>
+    </>
   );
 }
 

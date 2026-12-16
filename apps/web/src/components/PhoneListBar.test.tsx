@@ -7,7 +7,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { I18nProvider } from '../lib/i18n/index.js';
-import { PhoneFilterSheet, PhoneListBar, type PhoneListBarProps } from './PhoneListBar.js';
+import { PhoneFilterSheet, PhoneListBar, type PhoneListBarProps, PhoneListSummary } from './PhoneListBar.js';
 import type { NoteSearchHandle } from './note-list-search.js';
 
 beforeAll(() => {
@@ -33,6 +33,22 @@ it('is one bar: the sidebar drawer, the notebook switcher and the search', () =>
   expect(onToggleFilters).toHaveBeenCalledTimes(1);
   expect(group.getByRole('combobox', { name: 'Notebooks' })).toHaveTextContent('Alpha');
   expect(group.getByRole('button', { name: 'Search notes, tags, content...' })).toBeInTheDocument();
+});
+
+it('marks a plain notebook by its initial and restores an active search without stealing focus', () => {
+  bar({ query: 'draft' });
+  expect(document.querySelector('.phone-list-notebook [aria-hidden="true"]')).toHaveTextContent('A');
+  const search = document.getElementById('note-toolbar-search')!;
+  expect(search).toHaveAttribute('data-open');
+  expect(within(search).getByRole('searchbox')).not.toHaveFocus();
+});
+
+it('reports search matches and the sort field next to the filter sheet button', () => {
+  const open = vi.fn();
+  const { container } = render(createElement(I18nProvider, null, createElement(PhoneListSummary, { count: 3, searching: true, sortField: 'metadata.priority', onFilter: open })));
+  expect(container.querySelector('.phone-browse-count')).toHaveTextContent('3 matches · By priority');
+  fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+  expect(open).toHaveBeenCalledOnce();
 });
 
 it('opens the search over the bar, which sends what is typed, and the command that focuses it opens it first', () => {

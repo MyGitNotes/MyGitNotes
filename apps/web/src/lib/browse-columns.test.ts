@@ -44,7 +44,7 @@ describe('cramped', () => {
   });
 
   it('keeps the note at least 600px wide, and more for each pane set beside it', () => {
-    // 1391px of columns: 1391 - 232 - 320 = 839 for one pane, short of 600 + 360 for two.
+    // 1391px of columns: 1391 - 232 - 296 = 863 for one pane, short of 600 + 360 for two.
     expect(notebooksCramped({ viewport: 1440, width: 1391, listShown: true, panes: 1 })).toBe(false);
     expect(notebooksCramped({ viewport: 1440, width: 1391, listShown: true, panes: 2 })).toBe(true);
     // Without the list beside it, two panes fit.

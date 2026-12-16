@@ -1,4 +1,4 @@
-/* A phone's Notes page: two screens, the note list and one note, never both. Each has one 44px bar at its top and the bottom navigation below it. */
+/* A phone's Notes page: two screens, the note list and one note, never both. Each has one 52px bar at its top and the bottom navigation below it. */
 @media (max-width: 767px) {
   /* The header keeps only the bottom navigation, which is fixed to the screen's bottom edge on its own. */
   .workspace-header[data-nav-only] { display: contents; }
@@ -6,16 +6,20 @@
   .app-shell[data-workspace-tab='notes'] .workspace-body { padding-bottom: 0; }
 
   /* The list screen's bar: the drawer button, the notebook switcher and the search. */
-  .phone-list-bar { position: relative; flex: none; display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 4px; border-bottom: 1px solid var(--color-line); background: var(--color-surface); }
+  .phone-list-bar { position: relative; flex: none; display: flex; align-items: center; gap: 2px; height: 52px; padding: 0 4px; border-bottom: 1px solid var(--color-line); background: var(--color-surface); }
+  .phone-list-bar:has(.note-toolbar-search[data-open]) > :not(.note-toolbar-search, .note-search-toggle) { visibility: hidden; }
   .phone-list-bar > .ui-icon-button { flex: none; width: 44px; height: 44px; }
-  .phone-list-bar .phone-list-notebook { flex: 1 1 0; min-width: 0; height: 44px; border-color: transparent; background: transparent; font-size: 15px; font-weight: 600; }
-  .phone-list-bar .note-search-field { height: 44px; }
-  .phone-list-bar .note-toolbar-search[data-open] { height: 44px; }
+  .phone-list-bar .phone-list-notebook { flex: 1 1 0; justify-content: flex-start; min-width: 0; height: 44px; border-color: transparent; background: transparent; font-size: 1rem; font-weight: 600; }
+  .phone-list-bar .phone-list-notebook .select-value { flex: 0 1 auto; }
+  .phone-notebook-initial { display: inline-grid; place-items: center; vertical-align: middle; width: 22px; height: 22px; margin-right: 8px; border-radius: 6px; font-size: 12px; font-weight: 600; color: var(--color-primary); background: var(--workspace-selection); }
+  .phone-list-bar .note-search-field { height: 44px; background: var(--color-bg); }
+  .phone-list-bar .note-toolbar-search[data-open] { height: 100%; padding: 0 6px 0 8px; }
   /* The field's one ✕ (clear, then close) stays a full touch target beside the field, with or without a search. */
   .phone-list-bar .note-toolbar-search .note-search-close, .phone-list-bar .note-toolbar-search[data-query] .note-search-close { position: static; flex: none; width: 44px; height: 44px; transform: none; }
 
   /* The note screen's bar. Over the text it slides away as the text scrolls down; above a notice it stays in the page. */
-  .phone-note-bar { position: relative; flex: none; display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 4px; border-bottom: 1px solid var(--color-line); background: var(--color-surface); }
+  .phone-note-bar { position: relative; flex: none; display: flex; align-items: center; gap: 2px; height: 52px; padding: 0 2px 0 4px; border-bottom: 1px solid var(--color-line); background: var(--color-bg); overflow-x: auto; scrollbar-width: none; }
+  .phone-note-bar[data-editing] { background: color-mix(in srgb, var(--color-primary) 20%, var(--color-bg)); }
   .phone-note-bar[data-overlay] { position: absolute; z-index: 6; top: 0; left: 0; right: 0; transition: transform 160ms ease-out, visibility 0s 160ms; }
   .phone-note-bar[data-overlay][data-hidden] { transform: translateY(-100%); visibility: hidden; }
   .phone-note-bar > .ui-icon-button, .phone-note-bar .note-status-select .select-trigger { flex: none; width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
@@ -24,19 +28,30 @@
   .phone-note-bar .note-status-select .select-trigger { padding: 0; justify-content: center; }
   .phone-note-bar .note-status-select .status-dot { width: 10px; height: 10px; }
   .phone-note-bar .note-status-select .select-chevron { display: none; }
-  .phone-note-bar .phone-note-edit[aria-pressed='true'] { color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 14%, transparent); }
-  .phone-note-title { flex: 1 1 0; min-width: 0; overflow: hidden; font-size: 15px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .phone-note-bar > .phone-note-edit.ui-icon-button { width: auto; min-width: 60px; padding-inline: 9px; gap: 4px; font-size: 0.8125rem; font-weight: 600; position: relative; isolation: isolate; background: transparent; color: var(--color-text); }
+  .phone-note-bar > .phone-note-edit::before { content: ''; position: absolute; z-index: -1; inset: 6px 0; border: 1px solid var(--color-line-strong); border-radius: 999px; background: var(--color-surface); }
+  .phone-note-bar > .phone-note-edit > svg { width: 13px; height: 13px; }
+  .phone-note-bar > .phone-note-edit[aria-pressed='true'] { color: var(--color-on-primary); }
+  .phone-note-bar > .phone-note-edit[aria-pressed='true']::before { background: var(--color-primary); border-color: var(--color-primary); }
+  .phone-note-title { flex: 1 1 0; min-width: 3rem; font-size: 0.9375rem; font-weight: 600; white-space: nowrap; }
+  .phone-note-title > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+  .phone-note-title small { display: block; font-size: 0.6875rem; color: var(--color-primary); }
   .note-editor[data-phone-bar] { position: relative; }
   /* The text starts below the bar and scrolls beneath it. */
   .note-editor[data-phone-bar='overlay'] .cm-scroller { padding-top: 56px !important; }
-  .note-editor[data-phone-bar='overlay'] .note-editor-body textarea { padding-top: 56px; }
+  .note-editor[data-phone-bar='overlay'] .note-editor-body { --source-top: 68px; }
   .note-editor[data-phone-bar] .note-source-heading { display: none; }
   /* No tab row lies over the text's bottom any more (a phone opens the document panel as a sheet), so the body keeps no room for one. */
   .note-editor-body { overflow-wrap: anywhere; }
   .note-editor[data-phone-bar] .note-editor-body { padding-bottom: 0; }
 
   /* A phone's note is plain text on the page: no card frame, no gutter, and nothing wider than the screen (a long link or code line wraps, a table or a code block scrolls on its own). */
-  .cm-card-background-layer, .cm-lineNumbers { display: none !important; }
+  .cm-lineNumbers { display: none !important; }
+  .note-editor[data-phone-bar] [data-live-markdown] .cm-content { font-size: max(var(--note-font-size, 16px), 17px, 1rem); line-height: 1.706; }
+  .note-editor:has(.phone-note-bar[data-editing]) [data-live-markdown] .cm-activeLine { background: color-mix(in srgb, var(--color-primary) 8%, transparent); }
+  [data-theme='eink'] .note-editor[data-phone-bar] img { filter: grayscale(1); }
+  [data-theme='eink'] .phone-note-bar[data-editing], [data-theme='eink'] .phone-note-bar > .phone-note-edit::before { background: var(--color-bg); border-color: var(--color-text); }
+  [data-theme='eink'] .phone-note-bar > .phone-note-edit { color: var(--color-text); }
   .cm-scroller { overflow-x: hidden !important; }
   .cm-content { max-width: 100% !important; min-width: 0 !important; }
   .cm-line { overflow-wrap: anywhere; }
@@ -56,11 +71,20 @@
   .notes-main .filter-chip-remove { flex: none; width: 44px; height: 44px; min-width: 44px; min-height: 44px; margin: 0 -12px 0 -4px; }
   .notes-main .filter-chip-remove svg { width: 13px; height: 13px; }
   .notes-main .filter-chip-clear { min-width: 44px; min-height: 44px; padding: 0 8px; }
-  .notes-main .focus-row { align-items: flex-start; gap: 0; padding: 0 12px 0 0; border-radius: 0; border-bottom: 1px solid var(--color-line); }
+  .notes-main .phone-browse-scroll:not(:has(.kanban-view)) { padding: 4px 8px 20px; }
+  .notes-main .phone-browse-list, .notes-main .swipe-row-front { background: var(--color-bg); }
+  .notes-main .focus-list-rows { gap: 0; }
+  .notes-main .focus-row { align-items: flex-start; gap: 0; padding: 0 10px 0 0; min-height: 64px; border-radius: 10px; }
+  .notes-main .focus-row:not([data-open], [data-selected])::after { content: ''; position: absolute; inset: auto 7px -1px; height: 1px; background: var(--workspace-divider); }
+  .notes-main .focus-row-text { padding: 10px 0; margin-left: -3px; }
+  .notes-main .focus-row-meta { font-size: 0.8125rem; }
+  .notes-main .note-collection-leading { margin: 0 8px 4px; }
+  .notes-main .phone-browse-list .folder-link.folder-index { width: 100%; min-height: 46px; border: 1px solid var(--color-line-strong); border-radius: 10px; background: var(--color-surface); }
+  .notes-main .phone-browse-list .folder-index .folder-link-title { font-size: 0.875rem; font-weight: 600; }
   .notes-main .focus-row .status-cell-dot.select-trigger { width: 44px; min-width: 44px; height: 44px; min-height: 44px; margin: 0; }
   .notes-main .focus-row .status-cell-dot .status-dot { width: 10px; height: 10px; }
   .notes-main .focus-row > .note-frontmatter-invalid { width: 44px; min-height: 44px; margin: 0; }
-  .notes-main .focus-row-title { min-height: calc(var(--title-lines, 2) * 1.375em + 21px); padding-block: 13px 8px; font-size: 15px; }
+  .notes-main .focus-row-title { font-size: 1rem; }
   /* A row's own badge line sits under the title's text with room below it, clear of the row's edge and its highlight. */
   .notes-main .focus-row > .live-badges { padding: 0 0 10px 44px; }
   .notes-main .focus-row-check { margin: 0; }

@@ -27,12 +27,12 @@ import { type FolderChoice, NoteListColumn } from '../components/NoteListColumn.
 import { NoteListSentinel } from '../components/NoteListSentinel.js';
 import { PhoneBrowseList } from '../components/PhoneBrowseList.js';
 import { PhoneNoteScreen } from '../components/PhoneNoteScreen.js';
-import { PhoneFilterSheet, PhoneListBar } from '../components/PhoneListBar.js';
+import { PhoneFilterSheet, PhoneListBar, PhoneListSummary } from '../components/PhoneListBar.js';
 import { Sidebar } from '../components/Sidebar.js';
 import { Tooltip } from '../components/Tooltip.js';
 import { WorkspaceSidebarPortal } from '../components/WorkspaceChrome.js';
 import type { FolderCommand } from '@mygitnotes/core';
-import { browsePath, phoneBrowseLayout } from '../lib/browse-layout.js';
+import { phoneBrowseLayout } from '../lib/browse-layout.js';
 import { folderCommandScope } from '../lib/file-change-scope.js';
 import { isEmptyFocus } from '../lib/focus-view.js';
 import type { I18nContextValue } from '../lib/i18n/index.js';
@@ -146,7 +146,7 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
   const boardFolded = board.placement === 'folded';
   const [boardToolbarHost, setBoardToolbarHost] = useState<HTMLDivElement | null>(null);
   const browseFocusMode = noteFocus.layout || phone || presentation === 'list' ? { onZoomNote: (note: NoteListItem) => void handleOpenNote(note), canDrag: (note: NoteListItem) => !phone && noteFocus.editable && note.notebookId === selectedNotebookId, rowMeta: !phone && presentation === 'list', openPath: activeNotePath, readNote: readNoteForChange } : undefined;
-  // A phone's list screen beside a Focus shows the path line over the list, and the chips of the filters in force where the filters are out of sight.
+  // Keep the folder navigation of the list view when a phone has no Focus.
   const layout = phoneBrowseLayout({ phone, focusShown: activeTab === 'notes' && !route.study && Boolean(noteFocus.layout) && !focusEmpty, viewMode });
   /** Whether the folders show beside the list (the notebooks column, or a phone's drawer while the path line names the folder), so the list keeps only the folder's index. */
   const folderTree = !phone || layout.path;
@@ -165,6 +165,8 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
       return next;
     });
   const noteGroupOf = useMemo(() => groupedByFolder ? noteFolderGrouping({ notebookRoot: folderRoot ?? '', selectedFolder, folders, notebookId: selectedNotebookId, selectedLabel: indexFolderName }) : undefined, [groupedByFolder, folderRoot, selectedFolder, folders, selectedNotebookId, indexFolderName]);
+  const showTable = !phone && presentation === 'list' && (!noteFocus.layout || focusEmpty);
+  const tableFolder = useMemo(() => showTable ? noteFolderGrouping({ notebookRoot: browse.notebookRoot, selectedFolder: null, folders, notebookId: selectedNotebookId, selectedLabel: t('assets.root') }) : undefined, [showTable, browse.notebookRoot, folders, selectedNotebookId, t]);
   const displayOptions = (
     <>
       {folderIndex && <FolderIndex note={folderIndex} folder={indexFolderName} onOpenNote={note => void openFromBrowse(note)} />}
@@ -207,7 +209,7 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
   );
   const browseRegion = () => (
     <>
-      {layout.chips === 'list' && <FilterChips filters={filterProps} onAdd={openFilters} />}
+      {phone && viewMode !== 'kanban' && <FilterChips filters={filterProps} searchInBar />}
       <LegacySchemaNotice schemaVersion={config?.schema_version} />
       {actionError && <p role='alert' className='mb-3 text-sm text-danger'>{actionError}</p>}
       {bulkToolbar}
@@ -226,7 +228,7 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
       )}
       {(viewMode === 'list' || viewMode === 'flat') && (
         <>
-          <FocusNoteList focusMode={browseFocusMode} statuses={notebookStatuses} readOnly={!canWrite} canDelete={canWrite} confirmDelete={remote} notes={displayedNotes} loading={listResult.loading} uncommitted={listResult.uncommitted} hasFolderEntries={immediateSubfolders.length > 0 || Boolean(folderIndex)} onOpenNote={note => void openFromBrowse(note)} onDeleteNote={handleDeleteNote} onMoveNote={canWriteFiles ? note => noteMove.moveNote(note)?.() : undefined} onUpdateNoteStatus={handleUpdateNoteStatus} newKind={newKind} onNewNote={createNewKind} leading={viewMode === 'flat' && folderIndex ? <FolderIndex note={folderIndex} folder={indexFolderName} onOpenNote={note => void openFromBrowse(note)} /> : undefined} highlightQuery={highlightQuery} selectedKeys={selectedKeys} onToggleSelect={toggleSelect} groupOf={noteGroupOf} collapsedGroups={collapsedGroups} onToggleGroup={toggleGroup} swipeActions={phone} />
+          <FocusNoteList tableFolder={tableFolder} focusMode={browseFocusMode} statuses={notebookStatuses} readOnly={!canWrite} canDelete={canWrite} confirmDelete={remote} notes={displayedNotes} loading={listResult.loading} uncommitted={listResult.uncommitted} hasFolderEntries={immediateSubfolders.length > 0 || Boolean(folderIndex)} onOpenNote={note => void openFromBrowse(note)} onDeleteNote={handleDeleteNote} onMoveNote={canWriteFiles ? note => noteMove.moveNote(note)?.() : undefined} onUpdateNoteStatus={handleUpdateNoteStatus} newKind={newKind} onNewNote={createNewKind} leading={viewMode === 'flat' && folderIndex ? <FolderIndex note={folderIndex} folder={indexFolderName} onOpenNote={note => void openFromBrowse(note)} /> : undefined} highlightQuery={highlightQuery} selectedKeys={selectedKeys} onToggleSelect={toggleSelect} groupOf={noteGroupOf} collapsedGroups={collapsedGroups} onToggleGroup={toggleGroup} swipeActions={phone} />
           <NoteListSentinel hasMore={listResult.hasMore} loading={listResult.loadingMore} error={listResult.error} onLoadMore={listResult.loadMore} />
         </>
       )}
@@ -265,26 +267,7 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
       )}
     </>
   );
-  /** A phone's list screen: beside a Focus the path line over the list, and the list. */
-  const phoneList = (withPath: boolean) => {
-    const path = browsePath({ kind: route.kind, notebookTitle: selectedNotebook?.title ?? '', breadcrumbs, labels: { outline: t('outline.list') } });
-    const count = filterProps.count;
-    return (
-      <PhoneBrowseList
-        onRefresh={pullLatest}
-        path={withPath && (
-          <>
-            <Tooltip label={path}>
-              <span className='phone-browse-path-text'>{path}</span>
-            </Tooltip>
-            {count === null ? <LoadingStatus as='span' className='phone-browse-count'>{t('notes.countsLoading')}</LoadingStatus> : <span className='phone-browse-count'>{t(count === 1 ? 'folder.noteCount' : 'folder.notesCount', { count })}</span>}
-          </>
-        )}
-      >
-        {browseRegion()}
-      </PhoneBrowseList>
-    );
-  };
+  const phoneList = () => <PhoneBrowseList onRefresh={pullLatest} path={viewMode !== 'kanban' && <PhoneListSummary count={filterProps.count} searching={Boolean(searchQuery.trim())} sortField={sortField} onFilter={openFilters} />}>{browseRegion()}</PhoneBrowseList>;
   const beforeFolderChange = (command: FolderCommand) => beforeFileChange(folderCommandScope(command, config?.notebooks.find(nb => nb.id === command.notebookId)?.root ?? ''));
   const onFoldersChanged = async () => {
     await refreshWorkspace(remote);
@@ -368,8 +351,7 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
     const phoneListScreen = (searchRef?: typeof noteSearch) => (
       <>
         <PhoneListBar focusMenu={phoneFocusMenu} boardTools={viewMode === 'kanban' ? boardTools : undefined} searchRef={searchRef} notebooks={config?.notebooks || []} selectedNotebookId={selectedNotebookId} onSelectNotebook={id => void setSelectedNotebookId(id)} notebookDisabled={loading || resourceNavigationBusy || notebookSwitchBusy} unavailableNotebooks={unavailableNotebooks} notebookGroups={notebookGroups} query={searchQuery} onQueryChange={value => changeFilters({ q: value })} filtersOpen={filtersOpen} onToggleFilters={() => setFiltersOpen(open => !open)} />
-        {viewMode !== 'kanban' && layout.chips === 'bar' && <FilterChips filters={filterProps} onAdd={openFilters} />}
-        {noteFocus.layout && !focusEmpty ? <div className='phone-notes-screen'>{phoneList(layout.path)}</div> : phoneList(false)}
+        {noteFocus.layout && !focusEmpty ? <div className='phone-notes-screen'>{phoneList()}</div> : phoneList()}
       </>
     );
     return (phone

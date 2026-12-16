@@ -9,6 +9,7 @@ export function FolderIndex({ note, folder, onOpenNote }: { note: NoteListItem; 
     <button type='button' className='folder-link folder-index' data-folder-index onClick={() => onOpenNote(note)}>
       <FileText aria-hidden='true' />
       <span className='folder-link-title'>{folder ? t('folder.indexOf', { folder }) : t('folder.index')}</span>
+      <span className='folder-index-file' aria-hidden='true'>{note.path.split('/').pop()}</span>
       <ChevronRight aria-hidden='true' className='folder-link-arrow' />
     </button>
   );
