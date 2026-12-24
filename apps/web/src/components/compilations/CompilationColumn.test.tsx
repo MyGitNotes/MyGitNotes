@@ -359,8 +359,8 @@ describe('the two stages', () => {
     await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
     await act(async () => fireEvent.click(discard));
     expect(onCreate).toHaveBeenCalledTimes(1);
-    await act(async () => created(OTHER));
-    expect(query().compilation).toBe(OTHER);
+    created(OTHER);
+    await waitFor(() => expect(query().compilation).toBe(OTHER));
   });
 
   it('opens a closed drawer to ask, the focus on the question', async () => {
