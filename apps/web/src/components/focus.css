@@ -31,6 +31,10 @@
 .focus-menu > p[role='alert'] { color: var(--color-danger); }
 .focus-menu-search { margin: 0 0 0.25rem; font-size: 0.8rem; }
 .focus-menu-heading { padding: 0.4rem 0.5rem 0.2rem; color: var(--color-muted); font-size: 0.7rem; font-weight: 600; }
+/* A book's ⋯ lists two targets' actions: tall enough for both, each under the target's name. */
+.focus-menu.compilation-menu { max-height: min(var(--radix-dropdown-menu-content-available-height, 80dvh), 44rem); }
+.compilation-menu [role='group'] { display: grid; min-width: 0; }
+.compilation-menu-heading { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .focus-menu [role^='menuitem'] > .focus-menu-count { flex: none; margin-inline-start: auto; color: var(--color-muted); font-size: 0.7rem; font-weight: 400; }
 .focus-menu .focus-menu-danger { color: var(--color-danger); }
 .focus-name-error { color: var(--color-danger); font-size: 12px; }

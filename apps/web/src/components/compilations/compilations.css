@@ -20,32 +20,45 @@
 /* On a phone the list is a column of rows: title, display icon and counts, with the search and the filter above it. */
 @media (max-width: 767px) { .compilations-list { padding: 12px; } .compilations-search { flex: 1 1 160px; width: auto; } .compilations-tiles { grid-template-columns: 1fr; gap: 8px; } .compilations-tile { min-height: 0; padding: 10px 12px; gap: 4px; } .compilations-tile-description { display: none; } }
 
-/* An open compilation: its contents column on the left, its display (and the note panel) on the right. */
-.compilations-page[data-view='open'], .compilations-page[data-contents] { position: relative; flex-direction: row; }
-.compilations-page[data-view='list'][data-contents] { overflow: hidden; }
-.compilations-page[data-view='list'] .compilations-display { overflow: auto; }
+/* The sidebar, the Notes page's own (browse-columns.css), beside the display; collapsed, the contents' dots stand at the display's left edge. */
+.compilations-page[data-contents] { position: relative; overflow: hidden; }
+.compilations-page[data-contents='column'] { display: grid; grid-template-columns: var(--browse-sidebar-width) auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.compilations-page[data-contents='column'][data-collapsed] { grid-template-columns: 0 auto minmax(0, 1fr); }
 .compilations-page[data-view='open'] .compilation-body { padding: 8px 12px; }
-.compilations-display { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; }
-.compilations-contents { display: flex; flex: 0 0 280px; flex-direction: column; gap: 6px; width: 280px; min-width: 0; min-height: 0; padding: 8px 4px 0 8px; border-right: 1px solid var(--workspace-divider); background: var(--color-surface); }
-.compilations-contents[data-folded] { flex-basis: auto; width: auto; padding: 0; }
-.compilations-contents-head { display: grid; flex: none; grid-template-areas: 'search search toggle' 'show new new'; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px; min-width: 0; }
-.compilations-contents-head .compilations-search { grid-area: search; width: 100%; min-width: 0; }
-.compilations-contents-head .browse-column-toggle { grid-area: toggle; }
-.compilations-contents-head .select-trigger.compilations-show { grid-area: show; min-width: 0; }
-.compilations-contents-head .compilations-new { grid-area: new; justify-self: start; }
-.compilations-tree { overflow-y: auto; padding-bottom: 8px; }
-.compilation-row-contents { padding: 4px 0 8px 12px; }
-.compilations-contents-search { flex: none; width: 100%; }
-.compilations-contents-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 6px; min-height: 0; }
-.compilations-contents-body > .compilation-book-contents { overflow: visible; }
+.compilations-display { display: flex; flex: 1 1 auto; flex-direction: column; grid-column: 3; min-width: 0; min-height: 0; }
+.compilations-page[data-view='list'] .compilations-display { overflow: auto; }
+.compilations-contents-dots { grid-column: 2; background: var(--color-surface); }
+
+/* Two stages in one cell: the compilations, and over them the open one's contents. One that does not show stays laid out for its scroll. */
+.compilations-page > .compilations-sidebar { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.compilations-page > .compilations-sidebar[hidden] { display: none; }
+.compilations-stage { display: flex; flex-direction: column; grid-area: 1 / 1; min-width: 0; min-height: 0; background: var(--color-surface); }
+.compilations-page[data-stage='contents'] [data-list-stage], .compilations-page[data-stage='list'] [data-contents-stage] { visibility: hidden; }
+.compilations-list-head { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 12px 8px; }
+.compilations-list-head .compilations-search { flex: 1 1 100%; width: auto; min-width: 0; }
+/* As a drawer the search shares its row with ✕. */
+.compilations-page[data-contents='drawer'] .compilations-list-head .compilations-search { flex-basis: calc(100% - 52px); }
+.compilations-list-head .compilations-drawer-close { order: 1; }
+.compilations-list-head > :is(.compilations-show, .compilations-new) { order: 2; }
+.compilations-list-head .select-trigger.compilations-show { flex: 1 1 0; min-width: 0; }
+.compilations-list-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; padding: 4px 6px 12px 8px; }
+/* No row here unfolds, so none keeps room for a chevron. */
+.compilations-list-scroll .nav-tree-chevron-spacer { display: none; }
+.compilations-contents-head { display: flex; flex: none; align-items: center; gap: 6px; min-height: 40px; padding: 8px 12px 6px 8px; }
+.compilations-contents-head .browse-list-count { margin-left: auto; }
+.compilations-contents-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compilations-full-title { white-space: normal; overflow-wrap: anywhere; }
+.compilations-contents-search { flex: none; width: auto; margin: 0 12px; }
+.compilations-contents-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 6px; min-height: 0; padding: 6px 6px 0 8px; }
+.compilations-contents-body > .compilation-book-contents { flex: 1 1 auto; scrollbar-gutter: stable; }
 .compilations-contents-chips { flex: none; margin: 0; }
 .compilations-contents-empty { margin: 0; padding: 4px 8px; color: var(--color-muted); font-size: 13px; }
-.compilations-contents-dots { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+@media (prefers-reduced-motion: no-preference) { .compilations-page[data-contents='column'] { transition: grid-template-columns 160ms ease; } .compilations-page[data-slide][data-stage='contents'] [data-contents-stage] { animation: browse-stage-from-right 160ms ease; } .compilations-page[data-slide][data-stage='contents'] [data-list-stage] { animation: browse-stage-to-left 160ms ease; } .compilations-page[data-slide][data-stage='list'] [data-contents-stage] { animation: browse-stage-to-right 160ms ease; } .compilations-page[data-slide][data-stage='list'] [data-list-stage] { animation: browse-stage-from-left 160ms ease; } }
 
-/* Below desktop width the contents column is a drawer over the display, opened from the header's 目錄 button; the note panel overlays the display's right side. */
-.compilations-contents-drawer { position: absolute; inset: 0; z-index: 20; display: flex; }
-.compilations-contents-drawer[hidden] { display: none; }
-.compilations-contents-drawer > .compilations-contents { position: relative; flex-basis: auto; width: min(320px, 85%); padding-bottom: 8px; border: 1px solid var(--color-line); border-radius: 0 12px 12px 0; box-shadow: var(--shadow-md); }
+/* Below desktop width the sidebar is a drawer over the display, opened from the header's 目錄 button; the note panel overlays the display's right side. */
+.compilations-page[data-contents='drawer'] { flex-direction: row; }
+.compilations-page[data-contents='drawer'] > .compilations-sidebar { position: absolute; z-index: 21; top: 0; bottom: 0; left: 0; width: min(320px, 85%); border: 1px solid var(--color-line); border-radius: 0 12px 12px 0; box-shadow: var(--shadow-md); }
+.compilations-drawer-backdrop { z-index: 20; }
 .compilations-page[data-contents='drawer'] .compilation-book-view .compilation-book-contents-button { display: inline-flex; }
 @media (max-width: 1160px) { .compilations-page[data-view='open'] .board-with-panel { position: relative; } .compilations-page[data-view='open'] .board-side-panel { position: absolute; z-index: 15; top: var(--note-panel-top, 0); right: 0; bottom: 0; } }
 

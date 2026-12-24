@@ -1,4 +1,5 @@
 import type { DisplayNode } from '@mygitnotes/core/focus-page';
+import { readStoredSidebar, saveStoredSidebar, type StoredSidebar } from './stored-sidebar.js';
 
 /**
  * The Notes page's one sidebar has two stages: the notebooks and their folders, or the note list. What the person last switched to and
@@ -8,30 +9,14 @@ export const BROWSE_COLUMNS_STORAGE_KEY = 'mygitnotes:browse-columns';
 
 export type SidebarStage = 'folders' | 'notes';
 
-export interface StoredBrowseColumns {
-  stage: SidebarStage;
-  collapsed: boolean;
-}
+export type StoredBrowseColumns = StoredSidebar<SidebarStage>;
 
+const STAGES = ['folders', 'notes'] as const;
 const DEFAULT: StoredBrowseColumns = { stage: 'notes', collapsed: false };
 
 /** The stored state; a missing or damaged value, or one of the old columns' shape, reads as open at the note list. */
-export function readBrowseColumns(storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): StoredBrowseColumns {
-  try {
-    const value: unknown = JSON.parse(storage?.getItem(BROWSE_COLUMNS_STORAGE_KEY) ?? 'null');
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) return DEFAULT;
-    const record = value as Record<string, unknown>;
-    return { stage: record.stage === 'folders' ? 'folders' : DEFAULT.stage, collapsed: record.collapsed === true };
-  } catch {
-    return DEFAULT;
-  }
-}
-
-export function saveBrowseColumns(state: StoredBrowseColumns, storage: Pick<Storage, 'setItem'> | undefined = globalThis.localStorage): void {
-  try {
-    storage?.setItem(BROWSE_COLUMNS_STORAGE_KEY, JSON.stringify(state));
-  } catch { /* A full or blocked storage only costs the remembered state. */ }
-}
+export const readBrowseColumns = (storage?: Pick<Storage, 'getItem'>): StoredBrowseColumns => readStoredSidebar(BROWSE_COLUMNS_STORAGE_KEY, STAGES, DEFAULT, storage);
+export const saveBrowseColumns = (state: StoredBrowseColumns, storage?: Pick<Storage, 'setItem'>): void => saveStoredSidebar(BROWSE_COLUMNS_STORAGE_KEY, state, storage);
 
 /** The list beside the Focus, or the board (beside a Focus, or folded into the note list; see `BrowseColumns`). */
 export type BrowsePresentation = 'list' | 'kanban';

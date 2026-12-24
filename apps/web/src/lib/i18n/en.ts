@@ -891,12 +891,10 @@ export const en = {
   'compilations.fromFilter': 'From a filter',
   'compilations.back': 'Back to compilations',
   'compilations.column': 'Compilation column',
-  'compilations.tree': 'Compilations and contents',
-  'compilations.hideContents': 'Hide contents',
+  'compilations.tree': 'Compilations',
+  'compilations.backToList': 'Back to all compilations: {title}',
   'compilations.searchContents': 'Search contents',
   'compilations.noContentsMatch': 'No row matches this search.',
-  'compilations.foldContents': 'Fold the compilation column',
-  'compilations.unfoldContents': 'Show the compilation column',
   'compilations.filterChips': 'Filter of this compilation',
   'compilation.openOnPage': 'Open on the Compilations page',
   'screen.lane': 'Cards',
@@ -966,6 +964,8 @@ export const en = {
   'compilation.nestDeep': 'A compilation inside a compilation cannot hold compilations.',
   'compilation.copy': 'Duplicate compilation',
   'compilation.more': 'More compilation actions',
+  'compilation.menuNote': 'This note: {title}',
+  'compilation.menuSelf': 'This compilation: {name}',
   'compilation.listControls': 'List controls',
   'compilation.listOptions': 'List options',
   'compilation.add': 'Add',
@@ -2929,6 +2929,8 @@ export const en = {
   'command.browse.toggleSidebar.describe': 'Hide the whole sidebar, or bring it back',
   'command.browse.switchStage': 'Switch between folders and the note list',
   'command.browse.switchStage.describe': 'Show the folders or the note list in the sidebar',
+  'command.compilations.switchStage': 'Switch between compilations and contents',
+  'command.compilations.switchStage.describe': "Show the compilations or the open one's contents in the sidebar",
 };
 
 export type TranslationKey = keyof typeof en;

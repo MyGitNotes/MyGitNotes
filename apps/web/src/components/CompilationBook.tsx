@@ -34,6 +34,7 @@ import type { CompilationContentProps } from './CompilationCard.js';
 import { CompilationHeader, type CompilationHeaderProps } from './CompilationHeader.js';
 import { type CompilationListActions, CompilationListControls } from './CompilationListControls.js';
 import { LoadingStatus } from './LoadingStatus.js';
+import { createNoteMenuHost, NoteMenuHostContext } from './note-editor/note-menu-host.js';
 import { NoteListSentinel } from './NoteListSentinel.js';
 import { BookOverviewRail } from './overview-rail/BookOverviewRail.js';
 import { InsertEnd, InsertGap } from './CompilationInsert.js';
@@ -328,6 +329,10 @@ export function CompilationBook({ row, nesting, notebooks, assets, folders = [],
   const agentBook = useMemo(() => ({ slot: agentSlot, caret: agentCaret, compilation: row.path }), [agentSlot, agentCaret, row.path]);
   const toolbarTarget = everyEditor ? noteTarget : paneActions ?? barTarget;
   const toolbar = useMemo(() => ({ target: toolbarTarget, formatTarget, bound }), [toolbarTarget, formatTarget, bound]);
+  // The title row holds both the note's toolbar and the compilation's ⋯, which then lists the note's actions too. In a Focus pane that hides
+  // this row the toolbar is in the tab bar, away from the compilation's ⋯, and keeps the note's.
+  const [noteMenu] = useState(createNoteMenuHost);
+  const noteMenuHost = everyEditor && !paneActions && header.menu ? noteMenu : null;
   const actions = (
     <>
       <div ref={setNoteTarget} className='compilation-note-actions' />
@@ -336,67 +341,69 @@ export function CompilationBook({ row, nesting, notebooks, assets, folders = [],
   );
 
   return (
-    <section ref={setBook} id={`screen-lane-${row.id}`} className='screen-lane compilation-book-view' data-reading={readingMode} data-contents={ownContents ? undefined : 'drawer'} aria-label={row.name} style={noteViewStyle(viewPreferences)}>
-      <CompilationHeader row={row} count={count} {...header} listButton={everyEditor && listButton} noteActions={everyEditor && !paneActions && <div className='focus-pane-note-actions'>{actions}</div>} />
-      {everyEditor && paneActions && createPortal(actions, paneActions)}
-      {everyEditor && <div className='note-format-toolbar' ref={setFormatTarget} />}
-      {!everyEditor && (
-        <div className='compilation-book-bar' data-editing={editingEntry ? '' : undefined}>
-          {listButton}
-          <div ref={setBarTarget} className='compilation-book-edit-toolbar' />
-          {readingModes}
-        </div>
-      )}
-      <div className='compilation-book-layout'>
-        {ownContents && !drawer && (
-          <div className='compilation-book-aside'>
-            {controls()}
-            <BookContents {...contents} onJump={anchor => void jumpTo(anchor)} />
+    <NoteMenuHostContext.Provider value={noteMenuHost}>
+      <section ref={setBook} id={`screen-lane-${row.id}`} className='screen-lane compilation-book-view' data-reading={readingMode} data-contents={ownContents ? undefined : 'drawer'} aria-label={row.name} style={noteViewStyle(viewPreferences)}>
+        <CompilationHeader row={row} count={count} {...header} listButton={everyEditor && listButton} noteActions={everyEditor && !paneActions && <div className='focus-pane-note-actions'>{actions}</div>} />
+        {everyEditor && paneActions && createPortal(actions, paneActions)}
+        {everyEditor && <div className='note-format-toolbar' ref={setFormatTarget} />}
+        {!everyEditor && (
+          <div className='compilation-book-bar' data-editing={editingEntry ? '' : undefined}>
+            {listButton}
+            <div ref={setBarTarget} className='compilation-book-edit-toolbar' />
+            {readingModes}
           </div>
         )}
-        <div {...swipe} ref={setBody} className='compilation-book' aria-label={`${row.name} · ${t('screen.items')}`}>
-          <BookAgentContext.Provider value={agentBook}>
-            <InlineToolbarContext.Provider value={toolbar}>
-              {/* An insertion line between the chapters a part shows, none above its first. */}
-              {chapters.map(chapter => {
-                const scope = scopeOf(chapter);
-                return (
-                  <BookScopeProvider key={chapter.id} value={scope}>
-                    {scope === BOOK_SCOPE_ALL && chapter !== part?.chapters[0] && <InsertGap at={{ before: chapter.id }} />}
-                    <BookChapter chapter={chapter} nesting={nesting} assets={assets} notebooks={notebooks} folders={folders} writable={writable} onOpen={onOpen} onLiveTitle={onLiveTitle} onEntries={onEntries} />
-                  </BookScopeProvider>
-                );
-              })}
-            </InlineToolbarContext.Provider>
-          </BookAgentContext.Provider>
-          {laneNotes.error && <p role='alert' className='screen-error'>{laneNotes.error}</p>}
-          {laneNotes.loading && <LoadingStatus className='screen-lane-empty'>{t('notes.loading')}</LoadingStatus>}
-          {!paged && last && <NoteListSentinel hasMore={laneNotes.hasMore} loading={laneNotes.loadingMore} error={laneNotes.error} onLoadMore={laneNotes.loadMore} className='screen-lane-sentinel' ahead />}
-          {!chapters.length && !laneNotes.loading && <div className='screen-lane-empty'>{t(outline ? 'outlineBook.empty' : row.kind === 'custom' ? 'screen.emptyCustom' : 'screen.emptyDynamic')}</div>}
-          {/* 「＋ 新增一節」 ends the book, on its last part or page. */}
-          {!laneNotes.loading && last && <InsertEnd place='book' />}
-          {/* What is shown ends as a document does: the previous and the next part or page. */}
-          {(units.length > 1 || laneNotes.hasMore) && <BookPager unit={paged ? 'page' : 'section'} previous={units[unitIndex - 1]?.title ?? null} next={units[unitIndex + 1]?.title ?? null} more={laneNotes.hasMore && !laneNotes.loadingMore} onStep={step} />}
+        <div className='compilation-book-layout'>
+          {ownContents && !drawer && (
+            <div className='compilation-book-aside'>
+              {controls()}
+              <BookContents {...contents} onJump={anchor => void jumpTo(anchor)} />
+            </div>
+          )}
+          <div {...swipe} ref={setBody} className='compilation-book' aria-label={`${row.name} · ${t('screen.items')}`}>
+            <BookAgentContext.Provider value={agentBook}>
+              <InlineToolbarContext.Provider value={toolbar}>
+                {/* An insertion line between the chapters a part shows, none above its first. */}
+                {chapters.map(chapter => {
+                  const scope = scopeOf(chapter);
+                  return (
+                    <BookScopeProvider key={chapter.id} value={scope}>
+                      {scope === BOOK_SCOPE_ALL && chapter !== part?.chapters[0] && <InsertGap at={{ before: chapter.id }} />}
+                      <BookChapter chapter={chapter} nesting={nesting} assets={assets} notebooks={notebooks} folders={folders} writable={writable} onOpen={onOpen} onLiveTitle={onLiveTitle} onEntries={onEntries} />
+                    </BookScopeProvider>
+                  );
+                })}
+              </InlineToolbarContext.Provider>
+            </BookAgentContext.Provider>
+            {laneNotes.error && <p role='alert' className='screen-error'>{laneNotes.error}</p>}
+            {laneNotes.loading && <LoadingStatus className='screen-lane-empty'>{t('notes.loading')}</LoadingStatus>}
+            {!paged && last && <NoteListSentinel hasMore={laneNotes.hasMore} loading={laneNotes.loadingMore} error={laneNotes.error} onLoadMore={laneNotes.loadMore} className='screen-lane-sentinel' ahead />}
+            {!chapters.length && !laneNotes.loading && <div className='screen-lane-empty'>{t(outline ? 'outlineBook.empty' : row.kind === 'custom' ? 'screen.emptyCustom' : 'screen.emptyDynamic')}</div>}
+            {/* 「＋ 新增一節」 ends the book, on its last part or page. */}
+            {!laneNotes.loading && last && <InsertEnd place='book' />}
+            {/* What is shown ends as a document does: the previous and the next part or page. */}
+            {(units.length > 1 || laneNotes.hasMore) && <BookPager unit={paged ? 'page' : 'section'} previous={units[unitIndex - 1]?.title ?? null} next={units[unitIndex + 1]?.title ?? null} more={laneNotes.hasMore && !laneNotes.loadingMore} onStep={step} />}
+          </div>
+          <BookOverviewRail body={body} />
         </div>
-        <BookOverviewRail body={body} />
-      </div>
-      {/* In the 合輯 page's column every row goes to its entry in the book, a folder's row to its chapter, as in the book drawer. */}
-      {column && <ColumnContents {...contents} row={row} notebooks={notebooks} controls={controls()} removable={contentsRemovable(row, chapters, writable && !header.disabled && Boolean(onRemove) && !outline)} onRemove={onRemove} onJump={anchor => void jumpTo(anchor)} />}
-      {drawer && book && (
-        <BookDrawer
-          {...contents}
-          container={book}
-          title={row.name}
-          count={count}
-          controls={controls(() => setDrawer(false))}
-          onJump={anchor => {
-            setDrawer(false);
-            // A page that stayed (a save that failed) leaves the reader where the drawer opened from.
-            void jumpTo(anchor).then(turned => turned || opener.current?.focus());
-          }}
-          onClose={closeDrawer}
-        />
-      )}
-    </section>
+        {/* In the 合輯 page's column every row goes to its entry in the book, a folder's row to its chapter, as in the book drawer. */}
+        {column && <ColumnContents {...contents} row={row} notebooks={notebooks} controls={controls()} removable={contentsRemovable(row, chapters, writable && !header.disabled && Boolean(onRemove) && !outline)} onRemove={onRemove} onJump={anchor => void jumpTo(anchor)} />}
+        {drawer && book && (
+          <BookDrawer
+            {...contents}
+            container={book}
+            title={row.name}
+            count={count}
+            controls={controls(() => setDrawer(false))}
+            onJump={anchor => {
+              setDrawer(false);
+              // A page that stayed (a save that failed) leaves the reader where the drawer opened from.
+              void jumpTo(anchor).then(turned => turned || opener.current?.focus());
+            }}
+            onClose={closeDrawer}
+          />
+        )}
+      </section>
+    </NoteMenuHostContext.Provider>
   );
 }

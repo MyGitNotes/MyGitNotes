@@ -1,6 +1,8 @@
 /* The Notes page: one sidebar, the note list and the note on a grid. The sidebar is one column of two stages, the folders and the note list
    over them; the list keeps its element and takes the main area while it is the table or the board. */
-.browse-columns { --browse-sidebar-width: 296px; --browse-search-height: 52px; display: grid; flex: 1; grid-template-columns: var(--browse-sidebar-width) minmax(0, 1fr); grid-template-rows: var(--browse-search-height) minmax(0, 1fr); min-width: 0; min-height: 0; overflow: hidden; }
+/* The 合輯 page's sidebar (compilations.css) is this one: its width, its surface, its slide and how it collapses. */
+.browse-columns, .compilations-page { --browse-sidebar-width: 296px; }
+.browse-columns { --browse-search-height: 52px; display: grid; flex: 1; grid-template-columns: var(--browse-sidebar-width) minmax(0, 1fr); grid-template-rows: var(--browse-search-height) minmax(0, 1fr); min-width: 0; min-height: 0; overflow: hidden; }
 .browse-columns[data-collapsed] { grid-template-columns: 0 minmax(0, 1fr); }
 .browse-column { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .browse-column[hidden] { display: none; }
@@ -17,8 +19,8 @@
 /* The folders under a dragged note: the list is unseen and unhit, its rows still drawn so the drag from one goes on. */
 .browse-column-list[data-peek] { opacity: 0; pointer-events: none; }
 /* Collapsed, or on its way: the sidebar narrows to nothing, its content clipped at its own width. */
-.browse-columns[data-collapsed] > .browse-column-sidebar, .browse-columns[data-collapsed][data-list='sidebar'] .browse-column-list { overflow: hidden; visibility: hidden; border-right-width: 0; }
-.browse-columns[data-collapsed] > .browse-column-sidebar > *, .browse-columns[data-collapsed][data-list='sidebar'] .browse-column-list > * { min-width: var(--browse-sidebar-width); }
+:is(.browse-columns, .compilations-page)[data-collapsed] > .browse-column-sidebar, .browse-columns[data-collapsed][data-list='sidebar'] .browse-column-list { overflow: hidden; visibility: hidden; border-right-width: 0; }
+:is(.browse-columns, .compilations-page)[data-collapsed] > .browse-column-sidebar > *, .browse-columns[data-collapsed][data-list='sidebar'] .browse-column-list > * { min-width: var(--browse-sidebar-width); }
 .browse-column-restore { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 0; padding: 6px 4px 8px 8px; }
 .browse-column-restore:empty { display: none; }
 /* A list folded away as its status dots, one per note (or per section of the book that holds it, a chapter heading a dash), scrolling on their own. */
@@ -142,7 +144,7 @@
 
 /* Forward, the list comes in from the right over the folders leaving to the left; back, the reverse. The list is clipped at the sidebar's edge
    only while it moves, so its popovers reach past it at rest. */
-@media (prefers-reduced-motion: no-preference) { .browse-columns { transition: grid-template-columns 160ms ease; } .browse-columns[data-collapsed] > .browse-column-sidebar, .browse-columns[data-collapsed][data-list='sidebar'] .browse-column-list { transition: visibility 0s linear 160ms; } .browse-columns[data-slide][data-stage='notes'] .browse-column-list { animation: browse-stage-from-right 160ms ease; } .browse-columns[data-slide][data-stage='notes'] .browse-stage-folders { animation: browse-stage-to-left 160ms ease; } .browse-columns[data-slide][data-stage='folders'] .browse-column-list { animation: browse-stage-to-right 160ms ease; } .browse-columns[data-slide][data-stage='folders'] .browse-stage-folders { animation: browse-stage-from-left 160ms ease; } }
+@media (prefers-reduced-motion: no-preference) { .browse-columns { transition: grid-template-columns 160ms ease; } :is(.browse-columns, .compilations-page)[data-collapsed] > .browse-column-sidebar, .browse-columns[data-collapsed][data-list='sidebar'] .browse-column-list { transition: visibility 0s linear 160ms; } .browse-columns[data-slide][data-stage='notes'] .browse-column-list { animation: browse-stage-from-right 160ms ease; } .browse-columns[data-slide][data-stage='notes'] .browse-stage-folders { animation: browse-stage-to-left 160ms ease; } .browse-columns[data-slide][data-stage='folders'] .browse-column-list { animation: browse-stage-to-right 160ms ease; } .browse-columns[data-slide][data-stage='folders'] .browse-stage-folders { animation: browse-stage-from-left 160ms ease; } }
 @keyframes browse-stage-from-right { from { transform: translateX(100%); clip-path: inset(0 100% 0 0); } to { transform: translateX(0); clip-path: inset(0 0 0 0); } }
 @keyframes browse-stage-to-right { from { visibility: visible; transform: translateX(0); clip-path: inset(0 0 0 0); } to { visibility: visible; transform: translateX(100%); clip-path: inset(0 100% 0 0); } }
 @keyframes browse-stage-from-left { from { transform: translateX(-100%); } to { transform: translateX(0); } }

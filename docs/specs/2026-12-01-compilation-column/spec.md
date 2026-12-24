@@ -4,6 +4,7 @@ Approved at: 2026-12-01
 Implemented: slices 1 and 2 (0.60.0)
 Design: the code at `52a96454` (0.59.0).
 Approved from: the owner's answers of 2026-12-01 under [Owner decisions](#owner-decisions).
+Superseded in part on 2026-12-24 (0.66.0): the owner chose 「改成兩階切換」 for the column. The open compilation no longer unfolds in place or moves to the top of the list; the column switches between the list and the open compilation's contents, as the Notes page's sidebar does, and remembers its stage and collapse. The header's button and ⌘\ replace the column's own fold button. The overview, 新增合輯 in the column and the last compilation stand.
 
 # The 合輯 column
 

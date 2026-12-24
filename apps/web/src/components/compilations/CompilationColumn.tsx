@@ -1,127 +1,117 @@
-import { ListTree, PanelLeft, PanelLeftClose, X } from 'lucide-react';
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
-import { isOutlinePath } from '@mygitnotes/core/outline';
+import { ChevronLeft, ListTree, X } from 'lucide-react';
+import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
+import type { CompilationColumns } from '../../app/useCompilationColumns.js';
+import type { CompilationStage } from '../../lib/compilation-columns.js';
 import type { CompilationTile } from '../../lib/board/listing.js';
 import { useTranslation } from '../../lib/i18n/index.js';
+import { bindingsFor, keymapEntry } from '../../lib/keyboard/keymap.js';
+import { formatKeys } from '../../lib/keyboard/keys.js';
+import { keyEnvironment } from '../../lib/keyboard/platform.js';
 import { NavTree, NavTreeRow } from '../NavTree.js';
 import { DisplayIcon } from '../NestedCompilation.js';
 import { Tooltip } from '../Tooltip.js';
+
+export const COMPILATION_SIDEBAR_ID = 'compilation-sidebar';
 
 interface CompilationColumnProps {
   path: string | null;
   tiles: CompilationTile[] | null;
   outlines: CompilationTile[] | null;
+  /** The compilation search, the display filter and 新增合輯. */
   controls: ReactNode;
-  folded: boolean;
-  drawer: boolean;
-  open: boolean;
+  columns: CompilationColumns;
+  /** The search over the open compilation's contents. */
   query: string;
   onQuery: (query: string) => void;
-  onFold: (folded: boolean) => void;
-  onClose: () => void;
-  onSwitch: (path: string) => void;
+  onOpen: (path: string) => void;
+  /** Where the open compilation's display puts its list. */
   targetRef: (element: HTMLDivElement | null) => void;
 }
 
-type Row = Pick<CompilationTile, 'path' | 'title' | 'display' | 'description' | 'outline'>;
-
-/** The desktop column and tablet drawer share one tree. Only the current row hosts the display's contents. */
-export function CompilationColumn({ path, tiles, outlines, controls, folded, drawer, open, query, onQuery, onFold, onClose, onSwitch, targetRef }: CompilationColumnProps) {
+/** The second stage's header: back to the compilations, naming the open one. The name is cut short, so the tooltip carries it whole, on several lines if it must. */
+function BackButton({ name, onBack }: { name: string; onBack: () => void; }) {
   const { t } = useTranslation();
+  const [keys] = bindingsFor(keymapEntry('browse.switchStage'), keyEnvironment);
+  return (
+    <Tooltip label={<span className='compilations-full-title'>{name}</span>} detail={keys && formatKeys(keys, keyEnvironment).join(' ')}>
+      <button type='button' className='browse-list-back' data-stage-back='' aria-label={t('compilations.backToList', { title: name })} onClick={onBack}>
+        <ChevronLeft size={16} aria-hidden='true' />
+        <span className='compilations-contents-title'>{name}</span>
+      </button>
+    </Tooltip>
+  );
+}
+
+/**
+ * The 合輯 page's sidebar, and the same tree as a drawer below desktop width. It shows one stage at a time: the notebook's compilations, or
+ * over them the open one's contents, which its display fills. A stage that does not show stays laid out, so the contents keep their scroll
+ * and the display its list, but out of reach.
+ */
+export function CompilationColumn({ path, tiles, outlines, controls, columns, query, onQuery, onOpen, targetRef }: CompilationColumnProps) {
+  const { t } = useTranslation();
+  const { drawer, drawerOpen, collapsed, stage, showStage, closeDrawer } = columns;
   const panel = useRef<HTMLElement>(null);
-  const current = useRef<HTMLDivElement>(null);
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  const list = useRef<HTMLDivElement>(null);
+  const listed = [...tiles ?? [], ...outlines ?? []].find(tile => tile.path === path);
+  // A direct address can load its display before the listing returns: the contents are named by the file until then.
+  const title = listed?.title ?? path?.split('/').pop()!.replace(/\.compilation\.ya?ml$|\.outline\.md$/, '');
   useEffect(() => {
-    if (drawer && open) panel.current?.querySelector('input')?.focus();
-  }, [drawer, open]);
-  const listedRow = [...tiles ?? [], ...outlines ?? []].find(tile => tile.path === path);
-  const listed = Boolean(listedRow);
-  useEffect(() => {
-    if (!drawer || open) current.current?.firstElementChild?.scrollIntoView?.({ block: 'nearest' });
-  }, [path, listed, folded, drawer, open]);
+    if (drawerOpen) panel.current?.querySelector<HTMLElement>('.compilations-stage:not([inert]) input')?.focus();
+  }, [drawerOpen]);
+  // The list alone scrolls to the open row: scrolling it into view would also move the sidebar while it is narrowed to nothing.
+  useLayoutEffect(() => {
+    const scroller = list.current, row = scroller?.querySelector('.nav-tree-entry[aria-current]');
+    if (!scroller || !row) return;
+    const bounds = scroller.getBoundingClientRect(), box = row.getBoundingClientRect();
+    if (box.top < bounds.top) scroller.scrollTop -= bounds.top - box.top;
+    else if (box.bottom > bounds.bottom) scroller.scrollTop += box.bottom - bounds.bottom;
+  }, [path, listed?.path, stage, drawerOpen]);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (!drawer || event.key !== 'Escape' || event.nativeEvent.isComposing) return;
     event.stopPropagation();
-    onClose();
+    closeDrawer();
   };
-  const label = t('compilations.column');
-  if (folded && !drawer) {
-    return (
-      <aside className='compilations-contents' data-folded='' aria-label={label}>
-        <div className='browse-column-restore'>
-          <Tooltip label={t('compilations.unfoldContents')}>
-            <button type='button' className='ui-icon-button browse-column-toggle' aria-label={t('compilations.unfoldContents')} aria-expanded='false' onClick={() => onFold(false)}>
-              <PanelLeft size={16} aria-hidden='true' />
-            </button>
-          </Tooltip>
-          {path && <div ref={targetRef} className='compilations-contents-dots' />}
+  const row = (tile: CompilationTile) => <NavTreeRow key={tile.path} title={tile.title} tooltip={{ detail: tile.description }} icon={tile.outline ? <ListTree size={16} /> : <DisplayIcon display={tile.display} size={16} />} selected={path === tile.path} onSelect={() => onOpen(tile.path)} />;
+  const close = drawer && (
+    <Tooltip label={t('book.closeContents')}>
+      <button type='button' className='ui-icon-button compilations-drawer-close' aria-label={t('book.closeContents')} onClick={closeDrawer}>
+        <X size={16} aria-hidden='true' />
+      </button>
+    </Tooltip>
+  );
+  const reach = (own: CompilationStage) => stage === own ? {} : { inert: '' };
+  return (
+    <>
+      {drawerOpen && <div className='compilation-book-drawer-backdrop compilations-drawer-backdrop' onClick={closeDrawer} />}
+      <aside ref={panel} id={COMPILATION_SIDEBAR_ID} className='browse-column browse-column-sidebar compilations-sidebar' role={drawer ? 'dialog' : undefined} aria-modal={drawer || undefined} aria-label={t('compilations.column')} hidden={drawer && !drawerOpen} {...(collapsed ? { inert: '' } : {})} onKeyDown={onKeyDown}>
+        <div className='compilations-stage' data-list-stage='' {...reach('list')}>
+          <div className='compilations-list-head'>{controls} {close}</div>
+          <div ref={list} className='compilations-list-scroll'>
+            <NavTree aria-label={t('compilations.tree')}>
+              {tiles?.map(row)}
+              {Boolean(outlines?.length) && (
+                <div role='group' aria-label={t('outline.list')}>
+                  <h3 className='browse-notebooks-heading'>{t('outline.list')}</h3>
+                  {outlines?.map(row)}
+                </div>
+              )}
+            </NavTree>
+          </div>
         </div>
-      </aside>
-    );
-  }
-  const row = (tile: Row) => {
-    const selected = path === tile.path;
-    const expanded = !collapsed.has(tile.path);
-    return (
-      <div key={tile.path} ref={selected ? current : undefined}>
-        <NavTreeRow
-          title={tile.title}
-          tooltip={{ detail: tile.description }}
-          icon={tile.outline ? <ListTree size={16} /> : <DisplayIcon display={tile.display} size={16} />}
-          selected={selected}
-          hasChildren={selected}
-          isExpanded={expanded}
-          expandAriaLabel={t(expanded ? 'compilations.hideContents' : 'book.showContents')}
-          onToggleExpand={() => setCollapsed(previous => {
-            const next = new Set(previous);
-            if (expanded) next.add(tile.path);
-            else next.delete(tile.path);
-            return next;
-          })}
-          onSelect={() => selected ? onClose() : onSwitch(tile.path)}
-        />
-        {selected && (
-          <div hidden={!expanded} className='compilation-row-contents'>
+        {path && (
+          <div className='compilations-stage' data-contents-stage='' {...reach('contents')}>
+            <header className='compilations-contents-head'>
+              <h2 className='browse-list-heading'>
+                <BackButton name={title!} onBack={() => showStage('list')} />
+              </h2>
+              {listed?.items !== undefined && <span className='browse-list-count'>{t(listed.display === 'board' ? 'boards.cards' : 'compilations.items', { count: String(listed.items) })}</span>}
+              {close}
+            </header>
             <input className='ui-control compilations-contents-search' type='search' aria-label={t('compilations.searchContents')} placeholder={t('compilations.searchContents')} value={query} onChange={event => onQuery(event.target.value)} />
             <div ref={targetRef} className='compilations-contents-body' />
           </div>
         )}
-      </div>
-    );
-  };
-  // A direct address can load its display before the listing returns; its contents still have a home.
-  const pending: Row | null = path && !listed ? { path, title: path.split('/').pop()!.replace(/\.compilation\.ya?ml$|\.outline\.md$/, ''), display: 'book', outline: isOutlinePath(path) || undefined } : null;
-  // The open compilation or outline leads the tree, its contents right under the controls; the others keep their order.
-  // The pending row and its listed successor share the leading slot, so the portal and its editors stay mounted.
-  const currentRow: Row | null = listedRow ?? pending;
-  const compilationRows = tiles?.filter(tile => tile.path !== path);
-  const outlineRows = outlines?.filter(tile => tile.path !== path);
-  const toggle = t(drawer ? 'book.closeContents' : 'compilations.foldContents');
-  const column = (
-    <aside ref={panel} className='compilations-contents' role={drawer ? 'dialog' : undefined} aria-modal={drawer || undefined} aria-label={label} onKeyDown={onKeyDown}>
-      <div className='compilations-contents-head'>
-        {controls}
-        <Tooltip label={toggle}>
-          <button type='button' className='ui-icon-button browse-column-toggle' aria-label={toggle} aria-expanded='true' onClick={drawer ? onClose : () => onFold(true)}>{drawer ? <X size={16} /> : <PanelLeftClose size={16} />}</button>
-        </Tooltip>
-      </div>
-      <NavTree aria-label={t('compilations.tree')} className='compilations-tree'>
-        {currentRow && row(currentRow)}
-        {compilationRows?.map(row)}
-        {Boolean(outlineRows?.length) && (
-          <div role='group' aria-label={t('outline.list')}>
-            <h3 className='browse-notebooks-heading'>{t('outline.list')}</h3>
-            {outlineRows?.map(row)}
-          </div>
-        )}
-      </NavTree>
-    </aside>
-  );
-  if (!drawer) return column;
-  return (
-    <div className='compilations-contents-drawer' hidden={!open}>
-      <div className='compilation-book-drawer-backdrop' onClick={onClose} />
-      {column}
-    </div>
+      </aside>
+    </>
   );
 }

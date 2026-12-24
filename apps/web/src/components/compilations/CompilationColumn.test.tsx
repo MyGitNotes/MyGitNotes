@@ -8,13 +8,14 @@ import '@testing-library/jest-dom/vitest';
 import { type CompilationRow, parseCompilation } from '@mygitnotes/core/compilation';
 import type { NoteListItem, NoteRef } from '@mygitnotes/core/note-query';
 import { CompilationActionsProvider } from '../../lib/compilation-actions.js';
+import { COMPILATION_COLUMNS_STORAGE_KEY } from '../../lib/compilation-columns.js';
 import { compilationText } from '../../lib/compilation-rows.js';
 import { openInNotePanel } from '../../lib/note-panel-links.js';
 import { PanelProvider } from '../../lib/panel-context.js';
 import { compilationsQuery, compilationsRoute } from '../../lib/routes.js';
 import { setNoteQueryScope } from '../../lib/use-note-queries.js';
 import { chooseDisplay, openMenu, stubScrollIntoView } from '../compilation-test-helpers.js';
-import { CompilationsPage } from './CompilationsPage.js';
+import { CompilationsPageInApp } from './compilations-page-test-helper.js';
 
 /** No section is near the view, so the book shows its notes' text and mounts no editor. */
 vi.mock('../../lib/near-viewport.js', async importOriginal => ({ ...await importOriginal<typeof import('../../lib/near-viewport.js')>(), useNearViewport: () => false }));
@@ -103,16 +104,21 @@ function openPage(url: string, { files = [book, other], notes = [noteA, noteB, n
       </QueryClientProvider>
     </MemoryRouter>
   );
-  return render(createElement(CompilationsPage, { notebookId, notebooks, folders: [], writable: !readOnly, sidePanel, onOpenNote, onCreate: vi.fn() }), { wrapper });
+  return render(createElement(CompilationsPageInApp, { notebookId, notebooks, folders: [], writable: !readOnly, sidePanel, onOpenNote, onCreate: vi.fn() }), { wrapper });
 }
 
 /** The contents column of the open compilation. */
 const column = () => screen.findByRole('complementary', { name: 'Compilation column' });
+/** One of the column's two stages; the one that does not show is `inert`. */
+const stage = (name: 'list' | 'contents') => document.querySelector<HTMLElement>(`[data-${name}-stage]`)!;
+const shownStage = () => [...document.querySelectorAll<HTMLElement>('.compilations-stage:not([inert])')].map(element => element.hasAttribute('data-contents-stage') ? 'contents' : 'list');
+const toList = () => fireEvent.click(within(stage('contents')).getByRole('button', { name: /^Back to all compilations: / }));
+const stored = () => JSON.parse(localStorage.getItem(COMPILATION_COLUMNS_STORAGE_KEY) ?? 'null');
 /** A row of the contents column, once the compilation's notes have loaded. */
 const row = async (title: string) =>
   within(
     await waitFor(() => {
-      const target = document.querySelector<HTMLElement>('.compilation-row-contents:not([hidden])');
+      const target = document.querySelector<HTMLElement>('.compilations-contents-body');
       expect(target).not.toBeNull();
       return target!;
     }),
@@ -160,35 +166,15 @@ afterEach(() => {
 });
 
 describe('the contents column', () => {
-  it("unfolds the current compilation's chapters and items under its row; the book draws no contents of its own", async () => {
+  it("holds the open compilation's chapters and items; the book draws no contents of its own", async () => {
     openPage(compilationsRoute(notebookId, READING));
-    const contents = await column();
-    expect(await within(contents).findByRole('button', { name: 'Note B' })).toBeInTheDocument();
-    expect(within(contents).getByRole('button', { name: 'Chapter' })).toBeInTheDocument();
-    expect(within(contents).getByRole('button', { name: 'Note A' })).toBeInTheDocument();
-    expect(within(contents).getByRole('button', { name: 'Reading' })).toHaveAttribute('aria-current', 'location');
-    expect(within(contents).queryByRole('button', { name: /Switch compilation|^Compilations$/ })).toBeNull();
-    fireEvent.click(within(contents).getByRole('button', { name: 'Hide contents' }));
-    expect(within(contents).queryByRole('button', { name: 'Chapter' })).toBeNull();
-    expect(query().compilation).toBe(READING);
-    fireEvent.click(within(contents).getByRole('button', { name: 'Show contents' }));
-    expect(within(contents).getByRole('button', { name: 'Chapter' })).toBeInTheDocument();
+    expect(await row('Note B')).toBeInTheDocument();
+    expect(await row('Chapter')).toBeInTheDocument();
+    expect(await row('Note A')).toBeInTheDocument();
     expect(document.querySelector('.compilation-book-aside')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Back to compilations' }));
     await waitFor(() => expect(address()).toBe(compilationsRoute(notebookId)));
     expect(at.type).toBe('PUSH');
-  });
-
-  it('lists the open compilation first, its contents right under it, whatever its place in the listing', async () => {
-    const tops = async () => within(await screen.findByRole('navigation', { name: 'Compilations and contents' })).getAllByRole('button', { name: /^(Reading|Other)$/ }).map(button => button.textContent);
-    openPage(compilationsRoute(notebookId, READING));
-    await row('Note B');
-    // Listed by title (neither was edited), Other comes before Reading; the open one leads anyway.
-    expect(await tops()).toEqual(['Reading', 'Other']);
-    fireEvent.click(within(await column()).getByRole('button', { name: 'Other' }));
-    await waitFor(() => expect(query().compilation).toBe(OTHER));
-    expect(await row('Note C')).toBeInTheDocument();
-    expect(await tops()).toEqual(['Other', 'Reading']);
   });
 
   it("leads each note row with the notes list's status dot, which sets the note's status; a chapter has none", async () => {
@@ -228,17 +214,18 @@ describe('the contents column', () => {
     expect(await screen.findByRole('dialog', { name: 'Edit compilation' })).toBeInTheDocument();
   });
 
-  it('narrows its rows by a search for this visit, and folds to a dot per book section', async () => {
+  it('narrows its rows by a search for this visit, and collapses to a dot per book section', async () => {
     openPage(compilationsRoute(notebookId, READING));
     await row('Note B');
     fireEvent.change(within(await column()).getByRole('searchbox', { name: 'Search contents' }), { target: { value: 'b' } });
     expect(within(await column()).queryByRole('button', { name: 'Note A' })).toBeNull();
     expect(within(await column()).getByRole('button', { name: 'Note B' })).toBeInTheDocument();
-    fireEvent.click(within(await column()).getByRole('button', { name: 'Fold the compilation column' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
     const dots = await screen.findByRole('list', { name: 'Sections of the book' });
     expect(within(dots).getAllByRole('button').map(dot => dot.getAttribute('aria-label'))).toEqual(['Chapter', 'Note A', 'Note B']);
-    fireEvent.click(screen.getByRole('button', { name: 'Show the compilation column' }));
-    // The search holds for the visit, folded or not.
+    fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
+    expect(screen.queryByRole('list', { name: 'Sections of the book' })).toBeNull();
+    // The search holds for the visit, collapsed or not.
     expect(await row('Note B')).toBeInTheDocument();
     expect(within(await column()).getByRole('searchbox', { name: 'Search contents' })).toHaveValue('b');
     expect(within(await column()).queryByRole('button', { name: 'Note A' })).toBeNull();
@@ -254,6 +241,160 @@ describe('the contents column', () => {
     fireEvent.click(other);
     await waitFor(() => expect(query().compilation).toBe(OTHER));
     expect(at.type).toBe('PUSH');
+  });
+});
+
+describe('the two stages', () => {
+  const backslash = (shiftKey = false) => fireEvent.keyDown(document.activeElement ?? document.body, { key: '\\', code: 'Backslash', ctrlKey: true, shiftKey });
+
+  it('goes back to the list with the compilation, its editors and its address left as they are', async () => {
+    openPage(compilationsRoute(notebookId, READING));
+    await row('Note B');
+    const book = document.querySelector('.compilation-book')!, rowB = await row('Note B'), url = address();
+    expect(shownStage()).toEqual(['contents']);
+    toList();
+    expect(shownStage()).toEqual(['list']);
+    expect(address()).toBe(url);
+    expect(editing.flushEditors).not.toHaveBeenCalled();
+    expect(document.querySelector('.compilation-book') === book).toBe(true);
+    expect(book.isConnected).toBe(true);
+    // The hidden contents keep their rows, and with them their scroll.
+    expect(rowB.isConnected).toBe(true);
+    const list = within(stage('list'));
+    expect(list.getAllByRole('button', { name: /^(Reading|Other)$/ }).map(button => button.textContent)).toEqual(['Other', 'Reading']);
+    expect(list.getByRole('button', { name: 'Reading' })).toHaveAttribute('aria-current', 'location');
+    // The open one only shows its contents again.
+    fireEvent.click(list.getByRole('button', { name: 'Reading' }));
+    expect(shownStage()).toEqual(['contents']);
+    expect(address()).toBe(url);
+    expect(document.querySelector('.compilation-book') === book).toBe(true);
+  });
+
+  it('shows the contents of whichever compilation is chosen, from the list or a tile', async () => {
+    openPage(compilationsRoute(notebookId, READING));
+    await row('Note B');
+    toList();
+    fireEvent.click(within(stage('list')).getByRole('button', { name: 'Other' }));
+    await waitFor(() => expect(query().compilation).toBe(OTHER));
+    expect(shownStage()).toEqual(['contents']);
+    expect(await row('Note C')).toBeInTheDocument();
+    toList();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to compilations' }));
+    await waitFor(() => expect(query().compilation).toBeNull());
+    expect(stored()).toEqual({ stage: 'list', collapsed: false });
+    fireEvent.click(document.querySelector<HTMLElement>(`[data-compilation-tile="${READING}"]`)!);
+    expect(await row('Note B')).toBeInTheDocument();
+    expect(shownStage()).toEqual(['contents']);
+  });
+
+  it('stays at the list while an editor cannot be saved', async () => {
+    openPage(compilationsRoute(notebookId, READING));
+    await row('Note B');
+    toList();
+    editing.flushEditors.mockResolvedValueOnce(false);
+    fireEvent.click(within(stage('list')).getByRole('button', { name: 'Other' }));
+    await waitFor(() => expect(editing.flushEditors).toHaveBeenCalled());
+    await editing.flushEditors.mock.results[0].value;
+    expect(shownStage()).toEqual(['list']);
+    expect(query().compilation).toBe(READING);
+  });
+
+  it('keeps text typed in the card composer while the list shows', async () => {
+    openPage(compilationsRoute(notebookId, READING));
+    await row('Note B');
+    openMenu(within(await column()).getByRole('button', { name: 'Add item: Reading' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /New card/ }));
+    const title = await within(stage('contents')).findByRole('textbox', { name: 'Card title' });
+    fireEvent.change(title, { target: { value: 'Half written' } });
+    toList();
+    backslash();
+    backslash();
+    backslash(true);
+    expect(within(stage('contents')).getByRole('textbox', { name: 'Card title' })).toHaveValue('Half written');
+  });
+
+  it('remembers the stage and the collapse across reloads, apart from the Notes page', async () => {
+    openPage(compilationsRoute(notebookId, READING));
+    await row('Note B');
+    toList();
+    cleanup();
+    openPage(compilationsRoute(notebookId, READING));
+    await row('Note B');
+    expect(shownStage()).toEqual(['list']);
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    expect(await column()).toHaveAttribute('inert');
+    cleanup();
+    openPage(compilationsRoute(notebookId, READING));
+    expect(await column()).toHaveAttribute('inert');
+    expect(await screen.findByRole('list', { name: 'Sections of the book' })).toBeInTheDocument();
+    expect(stored()).toEqual({ stage: 'list', collapsed: true });
+    expect(localStorage.getItem('mygitnotes:browse-columns')).toBeNull();
+  });
+
+  it('has the list alone while no compilation is open, without forgetting the contents', async () => {
+    openPage(compilationsRoute(notebookId, READING));
+    await row('Note B');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to compilations' }));
+    await waitFor(() => expect(query().compilation).toBeNull());
+    expect(stage('contents')).toBeNull();
+    expect(shownStage()).toEqual(['list']);
+    backslash(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    expect(stored()).toEqual({ stage: 'contents', collapsed: true });
+    // Collapsed with nothing open, no dots.
+    expect(document.querySelector('.compilations-contents-dots')).toBeNull();
+    cleanup();
+    openPage(compilationsRoute(notebookId, READING));
+    await waitFor(() => expect(stage('contents')).not.toBeNull());
+    expect(shownStage()).toEqual(['contents']);
+  });
+
+  it('reorders the contents after a round trip through the list', async () => {
+    openPage(compilationsRoute(notebookId, READING));
+    await row('Note B');
+    toList();
+    fireEvent.click(within(stage('list')).getByRole('button', { name: 'Reading' }));
+    fireEvent.keyDown(await row('Note A'), { key: 'ArrowDown', altKey: true });
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(written().items!.map(entry => entry.id)).toEqual(['heading', 'b', 'a']);
+  });
+
+  it('switches and collapses by the keyboard, the focus going to what stands for the control that went', async () => {
+    openPage(compilationsRoute(notebookId, READING));
+    const noteB = await row('Note B');
+    act(() => noteB.focus());
+    backslash(true);
+    expect(shownStage()).toEqual(['list']);
+    expect(within(stage('list')).getByRole('button', { name: 'Reading' })).toHaveFocus();
+    backslash(true);
+    expect(within(stage('contents')).getByRole('button', { name: 'Back to all compilations: Reading' })).toHaveFocus();
+    backslash();
+    expect(await column()).toHaveAttribute('inert');
+    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toHaveFocus();
+    // Collapsed, ⌘⇧\ only brings the sidebar back, at the stage it had.
+    backslash(true);
+    expect(await column()).not.toHaveAttribute('inert');
+    expect(shownStage()).toEqual(['contents']);
+  });
+
+  it('collapses from the header alone: the column has no fold button of its own', async () => {
+    openPage(compilationsRoute(notebookId, READING));
+    await row('Note B');
+    expect(within(await column()).queryByRole('button', { name: /[Cc]ollapse|[Ff]old|Close contents/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toHaveAttribute('aria-controls', (await column()).id);
+  });
+
+  it('scrolls the list, and nothing else, to the open compilation', async () => {
+    const original = Element.prototype.getBoundingClientRect;
+    const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 0, width: 0, height: bottom - top, x: 0, y: top, toJSON: () => ({}) });
+    Element.prototype.getBoundingClientRect = function(this: Element) {
+      if (this.classList.contains('compilations-list-scroll')) return rect(0, 200);
+      return this.getAttribute('aria-current') === 'location' && this.classList.contains('nav-tree-entry') ? rect(500, 530) : original.call(this);
+    };
+    onTestFinished(() => void (Element.prototype.getBoundingClientRect = original));
+    openPage(compilationsRoute(notebookId, READING));
+    await row('Note B');
+    await waitFor(() => expect(document.querySelector('.compilations-list-scroll')!.scrollTop).toBe(330));
   });
 });
 
@@ -637,7 +778,10 @@ describe('the note panel', () => {
 });
 
 describe('a tablet', () => {
-  it("keeps the contents column folded, opened as a drawer from the header's 目錄 button; a row closes it", async () => {
+  const contentsButton = () => within(document.querySelector<HTMLElement>('.screen-lane-heading')!).getByRole('button', { name: 'Show contents' });
+  const drawer = () => screen.queryByRole('dialog', { name: 'Compilation column' });
+
+  it("keeps the column as a drawer opened from the header's 目錄 button; a row closes it, and so does choosing a compilation", async () => {
     viewport(1024);
     const scrollTo = vi.fn();
     Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scrollTo });
@@ -645,15 +789,42 @@ describe('a tablet', () => {
     openPage(compilationsRoute(notebookId, READING));
     await screen.findByText('Body: Note B');
     expect(screen.queryByRole('complementary', { name: 'Compilation column' })).toBeNull();
-    fireEvent.click(within(document.querySelector<HTMLElement>('.screen-lane-heading')!).getByRole('button', { name: 'Show contents' }));
-    const drawer = await screen.findByRole('dialog', { name: 'Compilation column' });
-    fireEvent.click(within(drawer).getByRole('button', { name: 'Note B' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Compilation column' })).toBeNull());
+    expect(drawer()).toBeNull();
+    expect(screen.queryByRole('button', { name: /(Collapse|Expand) sidebar/ })).toBeNull();
+    fireEvent.click(contentsButton());
+    expect(shownStage()).toEqual(['contents']);
+    expect(within(drawer()!).getByRole('searchbox', { name: 'Search contents' })).toHaveFocus();
+    fireEvent.click(within(drawer()!).getByRole('button', { name: 'Note B' }));
+    await waitFor(() => expect(drawer()).toBeNull());
     await waitFor(() => expect(scrollTo).toHaveBeenCalled());
-    fireEvent.click(within(document.querySelector<HTMLElement>('.screen-lane-heading')!).getByRole('button', { name: 'Show contents' }));
-    fireEvent.click(within(drawer).getByRole('button', { name: 'Other' }));
+    fireEvent.click(contentsButton());
+    toList();
+    expect(shownStage()).toEqual(['list']);
+    expect(drawer()).not.toBeNull();
+    fireEvent.click(within(stage('list')).getByRole('button', { name: 'Other' }));
     await waitFor(() => expect(query().compilation).toBe(OTHER));
-    expect(screen.queryByRole('dialog', { name: 'Compilation column' })).toBeNull();
+    expect(drawer()).toBeNull();
+    expect(shownStage()).toEqual(['contents']);
+  });
+
+  it('closes the drawer with ✕, Escape and ⌘\\, the focus back on 目錄, and leaves what is remembered of the collapse', async () => {
+    viewport(1024);
+    localStorage.setItem(COMPILATION_COLUMNS_STORAGE_KEY, JSON.stringify({ stage: 'contents', collapsed: true }));
+    openPage(compilationsRoute(notebookId, READING));
+    await screen.findByText('Body: Note B');
+    const backslash = () => fireEvent.keyDown(document.activeElement ?? document.body, { key: '\\', code: 'Backslash', ctrlKey: true });
+    fireEvent.click(contentsButton());
+    fireEvent.click(within(stage('contents')).getByRole('button', { name: 'Close contents' }));
+    expect(drawer()).toBeNull();
+    expect(contentsButton()).toHaveFocus();
+    backslash();
+    expect(drawer()).not.toBeNull();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(drawer()).toBeNull();
+    backslash();
+    backslash();
+    expect(drawer()).toBeNull();
+    expect(stored()).toEqual({ stage: 'contents', collapsed: true });
   });
 
   it('lays the note panel over the display below its header, whose Select, ⋯ and ✕ stay reachable', async () => {

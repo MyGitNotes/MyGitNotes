@@ -73,7 +73,7 @@ Browser QA scripts (`node scripts/qa-*.mjs`) drive the built `apps/local-server/
 搬移或重新命名筆記與資料夾時，`workspace-documents.ts` 與合輯模組一併改寫合輯內的參照，包括 `manualOrder`。
 動態合輯的 `sort.field: manual` 依 `manualOrder` 的成員路徑排列，沒列入的成員依更新時間由舊到新接在後面；手動模式一次載入全部成員，選其他排序時保留 `manualOrder`。
 檔案的 `arrangement` 是 `lane`、`book`、`board` 或 `focus`；書本寫作 `book`，白板寫作 `board`。介面稱它「預設顯示方式」，它也決定合輯列在哪一頁：`focus` 的自訂合輯是具名 Focus（`named-focus.ts` 的 `isNamedFocus`），列在筆記頁的 Focus 選單；其他合輯列在合輯頁（`/compilations`），手寫成 `focus` 的動態合輯也是，讀成書本（`nestedDisplay`）。
-桌面的合輯欄列出這本筆記本的合輯與大綱；點名稱就在原處展開目錄，不必先回總覽。
+桌面的合輯欄列出這本筆記本的合輯與大綱；點名稱就打開它並換成它的目錄，目錄頂端的返回鈕回到清單，不關掉打開的合輯。
 搜尋合輯與顯示方式篩選同時縮小左欄和總覽，正在讀的合輯仍留在欄內。
 從導覽列進入合輯頁時，瀏覽器打開這本筆記本上次讀的合輯；按 ✕ 回到總覽，下次也從總覽開始。
 「轉換」在兩頁之間移動合輯：同一路徑、同一 `id`，只改 `arrangement`（與 `size`），`items` 與 `focus` 不動，所以轉回時窗格還原；預設 Focus 轉成合輯則寫一份新檔（`apps/web/src/app/useCompilationConversion.tsx`，10 秒內可復原，檔案之後又改過就拒絕）。轉成 Focus 只給可寫入的自訂合輯，筆記與合輯項目不超過 `FOCUS_MAX_TABS`（100）。

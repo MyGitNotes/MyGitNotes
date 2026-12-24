@@ -172,7 +172,7 @@ it("keeps the description out of the header, in the title's tooltip, and preserv
   fireEvent.focus(title);
   expect(await screen.findByRole('tooltip')).toHaveTextContent(description);
   fireEvent.blur(title);
-  fireEvent.keyDown(screen.getByRole('button', { name: 'More compilation actions: Reading' }), { key: 'ArrowDown' });
+  fireEvent.keyDown(screen.getByRole('button', { name: 'More actions: Reading' }), { key: 'ArrowDown' });
   // Spec slice 4: the title row's ⋯ holds study and the file's own actions (the outline, Focus, rename and move where the host offers them).
   expect((await screen.findAllByRole('menuitem')).map(item => item.textContent)).toEqual(['Open on the Compilations page', 'Start studying', 'Edit compilation', 'Duplicate compilation', 'Delete compilation']);
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit compilation' }));
@@ -192,7 +192,7 @@ it("keeps the title row's ⋯ there, and no list control in the header", async (
   await screen.findByText('Body: Note A');
   const header = document.querySelector<HTMLElement>('.screen-lane-header')!;
   for (const name of [/^Start studying/, /^Arrange contents/, /^Add to outline/, /^Filters and sorting/, /^Add item/, /^Status/, /^List options/]) expect(within(header).queryByRole('button', { name })).toBeNull();
-  expect(within(document.querySelector<HTMLElement>('.screen-lane-heading')!).getByRole('button', { name: 'More compilation actions: Reading' })).toBeInTheDocument();
+  expect(within(document.querySelector<HTMLElement>('.screen-lane-heading')!).getByRole('button', { name: 'More actions: Reading' })).toBeInTheDocument();
 });
 
 it('gives the title row the note toolbar, and puts the list controls with the contents: status, add and the list ⋯ holding Arrange contents', async () => {
@@ -568,12 +568,12 @@ it('reads a compilation arranged as Focus in a Focus pane as a book, Focus being
 // Spec slice 18: a compilation tab in a Focus pane offers 在合輯頁打開, which shows it as the 合輯 page's open compilation; the page itself does not.
 it('opens a compilation in a Focus pane on the 合輯 page from its ⋯, a new history entry; the 合輯 page offers no such entry', async () => {
   open(custom);
-  openMenu(await screen.findByRole('button', { name: 'More compilation actions: Reading' }));
+  openMenu(await screen.findByRole('button', { name: 'More actions: Reading' }));
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Open on the Compilations page' }));
   await waitFor(() => expect(at.location!.pathname + at.location!.search).toBe(`/compilations?${new URLSearchParams({ notebook: notebookId, compilation: path })}`));
   cleanup();
   open(custom, undefined, undefined, { frame: 'page' });
-  openMenu(await screen.findByRole('button', { name: 'More compilation actions: Reading' }));
+  openMenu(await screen.findByRole('button', { name: 'More actions: Reading' }));
   await screen.findAllByRole('menuitem');
   expect(screen.queryByRole('menuitem', { name: 'Open on the Compilations page' })).toBeNull();
 });
@@ -584,7 +584,7 @@ describe('轉成 Focus from the ⋯', () => {
   it('asks the workspace to convert the 合輯 page’s open compilation', async () => {
     const actions = conversion();
     open(custom, undefined, undefined, { frame: 'page', conversion: actions });
-    openMenu(await screen.findByRole('button', { name: 'More compilation actions: Reading' }));
+    openMenu(await screen.findByRole('button', { name: 'More actions: Reading' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Turn into a Focus' }));
     expect(actions.requestToFocus).toHaveBeenCalledWith({ notebookId, path });
   });
@@ -597,13 +597,13 @@ describe('轉成 Focus from the ⋯', () => {
     expect(item).toHaveAttribute('aria-description', 'A dynamic compilation’s notes come from its filter; it cannot become a Focus');
     cleanup();
     open(custom, undefined, undefined, { frame: 'page', readOnly: true, conversion: conversion() });
-    openMenu(await screen.findByRole('button', { name: 'More compilation actions: Reading' }));
+    openMenu(await screen.findByRole('button', { name: 'More actions: Reading' }));
     expect(await screen.findByRole('menuitem', { name: 'Turn into a Focus' })).toHaveAttribute('aria-description', 'This compilation cannot be written, so it cannot become a Focus');
   });
 
   it('is not offered in a Focus pane', async () => {
     open(custom, undefined, undefined, { conversion: conversion() });
-    openMenu(await screen.findByRole('button', { name: 'More compilation actions: Reading' }));
+    openMenu(await screen.findByRole('button', { name: 'More actions: Reading' }));
     await screen.findAllByRole('menuitem');
     expect(screen.queryByRole('menuitem', { name: 'Turn into a Focus' })).toBeNull();
   });
@@ -612,7 +612,7 @@ describe('轉成 Focus from the ⋯', () => {
 // Spec l.221: a named Focus nested in a Focus pane shows as a book; its ⋯ 「打開這個 Focus」 shows it on the Notes page, a history entry.
 it('opens a named Focus in a Focus pane as its Focus on the Notes page from its ⋯, not on the 合輯 page', async () => {
   open({ ...custom, view: 'focus' });
-  openMenu(await screen.findByRole('button', { name: 'More compilation actions: Reading' }));
+  openMenu(await screen.findByRole('button', { name: 'More actions: Reading' }));
   expect(screen.queryByRole('menuitem', { name: 'Open on the Compilations page' })).toBeNull();
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Open this Focus' }));
   await waitFor(() => expect(at.location!.pathname + at.location!.search).toBe(`/notebooks/${notebookId}?focus=reading`));

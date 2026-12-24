@@ -118,7 +118,7 @@ it('is read-only: no display Select, no reordering of the contents, and 轉成 F
   expect(screen.queryByRole('combobox', { name: /Display/ })).toBeNull();
   expect(document.querySelector('[aria-roledescription="sortable"]')).toBeNull();
   expect(screen.queryByRole('group', { name: /List controls/ })).toBeNull();
-  openMenu(screen.getByRole('button', { name: 'More compilation actions: 論文計畫' }));
+  openMenu(screen.getByRole('button', { name: 'More actions: 論文計畫' }));
   const toFocus = await screen.findByRole('menuitem', { name: 'Turn into a Focus' });
   expect(toFocus).toHaveAttribute('data-disabled');
   expect(toFocus).toHaveAccessibleDescription('An outline read as a book is read-only, so it cannot become a Focus');

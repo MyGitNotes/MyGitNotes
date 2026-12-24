@@ -78,8 +78,11 @@ export function useBrowseColumns({ available }: { available: boolean; }): Browse
   };
 }
 
+/** A page's sidebar as its commands need it. */
+type SidebarControls = Pick<BrowseColumns, 'available' | 'toggleSidebar' | 'switchStage'>;
+
 /** ⌘⇧\ and ⌘\: the palette's and the keyboard's way to switch the sidebar's stage, where there are two, and to collapse it. */
-export function browseColumnCommands(columns: BrowseColumns, t: I18nContextValue['t']): CommandSpec[] {
+export function browseColumnCommands(columns: SidebarControls, t: I18nContextValue['t'], stages: 'browse' | 'compilations' = 'browse'): CommandSpec[] {
   const sidebar: CommandSpec = { id: 'browse.toggleSidebar', group: 'panes', title: t('command.browse.toggleSidebar'), description: t('command.browse.toggleSidebar.describe'), run: columns.toggleSidebar };
-  return columns.available ? [{ id: 'browse.switchStage', group: 'panes', title: t('command.browse.switchStage'), description: t('command.browse.switchStage.describe'), run: columns.switchStage }, sidebar] : [sidebar];
+  return columns.available ? [{ id: 'browse.switchStage', group: 'panes', title: t(`command.${stages}.switchStage`), description: t(`command.${stages}.switchStage.describe`), run: columns.switchStage }, sidebar] : [sidebar];
 }

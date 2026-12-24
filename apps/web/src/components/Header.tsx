@@ -42,7 +42,7 @@ interface HeaderProps {
   focusControls?: React.ReactNode;
   /** The New button's actions, shown on the Notes page right of the Focus controls; absent for a read-only notebook, which then shows none. */
   newNote?: NewNoteActions;
-  /** The Notes page's sidebar toggle, left of the logo: open, or collapsed. */
+  /** The sidebar toggle of the Notes and 合輯 pages, left of the logo: open, or collapsed. */
   sidebarToggle?: { open: boolean; controls: string; onToggle: () => void; };
 }
 

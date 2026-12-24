@@ -41,9 +41,9 @@ export interface ColumnContentsProps extends Omit<BookContentsProps, 'onJump'> {
 }
 
 /**
- * A display's list in the 合輯 page's contents column: the card composer while one is open, a dynamic compilation's filter as chips, the
- * list's controls and the rows (the book contents component), narrowed by the column's search; while the column is folded, a dot per row.
- * Nothing outside the column.
+ * A display's list in the contents stage of the 合輯 page's sidebar: the card composer while one is open, a dynamic compilation's filter as
+ * chips, the list's controls and the rows (the book contents component), narrowed by the stage's search; while the sidebar is collapsed, a
+ * dot per row beside the display too. Nothing outside that page.
  */
 export function ColumnContents({ row, notebooks, controls, onJump, entries, dragItems, ...contents }: ColumnContentsProps) {
   const { t } = useTranslation();
@@ -60,17 +60,20 @@ export function ColumnContents({ row, notebooks, controls, onJump, entries, drag
   };
   const query = column.query.trim().toLowerCase();
   const shown = query ? entries.filter(entry => entry.title.toLowerCase().includes(query)) : entries;
-  return createPortal(
-    column.folded ? <FoldedBookDots entries={entries} active={contents.active} onJump={jump} /> : (
-      <>
-        <CardComposerSlot />
-        {row.kind === 'dynamic' && <SourceChips row={row} notebooks={notebooks} />}
-        {controls}
-        {/* A search narrows the rows to read, not to reorder: the rows it hides would move with them. */}
-        <BookContents {...contents} entries={shown} dragItems={query ? undefined : dragItems} addRow={contents.addRow !== false && !query} onJump={jump} continuing={continuable?.size && here ? { items: continuable, run: here.continueItem, refused: here.refused } : undefined} />
-        {query && !shown.length && <p className='compilations-contents-empty'>{t('compilations.noContentsMatch')}</p>}
-      </>
-    ),
-    column.target,
+  return (
+    <>
+      {column.dots && createPortal(<FoldedBookDots entries={entries} active={contents.active} onJump={jump} />, column.dots)}
+      {createPortal(
+        <>
+          <CardComposerSlot />
+          {row.kind === 'dynamic' && <SourceChips row={row} notebooks={notebooks} />}
+          {controls}
+          {/* A search narrows the rows to read, not to reorder: the rows it hides would move with them. */}
+          <BookContents {...contents} entries={shown} dragItems={query ? undefined : dragItems} addRow={contents.addRow !== false && !query} onJump={jump} continuing={continuable?.size && here ? { items: continuable, run: here.continueItem, refused: here.refused } : undefined} />
+          {query && !shown.length && <p className='compilations-contents-empty'>{t('compilations.noContentsMatch')}</p>}
+        </>,
+        column.target,
+      )}
+    </>
   );
 }

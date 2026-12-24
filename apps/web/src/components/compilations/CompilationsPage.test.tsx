@@ -11,7 +11,7 @@ import { compilationsRoute } from '../../lib/routes.js';
 import { setNoteQueryScope } from '../../lib/use-note-queries.js';
 import { stubScrollIntoView } from '../compilation-test-helpers.js';
 import type { CompilationViewProps } from '../CompilationView.js';
-import { CompilationsPage } from './CompilationsPage.js';
+import { CompilationsPageInApp } from './compilations-page-test-helper.js';
 
 const flushEditors = vi.fn<() => Promise<boolean>>();
 vi.mock('../../lib/note-editing.js', () => ({ useNoteEditing: () => ({ flushEditors }) }));
@@ -72,7 +72,7 @@ function page(url: string, { writable = true, routed = false } = {}) {
       </QueryClientProvider>
     </MemoryRouter>
   );
-  return render(createElement(CompilationsPage, { notebookId: 'thesis', notebooks, folders: [], writable, sidePanel, onOpenNote: vi.fn(), onCreate }), { wrapper });
+  return render(createElement(CompilationsPageInApp, { notebookId: 'thesis', notebooks, folders: [], writable, sidePanel, onOpenNote: vi.fn(), onCreate }), { wrapper });
 }
 const address = () => at.location!.pathname + at.location!.search;
 const overview = () => within(screen.getByRole('region', { name: 'Compilations' }));
@@ -157,6 +157,10 @@ it('opens a tile as the open compilation in a new history entry, at nesting leve
   expect(at.type).toBe('PUSH');
   await screen.findByRole('region', { name: 'Compilation notes/thesis/essay.compilation.yml' });
   expect(shown).toHaveBeenLastCalledWith(expect.objectContaining({ frame: 'page', level: 0, notebookId: 'thesis', path: 'notes/thesis/essay.compilation.yml', sidePanel }));
+  // The contents stage names it and counts its items; the list keeps it in its place.
+  expect(column().getByRole('button', { name: 'Back to all compilations: 論文大綱' })).toBeInTheDocument();
+  expect(document.querySelector('[data-contents-stage]')).toHaveTextContent('2 items');
+  expect(column().getAllByRole('button', { pressed: false }).map(row => row.textContent)).toEqual(['第三章', '曾是白板', '閱讀清單']);
   // ✕ saves the note panel's note, then pushes the list.
   fireEvent.click(screen.getByRole('button', { name: 'Back to compilations' }));
   await waitFor(() => expect(address()).toBe(compilationsRoute('thesis')));

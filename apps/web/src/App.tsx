@@ -101,7 +101,9 @@ import { useVisualViewport } from './lib/use-visual-viewport.js';
 import { notesStageAvailable, paneCount } from './lib/browse-columns.js';
 import { useBoardPlacement } from './app/useBoardPlacement.js';
 import { browseColumnCommands, useBrowseColumns } from './app/useBrowseColumns.js';
+import { compilationColumnCommands, useCompilationColumns } from './app/useCompilationColumns.js';
 import { SIDEBAR_ID } from './components/BrowseColumns.js';
+import { COMPILATION_SIDEBAR_ID } from './components/compilations/CompilationColumn.js';
 import { useNotebookAppearance } from './components/NotebookAppearance.js';
 import { EditorModal } from './components/EditorModal.js';
 import { useNoteEditorRegistry } from './lib/note-editing.js';
@@ -333,7 +335,10 @@ export const AppContent: React.FC = () => {
     },
   });
   const openCompilation = activeTab === 'compilations' ? compilationsQuery(location.search).compilation : null;
-  const pageCommands = activeTab === 'compilations' ? [...focusCommands, toFocusCommand(conversion, openCompilation ? { notebookId: selectedNotebookId, path: openCompilation } : null, t)] : notesColumns ? [...focusCommands, ...browseColumnCommands(columns, t)] : focusCommands;
+  // Wider than a phone, the 合輯 page has a sidebar too (compilations, or the open one's contents), a drawer up to 1160px.
+  const compilationColumns = useCompilationColumns({ path: openCompilation });
+  const compilationSidebar = !phone && activeTab === 'compilations' && !notebookUnavailable;
+  const pageCommands = activeTab === 'compilations' ? [...focusCommands, toFocusCommand(conversion, openCompilation ? { notebookId: selectedNotebookId, path: openCompilation } : null, t), ...(compilationSidebar ? compilationColumnCommands(compilationColumns, t) : [])] : notesColumns ? [...focusCommands, ...browseColumnCommands(columns, t)] : focusCommands;
   useAppCommands({ quickCard: { available: canWrite, open: quickCard.open }, t, setActiveTab: tab => void setActiveTab(tab), openFiles: () => void openFiles(), canCreateNote: canWrite, createNote: () => void createNote(), focusNoteSearch, noteEditorOpen, pageCommands });
 
   // The toolbar search dims what the Focus shows that it does not match; on a phone it only filters the list.
@@ -351,6 +356,7 @@ export const AppContent: React.FC = () => {
   const focusControls = notesActions ? <FocusControls splittable={focusCapacity === 'all'} focus={noteFocus} oldFocuses={oldFocuses.offer} onShow={key => void showFocus(key)} onDialog={setFocusDialog} onReload={() => void focusPage.reload()} browseToggle={focusCapacity === 1 ? { showing: focusNarrowView === 'browse', onToggle: () => setFocusNarrowView(view => view === 'browse' ? 'focus' : 'browse') } : undefined} /> : undefined;
   // A read-only notebook shows neither the New button nor its menu.
   const newNote: NewNoteActions | undefined = notesActions && canWrite ? { onNewNote: () => void createNote(), onNewOutline: () => void createNote({ kind: 'outline' }), onNewCompilation: () => void createUntitledCompilation(), templates: [...notebookTemplates.templates.map(template => ({ id: template.id, title: template.name })), ...builtinNoteTemplates(t)], onManageTemplates: selectedNotebook ? templateManager.openTemplateManager : undefined, onNewFromTemplate: templateId => void createNote({ templateId }), onImportLegacy: legacyImportOffered(repositoryFor(selectedNotebookId)) ? legacyImport.openLegacyImport : undefined } : undefined;
+  const sidebarToggle = notesColumns ? { open: !columns.collapsed, controls: SIDEBAR_ID, onToggle: columns.toggleSidebar } : compilationSidebar && !compilationColumns.drawer ? { open: !compilationColumns.collapsed, controls: COMPILATION_SIDEBAR_ID, onToggle: compilationColumns.toggleSidebar } : undefined;
   const refreshAfterSync = async () => {
     await refreshWorkspace();
     await refreshDocuments().catch(error => setActionError(error instanceof Error ? error.message : String(error)));
@@ -362,7 +368,7 @@ export const AppContent: React.FC = () => {
       <div className='app-shell h-dvh min-w-0 flex-1 overflow-hidden flex flex-col font-sans transition-colors duration-200' data-workspace-tab={activeTab} data-screen-focus={Boolean(route.study)} style={{ backgroundColor: 'var(--color-bg)', color: 'var(--color-text)' }}>
         <WorkspaceBanners coreBaseline={!remote && defaultRepositoryBranch === 'core'} legacyNotice={legacyImport.notice} defaultRepository={defaultRepository} manifestWritable={manifestWritable} onManifestCreated={() => refreshWorkspace(true)} />
         {/* Top Header */}
-        <Header unavailableNotebooks={unavailableNotebooks} workspaceTitle={currentRepository?.title || 'MyGitNotes'} notebookGroups={notebookGroups} accountControls={<AccountControls local={!remote} />} notebooks={config?.notebooks || []} selectedNotebookId={selectedNotebookId} onSelectNotebook={id => void setSelectedNotebookId(id)} notebookDisabled={loading || resourceNavigationBusy || notebookSwitchBusy} activeTab={activeTab} setActiveTab={setActiveTab} onCreateNote={canWrite ? () => void createNote() : undefined} onQuickCard={canWrite ? () => quickCard.open() : undefined} onSearch={phone ? focusNoteSearch : undefined} onOpenCommands={() => setShortcutMode('palette')} navigationDisabled={noteEditorOpen || isCommitOpen} navOnly={phoneNotes} focusControls={focusControls} newNote={newNote} sidebarToggle={notesColumns ? { open: !columns.collapsed, controls: SIDEBAR_ID, onToggle: columns.toggleSidebar } : undefined} />
+        <Header unavailableNotebooks={unavailableNotebooks} workspaceTitle={currentRepository?.title || 'MyGitNotes'} notebookGroups={notebookGroups} accountControls={<AccountControls local={!remote} />} notebooks={config?.notebooks || []} selectedNotebookId={selectedNotebookId} onSelectNotebook={id => void setSelectedNotebookId(id)} notebookDisabled={loading || resourceNavigationBusy || notebookSwitchBusy} activeTab={activeTab} setActiveTab={setActiveTab} onCreateNote={canWrite ? () => void createNote() : undefined} onQuickCard={canWrite ? () => quickCard.open() : undefined} onSearch={phone ? focusNoteSearch : undefined} onOpenCommands={() => setShortcutMode('palette')} navigationDisabled={noteEditorOpen || isCommitOpen} navOnly={phoneNotes} focusControls={focusControls} newNote={newNote} sidebarToggle={sidebarToggle} />
         <KeyboardShortcuts mode={shortcutMode} onModeChange={setShortcutMode} suspended={isCommitOpen} selectedNotebookId={selectedNotebookId} onOpenNote={note => void handleOpenNote(note)} />
         {routeError && (
           <div role='alert' className='px-6 py-3 text-sm text-danger'>
@@ -395,7 +401,7 @@ export const AppContent: React.FC = () => {
               {!notebookUnavailable && activeTab === 'notes' && route.study && <StudyRoute notebooks={config?.notebooks || []} folders={folders} notebookId={selectedNotebookId} notebook={selectedNotebook} path={route.study} remote={remote} refreshWorkspace={refreshWorkspace} invalidateNotes={invalidateNotes} setGitStatus={setGitStatus} setActionError={setActionError} handleOpenNote={handleOpenNote} navigate={navigate} />}
               {!notebookUnavailable && activeTab === 'compilations' && (
                 <CompilationConversionProvider value={conversion}>
-                  <CompilationsRoute sourceKey={remote ? sourceId : repoRoot} notebookId={selectedNotebookId} notebooks={config?.notebooks || []} folders={folders} writable={canWrite} sidePanel={boardPanel} onOpenNote={(note, anchor) => void handleOpenNote(note, anchor)} onCreate={createUntitled} />
+                  <CompilationsRoute sourceKey={remote ? sourceId : repoRoot} notebookId={selectedNotebookId} notebooks={config?.notebooks || []} folders={folders} writable={canWrite} columns={compilationColumns} sidePanel={boardPanel} onOpenNote={(note, anchor) => void handleOpenNote(note, anchor)} onCreate={createUntitled} />
                 </CompilationConversionProvider>
               )}
               {activeTab === 'settings' && (

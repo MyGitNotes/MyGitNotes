@@ -11,7 +11,7 @@ const motion = [...css.matchAll(/@media \(prefers-reduced-motion: no-preference\
 
 describe('the one sidebar', () => {
   it('is 296px wide in both stages, and nothing wide when collapsed', () => {
-    expect(rule('.browse-columns')).toContain('--browse-sidebar-width: 296px');
+    expect(rule('.browse-columns, .compilations-page')).toContain('--browse-sidebar-width: 296px');
     expect(rule('.browse-columns')).toContain('grid-template-columns: var(--browse-sidebar-width) minmax(0, 1fr)');
     expect(rule('.browse-columns[data-collapsed]')).toContain('grid-template-columns: 0 minmax(0, 1fr)');
   });

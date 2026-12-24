@@ -267,7 +267,12 @@ A whiteboard is a compilation arranged as `board` ([spec](../../specs/2026-11-25
 - **Board logic** (`apps/web/src/lib/board/`): pure functions with unit tests for the model and geometry, placement, semantic zoom, hit testing, edits with chapter sync (`edit.ts`), undo (`history.ts`), adding from the drawer and 「＋N 相連」 (`add.ts`, `drawer.ts`), dashed note-link lines (`connections.ts`), descriptions for assistive technology, and the compilation listing (`listing.ts`, `use-notebook-boards.ts`).
 - **Components.** `components/board/` draws and edits a board (`CompilationBoard`, `BoardCanvas`, tools, editors, minimap, the 筆記庫 drawer and the side panel on `HostedNoteEditor`); `CompilationView` shows it for `board` wherever a compilation opens (zoom, a Focus pane, the 合輯 page).
 - **Compilation navigation.** `CompilationsPage` filters the overview tiles and `CompilationColumn` rows together, keeping the open row visible.
-  The open row hosts the display's existing `ColumnContents` portal; the tablet drawer uses the same column, while phones keep the display's own drawer.
+  The column is a sidebar with two stages, as on the Notes page: the list, or the open compilation's contents, which its display portals in through `ColumnContents` (`ContentsColumnContext`).
+  `useCompilationColumns` (`app/`) holds the stage and the collapse for `App`'s header button and commands, kept per browser under `mygitnotes:compilation-columns`; no open compilation shows the list without changing what is kept.
+  A stage that does not show stays mounted and laid out, but `inert`. `sidebar-stages.ts` (the slide and where the focus goes) and `lib/stored-sidebar.ts` serve both pages.
+  Up to 1160px the same tree is a drawer, which `Mod+\` opens and closes without touching the kept collapse; phones keep the display's own drawer.
+- **One ⋯ in a book.** Where a book's title row holds the note toolbar, `CompilationBook` provides `NoteMenuHostContext`: the bound section's `NoteActionsMenu` publishes its actions there instead of drawing a button, and `CompilationActionsMenu` lists them above its own. A Focus pane that hides the title row gives no host, so the toolbar in its tab bar keeps the note's ⋯.
+- **Last compilation.**
   `lib/last-compilation.ts` stores the path and display override per workspace and notebook in this browser.
   The navigation bar and notebook switch check the remembered path before opening it; a plain overview address never redirects to it.
 - **Note links.** Dashed lines, 「＋N 相連」 and the drawer's 「連到選取的卡片」 read the note graph (`useNoteGraph`, `/api/notes/graph`, `buildNoteGraph` and `extractNoteLinks` in `@mygitnotes/core/note-graph`); drawing an arrow writes no link.
