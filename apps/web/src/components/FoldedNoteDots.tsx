@@ -1,8 +1,9 @@
-import type { NoteListItem } from '@mygitnotes/core/note-query';
+import type { NoteListItem, NoteQuery } from '@mygitnotes/core/note-query';
 import { noteRefKey } from '@mygitnotes/core/note-query';
 import { type CSSProperties, useLayoutEffect, useRef } from 'react';
 import { useIdle } from '../lib/use-idle.js';
 import { useTranslation } from '../lib/i18n/index.js';
+import { useNoteList } from '../lib/use-note-queries.js';
 import { useStatusDotClass, useStatusLabel } from '../lib/status-color.js';
 import type { BookEntry } from '../lib/book-chapters.js';
 import { Tooltip } from './Tooltip.js';
@@ -108,6 +109,12 @@ export function FoldedNoteDots({ notes, openPath, onOpenNote }: FoldedNoteDotsPr
   });
   const open = openPath ? notes.find(note => note.path === openPath) : undefined;
   return <FoldedDots dots={dots} current={open ? noteRefKey(open) : null} label={t('browse.foldedNotes')} onPick={key => onOpenNote(byKey.get(key)!)} />;
+}
+
+/** The dots of a list the page does not hold, asked for while they show: a folded board's, whose groups each page their own notes. */
+export function QueriedNoteDots({ query, hide, openPath, onOpenNote }: Omit<FoldedNoteDotsProps, 'notes'> & { query: Partial<NoteQuery>; hide?: string; }) {
+  const result = useNoteList(query, { hide });
+  return <FoldedNoteDots notes={[...result.uncommitted, ...result.notes]} openPath={openPath} onOpenNote={onOpenNote} />;
 }
 
 export interface FoldedBookDotsProps {

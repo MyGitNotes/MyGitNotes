@@ -5,7 +5,10 @@ import '@testing-library/jest-dom/vitest';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { I18nProvider } from '../lib/i18n/index.js';
 import type { BookEntry } from '../lib/book-chapters.js';
-import { DOTS_IDLE_MS, dotScrollTarget, FoldedBookDots, FoldedNoteDots } from './FoldedNoteDots.js';
+import { DOTS_IDLE_MS, dotScrollTarget, FoldedBookDots, FoldedNoteDots, QueriedNoteDots } from './FoldedNoteDots.js';
+
+const useNoteList = vi.hoisted(() => vi.fn());
+vi.mock('../lib/use-note-queries.js', () => ({ useNoteList }));
 
 const note = (path: string, title: string, status?: string): NoteListItem => ({ notebookId: 'life', path, title, status, tags: [] }) as unknown as NoteListItem;
 const notes = [note('a.md', 'Weekly meeting', 'todo'), note('b.md', 'Spec draft', 'done'), note('c.md', 'Loose idea')];
@@ -160,4 +163,17 @@ it("names a book dot's section and its note's status in a tooltip, and only the 
   expect(hover(welcome)).toBe('Welcometodo');
   expect(hover(part)).toBe('Part two');
   expect(hover(spec)).toBe('Spec draftNo status');
+});
+
+// A folded board's groups page their own notes, so the page holds no list for the dots to take.
+it('asks for the list itself where the page holds none, leaving out the note the list keeps apart', () => {
+  useNoteList.mockReturnValue({ uncommitted: [notes[2]], notes: notes.slice(0, 2) });
+  const query = { notebookId: 'life' };
+  render(
+    <I18nProvider>
+      <QueriedNoteDots query={query} hide='index.md' openPath={null} onOpenNote={() => {}} />
+    </I18nProvider>,
+  );
+  expect(useNoteList).toHaveBeenCalledWith(query, { hide: 'index.md' });
+  expect(screen.getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Loose idea', 'Weekly meeting', 'Spec draft']);
 });

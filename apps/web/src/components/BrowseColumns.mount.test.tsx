@@ -74,6 +74,17 @@ it('hides the whole sidebar when collapsed, the table staying in reach', () => {
   expect(list()).not.toHaveAttribute('inert');
 });
 
+// What stands there may ask for the list itself (a folded board's dots), so it must not be mounted otherwise.
+it('mounts what stands at the note’s edge only while the sidebar is collapsed beside a list that is its stage', () => {
+  const dot = () => screen.queryByRole('button', { name: 'dot' });
+  const { rerender } = render(page(NOTES));
+  expect(dot()).toBeNull();
+  rerender(page({ ...NOTES, collapsed: true }));
+  expect(dot()).not.toBeNull();
+  rerender(page({ ...TABLE, collapsed: true }));
+  expect(dot()).toBeNull();
+});
+
 it('slides only when the stage switches in an open sidebar', () => {
   const { rerender } = render(page(NOTES));
   expect(root()).not.toHaveAttribute('data-slide');

@@ -6,7 +6,7 @@ import { BrowseColumns, SIDEBAR_ID } from '../components/BrowseColumns.js';
 import { Breadcrumbs } from '../components/Breadcrumbs.js';
 import { FilterChips } from '../components/FilterChips.js';
 import { FocusNoteList } from '../components/FocusNoteList.js';
-import { FoldedNoteDots } from '../components/FoldedNoteDots.js';
+import { FoldedNoteDots, QueriedNoteDots } from '../components/FoldedNoteDots.js';
 import { FolderIndex } from '../components/FolderIndex.js';
 import { FolderLinks } from '../components/FolderLinks.js';
 import { HeaderUtilities } from '../components/Header.js';
@@ -349,7 +349,8 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
       </NoteListColumn>
     );
     // At the note's left edge while the sidebar is collapsed: a dot per note the list holds.
-    const listDots = <FoldedNoteDots notes={[...listResult.uncommitted, ...displayedNotes]} openPath={activeNotePath} onOpenNote={note => void openFromBrowse(note)} />;
+    const dotProps = { openPath: activeNotePath, onOpenNote: (note: NoteListItem) => void openFromBrowse(note) };
+    const listDots = boardFolded ? <QueriedNoteDots query={baseQuery} hide={folderIndex?.path} {...dotProps} /> : <FoldedNoteDots notes={[...listResult.uncommitted, ...displayedNotes]} {...dotProps} />;
     // At the Focus's top left while the board stands beside it: fold the board into the note list, the Focus taking the room.
     const foldLabel = t('kanban.foldBoard');
     const foldBoard = (
