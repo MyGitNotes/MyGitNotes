@@ -68,6 +68,16 @@ describe('as a drawer', () => {
     expect(stored()).toEqual({ stage: 'contents', collapsed: true });
   });
 
+  it('stays closed after leaving the page and coming back to the same compilation', () => {
+    narrow();
+    const { result, rerender } = sidebar();
+    act(() => result.current.openDrawer());
+    expect(result.current.drawerOpen).toBe(true);
+    rerender(null);
+    rerender('a');
+    expect(result.current.drawerOpen).toBe(false);
+  });
+
   it('has no command while no compilation is open: there is no drawer', () => {
     narrow();
     expect(compilationColumnCommands(sidebar(null).result.current, t)).toEqual([]);

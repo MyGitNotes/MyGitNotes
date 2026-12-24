@@ -313,6 +313,31 @@ describe('the two stages', () => {
     expect(within(stage('contents')).getByRole('textbox', { name: 'Card title' })).toHaveValue('Half written');
   });
 
+  it('asks before a half-written card is lost to another compilation, a new one or ✕, showing it first', async () => {
+    openPage(compilationsRoute(notebookId, READING));
+    await row('Note B');
+    openMenu(within(await column()).getByRole('button', { name: 'Add item: Reading' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /New card/ }));
+    fireEvent.change(await within(stage('contents')).findByRole('textbox', { name: 'Card title' }), { target: { value: 'Half written' } });
+    const ask = () => within(stage('contents')).getByRole('alertdialog');
+    toList();
+    fireEvent.click(within(stage('list')).getByRole('button', { name: 'Other' }));
+    expect(shownStage()).toEqual(['contents']);
+    expect(query().compilation).toBe(READING);
+    fireEvent.click(within(ask()).getByRole('button', { name: 'Keep writing' }));
+    expect(within(stage('contents')).getByRole('textbox', { name: 'Card title' })).toHaveValue('Half written');
+    // Collapsed, the sidebar comes back to ask.
+    backslash();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to compilations' }));
+    expect(ask()).toBeInTheDocument();
+    expect(document.querySelector('.compilations-page')).not.toHaveAttribute('data-collapsed');
+    expect(query().compilation).toBe(READING);
+    toList();
+    fireEvent.click(within(stage('list')).getByRole('button', { name: 'Other' }));
+    fireEvent.click(within(ask()).getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(query().compilation).toBe(OTHER));
+  });
+
   it('remembers the stage and the collapse across reloads, apart from the Notes page', async () => {
     openPage(compilationsRoute(notebookId, READING));
     await row('Note B');

@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, type ReactNode, type Ref, useImperativeHandle, useRef, useState } from 'react';
-import { type CardText, useCardComposer } from '../lib/card-composer.js';
+import { type CardComposerControls, type CardText, useCardComposer } from '../lib/card-composer.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { ariaKeyShortcuts, formatKeys, parseKeys } from '../lib/keyboard/keys.js';
 import { keyEnvironment } from '../lib/keyboard/platform.js';
@@ -22,10 +22,6 @@ export interface CardComposerProps {
   initial?: CardText;
   /** Leaving from outside the form (a sheet's backdrop, 新增完整筆記): asks first as Escape does, then goes on with `then`, else `onClose`. */
   controls?: Ref<CardComposerControls>;
-}
-
-export interface CardComposerControls {
-  leave: (then?: () => void) => void;
 }
 
 /**
@@ -61,6 +57,7 @@ export function CardComposer({ onSave, onClose, children, saveHint, initial, con
   const leave = (then: () => void = onClose) => {
     if (typed) setConfirming({ next: then });
     else then();
+    return typed;
   };
   useImperativeHandle(controls, () => ({ leave }));
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
@@ -122,7 +119,7 @@ export function CardComposer({ onSave, onClose, children, saveHint, initial, con
 }
 
 /** The open compilation's card composer, where its list shows it (the top of the contents column or of the list drawer); nothing while none is open. */
-export function CardComposerSlot() {
+export function CardComposerSlot({ controls }: { controls?: Ref<CardComposerControls>; }) {
   const composer = useCardComposer();
-  return composer ? <CardComposer onSave={composer.save} onClose={composer.close} /> : null;
+  return composer ? <CardComposer onSave={composer.save} onClose={composer.close} controls={controls} /> : null;
 }

@@ -16,6 +16,12 @@ export interface CardComposerValue {
   close: () => void;
 }
 
+/** What closes a composer from outside its form. */
+export interface CardComposerControls {
+  /** Whether it asks first, as there is typed text to lose; else it has already gone on. */
+  leave: (then?: () => void) => boolean;
+}
+
 export const CardComposerContext = createContext<CardComposerValue | null>(null);
 
 /** The card composer open on this compilation, if any. */

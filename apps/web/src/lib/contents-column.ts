@@ -1,4 +1,5 @@
-import { createContext, useContext } from 'react';
+import { createContext, type RefObject, useContext } from 'react';
+import type { CardComposerControls } from './card-composer.js';
 
 /**
  * The 合輯 page's sidebar, as the open compilation's display sees it: the elements its list goes into, and how the sidebar stands. Absent
@@ -9,6 +10,8 @@ export interface ContentsColumnValue {
   target: HTMLElement | null;
   /** While the sidebar is collapsed, where the list shows as a dot per row at the display's left edge. */
   dots: HTMLElement | null;
+  /** The card composer over the contents while one is open, which the page asks before it leaves the compilation. */
+  composer: RefObject<CardComposerControls>;
   /** The search typed over the contents, which narrows the rows for this visit. */
   query: string;
   /** Below desktop width the sidebar is a drawer over the display, opened from the header's 目錄 button. */

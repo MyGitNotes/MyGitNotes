@@ -65,7 +65,7 @@ export function ColumnContents({ row, notebooks, controls, onJump, entries, drag
       {column.dots && createPortal(<FoldedBookDots entries={entries} active={contents.active} onJump={jump} />, column.dots)}
       {createPortal(
         <>
-          <CardComposerSlot />
+          <CardComposerSlot controls={column.composer} />
           {row.kind === 'dynamic' && <SourceChips row={row} notebooks={notebooks} />}
           {controls}
           {/* A search narrows the rows to read, not to reorder: the rows it hides would move with them. */}

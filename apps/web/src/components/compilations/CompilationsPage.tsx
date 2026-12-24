@@ -1,9 +1,10 @@
 import { X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { isOutlinePath } from '@mygitnotes/core/outline';
 import { compilationIndex, type CompilationTile, compilationTiles, outlineTiles, showsTile } from '../../lib/board/listing.js';
+import type { CardComposerControls } from '../../lib/card-composer.js';
 import { ContentsColumnContext, type ContentsColumnValue } from '../../lib/contents-column.js';
 import { useNotebookBoards, useNotebookOutlines } from '../../lib/board/use-notebook-boards.js';
 import { useTranslation } from '../../lib/i18n/index.js';
@@ -72,15 +73,16 @@ export function CompilationsPage({ notebookId, notebooks, folders, writable, col
     const narrow = (list: CompilationTile[] | null) => list?.filter(tile => tile.path === compilation || (showsTile(tile, show) && `${tile.title}\n${tile.description ?? ''}`.toLocaleLowerCase().includes(words))) ?? null;
     return [narrow(tiles), narrow(outlines)] as const;
   }, [tiles, outlines, compilation, show, words]);
-  const { drawer, drawerOpen, collapsed, available, stage, showStage, openDrawer, closeDrawer } = columns;
+  const { drawer, drawerOpen, collapsed, available, stage, showStage, toggleSidebar, openDrawer, closeDrawer } = columns;
   // The contents' search belongs to the compilation it was typed on: another starts with every row.
   const [search, setSearch] = useState({ path: compilation, text: '' });
   const contentsQuery = search.path === compilation ? search.text : '';
   const setContentsQuery = (text: string) => setSearch({ path: compilation, text });
   const [target, setTarget] = useState<HTMLElement | null>(null);
   const [dots, setDots] = useState<HTMLElement | null>(null);
+  const composer = useRef<CardComposerControls>(null);
   const hidden = drawer ? !drawerOpen : collapsed;
-  const contents = useMemo((): ContentsColumnValue => ({ target, dots, query: contentsQuery, drawer, open: drawerOpen, show: openDrawer, close: closeDrawer }), [target, dots, contentsQuery, drawer, drawerOpen, openDrawer, closeDrawer]);
+  const contents = useMemo((): ContentsColumnValue => ({ target, dots, composer, query: contentsQuery, drawer, open: drawerOpen, show: openDrawer, close: closeDrawer }), [target, dots, contentsQuery, drawer, drawerOpen, openDrawer, closeDrawer]);
   const slide = useStageSlide({ available, stage, collapsed: hidden });
   const page = useFocusCounterpart([available, stage, drawer, hidden], root => {
     const find = (selector: string) => root.querySelector<HTMLElement>(selector);
@@ -119,16 +121,25 @@ export function CompilationsPage({ notebookId, notebooks, folders, writable, col
     if (!phone) showStage('contents');
     navigate(compilationsRoute(notebookId, path) + (show ? `&show=${show}` : ''));
   };
+  // Leaving the open compilation drops the card being written in its composer, which therefore asks first, as for Escape, where the person sees it.
+  const leave = (then: () => void) => {
+    if (!composer.current) return then();
+    if (!composer.current.leave(then)) return;
+    showStage('contents');
+    if (hidden) toggleSidebar();
+  };
   const toList = async () => {
     if (!await editing.flushEditors()) return;
     if (sourceId) forgetLastCompilation(sourceId, notebookId);
     navigate(overview);
   };
-  const switchTo = async (path: string) => {
+  const switchTo = (path: string) => {
     if (path === compilation) {
       closeDrawer();
       showStage('contents');
-    } else if (await editing.flushEditors()) openPath(path);
+      return;
+    }
+    leave(() => void editing.flushEditors().then(saved => saved && openPath(path)));
   };
   const create = async (view: NewCompilationView) => {
     setCreating(true);
@@ -166,13 +177,15 @@ export function CompilationsPage({ notebookId, notebooks, folders, writable, col
         else params.delete('show');
         navigate({ search: params.toString(), hash: location.hash }, { replace: true, state: location.state });
       }}
-      onCreate={writable && !phone ? create : undefined}
+      onCreate={writable && !phone
+        ? view => leave(() => void create(view))
+        : undefined}
       busy={creating}
     />
   );
   const close = (
     <Tooltip label={t('compilations.back')}>
-      <Button type='button' size='icon' aria-label={t('compilations.back')} onClick={() => void toList()}>
+      <Button type='button' size='icon' aria-label={t('compilations.back')} onClick={() => leave(() => void toList())}>
         <X size={16} aria-hidden='true' />
       </Button>
     </Tooltip>
@@ -183,7 +196,7 @@ export function CompilationsPage({ notebookId, notebooks, folders, writable, col
   return (
     <ContentsColumnContext.Provider value={contents}>
       <div {...page} className='compilations-page' data-view={pageView} data-contents={drawer ? 'drawer' : 'column'} data-collapsed={collapsed || undefined} data-stage={stage} data-slide={slide || undefined}>
-        <CompilationColumn path={compilation} tiles={shown} outlines={shownOutlines} controls={controls} columns={columns} query={contentsQuery} onQuery={setContentsQuery} onOpen={path => void switchTo(path)} targetRef={setTarget} />
+        <CompilationColumn path={compilation} tiles={shown} outlines={shownOutlines} controls={controls} columns={columns} query={contentsQuery} onQuery={setContentsQuery} onOpen={switchTo} targetRef={setTarget} />
         {collapsed && compilation && <div ref={setDots} className='browse-column-restore compilations-contents-dots' />}
         <div className='compilations-display'>{compilation && createError && <p role='alert' className='screen-error'>{createError}</p>}{view}</div>
       </div>

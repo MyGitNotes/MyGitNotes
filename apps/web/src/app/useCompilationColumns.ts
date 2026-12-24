@@ -38,8 +38,9 @@ export function useCompilationColumns({ path }: { path: string | null; }): Compi
   const [stored, setStored] = useState(() => readCompilationColumns());
   // What a callback changes is the state now, not the one it was made with: a compilation opens only once its editors are saved.
   const latest = useRef(stored);
-  // The drawer belongs to the compilation it was opened on: another starts with it closed.
+  // The drawer belongs to the compilation it was opened on: another starts with it closed, and so does the same one after leaving the page.
   const [drawerPath, setDrawerPath] = useState<string | null>(null);
+  if (drawerPath !== null && (!drawer || drawerPath !== path)) setDrawerPath(null);
   const available = path !== null;
   const drawerOpen = drawer && available && drawerPath === path;
   const openDrawer = useCallback(() => setDrawerPath(path), [path]);
