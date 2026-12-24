@@ -272,3 +272,19 @@ it('opens the quick card of /capture in the notebook the address names', async (
   await waitFor(() => expect(result.current.location.pathname).toBe('/notebooks/thesis'));
   expect(result.current.navigation.capture).toEqual({ title: '', body: 'b' });
 });
+
+// The search field shows `route.q`; beside an open note it must not wait for the address, or React writes the old value back between keys.
+it('shows each keystroke of the search at once beside an open note, before the address is written', async () => {
+  const { result } = notesAt('/notebooks/life/notes/a.md', { inFocus: true });
+  for (const q of ['c', 'ca']) {
+    act(() => result.current.navigation.changeFilters({ q }));
+    expect(result.current.route.q).toBe(q);
+  }
+  await waitFor(() => expect(window.location.search).toBe('?q=ca'));
+  expect(result.current.route.q).toBe('ca');
+});
+
+it('keeps the search of the page a zoomed note returns to', () => {
+  const { result } = notesAt('/notebooks/life/notes/a.md?returnTo=%2Fnotebooks%2Flife%3Fq%3Dcausal');
+  expect(result.current.route.q).toBe('causal');
+});

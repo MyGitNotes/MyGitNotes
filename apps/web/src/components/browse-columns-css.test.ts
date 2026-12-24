@@ -63,7 +63,7 @@ describe('the board beside the Focus', () => {
     expect(rule('.browse-column[hidden]')).toMatch(/display:\s*none/);
   });
 
-  it('keeps the count beside the notebook in the main header but hides it in the narrow board toolbar', () => {
+  it('keeps the count beside the notebook in a narrow header', () => {
     const narrow = '.kanban-focus-split:not([data-board])';
     expect(rule(`${narrow} .browse-list-count`)).toMatch(/margin-right:\s*auto/);
     expect(rule(`${narrow} .browse-list-count`)).not.toMatch(/display:\s*none/);

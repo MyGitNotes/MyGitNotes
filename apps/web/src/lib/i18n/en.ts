@@ -2906,7 +2906,6 @@ export const en = {
   'browse.collapseSidebar': 'Collapse sidebar',
   'browse.expandSidebar': 'Expand sidebar',
   'browse.backToFolders': 'Back to folders: {path}',
-  'browse.backToFoldersShort': 'Back to folders',
   'browse.foldedNotes': 'Notes in the list',
   'browse.view': 'View',
   'browse.viewList': 'List',

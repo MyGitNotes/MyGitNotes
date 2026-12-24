@@ -27,11 +27,15 @@ interface Params {
 export function useBrowseRoute({ editorRoute, config, location, queryState, loading, loadError, filtersOpen, setFiltersOpen, selectedNotebookId, focusNoteRoute, repositoryId, folders, foldersLoading, phone }: Params) {
   const editorNotebookId = editorRoute.notebook || selectedNotebookId;
   const returnTo = noteReturnRoute(location.search, editorNotebookId, editorRoute.folder);
+  // Whether the browse view behind the note is another page's (zoom), not the one this address's own query names (the Focus).
+  const returning = new URLSearchParams(location.search).has('returnTo');
   const route = useMemo(() => {
     if (!editorRoute.note) return { ...editorRoute, ...queryState, tag: queryState.tag[0] || null, tags: queryState.tag };
     const origin = new URL(returnTo, window.location.origin);
-    return parseWorkspaceRoute(origin.pathname, origin.search);
-  }, [editorRoute, returnTo, queryState]);
+    const behind = parseWorkspaceRoute(origin.pathname, origin.search);
+    // The address is written throttled, while the search field has to hold each keystroke as it is typed.
+    return returning ? behind : { ...behind, q: queryState.q };
+  }, [editorRoute, returnTo, returning, queryState]);
   const activeTab = route.tab;
   const sidebarGestureRef = useSidebarSwipe(activeTab === 'notes' && phone && !loading && !loadError, filtersOpen, setFiltersOpen);
   const folderRoot = config?.notebooks.find(nb => nb.id === selectedNotebookId)?.root.replace(/\/$/, '');

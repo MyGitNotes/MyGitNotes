@@ -43,8 +43,11 @@ export interface NoteListColumnProps {
   children: ReactNode;
 }
 
-/** The stage's back button: it goes to the folders on a press, and after {@link BACK_HOLD_MS} under a dragged note, mouse or touch. */
-function BackButton({ name, countId, back, children }: { name: string; countId: string; back: NonNullable<NoteListColumnProps['back']>; children: ReactNode; }) {
+/**
+ * The stage's back button: it goes to the folders on a press, and after {@link BACK_HOLD_MS} under a dragged note, mouse or touch. It shows only
+ * the current place, so its tooltip and name carry the whole path.
+ */
+function BackButton({ where, countId, back, children }: { where: string; countId: string; back: NonNullable<NoteListColumnProps['back']>; children: ReactNode; }) {
   const { t } = useTranslation();
   const button = useRef<HTMLButtonElement>(null);
   const timer = useRef<number>();
@@ -71,14 +74,14 @@ function BackButton({ name, countId, back, children }: { name: string; countId: 
   });
   const [keys] = bindingsFor(keymapEntry('browse.switchStage'), keyEnvironment);
   return (
-    <Tooltip label={t('browse.backToFoldersShort')} detail={keys && formatKeys(keys, keyEnvironment).join(' ')}>
+    <Tooltip label={where} detail={keys && formatKeys(keys, keyEnvironment).join(' ')}>
       <button
         ref={button}
         type='button'
         className='browse-list-back'
         data-stage-back=''
         data-note-drop=''
-        aria-label={name}
+        aria-label={t('browse.backToFolders', { path: where })}
         aria-describedby={countId}
         onClick={back.onBack}
         onDragOver={(event: DragEvent) => {
@@ -99,7 +102,7 @@ function BackButton({ name, countId, back, children }: { name: string; countId: 
 const PRESENTATIONS = [{ value: 'list', label: 'browse.viewList', Icon: List }, { value: 'kanban', label: 'browse.viewKanban', Icon: Kanban }] as const;
 /**
  * The Notes page's note list, as the sidebar's second stage or as the main content (the table, the board): a header naming where the list is
- * (notebook › folder) and how many notes it holds, which in the sidebar is the button back to the folders, and the switch between the list and
+ * (notebook › folder; in the sidebar the folder alone) and how many notes it holds, which there is the button back to the folders, and the switch between the list and
  * the board; then the Status, Tags and Sort buttons; then the list. It is always the notes the folder and filters pick: a book in a Focus pane
  * keeps its contents in its own drawer.
  */
@@ -108,6 +111,7 @@ export function NoteListColumn({ notebookTitle, notebook, path, count, presentat
   const countId = useId();
   const board = presentation === 'kanban';
   const where = [notebookTitle, ...path].join(' › ');
+  const current = path.at(-1) ?? notebookTitle;
   const names = (
     <>
       <span>{notebookTitle}</span>
@@ -126,8 +130,11 @@ export function NoteListColumn({ notebookTitle, notebook, path, count, presentat
         {back
           ? (
             <h2 className='browse-list-heading'>
-              <BackButton name={t('browse.backToFolders', { path: where })} countId={countId} back={back}>
-                <span className='browse-list-path'>{mark}{names}</span>
+              <BackButton where={where} countId={countId} back={back}>
+                <span className='browse-list-path'>
+                  {mark}
+                  <span>{current}</span>
+                </span>
                 {counted}
               </BackButton>
             </h2>

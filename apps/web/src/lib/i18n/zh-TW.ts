@@ -2907,7 +2907,6 @@ export const zhTW: Record<TranslationKey, string> = {
   'browse.collapseSidebar': '收起側欄',
   'browse.expandSidebar': '展開側欄',
   'browse.backToFolders': '返回資料夾：{path}',
-  'browse.backToFoldersShort': '返回資料夾',
   'browse.foldedNotes': '清單中的筆記',
   'browse.view': '檢視',
   'browse.viewList': '清單',

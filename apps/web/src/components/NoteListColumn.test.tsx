@@ -89,23 +89,30 @@ describe('the list header', () => {
     expect(onClear).toHaveBeenCalledOnce();
   });
 
-  it('in the sidebar makes where the list is one button back to the folders, named in full, its chord in a tooltip', async () => {
+  it('in the sidebar makes where the list is one button back to the folders, showing only the folder it is in and naming the whole path', async () => {
     const onBack = vi.fn();
-    column({ notebook: { title: 'Life', icon: 'leaf', color: 'green' }, back: { onBack, onDragHold: () => {} } });
-    const button = screen.getByRole('button', { name: 'Back to folders: Life › tech' });
+    column({ path: ['projects', 'ideas'], notebook: { title: 'Life', icon: 'leaf', color: 'green' }, back: { onBack, onDragHold: () => {} } });
+    const button = screen.getByRole('button', { name: 'Back to folders: Life › projects › ideas' });
     expect(button).not.toHaveAttribute('title');
     expect(button.closest('h2')).not.toBeNull();
-    expect(button).toContainElement(document.querySelector('.browse-list-path'));
+    expect(button.querySelector('.browse-list-path')).toHaveTextContent(/^ideas$/);
+    expect(button.querySelector('.browse-list-path .notebook-mark')).not.toBeNull();
     expect(button).toContainElement(screen.getByText('28 notes'));
     expect(button).toHaveAccessibleDescription(/28 notes/);
-    expect(document.querySelector('.browse-list-path .notebook-mark')).not.toBeNull();
     fireEvent.pointerEnter(button, { pointerType: 'mouse' });
-    expect((await screen.findByRole('tooltip')).querySelector('.tooltip-detail')).toHaveTextContent(/Shift/);
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Life › projects › ideas');
+    expect(tooltip.querySelector('.tooltip-detail')).toHaveTextContent(/Shift/);
     fireEvent.click(button);
     expect(onBack).toHaveBeenCalledOnce();
     // The view switch ends the header, and the filters are the row under it.
     expect(document.querySelector('.browse-list-header')!.lastElementChild).toBe(screen.getByRole('group', { name: 'View' }));
     expect(document.querySelector('.browse-list-filters')).toHaveTextContent('chips');
+  });
+
+  it("shows the notebook's name on the back button at its root", () => {
+    column({ path: [], back: { onBack: () => {}, onDragHold: () => {} } });
+    expect(screen.getByRole('button', { name: 'Back to folders: Life' }).querySelector('.browse-list-path')).toHaveTextContent(/^Life$/);
   });
 
   it('has no back button where the list is the main content', () => {

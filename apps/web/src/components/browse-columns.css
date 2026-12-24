@@ -73,7 +73,6 @@
 .kanban-focus-split:not([data-board]) .browse-list-path { flex: 0 1 auto; }
 .kanban-focus-split:not([data-board]) .browse-list-path > span:only-child { max-width: 100%; flex-shrink: 1; }
 .kanban-focus-split:not([data-board]) .browse-list-count { margin-right: auto; }
-.kanban-focus-split:not([data-board]) .browse-list-header[data-board-toolbar] .browse-list-count { display: none; }
 .browse-list-path > .browse-list-separator { flex: none; color: var(--color-muted); font-weight: 400; }
 .browse-list-path .select-trigger { min-width: 0; max-width: 100%; border-color: transparent; background: transparent; font-weight: 600; }
 .browse-list-count { flex: none; color: var(--color-muted); font-size: 12px; white-space: nowrap; }

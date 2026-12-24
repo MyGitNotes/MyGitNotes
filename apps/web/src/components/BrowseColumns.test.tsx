@@ -171,13 +171,14 @@ describe('the one sidebar', () => {
     expect(document.querySelector('.browse-column-note')).toHaveAttribute('hidden');
   });
 
-  it('shows the note list beside a note, one back button in its header naming the folder and the count', () => {
+  it('shows the note list beside a note, one back button in its header showing the folder and the count', () => {
     render(<App note='a' folder='projects' />);
     expect(root()).toHaveAttribute('data-stage', 'notes');
     expect(inReach(listColumn())).toBe(true);
     expect(sidebarColumn().querySelector('.browse-stage-folders')).toHaveAttribute('inert');
     expect(inReach(screen.getByRole('searchbox'))).toBe(true);
-    expect(back()).toHaveTextContent('Life› projects');
+    expect(back()).toHaveTextContent('projects');
+    expect(back()).not.toHaveTextContent('Life');
     expect(back()).toHaveTextContent('2 notes');
     expect(back()).toHaveAccessibleName('Back to folders: Life › projects');
   });
@@ -249,6 +250,7 @@ describe('collapsing the sidebar', () => {
     act(() => document.querySelector<HTMLElement>('.browse-folded-note')!.focus());
     fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
     expect(document.querySelector('.browse-column-restore')).toBeNull();
+    expect(document.activeElement).toBe(back());
   });
 
   it('keeps the table in reach, with no dots beside it', () => {
@@ -532,7 +534,8 @@ describe('a book open in the active Focus pane', () => {
     expect(list.queryByRole('navigation', { name: 'Contents' })).not.toBeInTheDocument();
 
     fireEvent.click(within(sidebarColumn()).getByRole('button', { name: /^projects/ }));
-    await waitFor(() => expect(path()).toHaveTextContent('Life› projects'));
+    await waitFor(() => expect(path()).toHaveTextContent('projects'));
+    expect(within(path()).getByRole('button')).toHaveAccessibleName('Back to folders: Life › projects');
     expect(list.getByText('1 note')).toBeInTheDocument();
     expect(list.getAllByRole('listitem').map(item => item.textContent)).toEqual(['Plan']);
     expect(path()).not.toHaveTextContent('Contents');
