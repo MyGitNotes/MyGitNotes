@@ -16,6 +16,7 @@ import { compilationsQuery, compilationsRoute } from '../../lib/routes.js';
 import { setNoteQueryScope } from '../../lib/use-note-queries.js';
 import { chooseDisplay, openMenu, stubScrollIntoView } from '../compilation-test-helpers.js';
 import { CompilationsPageInApp } from './compilations-page-test-helper.js';
+import type { CompilationsPageProps } from './CompilationsPage.js';
 
 /** No section is near the view, so the book shows its notes' text and mounts no editor. */
 vi.mock('../../lib/near-viewport.js', async importOriginal => ({ ...await importOriginal<typeof import('../../lib/near-viewport.js')>(), useNearViewport: () => false }));
@@ -72,7 +73,7 @@ const query = () => compilationsQuery(at.location!.search);
  * Opens the 合輯 page at `url`, its compilation files and notes answered by a stubbed fetch: `files` are the notebook's compilations (the
  * listing and their reads), `notes` every note a lookup or a member query finds.
  */
-function openPage(url: string, { files = [book, other], notes = [noteA, noteB, noteC], readOnly = false, live = false }: { files?: CompilationRow[]; notes?: NoteListItem[]; readOnly?: boolean; live?: boolean; } = {}) {
+function openPage(url: string, { files = [book, other], notes = [noteA, noteB, noteC], readOnly = false, live = false, onCreate = vi.fn() }: { files?: CompilationRow[]; notes?: NoteListItem[]; readOnly?: boolean; live?: boolean; onCreate?: CompilationsPageProps['onCreate']; } = {}) {
   const stored = files.map(row => ({ id: row.path, path: row.path, notebookId, title: row.name, kind: 'compilation', content: compilationText(row), metadata: {}, tags: [] }));
   vi.stubGlobal(
     'fetch',
@@ -104,7 +105,7 @@ function openPage(url: string, { files = [book, other], notes = [noteA, noteB, n
       </QueryClientProvider>
     </MemoryRouter>
   );
-  return render(createElement(CompilationsPageInApp, { notebookId, notebooks, folders: [], writable: !readOnly, sidePanel, onOpenNote, onCreate: vi.fn() }), { wrapper });
+  return render(createElement(CompilationsPageInApp, { notebookId, notebooks, folders: [], writable: !readOnly, sidePanel, onOpenNote, onCreate }), { wrapper });
 }
 
 /** The contents column of the open compilation. */
@@ -313,13 +314,17 @@ describe('the two stages', () => {
     expect(within(stage('contents')).getByRole('textbox', { name: 'Card title' })).toHaveValue('Half written');
   });
 
-  it('asks before a half-written card is lost to another compilation, a new one or ✕, showing it first', async () => {
-    openPage(compilationsRoute(notebookId, READING));
-    await row('Note B');
-    openMenu(within(await column()).getByRole('button', { name: 'Add item: Reading' }));
+  const halfWritten = async () => {
+    openMenu(within(stage('contents')).getByRole('button', { name: 'Add item: Reading' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: /New card/ }));
     fireEvent.change(await within(stage('contents')).findByRole('textbox', { name: 'Card title' }), { target: { value: 'Half written' } });
-    const ask = () => within(stage('contents')).getByRole('alertdialog');
+  };
+  const ask = () => within(stage('contents')).getByRole('alertdialog');
+
+  it('asks before a half-written card is lost to another compilation or ✕, showing the question first', async () => {
+    openPage(compilationsRoute(notebookId, READING));
+    await row('Note B');
+    await halfWritten();
     toList();
     fireEvent.click(within(stage('list')).getByRole('button', { name: 'Other' }));
     expect(shownStage()).toEqual(['contents']);
@@ -332,10 +337,43 @@ describe('the two stages', () => {
     expect(ask()).toBeInTheDocument();
     expect(document.querySelector('.compilations-page')).not.toHaveAttribute('data-collapsed');
     expect(query().compilation).toBe(READING);
+    // Left unanswered and asked again, the question takes the focus again.
     toList();
     fireEvent.click(within(stage('list')).getByRole('button', { name: 'Other' }));
+    expect(within(ask()).getByRole('button', { name: 'Keep writing' })).toHaveFocus();
     fireEvent.click(within(ask()).getByRole('button', { name: 'Discard' }));
     await waitFor(() => expect(query().compilation).toBe(OTHER));
+  });
+
+  it('asks for a new compilation too, and creates one however often the card is discarded meanwhile', async () => {
+    let created = (_path: string) => {};
+    const onCreate = vi.fn(() => new Promise<string>(resolve => created = resolve));
+    openPage(compilationsRoute(notebookId, READING), { onCreate });
+    await row('Note B');
+    await halfWritten();
+    toList();
+    fireEvent.click(within(stage('list')).getByRole('button', { name: 'New compilation' }));
+    expect(onCreate).not.toHaveBeenCalled();
+    const discard = within(ask()).getByRole('button', { name: 'Discard' });
+    fireEvent.click(discard);
+    await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
+    await act(async () => fireEvent.click(discard));
+    expect(onCreate).toHaveBeenCalledTimes(1);
+    await act(async () => created(OTHER));
+    expect(query().compilation).toBe(OTHER);
+  });
+
+  it('opens a closed drawer to ask, the focus on the question', async () => {
+    viewport(1024);
+    openPage(compilationsRoute(notebookId, READING));
+    await screen.findByText('Body: Note B');
+    const contentsButton = () => screen.getByRole('button', { name: 'Show contents' });
+    fireEvent.click(contentsButton());
+    await halfWritten();
+    fireEvent.click(within(stage('contents')).getByRole('button', { name: 'Close contents' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to compilations' }));
+    expect(within(ask()).getByRole('button', { name: 'Keep writing' })).toHaveFocus();
+    expect(query().compilation).toBe(READING);
   });
 
   it('remembers the stage and the collapse across reloads, apart from the Notes page', async () => {

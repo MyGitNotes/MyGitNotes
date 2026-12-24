@@ -91,6 +91,8 @@ export function CompilationsPage({ notebookId, notebooks, folders, writable, col
   });
   const [createError, setCreateError] = useState('');
   const [creating, setCreating] = useState(false);
+  // One at a time: 捨棄 pressed twice in the composer's question would create two.
+  const createBusy = useRef(false);
 
   // A former graph address (`/graph`) waits for the notebook's compilations when it names one, then is replaced.
   const { legacyGraph } = parseWorkspaceRoute(location.pathname, location.search);
@@ -142,6 +144,8 @@ export function CompilationsPage({ notebookId, notebooks, folders, writable, col
     leave(() => void editing.flushEditors().then(saved => saved && openPath(path)));
   };
   const create = async (view: NewCompilationView) => {
+    if (createBusy.current) return;
+    createBusy.current = true;
     setCreating(true);
     setCreateError('');
     try {
@@ -151,6 +155,7 @@ export function CompilationsPage({ notebookId, notebooks, folders, writable, col
     } catch (caught) {
       setCreateError(caught instanceof Error ? caught.message : String(caught));
     } finally {
+      createBusy.current = false;
       setCreating(false);
     }
   };

@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, type ReactNode, type Ref, useImperativeHandle, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, type ReactNode, type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { type CardComposerControls, type CardText, useCardComposer } from '../lib/card-composer.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { ariaKeyShortcuts, formatKeys, parseKeys } from '../lib/keyboard/keys.js';
@@ -37,6 +37,11 @@ export function CardComposer({ onSave, onClose, children, saveHint, initial, con
   const [saving, setSaving] = useState(false);
   const titleField = useRef<HTMLInputElement>(null);
   const bodyField = useRef<HTMLTextAreaElement>(null);
+  const keepButton = useRef<HTMLButtonElement>(null);
+  // Each time it asks, also when the question was still there unanswered.
+  useEffect(() => {
+    if (confirming) keepButton.current?.focus();
+  }, [confirming]);
   // One save at a time: a second Mod+Enter while the first card is written would write it twice.
   const busy = useRef(false);
   const typed = Boolean(title.trim() || body.trim());
@@ -102,7 +107,7 @@ export function CardComposer({ onSave, onClose, children, saveHint, initial, con
           <div className='card-composer-confirm' role='alertdialog' aria-label={t('card.discardPrompt')}>
             <p>{t('card.discardPrompt')}</p>
             <div className='card-composer-actions'>
-              <Button type='button' size='small' onClick={keep} autoFocus>{t('card.keepWriting')}</Button>
+              <Button ref={keepButton} type='button' size='small' onClick={keep}>{t('card.keepWriting')}</Button>
               <Button type='button' size='small' variant='danger' onClick={() => confirming.next()}>{t('card.discard')}</Button>
             </div>
           </div>

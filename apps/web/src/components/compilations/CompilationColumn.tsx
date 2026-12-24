@@ -56,7 +56,8 @@ export function CompilationColumn({ path, tiles, outlines, controls, columns, qu
   // A direct address can load its display before the listing returns: the contents are named by the file until then.
   const title = listed?.title ?? path?.split('/').pop()!.replace(/\.compilation\.ya?ml$|\.outline\.md$/, '');
   useEffect(() => {
-    if (drawerOpen) panel.current?.querySelector<HTMLElement>('.compilations-stage:not([inert]) input')?.focus();
+    // Opened to ask about a card being written, it leaves the focus on the question.
+    if (drawerOpen && !panel.current?.querySelector('[role="alertdialog"]')) panel.current?.querySelector<HTMLElement>('.compilations-stage:not([inert]) input')?.focus();
   }, [drawerOpen]);
   // The list alone scrolls to the open row: scrolling it into view would also move the sidebar while it is narrowed to nothing.
   useLayoutEffect(() => {
