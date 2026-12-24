@@ -1,20 +1,66 @@
-name: Trace (temporary)
+name: Merge and deploy main
 on:
   push:
     branches: [ci/compilation-two-stage]
+  workflow_dispatch:
 permissions:
   contents: read
+  statuses: read
+concurrency:
+  group: check-compilation-two-stage
+  cancel-in-progress: false
 jobs:
-  trace:
+  # Workspaces that track Core carry this file too; only the product repository verifies and publishes the demo.
+  # Every job carries the repository guard, and a skipped verification job skips `release` through `needs`.
+  static:
+    if: contains(fromJSON('["MyGitNotes/MyGitNotes","wayne930242/MyGitNotes"]'), github.repository)
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
       - uses: ./.github/actions/install-dependencies
-      - run: cp trace.sh trace-tail.txt /tmp/
-      - name: head
-        run: bash /tmp/trace.sh /tmp/trace-tail.txt "trace"
-      - name: base
-        run: git checkout -q -f b0fec84e && bash /tmp/trace.sh /tmp/trace-tail.txt "trace switch"
+      - run: pnpm check:vercel-sparse-paths --core
+      - run: pnpm lint
+  build:
+    if: contains(fromJSON('["MyGitNotes/MyGitNotes","wayne930242/MyGitNotes"]'), github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/install-dependencies
+      - run: pnpm build
+  test:
+    if: contains(fromJSON('["MyGitNotes/MyGitNotes","wayne930242/MyGitNotes"]'), github.repository)
+    name: test (${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    # A throwaway Redis for the built-in live editor's Redis-backed store, adapter and socket tests, which skip without
+    # MYGITNOTES_TEST_REDIS_URL. The image's defaults (no maxmemory, noeviction) are what the live store requires.
+    services:
+      redis:
+        image: redis:8.10.3@sha256:1f88291b4c57bdf249f02eb085a8669889b2d2954e91d4de5118a5da6b78dd53 # 8.10.3
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/install-dependencies
+      # The three shards together run every test file once; vitest splits the sorted file list by --shard.
+      # `pnpm test --shard` fails (pnpm rejects the unknown option); `pnpm run` forwards it to vitest.
+      - run: pnpm run test --shard=${{ matrix.shard }}/3
+        env:
+          MYGITNOTES_TEST_REDIS_URL: redis://localhost:6379
