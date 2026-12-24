@@ -1,68 +1,85 @@
-import { useCallback, useEffect, useState } from 'react';
-import { type BrowseColumnsChange, type BrowseColumnsLayout, browseColumnsLayout, type BrowsePresentation, notebooksCramped, readBrowseColumns, saveBrowseColumns, toggleList, toggleNotebooks } from '../lib/browse-columns.js';
+import { useEffect, useState } from 'react';
+import { readBrowseColumns, saveBrowseColumns, type SidebarStage, type StoredBrowseColumns } from '../lib/browse-columns.js';
 import type { CommandSpec } from '../lib/commands/registry.js';
 import type { I18nContextValue } from '../lib/i18n/index.js';
 
 export interface BrowseColumns {
-  layout: BrowseColumnsLayout;
-  /** Attach to the element the three columns share, so the room the note keeps is measured. */
-  measure: (element: HTMLElement | null) => void;
-  /** ⌘\ and the header's button left of the logo: the notebooks column, open or as its rail. */
-  toggleNotebooks: () => void;
-  /** ⌘⇧\ and the list header's button: the note list alone. */
-  toggleList: () => void;
+  /** The whole sidebar is hidden. */
+  collapsed: boolean;
+  /** Whether the note list can be a stage of the sidebar now (`notesStageAvailable`). */
+  available: boolean;
+  /** The stage the sidebar shows: the folders wherever the note list is the main content. */
+  stage: SidebarStage;
+  /** The folders show only for the note being dragged onto one of them. */
+  peeking: boolean;
+  /** ⌘\ and the header's button left of the logo. */
+  toggleSidebar: () => void;
+  /** Shows a stage and remembers it; does nothing where the note list is the main content. */
+  showStage: (stage: SidebarStage) => void;
+  /** ⌘⇧\: the other stage, or a collapsed sidebar back at the remembered one. */
+  switchStage: () => void;
+  /** Something was typed in the search: its results are in the note list. */
+  queryEntered: (query: string) => void;
+  /** Shows the folders under a note held over the back button, until the drag ends; not remembered. */
+  peekFolders: () => void;
 }
-
-const viewportWidth = () => typeof window === 'undefined' ? 0 : window.innerWidth;
 
 /**
- * The Notes page's notebooks and list columns: folded by hand (kept for this browser), and the notebooks column to its rail by itself where
- * the page is too narrow or the Focus's panes need the room, unless the person opened it by hand since.
+ * The Notes page's sidebar: collapsed or open, and at which stage, both kept for this browser. Being shown the folders because the list is the
+ * main content, or for a drag, does not change what is remembered.
  */
-export function useBrowseColumns({ panes }: { panes: number; }): BrowseColumns {
+export function useBrowseColumns({ available }: { available: boolean; }): BrowseColumns {
   const [stored, setStored] = useState(readBrowseColumns);
-  const [heldOpen, setHeldOpen] = useState(false);
-  const [viewport, setViewport] = useState(viewportWidth);
-  const [element, setElement] = useState<HTMLElement | null>(null);
-  const [width, setWidth] = useState(0);
+  const [peeking, setPeeking] = useState(false);
+  if (peeking && !available) setPeeking(false);
   useEffect(() => {
-    const update = () => setViewport(viewportWidth());
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, []);
-  useEffect(() => {
-    if (!element) return;
-    /* eslint-disable react/set-state-in-effect -- The columns' width is known only once their element is laid out. */
-    setWidth(element.getBoundingClientRect().width);
-    /* eslint-enable react/set-state-in-effect */
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(entries => {
-      const entry = entries[entries.length - 1];
-      if (entry) setWidth(entry.contentRect.width);
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [element]);
-  const cramped = notebooksCramped({ viewport, width, listShown: !stored.listCollapsed, panes });
-  // Holding the column open by hand lasts while the page stays cramped; once there is room again, the next squeeze folds it by itself.
-  const [wasCramped, setWasCramped] = useState(cramped);
-  if (wasCramped !== cramped) {
-    setWasCramped(cramped);
-    if (!cramped && heldOpen) setHeldOpen(false);
-  }
-  const layout = browseColumnsLayout({ stored, cramped, heldOpen });
-  const apply = (change: BrowseColumnsChange) => {
-    setStored(change.stored);
-    setHeldOpen(change.heldOpen);
-    saveBrowseColumns(change.stored);
+    if (!peeking) return;
+    const end = () => setPeeking(false);
+    // A moved note's row can leave the page before its `dragend` reaches the document; the pointer then moves with no button held.
+    const move = (event: PointerEvent) => {
+      if (event.buttons === 0) end();
+    };
+    const ends = ['dragend', 'drop', 'touchend', 'touchcancel'] as const;
+    for (const type of ends) document.addEventListener(type, end);
+    document.addEventListener('pointermove', move);
+    return () => {
+      for (const type of ends) document.removeEventListener(type, end);
+      document.removeEventListener('pointermove', move);
+    };
+  }, [peeking]);
+  const apply = (next: StoredBrowseColumns) => {
+    setStored(next);
+    saveBrowseColumns(next);
   };
-  const measure = useCallback((next: HTMLElement | null) => setElement(next), []);
-  return { layout, measure, toggleNotebooks: () => apply(toggleNotebooks(layout, stored, cramped)), toggleList: () => apply(toggleList(layout, stored, heldOpen)) };
+  const stage: SidebarStage = available && !peeking ? stored.stage : 'folders';
+  const showStage = (next: SidebarStage) => {
+    if (!available) return;
+    setPeeking(false);
+    apply({ ...stored, stage: next });
+  };
+  return {
+    collapsed: stored.collapsed,
+    available,
+    stage,
+    peeking,
+    toggleSidebar: () => apply({ ...stored, collapsed: !stored.collapsed }),
+    showStage,
+    switchStage: () => {
+      if (!available) return;
+      if (stored.collapsed) return apply({ ...stored, collapsed: false });
+      showStage(stage === 'notes' ? 'folders' : 'notes');
+    },
+    queryEntered: query => {
+      if (query.trim()) showStage('notes');
+    },
+    peekFolders: () => {
+      if (available) setPeeking(true);
+    },
+  };
 }
 
-/** ⌘\ and ⌘⇧\: the palette's and the keyboard's way to fold the notebooks column and the list. */
-export function browseColumnCommands(columns: BrowseColumns, t: I18nContextValue['t'], presentation: BrowsePresentation = 'list'): CommandSpec[] {
-  const notebooks: CommandSpec = { id: 'browse.toggleNotebooks', group: 'panes', title: t('command.browse.toggleNotebooks'), description: t('command.browse.toggleNotebooks.describe'), run: columns.toggleNotebooks };
-  // Folding the List is not a board action and must not change the stored List preference.
-  return presentation === 'kanban' ? [notebooks] : [notebooks, { id: 'browse.toggleList', group: 'panes', title: t('command.browse.toggleList'), description: t('command.browse.toggleList.describe'), run: columns.toggleList }];
+/** ⌘⇧\ and ⌘\: the palette's and the keyboard's way to switch the sidebar's stage, where there are two, and to collapse it. */
+export function browseColumnCommands(columns: BrowseColumns, t: I18nContextValue['t']): CommandSpec[] {
+  const sidebar: CommandSpec = { id: 'browse.toggleSidebar', group: 'panes', title: t('command.browse.toggleSidebar'), description: t('command.browse.toggleSidebar.describe'), run: columns.toggleSidebar };
+  return columns.available ? [{ id: 'browse.switchStage', group: 'panes', title: t('command.browse.switchStage'), description: t('command.browse.switchStage.describe'), run: columns.switchStage }, sidebar] : [sidebar];
 }

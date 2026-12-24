@@ -34,7 +34,7 @@ function buttons(props: Partial<ListFilterButtonsProps> = {}, filters = controls
 }
 
 function column(props: Partial<Omit<NoteListColumnProps, 'children'>> = {}) {
-  const all: Omit<NoteListColumnProps, 'children'> = { columnId: 'browse-list', notebookTitle: 'Life', path: ['tech'], count: 28, presentation: 'list', onPresentationChange: () => {}, onCollapse: () => {}, chips: <span>chips</span>, ...props };
+  const all: Omit<NoteListColumnProps, 'children'> = { notebookTitle: 'Life', path: ['tech'], count: 28, presentation: 'list', onPresentationChange: () => {}, chips: <span>chips</span>, ...props };
   return render(
     <I18nProvider>
       <NoteListColumn {...all}>
@@ -65,10 +65,7 @@ describe('the list header', () => {
     const path = document.querySelector<HTMLElement>('.browse-list-path')!;
     expect(path.querySelector('.notebook-mark')).toHaveAttribute('data-color', 'green');
     expect(path).not.toHaveAttribute('title');
-    for (const name of ['List', 'Board', 'Hide note list']) expect(screen.getByRole('button', { name })).not.toHaveAttribute('title');
-    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Hide note list' }), { pointerType: 'mouse' });
-    expect((await screen.findByRole('tooltip')).querySelector('.tooltip-detail')).toHaveTextContent(/Shift/);
-    fireEvent.pointerLeave(screen.getByRole('button', { name: 'Hide note list' }), { pointerType: 'mouse' });
+    for (const name of ['List', 'Board']) expect(screen.getByRole('button', { name })).not.toHaveAttribute('title');
     fireEvent.pointerEnter(path, { pointerType: 'mouse' });
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Life › tech');
   });
@@ -92,17 +89,31 @@ describe('the list header', () => {
     expect(onClear).toHaveBeenCalledOnce();
   });
 
-  it('folds the list away from the right end of its header', () => {
-    const onCollapse = vi.fn();
-    column({ onCollapse });
-    const toggle = screen.getByRole('button', { name: 'Hide note list' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(toggle).toHaveAttribute('aria-controls', 'browse-list');
-    fireEvent.click(toggle);
-    expect(onCollapse).toHaveBeenCalledOnce();
+  it('in the sidebar makes where the list is one button back to the folders, named in full, its chord in a tooltip', async () => {
+    const onBack = vi.fn();
+    column({ notebook: { title: 'Life', icon: 'leaf', color: 'green' }, back: { onBack, onDragHold: () => {} } });
+    const button = screen.getByRole('button', { name: 'Back to folders: Life › tech' });
+    expect(button).not.toHaveAttribute('title');
+    expect(button.closest('h2')).not.toBeNull();
+    expect(button).toContainElement(document.querySelector('.browse-list-path'));
+    expect(button).toContainElement(screen.getByText('28 notes'));
+    expect(button).toHaveAccessibleDescription(/28 notes/);
+    expect(document.querySelector('.browse-list-path .notebook-mark')).not.toBeNull();
+    fireEvent.pointerEnter(button, { pointerType: 'mouse' });
+    expect((await screen.findByRole('tooltip')).querySelector('.tooltip-detail')).toHaveTextContent(/Shift/);
+    fireEvent.click(button);
+    expect(onBack).toHaveBeenCalledOnce();
+    // The view switch ends the header, and the filters are the row under it.
+    expect(document.querySelector('.browse-list-header')!.lastElementChild).toBe(screen.getByRole('group', { name: 'View' }));
+    expect(document.querySelector('.browse-list-filters')).toHaveTextContent('chips');
   });
 
-  it('picks the folder from the path while the notebooks column is a rail', () => {
+  it('has no back button where the list is the main content', () => {
+    column();
+    expect(screen.queryByRole('button', { name: /Back to folders/ })).not.toBeInTheDocument();
+  });
+
+  it('picks the folder from the path while the sidebar is collapsed', () => {
     const onChange = vi.fn();
     column({ folderMenu: { folders: [{ value: '', label: 'Life' }, { value: 'tech', label: 'tech' }, { value: 'trpg', label: 'trpg' }], value: 'tech', onChange } });
     const menu = screen.getByRole('combobox', { name: 'Folder' });
@@ -110,7 +121,7 @@ describe('the list header', () => {
   });
 
   // Boss review (A2): beside the notebook name the picker was cut to 「All fold…」; the picker alone fills the path, its root named after the notebook.
-  it('gives the folder picker the whole path beside the rail, the notebook root named by the notebook', () => {
+  it('gives the folder picker the whole path with the sidebar collapsed, the notebook root named by the notebook', () => {
     column({ folderMenu: { folders: [{ value: '', label: 'Life' }, { value: 'tech', label: 'tech' }], value: '', onChange: vi.fn() } });
     const path = screen.getByRole('heading', { level: 2 });
     expect(path.querySelector('.browse-list-separator')).toBeNull();
@@ -190,17 +201,21 @@ describe('the filter buttons', () => {
   });
 });
 
-describe('the board folded into the list column', () => {
+describe('the board folded into the note list', () => {
   it('offers 「Expand board」 only while folded, and explains instead of acting while the Focus keeps it folded', () => {
     const onExpand = vi.fn();
+    const back = { onBack: () => {}, onDragHold: () => {} };
     const { unmount } = column({ presentation: 'kanban' });
     expect(screen.queryByRole('button', { name: 'Expand board' })).not.toBeInTheDocument();
     unmount();
-    const folded = column({ presentation: 'kanban', expandBoard: { onExpand } });
+    const folded = column({ presentation: 'kanban', back, expandBoard: { onExpand } });
+    // Folded, the board's tools take the filters' row under the back button.
+    expect(document.querySelector('.browse-list-filters[data-board-toolbar]')).toHaveTextContent('chips');
+    expect(document.querySelector('.browse-list-header')).not.toHaveTextContent('chips');
     fireEvent.click(screen.getByRole('button', { name: 'Expand board' }));
     expect(onExpand).toHaveBeenCalledTimes(1);
     folded.unmount();
-    column({ presentation: 'kanban', expandBoard: {} });
+    column({ presentation: 'kanban', back, expandBoard: {} });
     const locked = screen.getByRole('button', { name: 'Expand board' });
     expect(locked).toHaveAttribute('aria-disabled', 'true');
     fireEvent.click(locked);

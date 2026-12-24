@@ -7,7 +7,7 @@ import type { FilterControls, ListFilters } from '../lib/filter-controls.js';
 import type { FolderItem } from '../lib/types.js';
 import { I18nProvider } from '../lib/i18n/index.js';
 import { listFacets } from '../lib/list-facets.js';
-import { BrowseColumns, LIST_COLUMN_ID, NOTEBOOK_COLUMN_ID } from './BrowseColumns.js';
+import { BrowseColumns, LIST_COLUMN_ID, SIDEBAR_ID } from './BrowseColumns.js';
 import { PhoneBrowseList } from './PhoneBrowseList.js';
 import { FilterChips } from './FilterChips.js';
 import { ListFilterButtons } from './ListFilterButtons.js';
@@ -29,17 +29,20 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-it('beside a note, the notebooks column holds the folders and the list column the status and tags, with no filters left in the notebooks column', () => {
+it("beside a note, the sidebar's folders hold no filters: the status and tags are the note list's", () => {
   const controls = filters();
   render(
     <I18nProvider>
       <BrowseColumns
-        layout={{ notebooks: 'open', list: true }}
+        collapsed={false}
+        available
+        stage='notes'
+        peeking={false}
         presentation='list'
         focusOpen
-        notebooks={<NotebookColumn mode='open' columnId={NOTEBOOK_COLUMN_ID} notebooks={[notebook]} selectedNotebookId='life' onSelectNotebook={() => {}} counts={{ life: 7 }} current={<NotebookTree notebook={notebook} filters={controls} facets={facets} folders={folders} foldersLoading={false} foldersWritable selectedFolder={null} onSelectFolder={() => {}} onManageFiles={() => {}} expanded onToggleExpanded={() => {}} />} query='' onQueryChange={() => {}} onOpenSearch={() => {}} />}
+        sidebar={<NotebookColumn columnId={SIDEBAR_ID} notebooks={[notebook]} selectedNotebookId='life' onSelectNotebook={() => {}} counts={{ life: 7 }} current={<NotebookTree notebook={notebook} filters={controls} facets={facets} folders={folders} foldersLoading={false} foldersWritable selectedFolder={null} onSelectFolder={() => {}} onManageFiles={() => {}} expanded onToggleExpanded={() => {}} />} query='' onQueryChange={() => {}} />}
         list={
-          <NoteListColumn columnId={LIST_COLUMN_ID} notebookTitle='Life' path={[]} count={7} presentation='list' onPresentationChange={() => {}} onCollapse={() => {}} chips={<ListFilterButtons filters={controls} counts={listFacets(controls, facets)} notebookId='life' sortField='updated' sortOrder='desc' onSortChange={() => {}} sortable showHidden={false} hiddenNoteCount={0} onShowHiddenChange={() => {}} />}>
+          <NoteListColumn notebookTitle='Life' path={[]} count={7} presentation='list' onPresentationChange={() => {}} back={{ onBack: () => {}, onDragHold: () => {} }} chips={<ListFilterButtons filters={controls} counts={listFacets(controls, facets)} notebookId='life' sortField='updated' sortOrder='desc' onSortChange={() => {}} sortable showHidden={false} hiddenNoteCount={0} onShowHiddenChange={() => {}} />}>
             <ul aria-label='Notes'>
               <li>First note</li>
             </ul>
@@ -49,7 +52,7 @@ it('beside a note, the notebooks column holds the folders and the list column th
       />
     </I18nProvider>,
   );
-  const notebooksColumn = document.getElementById(NOTEBOOK_COLUMN_ID)!;
+  const notebooksColumn = document.getElementById(SIDEBAR_ID)!;
   const listColumn = document.getElementById(LIST_COLUMN_ID)!;
   expect(within(notebooksColumn).getByText('Projects')).toBeInTheDocument();
   expect(within(notebooksColumn).queryByRole('group', { name: 'Status' })).toBeNull();

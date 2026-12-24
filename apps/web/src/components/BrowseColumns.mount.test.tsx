@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 import { useEffect } from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import type { BrowseColumnsLayout } from '../lib/browse-columns.js';
 import { I18nProvider } from '../lib/i18n/index.js';
 import { zhTW } from '../lib/i18n/zh-TW.js';
-import { BrowseColumns, LIST_COLUMN_ID, NOTEBOOK_COLUMN_ID } from './BrowseColumns.js';
+import { BrowseColumns, type BrowseColumnsProps, LIST_COLUMN_ID, SIDEBAR_ID } from './BrowseColumns.js';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -23,132 +22,76 @@ function Note({ mounts, unmounts }: { mounts: () => void; unmounts: () => void; 
   return <div data-testid='note'>note</div>;
 }
 
-const page = (layout: BrowseColumnsLayout, board: boolean, note: JSX.Element) => (
+type State = Pick<BrowseColumnsProps, 'collapsed' | 'available' | 'stage' | 'peeking' | 'presentation' | 'focusOpen'>;
+const NOTES: State = { collapsed: false, available: true, stage: 'notes', peeking: false, presentation: 'list', focusOpen: true };
+const FOLDERS: State = { ...NOTES, stage: 'folders' };
+const TABLE: State = { ...FOLDERS, available: false, focusOpen: false };
+
+const page = (state: State, note: JSX.Element = <p>note</p>) => (
   <I18nProvider>
-    <BrowseColumns layout={layout} presentation={board ? 'kanban' : 'list'} focusOpen notebooks={<p>notebooks</p>} list={<p>list</p>} note={note} restore={<button type='button'>Show note list</button>} />
+    <BrowseColumns {...state} sidebar={<p>folders</p>} list={<p>list</p>} note={note} restore={<button type='button'>dot</button>} />
   </I18nProvider>
 );
+const sidebar = () => document.getElementById(SIDEBAR_ID)!;
+const list = () => document.getElementById(LIST_COLUMN_ID)!;
+const root = () => document.querySelector('.browse-columns')!;
 
-it('keeps the note mounted, not remounted, while the columns beside it fold, open, and the board moves beside it', () => {
+it('keeps the note mounted, not remounted, while the stage switches, the sidebar collapses, and the list turns into the table or a board', () => {
   const mounts = vi.fn();
   const unmounts = vi.fn();
   const note = <Note mounts={mounts} unmounts={unmounts} />;
-  const { rerender } = render(page({ notebooks: 'open', list: true }, false, note));
+  const { rerender } = render(page(NOTES, note));
   const shown = screen.getByTestId('note');
-  const steps: Array<[BrowseColumnsLayout, boolean]> = [[{ notebooks: 'rail', list: true }, false], [{ notebooks: 'open', list: true }, true], [{ notebooks: 'rail', list: false }, false], [{ notebooks: 'open', list: true }, false]];
-  for (const [layout, board] of steps) {
-    rerender(page(layout, board, note));
+  const kept = [sidebar(), list()];
+  const steps: State[] = [FOLDERS, NOTES, { ...NOTES, collapsed: true }, NOTES, { ...FOLDERS, peeking: true }, NOTES, { ...NOTES, presentation: 'kanban' }, { ...TABLE, presentation: 'kanban', focusOpen: true }, TABLE, { ...TABLE, collapsed: true }, NOTES];
+  for (const step of steps) {
+    rerender(page(step, note));
     expect(screen.getByTestId('note')).toBe(shown);
+    expect([sidebar(), list()]).toEqual(kept);
   }
   expect(mounts).toHaveBeenCalledTimes(1);
   expect(unmounts).not.toHaveBeenCalled();
 });
 
-it('hides a folded column in place, keeping its element, and leaves the note in reach', () => {
-  const note = <p>note</p>;
-  const { rerender } = render(page({ notebooks: 'open', list: true }, false, note));
-  const notebooks = document.getElementById(NOTEBOOK_COLUMN_ID)!;
-  const list = document.getElementById(LIST_COLUMN_ID)!;
-  expect(notebooks).not.toHaveAttribute('hidden');
-  expect(list).not.toHaveAttribute('hidden');
-  expect(document.querySelector('[inert]')).toBeNull();
-
-  rerender(page({ notebooks: 'rail', list: false }, false, note));
-  expect(document.getElementById(NOTEBOOK_COLUMN_ID)).toBe(notebooks);
-  expect(document.getElementById(LIST_COLUMN_ID)).toBe(list);
-  // The notebooks column only narrows to its rail; the list hides.
-  expect(notebooks).not.toHaveAttribute('hidden');
-  expect(list).toHaveAttribute('hidden');
-  expect(screen.getByText('note').closest('[hidden]')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Show note list' }).closest('[hidden]')).toBeNull();
+// display: none would drop the list's scroll position, so a stage that does not show stays laid out and only leaves the keyboard.
+it('takes the stage that does not show out of reach without removing its box', () => {
+  const { rerender } = render(page(NOTES));
+  expect(list()).not.toHaveAttribute('inert');
+  rerender(page(FOLDERS));
+  expect(list()).toHaveAttribute('inert');
+  expect(list()).not.toHaveAttribute('hidden');
+  expect(sidebar()).not.toHaveAttribute('inert');
+  expect(screen.getByText('note').closest('[inert], [hidden]')).toBeNull();
 });
 
-it('folds at once, with no animation flag to wait out', () => {
-  const { rerender } = render(page({ notebooks: 'open', list: true }, false, <p>note</p>));
-  rerender(page({ notebooks: 'rail', list: false }, false, <p>note</p>));
-  const root = document.querySelector('.browse-columns')!;
-  expect(root).not.toHaveAttribute('data-animating');
-  expect(root).toHaveAttribute('data-notebooks', 'rail');
-  expect(root).toHaveAttribute('data-list', 'closed');
+it('hides the whole sidebar when collapsed, the table staying in reach', () => {
+  const { rerender } = render(page({ ...NOTES, collapsed: true }));
+  expect(root()).toHaveAttribute('data-collapsed', 'true');
+  expect(sidebar()).toHaveAttribute('inert');
+  expect(list()).toHaveAttribute('inert');
+  rerender(page({ ...TABLE, collapsed: true }));
+  expect(sidebar()).toHaveAttribute('inert');
+  expect(list()).not.toHaveAttribute('inert');
 });
 
-it('names the notebooks and the list columns as landmarks, in English and Traditional Chinese', () => {
-  render(page({ notebooks: 'open', list: true }, false, <p>note</p>));
-  expect(screen.getByRole('complementary', { name: 'Notebooks' })).toHaveAttribute('id', NOTEBOOK_COLUMN_ID);
+it('slides only when the stage switches in an open sidebar', () => {
+  const { rerender } = render(page(NOTES));
+  expect(root()).not.toHaveAttribute('data-slide');
+  rerender(page(FOLDERS));
+  expect(root()).toHaveAttribute('data-slide', 'true');
+  // Closing the note turns the list into the table: a change of presentation, not of stage.
+  rerender(page(TABLE));
+  expect(root()).not.toHaveAttribute('data-slide');
+  rerender(page(NOTES));
+  expect(root()).not.toHaveAttribute('data-slide');
+  rerender(page({ ...NOTES, collapsed: true }));
+  rerender(page(NOTES));
+  expect(root()).not.toHaveAttribute('data-slide');
+});
+
+it('names the sidebar and the note list as landmarks, in English and Traditional Chinese', () => {
+  render(page(NOTES));
+  expect(screen.getByRole('complementary', { name: 'Sidebar' })).toHaveAttribute('id', SIDEBAR_ID);
   expect(screen.getByRole('region', { name: 'Note list' })).toHaveAttribute('id', LIST_COLUMN_ID);
-  expect([zhTW['sidebar.notebooks'], zhTW['browse.listColumn']]).toEqual(['筆記本', '筆記清單']);
-});
-
-it('hands its element to measure once, not again on every render, so measuring cannot render the page without end', () => {
-  const measure = vi.fn();
-  const view = (layout: BrowseColumnsLayout, board: boolean) => (
-    <I18nProvider>
-      <BrowseColumns layout={layout} measure={measure} presentation={board ? 'kanban' : 'list'} focusOpen notebooks={<p>notebooks</p>} list={<p>list</p>} note={<p>note</p>} />
-    </I18nProvider>
-  );
-  const { rerender } = render(view({ notebooks: 'open', list: true }, false));
-  rerender(view({ notebooks: 'open', list: true }, true));
-  rerender(view({ notebooks: 'rail', list: true }, false));
-  expect(measure).toHaveBeenCalledOnce();
-  expect(measure).toHaveBeenCalledWith(document.querySelector('.browse-columns'));
-});
-
-// Boss: the notebooks column slid to its rail while the list vanished at once. Where motion is welcome the list now slides shut too, leaves the
-// keyboard while it does, and hides once its width has run out; it slides open from nothing.
-describe('the list sliding', () => {
-  const motion = (welcome: boolean) => {
-    window.matchMedia = ((query: string) => ({ matches: welcome && query.includes('no-preference'), media: query, onchange: null, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false })) as typeof window.matchMedia;
-  };
-  afterEach(() => {
-    Reflect.deleteProperty(window, 'matchMedia');
-    vi.useRealTimers();
-  });
-
-  it('slides the list shut, then hides it', () => {
-    motion(true);
-    const { rerender } = render(page({ notebooks: 'open', list: true }, false, <p>note</p>));
-    const root = document.querySelector('.browse-columns')!;
-    const list = document.getElementById(LIST_COLUMN_ID)!;
-    rerender(page({ notebooks: 'open', list: false }, false, <p>note</p>));
-    expect(root).toHaveAttribute('data-list', 'closed');
-    expect(list).not.toHaveAttribute('hidden');
-    expect(list).toHaveAttribute('inert');
-    fireEvent.transitionEnd(list, { propertyName: 'flex-basis' });
-    expect(list).toHaveAttribute('hidden');
-    expect(list).not.toHaveAttribute('inert');
-  });
-
-  it('hides the list even when its transition never ends', () => {
-    vi.useFakeTimers();
-    motion(true);
-    const { rerender } = render(page({ notebooks: 'open', list: true }, false, <p>note</p>));
-    rerender(page({ notebooks: 'open', list: false }, false, <p>note</p>));
-    act(() => {
-      vi.advanceTimersByTime(400);
-    });
-    expect(document.getElementById(LIST_COLUMN_ID)).toHaveAttribute('hidden');
-  });
-
-  it('slides the list open from nothing', async () => {
-    motion(true);
-    const { rerender } = render(page({ notebooks: 'open', list: false }, false, <p>note</p>));
-    const root = document.querySelector('.browse-columns')!;
-    const list = document.getElementById(LIST_COLUMN_ID)!;
-    expect(list).toHaveAttribute('hidden');
-    rerender(page({ notebooks: 'open', list: true }, false, <p>note</p>));
-    // Shown at no width first, so the width has somewhere to slide from.
-    expect(list).not.toHaveAttribute('hidden');
-    expect(root).toHaveAttribute('data-list', 'closed');
-    // It opens two animation frames later; a fixed wait raced those frames on a loaded machine.
-    await waitFor(() => expect(root).toHaveAttribute('data-list', 'open'));
-  });
-
-  it('folds and opens at once where motion is reduced', () => {
-    motion(false);
-    const { rerender } = render(page({ notebooks: 'open', list: true }, false, <p>note</p>));
-    rerender(page({ notebooks: 'open', list: false }, false, <p>note</p>));
-    expect(document.getElementById(LIST_COLUMN_ID)).toHaveAttribute('hidden');
-    rerender(page({ notebooks: 'open', list: true }, false, <p>note</p>));
-    expect(document.querySelector('.browse-columns')).toHaveAttribute('data-list', 'open');
-  });
+  expect([zhTW['browse.sidebar'], zhTW['browse.listColumn']]).toEqual(['側欄', '筆記清單']);
 });

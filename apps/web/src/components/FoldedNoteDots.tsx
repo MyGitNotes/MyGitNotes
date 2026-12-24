@@ -53,7 +53,7 @@ export interface FoldedDotsProps {
 }
 
 /**
- * A folded column kept as a column of dots under the toggle that brings it back: one per entry, in its order, its title and detail in a
+ * A folded column kept as a column of dots: one per entry, in its order, its title and detail in a
  * tooltip, and a press does what the entry's row would. The current dot is kept in the upper part of the column, and after
  * {@link DOTS_IDLE_MS} untouched the dots dance in a wave until the next touch.
  */

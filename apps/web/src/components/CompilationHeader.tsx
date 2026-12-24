@@ -42,7 +42,7 @@ export interface CompilationHeaderProps {
   trailing?: ReactNode;
   /** The Focus pane's note toolbar for the section in view: after the title, wrapping under it only where the row is too narrow. */
   noteActions?: ReactNode;
-  /** The button that opens the compilation's list (目錄 or 清單) where the list is not in the list column: first in the title row. */
+  /** The button that opens the compilation's list (目錄 or 清單) where the list is not beside it: first in the title row. */
   listButton?: ReactNode;
   /** Hides the display switch, as a phone does on a whiteboard, which it only shows. */
   hideArrangement?: boolean;
@@ -59,7 +59,7 @@ function sourceSummary(source: Extract<CompilationRow, { kind: 'dynamic'; }>['so
  * The compilation's header, from the Focus pane's note header: one row with the compilation's name, count and source, the Focus note
  * toolbar for the section in view, then its own properties (the display switch and its ⋯) and the pane's ✕. Where the row is too narrow,
  * the toolbar wraps under the title rather than leaving both rows half empty.
- * Its list's controls (status, sort, add, arrange) are not here: they sit with the list, in the list column or the list drawer.
+ * Its list's controls (status, sort, add, arrange) are not here: they sit with the list, in its column or the list drawer.
  */
 export function CompilationHeader({ row, count, disabled, readOnly, onView, onRename, scrollButton, menu, trailing, noteActions, listButton, hideArrangement = false }: CompilationHeaderProps) {
   const { t } = useTranslation();

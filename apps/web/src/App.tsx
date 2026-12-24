@@ -98,10 +98,10 @@ import { KeyboardRoot } from './lib/keyboard/KeyboardDispatcher.js';
 import { SidebarProvider, WorkspaceSplitLayout } from './components/WorkspaceChrome.js';
 import type { NewNoteActions } from './components/NewNoteMenu.js';
 import { useVisualViewport } from './lib/use-visual-viewport.js';
-import { paneColumns, paneCount } from './lib/browse-columns.js';
+import { notesStageAvailable, paneCount } from './lib/browse-columns.js';
 import { useBoardPlacement } from './app/useBoardPlacement.js';
 import { browseColumnCommands, useBrowseColumns } from './app/useBrowseColumns.js';
-import { NOTEBOOK_COLUMN_ID } from './components/BrowseColumns.js';
+import { SIDEBAR_ID } from './components/BrowseColumns.js';
 import { useNotebookAppearance } from './components/NotebookAppearance.js';
 import { EditorModal } from './components/EditorModal.js';
 import { useNoteEditorRegistry } from './lib/note-editing.js';
@@ -133,7 +133,7 @@ export const AppContent: React.FC = () => {
   useVisualViewport();
   const { t, language } = useTranslation();
   const { filtersOpen, setFiltersOpen, location, queryState, setFilterQuery } = useFilterSidebar();
-  // A phone shows the notes list and a note one screen at a time, each with its own bars; wider screens show the three columns.
+  // A phone shows the notes list and a note one screen at a time, each with its own bars; wider screens show the sidebar, the list and the note.
   const phone = usePhone();
 
   const { currentTheme, handleSelectTheme } = useTheme();
@@ -249,7 +249,7 @@ export const AppContent: React.FC = () => {
 
   // The selected notebook's templates: its manifest's, then the files of its `.templates/` folder, with this page's working changes.
   const selectedNotebook = config?.notebooks.find(nb => nb.id === selectedNotebookId);
-  // A notebook's 「外觀…」 (icon and colour), from its context menu in the notebooks column.
+  // A notebook's 「外觀…」 (icon and colour), from its context menu in the sidebar.
   const notebookAppearance = useNotebookAppearance({ notebooks: config?.notebooks ?? [], repositoryFor, refreshWorkspace, setManifestRevision });
   const notebookTemplates = useNotebookTemplates(selectedNotebook);
   const { liveCreation, dialog: liveNewNoteDialog } = useLiveNoteCreation({ repository: repositoryFor(selectedNotebookId), handleOpenNote });
@@ -300,11 +300,12 @@ export const AppContent: React.FC = () => {
   // What the Changes tool counts: pending changes, and for a local workspace the deletions awaiting commit.
   const phoneChangesCount = remote ? changeCount : changeCount + deletedNotes.length;
   const phoneNotesValue = usePhoneNotesValue(setFocusNarrowView, phoneChangesCount, canWrite ? note => void handleDeleteNote(note as NoteListItem) : undefined);
-  // Wider than a phone, the Notes page keeps three columns (notebooks, list, note) whatever opens or closes; the person folds the first two
-  // away, and a cramped page, or a Focus whose panes need the room, folds the notebooks column to its rail.
+  // Wider than a phone, the Notes page keeps one sidebar (folders, or the note list) beside the note whatever opens or closes; the person
+  // switches its stage or collapses it.
   const notesColumns = !phone && activeTab === 'notes' && !route.study && !notebookUnavailable;
-  const columns = useBrowseColumns({ panes: paneColumns(focusDisplay?.root) });
-  const board = useBoardPlacement({ presentation, focusOpen: Boolean(noteFocus.layout && !isEmptyFocus(noteFocus.layout)), panes: paneCount(focusDisplay?.root) });
+  const focusOpen = Boolean(noteFocus.layout && !isEmptyFocus(noteFocus.layout));
+  const board = useBoardPlacement({ presentation, focusOpen, panes: paneCount(focusDisplay?.root) });
+  const columns = useBrowseColumns({ available: notesColumns && notesStageAvailable({ presentation, focusOpen, boardFolded: board.placement === 'folded' }) });
   const { focusCommands, shortcutMode, setShortcutMode } = useShortcutSurface({ noteFocus, focusDisplay, t, showFocus, openFocusDialog: setFocusDialog, zoomFocusNote, focusCapacity });
   const { noteSearch, focusNoteSearch } = useNoteSearchFocus({ notesColumns, columns, activeTab, phoneNoteScreen, setActiveTab, setFocusNarrowView });
   // 快速卡片, from the palette or Mod+Alt+N on every page, a tap on a phone's ＋, and the capture address of the home screen and a share.
@@ -332,14 +333,14 @@ export const AppContent: React.FC = () => {
     },
   });
   const openCompilation = activeTab === 'compilations' ? compilationsQuery(location.search).compilation : null;
-  const pageCommands = activeTab === 'compilations' ? [...focusCommands, toFocusCommand(conversion, openCompilation ? { notebookId: selectedNotebookId, path: openCompilation } : null, t)] : notesColumns ? [...focusCommands, ...browseColumnCommands(columns, t, board.placement === 'folded' ? 'list' : presentation)] : focusCommands;
+  const pageCommands = activeTab === 'compilations' ? [...focusCommands, toFocusCommand(conversion, openCompilation ? { notebookId: selectedNotebookId, path: openCompilation } : null, t)] : notesColumns ? [...focusCommands, ...browseColumnCommands(columns, t)] : focusCommands;
   useAppCommands({ quickCard: { available: canWrite, open: quickCard.open }, t, setActiveTab: tab => void setActiveTab(tab), openFiles: () => void openFiles(), canCreateNote: canWrite, createNote: () => void createNote(), focusNoteSearch, noteEditorOpen, pageCommands });
 
   // The toolbar search dims what the Focus shows that it does not match; on a phone it only filters the list.
   const focusMatches = useFocusSearch({ q: debouncedSearch, notebookId: selectedNotebookId, enabled: Boolean(noteFocus.layout) && !phone });
   const boardNotes = useBoardNoteCreation({ config, folders, foldersLoading, remote, canWriteNotebook, repositoryFor, readDraft, updateDraft, queryClient, queryScope, stageWorkingNote, revisionFor, invalidateNotes, setGitStatus, facets: facetsQuery.facets, t });
   const { compilationActions, createUntitled, createUntitledCompilation, renderCompilation } = useCompilations({ config, remote, folders, canWriteNotebook, repositoryFor, revisionFor, stageWorkingNote, setGitStatus, setActionError, invalidateNotes, facets: facetsQuery.facets, t, selectedNotebookId, folderRoot, setSelectedFolder, handleSaveNote, handleDeleteNote, createNote, handleOpenNote, openInFocus, flushEditors: () => editorRegistry.flushEditors(), boardNotes, updateNoteStatus: handleUpdateNoteStatus });
-  const { renderNotesPage, phoneFilterSheet } = useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, remote, loading, folders, foldersLoading, actionError, refreshWorkspace, refreshDocuments, staleNotice, readNoteForChange, notebookGroups, unavailableNotebooks, route, activeTab, selectedNotebookId, selectedNotebook, selectedFolder, folderRoot, showHidden, canWrite, canWriteFiles, filtersOpen, setFiltersOpen, navigation, facets: browseFacets, browse: browseNotes, sort, selection, tags: tagWorkspace, bulkToolbar, noteFocus, activeNotePath, columns, notesColumns, presentation, board, noteSearch, focusNoteSearch, notebookAppearance, handleOpenNote, openFromBrowse, handleDeleteNote, handleUpdateNoteStatus, noteMove, createNote, openFileManager, beforeFileChange, navigationDisabled: noteEditorOpen || isCommitOpen, setShortcutMode, phoneFocusMenu: phoneNotes && !notebookUnavailable ? <PhoneFocusMenu focus={noteFocus} onShow={key => void showFocus(key)} onDialog={setFocusDialog} oldFocuses={oldFocuses.offer} /> : undefined, pullLatest: () => pullLatest({ remote, upstream: Boolean(gitStatus?.upstream), refreshWorkspace, invalidateNotes, refreshDocuments, onError: setActionError }) });
+  const { renderNotesPage, phoneFilterSheet } = useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, remote, loading, folders, foldersLoading, actionError, refreshWorkspace, refreshDocuments, staleNotice, readNoteForChange, notebookGroups, unavailableNotebooks, route, activeTab, selectedNotebookId, selectedNotebook, selectedFolder, folderRoot, showHidden, canWrite, canWriteFiles, filtersOpen, setFiltersOpen, navigation, facets: browseFacets, browse: browseNotes, sort, selection, tags: tagWorkspace, bulkToolbar, noteFocus, activeNotePath, columns, notesColumns, presentation, board, noteSearch, notebookAppearance, handleOpenNote, openFromBrowse, handleDeleteNote, handleUpdateNoteStatus, noteMove, createNote, openFileManager, beforeFileChange, navigationDisabled: noteEditorOpen || isCommitOpen, setShortcutMode, phoneFocusMenu: phoneNotes && !notebookUnavailable ? <PhoneFocusMenu focus={noteFocus} onShow={key => void showFocus(key)} onDialog={setFocusDialog} oldFocuses={oldFocuses.offer} /> : undefined, pullLatest: () => pullLatest({ remote, upstream: Boolean(gitStatus?.upstream), refreshWorkspace, invalidateNotes, refreshDocuments, onError: setActionError }) });
 
   if (loading || loadError) return <ConnectionState loading={loading} error={loadError} onRetry={refreshWorkspace} />;
   if (route.legacyScreen) return <LegacyScreenRedirect laneId={route.legacyLane} notebooks={config?.notebooks || []} onMissing={setActionError} />;
@@ -361,7 +362,7 @@ export const AppContent: React.FC = () => {
       <div className='app-shell h-dvh min-w-0 flex-1 overflow-hidden flex flex-col font-sans transition-colors duration-200' data-workspace-tab={activeTab} data-screen-focus={Boolean(route.study)} style={{ backgroundColor: 'var(--color-bg)', color: 'var(--color-text)' }}>
         <WorkspaceBanners coreBaseline={!remote && defaultRepositoryBranch === 'core'} legacyNotice={legacyImport.notice} defaultRepository={defaultRepository} manifestWritable={manifestWritable} onManifestCreated={() => refreshWorkspace(true)} />
         {/* Top Header */}
-        <Header unavailableNotebooks={unavailableNotebooks} workspaceTitle={currentRepository?.title || 'MyGitNotes'} notebookGroups={notebookGroups} accountControls={<AccountControls local={!remote} />} notebooks={config?.notebooks || []} selectedNotebookId={selectedNotebookId} onSelectNotebook={id => void setSelectedNotebookId(id)} notebookDisabled={loading || resourceNavigationBusy || notebookSwitchBusy} activeTab={activeTab} setActiveTab={setActiveTab} onCreateNote={canWrite ? () => void createNote() : undefined} onQuickCard={canWrite ? () => quickCard.open() : undefined} onSearch={phone ? focusNoteSearch : undefined} onOpenCommands={() => setShortcutMode('palette')} navigationDisabled={noteEditorOpen || isCommitOpen} navOnly={phoneNotes} focusControls={focusControls} newNote={newNote} notebooksToggle={notesColumns ? { open: columns.layout.notebooks === 'open', controls: NOTEBOOK_COLUMN_ID, onToggle: columns.toggleNotebooks } : undefined} />
+        <Header unavailableNotebooks={unavailableNotebooks} workspaceTitle={currentRepository?.title || 'MyGitNotes'} notebookGroups={notebookGroups} accountControls={<AccountControls local={!remote} />} notebooks={config?.notebooks || []} selectedNotebookId={selectedNotebookId} onSelectNotebook={id => void setSelectedNotebookId(id)} notebookDisabled={loading || resourceNavigationBusy || notebookSwitchBusy} activeTab={activeTab} setActiveTab={setActiveTab} onCreateNote={canWrite ? () => void createNote() : undefined} onQuickCard={canWrite ? () => quickCard.open() : undefined} onSearch={phone ? focusNoteSearch : undefined} onOpenCommands={() => setShortcutMode('palette')} navigationDisabled={noteEditorOpen || isCommitOpen} navOnly={phoneNotes} focusControls={focusControls} newNote={newNote} sidebarToggle={notesColumns ? { open: !columns.collapsed, controls: SIDEBAR_ID, onToggle: columns.toggleSidebar } : undefined} />
         <KeyboardShortcuts mode={shortcutMode} onModeChange={setShortcutMode} suspended={isCommitOpen} selectedNotebookId={selectedNotebookId} onOpenNote={note => void handleOpenNote(note)} />
         {routeError && (
           <div role='alert' className='px-6 py-3 text-sm text-danger'>

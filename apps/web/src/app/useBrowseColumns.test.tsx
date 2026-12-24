@@ -1,93 +1,149 @@
 // @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react';
-import { afterAll, afterEach, beforeEach, expect, it } from 'vitest';
-import { useBrowseColumns } from './useBrowseColumns.js';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { BROWSE_COLUMNS_STORAGE_KEY } from '../lib/browse-columns.js';
+import { browseColumnCommands, useBrowseColumns } from './useBrowseColumns.js';
 
-/*
- * The three columns keep fixed widths; what the page measures is the room they share, which decides whether the notebooks column gives way
- * to its rail. jsdom lays nothing out, so this file reports that room by hand: `getBoundingClientRect` on mount, then what a browser's
- * ResizeObserver delivers after layout.
- */
-const observers = new Set<{ callback: ResizeObserverCallback; targets: Set<Element>; observer: ResizeObserver; }>();
-const originalObserver = globalThis.ResizeObserver;
-beforeEach(() => {
-  window.localStorage.clear();
-  window.innerWidth = 1440;
-  globalThis.ResizeObserver = class {
-    private readonly record: { callback: ResizeObserverCallback; targets: Set<Element>; observer: ResizeObserver; };
-    constructor(callback: ResizeObserverCallback) {
-      this.record = { callback, targets: new Set(), observer: this as unknown as ResizeObserver };
-      observers.add(this.record);
-    }
-    observe(target: Element) {
-      this.record.targets.add(target);
-    }
-    unobserve(target: Element) {
-      this.record.targets.delete(target);
-    }
-    disconnect() {
-      observers.delete(this.record);
-    }
-  } as unknown as typeof ResizeObserver;
-});
-afterEach(() => {
-  observers.clear();
-  window.localStorage.clear();
-});
-afterAll(() => {
-  globalThis.ResizeObserver = originalObserver;
-});
+beforeEach(() => window.localStorage.clear());
+afterEach(() => window.localStorage.clear());
 
-/** The columns' element, `width` px wide when first measured. */
-const element = (width: number) => Object.assign(document.createElement('div'), { getBoundingClientRect: () => ({ width }) as DOMRect });
+const sidebar = (available = true) => renderHook((current: boolean) => useBrowseColumns({ available: current }), { initialProps: available });
+const stored = () => JSON.parse(window.localStorage.getItem(BROWSE_COLUMNS_STORAGE_KEY) ?? 'null') as unknown;
 
-/** What a browser reports after layout: every observed element at `width`. */
-function observe(width: number) {
-  act(() => {
-    for (const { callback, targets, observer } of Array.from(observers)) {
-      callback([...targets].map(target => ({ target, contentRect: { width } as DOMRectReadOnly, borderBoxSize: [], contentBoxSize: [], devicePixelContentBoxSize: [] })), observer);
-    }
+describe('the stage', () => {
+  it('opens at the note list by default, open', () => {
+    const { result } = sidebar();
+    expect(result.current).toMatchObject({ collapsed: false, stage: 'notes', available: true, peeking: false });
   });
-}
 
-it('keeps the notebooks column open where the note has its room, whatever the window', () => {
-  const { result } = renderHook(() => useBrowseColumns({ panes: 1 }));
-  act(() => result.current.measure(element(1388)));
-  expect(result.current.layout).toEqual({ notebooks: 'open', list: true });
-  observe(1228);
-  expect(result.current.layout.notebooks).toBe('open');
+  it('shows the folders where the list is the main content, without overwriting what is remembered', () => {
+    const { result, rerender } = sidebar();
+    rerender(false);
+    expect(result.current).toMatchObject({ stage: 'folders', available: false });
+    expect(stored()).toBeNull();
+    rerender(true);
+    expect(result.current.stage).toBe('notes');
+  });
+
+  it('keeps the folders for the next note once the person went back to them', () => {
+    const { result, rerender } = sidebar();
+    act(() => result.current.showStage('folders'));
+    // The note closes, then another opens.
+    rerender(false);
+    rerender(true);
+    expect(result.current.stage).toBe('folders');
+  });
+
+  it('is remembered across reloads', () => {
+    const first = sidebar();
+    act(() => first.result.current.showStage('folders'));
+    first.unmount();
+    expect(sidebar().result.current.stage).toBe('folders');
+  });
+
+  it('cannot be chosen where the list is the main content', () => {
+    const { result, rerender } = sidebar();
+    act(() => result.current.showStage('folders'));
+    rerender(false);
+    act(() => result.current.showStage('notes'));
+    act(() => result.current.switchStage());
+    expect(result.current.stage).toBe('folders');
+    expect(stored()).toEqual({ stage: 'folders', collapsed: false });
+  });
+
+  it('switches both ways', () => {
+    const { result } = sidebar();
+    act(() => result.current.switchStage());
+    expect(result.current.stage).toBe('folders');
+    act(() => result.current.switchStage());
+    expect(result.current.stage).toBe('notes');
+    expect(stored()).toEqual({ stage: 'notes', collapsed: false });
+  });
+
+  it('turns to the note list once something is searched for, and only then', () => {
+    const { result } = sidebar();
+    act(() => result.current.showStage('folders'));
+    act(() => result.current.queryEntered('   '));
+    expect(result.current.stage).toBe('folders');
+    act(() => result.current.queryEntered('casper'));
+    expect(result.current.stage).toBe('notes');
+    expect(stored()).toEqual({ stage: 'notes', collapsed: false });
+  });
 });
 
-it('folds the notebooks column to its rail when the measured room leaves the note under 600px, and opens it once the room is back', () => {
-  const { result } = renderHook(() => useBrowseColumns({ panes: 1 }));
-  act(() => result.current.measure(element(1388)));
-  // 1127 - 232 - 296 = 599, one pixel under the note's 600.
-  observe(1127);
-  expect(result.current.layout.notebooks).toBe('rail');
-  observe(1128);
-  expect(result.current.layout.notebooks).toBe('open');
+describe('collapsing', () => {
+  it('hides the sidebar, remembered across reloads', () => {
+    const first = sidebar();
+    act(() => first.result.current.toggleSidebar());
+    expect(first.result.current.collapsed).toBe(true);
+    first.unmount();
+    const second = sidebar(false);
+    expect(second.result.current.collapsed).toBe(true);
+    act(() => second.result.current.toggleSidebar());
+    expect(second.result.current.collapsed).toBe(false);
+  });
+
+  it('opens at the remembered stage when the stage is switched while collapsed', () => {
+    const { result } = sidebar();
+    act(() => result.current.showStage('folders'));
+    act(() => result.current.toggleSidebar());
+    act(() => result.current.switchStage());
+    expect(result.current).toMatchObject({ collapsed: false, stage: 'folders' });
+  });
+
+  it('does not collapse by itself in a narrow window', () => {
+    window.innerWidth = 800;
+    const { result } = sidebar();
+    expect(result.current.collapsed).toBe(false);
+    window.innerWidth = 1024;
+  });
 });
 
-it('counts the list column only while it shows', () => {
-  const { result } = renderHook(() => useBrowseColumns({ panes: 1 }));
-  act(() => result.current.measure(element(1127)));
-  expect(result.current.layout.notebooks).toBe('rail');
-  act(() => result.current.toggleList());
-  // Without the list, 1127 - 232 leaves the note 895px.
-  expect(result.current.layout).toEqual({ notebooks: 'open', list: false });
+describe('a note dragged over the back button', () => {
+  it.each(['dragend', 'drop', 'touchend', 'touchcancel'])('shows the folders until %s, without remembering it', type => {
+    const { result } = sidebar();
+    act(() => result.current.peekFolders());
+    expect(result.current).toMatchObject({ stage: 'folders', peeking: true });
+    expect(stored()).toBeNull();
+    act(() => {
+      document.body.dispatchEvent(new Event(type, { bubbles: true }));
+    });
+    expect(result.current).toMatchObject({ stage: 'notes', peeking: false });
+  });
+
+  // A dropped note's row can leave the page before its dragend reaches the document; the pointer then moves with no button down.
+  it('returns once the pointer moves with no button held, and not while one is', () => {
+    const { result } = sidebar();
+    act(() => result.current.peekFolders());
+    const move = (buttons: number) =>
+      act(() => {
+        document.body.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, buttons }));
+      });
+    move(1);
+    expect(result.current.peeking).toBe(true);
+    move(0);
+    expect(result.current.peeking).toBe(false);
+  });
+
+  it('gives way to a stage the person chooses', () => {
+    const { result } = sidebar();
+    act(() => result.current.peekFolders());
+    act(() => result.current.showStage('folders'));
+    act(() => {
+      document.body.dispatchEvent(new Event('dragend', { bubbles: true }));
+    });
+    expect(result.current).toMatchObject({ stage: 'folders', peeking: false });
+    expect(stored()).toEqual({ stage: 'folders', collapsed: false });
+  });
 });
 
-it('takes the first measure the element gives, before the browser reports a resize', () => {
-  const { result } = renderHook(() => useBrowseColumns({ panes: 3 }));
-  // Three panes side by side need 600 + 2 × 360 beside both columns.
-  act(() => result.current.measure(element(1800)));
-  expect(result.current.layout.notebooks).toBe('rail');
-});
+describe('the commands', () => {
+  const t = ((key: string) => key) as never;
 
-it('stops watching the room when the columns go', () => {
-  const { result, unmount } = renderHook(() => useBrowseColumns({ panes: 1 }));
-  act(() => result.current.measure(element(1388)));
-  expect(observers.size).toBe(1);
-  unmount();
-  expect(observers.size).toBe(0);
+  it('offers the stage switch only where the note list can be a stage', () => {
+    const { result, rerender } = sidebar();
+    expect(browseColumnCommands(result.current, t).map(command => [command.id, command.title])).toEqual([['browse.switchStage', 'command.browse.switchStage'], ['browse.toggleSidebar', 'command.browse.toggleSidebar']]);
+    rerender(false);
+    expect(browseColumnCommands(result.current, t).map(command => command.id)).toEqual(['browse.toggleSidebar']);
+  });
 });

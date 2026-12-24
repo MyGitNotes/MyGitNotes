@@ -12,7 +12,7 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-const header = (navOnly: boolean, readOnly = false, notebooksToggle?: { open: boolean; controls: string; onToggle: () => void; }) => render(createElement(I18nProvider, null, createElement(Header, { workspaceTitle: 'Work', activeTab: 'notes', setActiveTab: vi.fn(), notebooks: [{ id: 'a', title: 'Alpha' }] as never, selectedNotebookId: 'a', onSelectNotebook: vi.fn(), onCreateNote: readOnly ? undefined : vi.fn(), onOpenCommands: vi.fn(), navOnly, notebooksToggle })));
+const header = (navOnly: boolean, readOnly = false, sidebarToggle?: { open: boolean; controls: string; onToggle: () => void; }) => render(createElement(I18nProvider, null, createElement(Header, { workspaceTitle: 'Work', activeTab: 'notes', setActiveTab: vi.fn(), notebooks: [{ id: 'a', title: 'Alpha' }] as never, selectedNotebookId: 'a', onSelectNotebook: vi.fn(), onCreateNote: readOnly ? undefined : vi.fn(), onOpenCommands: vi.fn(), navOnly, sidebarToggle })));
 
 it('keeps only the bottom navigation when a phone draws its own bars', () => {
   header(true);
@@ -32,7 +32,7 @@ it('leaves the New Note button out of the bottom navigation when the notebook is
   expect(nav.querySelectorAll('button')).toHaveLength(3);
 });
 
-it('shows the brand and the utilities wider than a phone, the notebooks column holding the switcher on the Notes page', () => {
+it('shows the brand and the utilities wider than a phone, the sidebar holding the switcher on the Notes page', () => {
   header(false);
   expect(screen.queryByRole('button', { name: 'Files' })).toBeNull();
   expect(screen.getByRole('heading', { name: 'Work' })).toBeInTheDocument();
@@ -40,21 +40,22 @@ it('shows the brand and the utilities wider than a phone, the notebooks column h
   expect(screen.getByRole('button', { name: 'Quick open' })).toBeInTheDocument();
 });
 
-// Boss (0.31.1 review): the notebooks column's toggle moves left of the logo, like a desktop app's sidebar button.
-it("puts the notebooks column's toggle left of the logo on the Notes page", () => {
+// Boss (0.31.1 review): the toggle moves left of the logo, like a desktop app's sidebar button.
+it("puts the sidebar's toggle left of the logo on the Notes page", () => {
   const onToggle = vi.fn();
-  const { rerender } = header(false, false, { open: true, controls: 'browse-notebooks', onToggle });
-  const toggle = screen.getByRole('button', { name: 'Collapse notebooks' });
+  const { rerender } = header(false, false, { open: true, controls: 'browse-sidebar', onToggle });
+  const toggle = screen.getByRole('button', { name: 'Collapse sidebar' });
   expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  expect(toggle).toHaveAttribute('aria-controls', 'browse-notebooks');
+  expect(toggle).toHaveAttribute('aria-controls', 'browse-sidebar');
+  expect(toggle).toHaveAttribute('data-sidebar-toggle');
   expect(toggle.compareDocumentPosition(screen.getByRole('img', { name: 'MyGitNotes' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   fireEvent.click(toggle);
   expect(onToggle).toHaveBeenCalledOnce();
-  rerender(createElement(I18nProvider, null, createElement(Header, { workspaceTitle: 'Work', activeTab: 'notes', setActiveTab: vi.fn(), notebooks: [] as never, selectedNotebookId: 'a', onSelectNotebook: vi.fn(), onOpenCommands: vi.fn(), notebooksToggle: { open: false, controls: 'browse-notebooks', onToggle } })));
-  expect(screen.getByRole('button', { name: 'Expand notebooks' })).toHaveAttribute('aria-expanded', 'false');
+  rerender(createElement(I18nProvider, null, createElement(Header, { workspaceTitle: 'Work', activeTab: 'notes', setActiveTab: vi.fn(), notebooks: [] as never, selectedNotebookId: 'a', onSelectNotebook: vi.fn(), onOpenCommands: vi.fn(), sidebarToggle: { open: false, controls: 'browse-sidebar', onToggle } })));
+  expect(screen.getByRole('button', { name: 'Expand sidebar' })).toHaveAttribute('aria-expanded', 'false');
 });
 
-it('shows no notebooks toggle where the page has no notebooks column', () => {
+it('shows no sidebar toggle where the page has no sidebar', () => {
   header(false);
-  expect(screen.queryByRole('button', { name: /notebooks$/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /sidebar$/ })).toBeNull();
 });

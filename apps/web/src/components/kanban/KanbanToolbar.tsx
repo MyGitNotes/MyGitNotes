@@ -4,7 +4,7 @@ import { useTranslation } from '../../lib/i18n/index.js';
 import { FilterPopover, type ListFilterButtonsProps } from '../ListFilterButtons.js';
 import { StatusFilterBody, TagFilterBody } from '../ListFilters.js';
 
-/** Status, live states and tags share a trigger when the board occupies the list column. */
+/** Status, live states and tags share a trigger when the board occupies the note list. */
 export function KanbanFilters({ filters, counts, notebookId, tagManagement }: Pick<ListFilterButtonsProps, 'filters' | 'counts' | 'notebookId' | 'tagManagement'>) {
   const { t } = useTranslation();
   const count = Number(Boolean(filters.value.status)) + (filters.value.live?.length ?? 0) + filters.value.tags.length;

@@ -16,7 +16,7 @@ import type { NoteSearchHandle } from './note-list-search.js';
 
 /*
  * The Notes page's list tools used to sit in a toolbar row over the list, or in a dock's tools beside a Focus. Now the search heads the
- * notebooks column, the view switch and the column toggle end the list header, Sort sits with the filter buttons under it, and New stays
+ * Notes sidebar, the view switch ends the list header, Sort sits with the filter buttons under it, and New stays
  * in the header.
  */
 beforeEach(() => {
@@ -33,10 +33,10 @@ afterEach(() => {
 const newNote = { onNewNote: () => {}, onNewCompilation: () => {} };
 const notebooks = [{ id: 'life', title: 'Life', root: 'notes/life' }];
 
-function header({ presentation = 'list', onPresentationChange = () => {}, onCollapse = () => {} }: { presentation?: BrowsePresentation; onPresentationChange?: (value: BrowsePresentation) => void; onCollapse?: () => void; } = {}) {
+function header({ presentation = 'list', onPresentationChange = () => {} }: { presentation?: BrowsePresentation; onPresentationChange?: (value: BrowsePresentation) => void; } = {}) {
   return render(
     <I18nProvider>
-      <NoteListColumn columnId='browse-list' notebookTitle='Life' path={['tech']} count={28} presentation={presentation} onPresentationChange={onPresentationChange} onCollapse={onCollapse} chips={<span>chips</span>}>
+      <NoteListColumn notebookTitle='Life' path={['tech']} count={28} presentation={presentation} onPresentationChange={onPresentationChange} chips={<span>chips</span>}>
         <p>rows</p>
       </NoteListColumn>
     </I18nProvider>,
@@ -44,7 +44,7 @@ function header({ presentation = 'list', onPresentationChange = () => {}, onColl
 }
 
 function column(props: Partial<NotebookColumnProps> = {}) {
-  const all: NotebookColumnProps = { mode: 'open', columnId: 'browse-notebooks', notebooks, selectedNotebookId: 'life', onSelectNotebook: () => {}, current: <p>Life</p>, query: '', onQueryChange: () => {}, onOpenSearch: () => {}, ...props };
+  const all: NotebookColumnProps = { columnId: 'browse-sidebar', notebooks, selectedNotebookId: 'life', onSelectNotebook: () => {}, current: <p>Life</p>, query: '', onQueryChange: () => {}, ...props };
   return render(
     <I18nProvider>
       <NotebookColumn {...all} />
@@ -57,7 +57,7 @@ function SearchHarness({ initial = '' }: { initial?: string; }) {
   const [query, setQuery] = useState(initial);
   return (
     <I18nProvider>
-      <NotebookColumn mode='open' columnId='browse-notebooks' notebooks={notebooks} selectedNotebookId='life' onSelectNotebook={() => {}} current={<p>Life</p>} query={query} onQueryChange={setQuery} onOpenSearch={() => {}} />
+      <NotebookColumn columnId='browse-sidebar' notebooks={notebooks} selectedNotebookId='life' onSelectNotebook={() => {}} current={<p>Life</p>} query={query} onQueryChange={setQuery} />
     </I18nProvider>
   );
 }
@@ -69,14 +69,11 @@ it('labels the view switch in Traditional Chinese under the zh-TW locale', () =>
   expect(within(views).queryByRole('button', { name: '表格' })).not.toBeInTheDocument();
 });
 
-it('ends the list header with the view switch, then the column toggle, and leaves the Focus controls and New to the page header', () => {
+it('ends the list header with the view switch, and leaves the Focus controls and New to the page header', () => {
   const choices: BrowsePresentation[] = [];
   header({ onPresentationChange: value => choices.push(value) });
   const views = screen.getByRole('group', { name: '檢視' });
-  const toggle = screen.getByRole('button', { name: '收起筆記清單' });
-  const row = document.querySelector('.browse-list-header')!;
-  expect(row.lastElementChild).toBe(toggle);
-  expect(views.nextElementSibling).toBe(toggle);
+  expect(document.querySelector('.browse-list-header')!.lastElementChild).toBe(views);
   expect(within(views).getByRole('button', { name: '清單' })).toHaveAttribute('aria-pressed', 'true');
   fireEvent.click(within(views).getByRole('button', { name: '看板' }));
   expect(choices).toEqual(['kanban']);
@@ -115,7 +112,7 @@ it('keeps legacy import in a writable notebook’s New menu', async () => {
   expect(screen.queryByText('保存目前檢視')).toBeNull();
 });
 
-it('heads the notebooks column with the note search, which reports each keystroke as the query and names its shortcut', () => {
+it('heads the sidebar with the note search, which reports each keystroke as the query and names its shortcut', () => {
   const changes: string[] = [];
   column({ query: 'dragon', onQueryChange: value => changes.push(value) });
   const region = screen.getByRole('search');
@@ -132,16 +129,6 @@ it('lets the "Search note text" command put the cursor in the field', async () =
   column({ searchRef: search });
   act(() => search.current!.focus());
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('searchbox')));
-});
-
-it('on the rail offers a search button that opens the column at its field', () => {
-  const onOpenSearch = vi.fn();
-  column({ mode: 'rail', onOpenSearch });
-  expect(screen.queryByRole('searchbox')).toBeNull();
-  const button = screen.getByRole('button', { name: '搜尋筆記、標籤、內文...' });
-  expect(button).toHaveAttribute('aria-keyshortcuts');
-  fireEvent.click(button);
-  expect(onOpenSearch).toHaveBeenCalledOnce();
 });
 
 it('clears a search with the ✕, keeping the cursor in the field, and shows the ✕ only while a search is in force', () => {
@@ -169,7 +156,7 @@ it('clears a search with Esc, and leaves Esc on an empty field to the page', () 
   expect(fireEvent.keyDown(field, { key: 'Escape' })).toBe(true);
 });
 
-it('hides the browser’s own search clear button on the column’s field', () => {
+it('hides the browser’s own search clear button on the sidebar’s field', () => {
   const css = fs.readFileSync(path.resolve(__dirname, 'browse-columns.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   expect(css).toMatch(/\.browse-search input::-webkit-search-cancel-button \{ display: none; \}/);
 });

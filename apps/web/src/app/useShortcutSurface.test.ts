@@ -35,24 +35,23 @@ describe('Close Focus in the palette', () => {
   });
 });
 
-describe('Folding the columns from the palette and the keyboard', () => {
-  it('leaves the Focus commands without a browse toggle: the columns have their own commands', () => {
+describe('The sidebar from the palette and the keyboard', () => {
+  it('leaves the Focus commands without a browse toggle: the sidebar has its own commands', () => {
     const { result } = renderHook(() => useShortcutSurface({ noteFocus, focusDisplay, t: (key: string) => key, showFocus: async () => {}, openFocusDialog: () => {}, zoomFocusNote: () => {}, focusCapacity: 'all' } as never));
     expect(result.current.focusCommands.map(command => command.id)).not.toContain('focus-toggle-browse');
   });
 
-  it('folds the notebooks column with Mod+\\ and the list with Mod+Shift+\\', () => {
-    const columns = { layout: { notebooks: 'open' as const, list: true }, measure: () => {}, toggleNotebooks: vi.fn(), toggleList: vi.fn() };
+  it('collapses the sidebar with Mod+\\ and switches its stage with Mod+Shift+\\', () => {
+    const columns = { collapsed: false, available: true, stage: 'notes' as const, peeking: false, toggleSidebar: vi.fn(), switchStage: vi.fn(), showStage: vi.fn(), queryEntered: vi.fn(), peekFolders: vi.fn() };
     const t = ((key: string) => key) as never;
     const commands = browseColumnCommands(columns, t);
-    expect(browseColumnCommands(columns, t, 'kanban').map(command => command.id)).toEqual(['browse.toggleNotebooks']);
-    expect(commands.map(command => [command.id, command.title])).toEqual([['browse.toggleNotebooks', 'command.browse.toggleNotebooks'], ['browse.toggleList', 'command.browse.toggleList']]);
-    void commands[0].run({} as never);
-    expect(columns.toggleNotebooks).toHaveBeenCalledOnce();
-    void commands[1].run({} as never);
-    expect(columns.toggleList).toHaveBeenCalledOnce();
-    expect(keymapEntry('browse.toggleNotebooks').bindings.map(binding => binding.keys)).toEqual(['Mod+\\']);
-    expect(keymapEntry('browse.toggleList').bindings.map(binding => binding.keys)).toEqual(['Mod+Shift+\\']);
+    const run = (id: string) => commands.find(command => command.id === id)!.run({} as never);
+    void run('browse.toggleSidebar');
+    expect(columns.toggleSidebar).toHaveBeenCalledOnce();
+    void run('browse.switchStage');
+    expect(columns.switchStage).toHaveBeenCalledOnce();
+    expect(keymapEntry('browse.toggleSidebar').bindings.map(binding => binding.keys)).toEqual(['Mod+\\']);
+    expect(keymapEntry('browse.switchStage').bindings.map(binding => binding.keys)).toEqual(['Mod+Shift+\\']);
   });
 });
 

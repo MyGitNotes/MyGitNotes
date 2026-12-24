@@ -20,7 +20,7 @@ interface Params {
   repositoryId: string | undefined;
   folders: WorkspaceState['folders'];
   foldersLoading: WorkspaceState['foldersLoading'];
-  /** Only a phone's Notes page has the notebooks drawer that a swipe from the edge opens; wider screens show the notebooks column. */
+  /** Only a phone's Notes page has the notebooks drawer that a swipe from the edge opens; wider screens show the sidebar. */
   phone: boolean;
 }
 

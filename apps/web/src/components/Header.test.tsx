@@ -17,7 +17,7 @@ describe('Header notebook selector', () => {
     expect(html).toContain('data-options="work,reading"');
   });
 
-  it('leaves the switcher out on the Notes page, whose notebooks column switches notebooks', () => {
+  it('leaves the switcher out on the Notes page, whose sidebar switches notebooks', () => {
     const html = renderToStaticMarkup(createElement(Header, { workspaceTitle: 'Notes', activeTab: 'notes', setActiveTab: () => {}, selectedNotebookId: 'work', notebooks: ['work', 'reading'].map(id => ({ id, title: id, root: `notes/${id}` })), onSelectNotebook: () => {}, onCreateNote: () => {}, onOpenCommands: () => {} }));
     expect(html).not.toContain('data-options=');
   });
@@ -36,10 +36,10 @@ describe('Header notebook selector', () => {
     expect(button).not.toContain('title=');
   });
 
-  it("names the notebooks column's toggle and its chord in a tooltip, not a native title", () => {
-    const html = renderToStaticMarkup(createElement(Header, { workspaceTitle: 'Notes', activeTab: 'notes', setActiveTab: () => {}, selectedNotebookId: 'work', notebooks: [], onSelectNotebook: () => {}, onCreateNote: () => {}, onOpenCommands: () => {}, notebooksToggle: { open: true, controls: 'browse-notebooks', onToggle: () => {} } }));
-    const button = html.match(/<button[^>]*header-notebooks-toggle[^>]*>/)![0];
-    expect(button).toContain('aria-label="Collapse notebooks"');
+  it("names the sidebar's toggle and its chord in a tooltip, not a native title", () => {
+    const html = renderToStaticMarkup(createElement(Header, { workspaceTitle: 'Notes', activeTab: 'notes', setActiveTab: () => {}, selectedNotebookId: 'work', notebooks: [], onSelectNotebook: () => {}, onCreateNote: () => {}, onOpenCommands: () => {}, sidebarToggle: { open: true, controls: 'browse-sidebar', onToggle: () => {} } }));
+    const button = html.match(/<button[^>]*header-sidebar-toggle[^>]*>/)![0];
+    expect(button).toContain('aria-label="Collapse sidebar"');
     expect(button).not.toContain('title=');
   });
 });

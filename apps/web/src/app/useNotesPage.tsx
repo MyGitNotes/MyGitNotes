@@ -1,8 +1,8 @@
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import React, { useMemo, useState } from 'react';
-import { Maximize2, PanelLeft } from 'lucide-react';
+import { Maximize2 } from 'lucide-react';
 import { AccountControls } from '../components/AuthControls.js';
-import { BrowseColumns, LIST_COLUMN_ID, NOTEBOOK_COLUMN_ID } from '../components/BrowseColumns.js';
+import { BrowseColumns, SIDEBAR_ID } from '../components/BrowseColumns.js';
 import { Breadcrumbs } from '../components/Breadcrumbs.js';
 import { FilterChips } from '../components/FilterChips.js';
 import { FocusNoteList } from '../components/FocusNoteList.js';
@@ -104,13 +104,12 @@ interface Params {
   noteFocus: ReturnType<typeof useFocusPanes>['noteFocus'];
   activeNotePath: ReturnType<typeof useFocusPanes>['activeNotePath'];
   columns: BrowseColumnsState;
-  /** Whether the Notes page shows its three columns, and how the list presents its notes there. */
+  /** Whether the Notes page shows its sidebar, and how the list presents its notes there. */
   notesColumns: boolean;
   presentation: 'kanban' | 'list';
   /** Where the board stands beside the Focus, and the actions that fold and unfold it. */
   board: BoardPlacementState;
   noteSearch: ReturnType<typeof useNoteSearchFocus>['noteSearch'];
-  focusNoteSearch: ReturnType<typeof useNoteSearchFocus>['focusNoteSearch'];
   notebookAppearance: ReturnType<typeof useNotebookAppearance>;
   handleOpenNote: ReturnType<typeof useNoteActions>['handleOpenNote'];
   openFromBrowse: ReturnType<typeof useFocusNoteNavigation>['openFromBrowse'];
@@ -129,26 +128,26 @@ interface Params {
   phoneFocusMenu?: React.ReactNode;
 }
 
-/** The Notes page's views: its browse region (the list or board with its notices), the folders and filters beside it, a phone's screens and the three columns. */
-export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, remote, loading, folders, foldersLoading, actionError, refreshWorkspace, refreshDocuments, staleNotice, readNoteForChange, notebookGroups, unavailableNotebooks, route, activeTab, selectedNotebookId, selectedNotebook, selectedFolder, folderRoot, showHidden, canWrite, canWriteFiles, filtersOpen, setFiltersOpen, navigation, facets, browse, sort, selection, tags, bulkToolbar, noteFocus, activeNotePath, columns, notesColumns, presentation, board, noteSearch, focusNoteSearch, notebookAppearance, handleOpenNote, openFromBrowse, handleDeleteNote, handleUpdateNoteStatus, noteMove, createNote, openFileManager, beforeFileChange, navigationDisabled, setShortcutMode, pullLatest, phoneFocusMenu }: Params) {
+/** The Notes page's views: its browse region (the list or board with its notices), the folders and filters beside it, a phone's screens and the desktop's sidebar. */
+export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, remote, loading, folders, foldersLoading, actionError, refreshWorkspace, refreshDocuments, staleNotice, readNoteForChange, notebookGroups, unavailableNotebooks, route, activeTab, selectedNotebookId, selectedNotebook, selectedFolder, folderRoot, showHidden, canWrite, canWriteFiles, filtersOpen, setFiltersOpen, navigation, facets, browse, sort, selection, tags, bulkToolbar, noteFocus, activeNotePath, columns, notesColumns, presentation, board, noteSearch, notebookAppearance, handleOpenNote, openFromBrowse, handleDeleteNote, handleUpdateNoteStatus, noteMove, createNote, openFileManager, beforeFileChange, navigationDisabled, setShortcutMode, pullLatest, phoneFocusMenu }: Params) {
   const { changeFilters, setActiveTab, resourceNavigationBusy, notebookSwitchBusy, setSelectedNotebookId, setSelectedFolder, setViewMode, setGroupByFolder } = navigation;
   const { facetsQuery, notebookFacets, notebookStatuses, workspaceTagNames, searchQuery, viewMode, folderless } = facets;
   const { folderIndex, baseQuery, listResult, displayedNotes, filterProps, immediateSubfolders, breadcrumbs, indexLookup, highlightQuery, groupable, groupedByFolder } = browse;
   const { sortField, sortOrder, handleSortChange, metadataSortFields } = sort;
   const { selectedKeys, toggleSelect } = selection;
   const { previewTagUsage, handleRenameTag, handleMergeTag, handleDeleteTag } = tags;
-  /** The notebook whose folders the person folded under its row in the notebooks column; another notebook opens unfolded. */
+  /** The notebook whose folders the person folded under its row in the sidebar; another notebook opens unfolded. */
   const [foldedTree, setFoldedTree] = useState<string | null>(null);
   const [phoneFilterOpen, setPhoneFilterOpen] = useState(false);
   // A shown Focus (Default or named) with no open note: a phone's list screen then shows the list alone, without the folders under it.
   const focusEmpty = Boolean(noteFocus.layout && isEmptyFocus(noteFocus.layout));
-  // Beside a Focus of several panes, or by the person's choice, the board folds into the list column as a status list.
+  // Beside a Focus of several panes, or by the person's choice, the board folds into the note list as a status list.
   const boardFolded = board.placement === 'folded';
   const [boardToolbarHost, setBoardToolbarHost] = useState<HTMLDivElement | null>(null);
   const browseFocusMode = noteFocus.layout || phone || presentation === 'list' ? { onZoomNote: (note: NoteListItem) => void handleOpenNote(note), canDrag: (note: NoteListItem) => !phone && noteFocus.editable && note.notebookId === selectedNotebookId, rowMeta: !phone && presentation === 'list', openPath: activeNotePath, readNote: readNoteForChange } : undefined;
   // Keep the folder navigation of the list view when a phone has no Focus.
   const layout = phoneBrowseLayout({ phone, focusShown: activeTab === 'notes' && !route.study && Boolean(noteFocus.layout) && !focusEmpty, viewMode });
-  /** Whether the folders show beside the list (the notebooks column, or a phone's drawer while the path line names the folder), so the list keeps only the folder's index. */
+  /** Whether the folders show apart from the list (the sidebar, or a phone's drawer while the path line names the folder), so the list keeps only the folder's index. */
   const folderTree = !phone || layout.path;
   const openFilters = () => setPhoneFilterOpen(true);
   // An outline list offers outlines; every kind starts at the notebook root, moved from its editor.
@@ -276,17 +275,58 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
   const dropNoteOnFolder = (note: DraggedNote, folder: string | null) => void noteMove.moveTo({ ...note, title: '' }, folder);
   /** A phone's drawer of notebooks and filters on two tabs; its filter sheet shows only the status and tags. */
   const renderSidebar = (filtersOnly = false) => <Sidebar selectedNotebookId={selectedNotebookId} folders={folders} foldersLoading={foldersLoading} onManageFiles={openFileManager} foldersWritable={canWriteFiles} filters={filterProps} facets={facetsQuery.facets} facetsLoading={facetsQuery.loading} facetsError={facetsQuery.error} workspaceTagNames={workspaceTagNames} beforeFolderChange={beforeFolderChange} onFoldersChanged={onFoldersChanged} selectedFolder={selectedFolder} onSelectFolder={setSelectedFolder} onDropNote={dropNoteOnFolder} canManageTags={canWriteFiles} onPreviewTagUsage={previewTagUsage} onRenameTag={handleRenameTag} onMergeTag={handleMergeTag} onDeleteTag={handleDeleteTag} filtersOnly={filtersOnly} tabbed={!filtersOnly} showActiveChips={viewMode === 'kanban'} />;
-  /** The Notes page below the header: a phone's list or note screen with its drawer, or the three columns. */
+  /** The Notes page below the header: a phone's list or note screen with its drawer, or the sidebar, the list and the note. */
   const renderNotesPage = (focusArea: React.ReactNode) => {
-    // Column 1: every notebook, the open one unfolded into its folders, outlines and compilations, or the rail of their initials.
-    const notebookColumn = <NotebookColumn mode={columns.layout.notebooks} columnId={NOTEBOOK_COLUMN_ID} notebooks={config?.notebooks || []} groups={notebookGroups} unavailableNotebooks={unavailableNotebooks} selectedNotebookId={selectedNotebookId} onSelectNotebook={id => void setSelectedNotebookId(id)} switchDisabled={loading || resourceNavigationBusy || notebookSwitchBusy} counts={facetsQuery.facets ? Object.fromEntries(Object.entries(facetsQuery.facets).map(([id, facet]) => [id, facet.total])) : undefined} current={selectedNotebook && <NotebookTree notebook={selectedNotebook} filters={filterProps} facets={facetsQuery.facets} folders={folders} foldersLoading={foldersLoading} foldersWritable={canWriteFiles} selectedFolder={selectedFolder} onSelectFolder={setSelectedFolder} onManageFiles={openFileManager} beforeFolderChange={beforeFolderChange} onFoldersChanged={onFoldersChanged} onDropNote={dropNoteOnFolder} expanded={foldedTree !== selectedNotebookId} onToggleExpanded={() => setFoldedTree(folded => folded === selectedNotebookId ? null : selectedNotebookId)} onContextMenu={event => notebookAppearance.onContextMenu(event, selectedNotebookId)} />} query={searchQuery} onQueryChange={value => changeFilters({ q: value })} searchRef={notesColumns ? noteSearch : undefined} onOpenSearch={focusNoteSearch} onNotebookContextMenu={notebookAppearance.onContextMenu} />;
-    // Column 2: where the list is, its view switch and fold toggle, the Status, Tags and Sort buttons, and the list or board.
+    // A notebook or folder chosen by hand, the chosen one too, turns the sidebar to its notes.
+    const chooseInSidebar = () => columns.showStage('notes');
+    // The sidebar's search and first stage: every notebook, the open one unfolded into its folders.
+    const notebookColumn = (
+      <NotebookColumn
+        columnId={SIDEBAR_ID}
+        foldersHidden={columns.stage === 'notes'}
+        onChoose={chooseInSidebar}
+        notebooks={config?.notebooks || []}
+        groups={notebookGroups}
+        unavailableNotebooks={unavailableNotebooks}
+        selectedNotebookId={selectedNotebookId}
+        onSelectNotebook={id => void setSelectedNotebookId(id)}
+        switchDisabled={loading || resourceNavigationBusy || notebookSwitchBusy}
+        counts={facetsQuery.facets ? Object.fromEntries(Object.entries(facetsQuery.facets).map(([id, facet]) => [id, facet.total])) : undefined}
+        current={selectedNotebook && (
+          <NotebookTree
+            notebook={selectedNotebook}
+            filters={filterProps}
+            facets={facetsQuery.facets}
+            folders={folders}
+            foldersLoading={foldersLoading}
+            foldersWritable={canWriteFiles}
+            selectedFolder={selectedFolder}
+            onSelectFolder={setSelectedFolder}
+            onManageFiles={openFileManager}
+            beforeFolderChange={beforeFolderChange}
+            onFoldersChanged={onFoldersChanged}
+            onDropNote={dropNoteOnFolder}
+            expanded={foldedTree !== selectedNotebookId}
+            onToggleExpanded={() => setFoldedTree(folded => folded === selectedNotebookId ? null : selectedNotebookId)}
+            onChoose={chooseInSidebar}
+            onContextMenu={event => notebookAppearance.onContextMenu(event, selectedNotebookId)}
+          />
+        )}
+        query={searchQuery}
+        onQueryChange={value => {
+          changeFilters({ q: value });
+          columns.queryEntered(value);
+        }}
+        searchRef={notesColumns ? noteSearch : undefined}
+        onNotebookContextMenu={notebookAppearance.onContextMenu}
+      />
+    );
+    // The note list: where it is, its view switch, the Status, Tags and Sort buttons, and the list or board.
     const listPath = route.kind === 'outline' ? [t('outline.list')] : breadcrumbs.filter(segment => segment.path !== null).map(segment => segment.name);
-    // The root choice is named after the notebook: beside the rail the picker stands for the whole path.
+    // The root choice is named after the notebook: with the sidebar collapsed the picker stands for the whole path.
     const folderChoices: FolderChoice[] = [{ value: '', label: config?.notebooks.find(nb => nb.id === selectedNotebookId)?.title ?? t('browse.allFolders') }, ...folders.filter(folder => folder.notebookId === selectedNotebookId).map(folder => ({ value: folder.path, label: folder.path })).sort((a, b) => a.value.localeCompare(b.value))];
     const listColumn = (
       <NoteListColumn
-        columnId={LIST_COLUMN_ID}
         notebookTitle={selectedNotebook?.title ?? ''}
         notebook={selectedNotebook}
         path={listPath}
@@ -295,54 +335,26 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
         onPresentationChange={next => {
           if (next !== presentation) setViewMode(next === 'kanban' ? 'kanban' : 'flat');
         }}
-        onCollapse={presentation === 'list' || boardFolded ? columns.toggleList : undefined}
+        back={columns.available
+          ? { onBack: () => columns.showStage('folders'), onDragHold: columns.peekFolders }
+          : undefined}
         expandBoard={boardFolded ? { onExpand: board.unfold } : undefined}
-        // Folded to its rail, the notebooks column leaves the folder to the path's menu.
-        folderMenu={columns.layout.notebooks !== 'open' && route.kind === 'note'
+        // With the sidebar collapsed beside the table or the board, the folder is picked from the path's menu.
+        folderMenu={columns.collapsed && !columns.available && route.kind === 'note'
           ? { folders: folderChoices, value: selectedFolder ?? '', onChange: folder => setSelectedFolder(folder || null) }
           : undefined}
-        chips={presentation === 'kanban' ? boardTools : (
-          <ListFilterButtons
-            filters={filterProps}
-            counts={listFacets(filterProps, facetsQuery.facets)}
-            notebookId={selectedNotebookId}
-            tagManagement={canWriteFiles ? { workspaceTagNames, onPreviewUsage: previewTagUsage, onRename: handleRenameTag, onMerge: handleMergeTag, onDelete: handleDeleteTag } : undefined}
-            sortField={sortField}
-            sortOrder={sortOrder}
-            onSortChange={handleSortChange}
-            metadataSortFields={metadataSortFields}
-            sortable
-            showHidden={showHidden}
-            hiddenNoteCount={facetsQuery.facets ? notebookFacets.hidden : null}
-            onShowHiddenChange={value => changeFilters({ showHidden: value })}
-            groupByFolder={groupable ? { value: route.groupByFolder, onChange: setGroupByFolder } : undefined}
-            subfolders={route.kind === 'note'
-              ? { value: viewMode !== 'list', onChange: value => setViewMode(value ? 'flat' : 'list') }
-              : undefined}
-          />
-        )}
+        chips={presentation === 'kanban' ? boardTools : <ListFilterButtons filters={filterProps} counts={listFacets(filterProps, facetsQuery.facets)} notebookId={selectedNotebookId} tagManagement={canWriteFiles ? { workspaceTagNames, onPreviewUsage: previewTagUsage, onRename: handleRenameTag, onMerge: handleMergeTag, onDelete: handleDeleteTag } : undefined} sortField={sortField} sortOrder={sortOrder} onSortChange={handleSortChange} metadataSortFields={metadataSortFields} sortable showHidden={showHidden} hiddenNoteCount={facetsQuery.facets ? notebookFacets.hidden : null} onShowHiddenChange={value => changeFilters({ showHidden: value })} groupByFolder={groupable ? { value: route.groupByFolder, onChange: setGroupByFolder } : undefined} subfolders={route.kind === 'note' ? { value: viewMode !== 'list', onChange: value => setViewMode(value ? 'flat' : 'list') } : undefined} />}
       >
         {browseRegion()}
       </NoteListColumn>
     );
-    // At the note's top left while the list is folded away: the list back, and a dot per note it holds.
-    // The notebooks column has its own toggle, left of the logo.
-    const restoreLabel = t('browse.expandList');
-    const restoreColumns = (
-      <>
-        <Tooltip label={restoreLabel}>
-          <button type='button' className='ui-icon-button browse-column-toggle' data-column-toggle='' aria-label={restoreLabel} aria-expanded='false' aria-controls={LIST_COLUMN_ID} onClick={columns.toggleList}>
-            <PanelLeft size={16} aria-hidden='true' />
-          </button>
-        </Tooltip>
-        <FoldedNoteDots notes={[...listResult.uncommitted, ...displayedNotes]} openPath={activeNotePath} onOpenNote={note => void openFromBrowse(note)} />
-      </>
-    );
-    // At the Focus's top left while the board stands beside it: fold the board into the list column, the Focus taking the room.
+    // At the note's left edge while the sidebar is collapsed: a dot per note the list holds.
+    const listDots = <FoldedNoteDots notes={[...listResult.uncommitted, ...displayedNotes]} openPath={activeNotePath} onOpenNote={note => void openFromBrowse(note)} />;
+    // At the Focus's top left while the board stands beside it: fold the board into the note list, the Focus taking the room.
     const foldLabel = t('kanban.foldBoard');
     const foldBoard = (
       <Tooltip label={foldLabel} detail={t('kanban.foldBoardDetail')}>
-        <button type='button' className='ui-icon-button browse-column-toggle' aria-label={foldLabel} onClick={board.fold}>
+        <button type='button' className='ui-icon-button browse-column-toggle' data-board-fold='' aria-label={foldLabel} onClick={board.fold}>
           <Maximize2 size={16} aria-hidden='true' />
         </button>
       </Tooltip>
@@ -366,7 +378,7 @@ export function useNotesPage({ phone, phoneNotes, phoneNoteScreen, t, config, re
       )
       : (
         <main className='workspace-main notes-main'>
-          <BrowseColumns layout={columns.layout} measure={columns.measure} presentation={presentation} focusOpen={Boolean(noteFocus.layout) && !focusEmpty} boardFolded={boardFolded} notebooks={notebookColumn} list={listColumn} note={noteFocus.layout ? focusArea : <p className='browse-note-empty'>{t('browse.noFocus')}</p>} restore={restoreColumns} fold={foldBoard} />
+          <BrowseColumns collapsed={columns.collapsed} available={columns.available} stage={columns.stage} peeking={columns.peeking} presentation={presentation} focusOpen={Boolean(noteFocus.layout) && !focusEmpty} sidebar={notebookColumn} list={listColumn} note={noteFocus.layout ? focusArea : <p className='browse-note-empty'>{t('browse.noFocus')}</p>} restore={listDots} fold={foldBoard} />
         </main>
       ));
   };

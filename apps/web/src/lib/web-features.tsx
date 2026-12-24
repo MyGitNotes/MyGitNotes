@@ -230,7 +230,7 @@ export interface WebFeature {
    */
   signInIntro?: () => SignInIntro;
   /**
-   * Links shown in a small group at the bottom of the notes sidebar, on its icon rail and in a phone's filter sheet,
+   * Links shown in a small group at the bottom of the notes sidebar and in a phone's filter sheet,
    * such as an older list of notes. It is called while those render, as `signInIntro` is, so it may use hooks such as
    * the edition's own translation. Every feature's links show, in feature order; without any the sidebar is unchanged.
    */

@@ -7,12 +7,12 @@ import { LucideGlyph, useLucideIcons } from './LucideGlyph.js';
 export type MarkedNotebook = Pick<NotebookConfig, 'title' | 'icon' | 'color'>;
 
 /**
- * Where a mark sits: `rail` the folded column's tile, `row` a notebooks column row, `inline` beside the notebook's name
+ * Where a mark sits: `rail` the appearance dialog's preview tile, `row` a sidebar notebook row, `inline` beside the notebook's name
  * in the list header or a switcher, `tab` a Focus tab.
  */
 export type NotebookMarkSize = 'rail' | 'row' | 'inline' | 'tab';
 
-/** Whether the notebook has a mark of its own; one without keeps the look it had before marks (its initial on the rail, a book elsewhere). */
+/** Whether the notebook has a mark of its own; one without keeps the look it had before marks (its initial in the appearance preview, a book elsewhere). */
 export const hasNotebookMark = (notebook: MarkedNotebook): boolean => Boolean(notebook.icon || notebook.color);
 
 /** A notebook's initial: its first character, upper-cased. */
@@ -29,11 +29,11 @@ const GLYPH_SIZE: Record<NotebookMarkSize, number> = { rail: 18, row: 12, inline
  * The colours are the theme's status tokens (`notebook-mark.css`), so light, dark and every theme family follow. A
  * notebook with neither draws nothing. The mark is decoration: whatever holds it names the notebook.
  */
-export function NotebookMark({ notebook, size, selected = false, className = '' }: { notebook: MarkedNotebook; size: NotebookMarkSize; selected?: boolean; className?: string; }) {
+export function NotebookMark({ notebook, size, className = '' }: { notebook: MarkedNotebook; size: NotebookMarkSize; className?: string; }) {
   const loaded = useLucideIcons(Boolean(notebook.icon));
   if (!hasNotebookMark(notebook)) return null;
   const icon = notebook.icon && loaded ? lucideIcon(notebook.icon) : undefined;
   // Until the set arrives the tile stays empty, so a notebook with an icon never flashes its initial.
   const state = icon ? 'icon' : notebook.icon && !loaded ? 'pending' : 'initial';
-  return <span className={`notebook-mark ${notebook.color ? `notebook-color-${notebook.color}` : ''} ${className}`} data-size={size} data-color={notebook.color} data-state={state} data-selected={selected ? '' : undefined} aria-hidden='true'>{state === 'icon' ? <LucideGlyph icon={icon} size={GLYPH_SIZE[size]} strokeWidth={size === 'rail' ? 2 : 2.2} /> : state === 'initial' ? notebookInitial(notebook.title) : null}</span>;
+  return <span className={`notebook-mark ${notebook.color ? `notebook-color-${notebook.color}` : ''} ${className}`} data-size={size} data-color={notebook.color} data-state={state} aria-hidden='true'>{state === 'icon' ? <LucideGlyph icon={icon} size={GLYPH_SIZE[size]} strokeWidth={size === 'rail' ? 2 : 2.2} /> : state === 'initial' ? notebookInitial(notebook.title) : null}</span>;
 }

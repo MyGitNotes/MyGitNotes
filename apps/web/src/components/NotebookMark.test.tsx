@@ -48,11 +48,6 @@ it('falls back to the initial for an icon name Lucide does not have', async () =
   expect(mark(container)).toHaveTextContent('L');
 });
 
-it('marks the open notebook as selected', () => {
-  const { container } = render(<NotebookMark notebook={{ title: 'life', color: 'green' }} size='rail' selected />);
-  expect(mark(container)).toHaveAttribute('data-selected', '');
-});
-
 it('takes the first character, upper-cased, as the initial', () => {
   expect(notebookInitial(' coc 7')).toBe('C');
   expect(notebookInitial('生活筆記')).toBe('生');

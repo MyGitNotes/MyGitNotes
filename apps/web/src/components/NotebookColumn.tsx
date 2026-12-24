@@ -7,7 +7,7 @@ import { bindingsFor, keymapEntry } from '../lib/keyboard/keymap.js';
 import { ariaKeyShortcuts, formatKeys } from '../lib/keyboard/keys.js';
 import { keyEnvironment } from '../lib/keyboard/platform.js';
 import { NavTree } from './NavTree.js';
-import { hasNotebookMark, notebookInitial, NotebookMark } from './NotebookMark.js';
+import { hasNotebookMark, NotebookMark } from './NotebookMark.js';
 import { SidebarLinks } from './SidebarLinks.js';
 import type { NoteSearchHandle } from './note-list-search.js';
 import { Tooltip } from './Tooltip.js';
@@ -19,15 +19,18 @@ export interface NotebookGroup {
 }
 
 export interface NotebookColumnProps {
-  mode: 'open' | 'rail';
-  /** The column's element, which its toggle controls. */
+  /** The sidebar's element, which names the notebook groups' headings. */
   columnId: string;
+  /** The note list covers the notebooks: they stay mounted, out of reach. The search above them stays. */
+  foldersHidden?: boolean;
   notebooks: NotebookConfig[];
   groups?: NotebookGroup[];
   /** Notebooks whose repository cannot serve them; their rows say so. */
   unavailableNotebooks?: string[];
   selectedNotebookId: string;
   onSelectNotebook: (id: string) => void;
+  /** A notebook's row was chosen; the open notebook's own rows report through `current`. */
+  onChoose?: () => void;
   switchDisabled?: boolean;
   /** Notes per notebook, once the counts arrive. */
   counts?: Record<string, number>;
@@ -37,9 +40,7 @@ export interface NotebookColumnProps {
   query: string;
   onQueryChange: (query: string) => void;
   searchRef?: Ref<NoteSearchHandle>;
-  /** The rail's search button: opens the column at its search field. */
-  onOpenSearch: () => void;
-  /** A notebook's context menu (its rail tile or its row), where the page offers 「外觀…」. */
+  /** A notebook's context menu (its row), where the page offers 「外觀…」. */
   onNotebookContextMenu?: (event: MouseEvent<HTMLElement>, notebookId: string) => void;
 }
 
@@ -50,12 +51,12 @@ function grouped(notebooks: NotebookConfig[], groups: NotebookGroup[] | undefine
 }
 
 /**
- * Column 1 of the Notes page: the note search, then every notebook, one click to switch, with the open notebook unfolded in its place into
- * its folders, and an edition's links at the foot. Folded, it is a rail of the notebooks' initials (each named in full) and the
- * search button; the list's options menu chooses whether it lists notes, outlines or both (slice 27). A notebook with an icon or a colour shows its mark
- * (`NotebookMark`) in place of the initial and the book; every control is named by a tooltip (`Tooltip`), not a native title.
+ * The Notes page sidebar's search, and its first stage: every notebook, one click to switch, with the open notebook unfolded in its place into
+ * its folders, and an edition's links at the foot; the list's options menu chooses whether it lists notes, outlines or both (slice 27). A
+ * notebook with an icon or a colour shows its mark (`NotebookMark`) in place of the book; every row is named by a tooltip (`Tooltip`), not a
+ * native title.
  */
-export function NotebookColumn({ mode, columnId, notebooks, groups, unavailableNotebooks = [], selectedNotebookId, onSelectNotebook, switchDisabled = false, counts, current, query, onQueryChange, searchRef, onOpenSearch, onNotebookContextMenu }: NotebookColumnProps): JSX.Element {
+export function NotebookColumn({ columnId, foldersHidden = false, notebooks, groups, unavailableNotebooks = [], selectedNotebookId, onSelectNotebook, onChoose, switchDisabled = false, counts, current, query, onQueryChange, searchRef, onNotebookContextMenu }: NotebookColumnProps): JSX.Element {
   const { t } = useTranslation();
   const links = useSidebarLinks();
   const input = useRef<HTMLInputElement>(null);
@@ -70,38 +71,9 @@ export function NotebookColumn({ mode, columnId, notebooks, groups, unavailableN
     </div>
   );
 
-  if (mode === 'rail') {
-    return (
-      // Keyed apart from the open column's top row, so React never turns the focused search field into the rail's search button. The column's
-      // toggle is the header's, left of the logo.
-      <div key='rail' className='browse-rail'>
-        <Tooltip label={t('header.searchPlaceholder')} detail={searchShortcut} side='right'>
-          <button type='button' className='ui-icon-button' aria-label={t('header.searchPlaceholder')} aria-keyshortcuts={searchKeys && ariaKeyShortcuts(searchKeys, keyEnvironment)} onClick={onOpenSearch}>
-            <Search size={16} aria-hidden='true' />
-          </button>
-        </Tooltip>
-        <span className='browse-rail-divider' aria-hidden='true' />
-        <nav className='browse-rail-notebooks' aria-label={t('sidebar.notebooks')}>
-          {sections.flatMap(section => section.notebooks).map(nb => {
-            const current = nb.id === selectedNotebookId;
-            const tile = (
-              <Tooltip key={nb.id} label={titleOf(nb)} detail={counts?.[nb.id]} side='right'>
-                <button type='button' className='browse-rail-notebook' aria-label={titleOf(nb)} aria-current={current ? 'true' : undefined} data-marked={hasNotebookMark(nb) ? '' : undefined} disabled={switchDisabled && !current} onClick={() => onSelectNotebook(nb.id)} onContextMenu={onNotebookContextMenu && (event => onNotebookContextMenu(event, nb.id))}>{hasNotebookMark(nb) ? <NotebookMark notebook={nb} size='rail' selected={current} /> : <span aria-hidden='true'>{notebookInitial(nb.title)}</span>}</button>
-              </Tooltip>
-            );
-            if (!current) return tile;
-            // The open notebook's tile stands out in a group of its own.
-            return <div key={nb.id} className='browse-rail-current'>{tile}</div>;
-          })}
-        </nav>
-        {links.length > 0 && <SidebarLinks links={links} variant='sidebar' />}
-      </div>
-    );
-  }
-
   return (
     <>
-      <div key='top' className='browse-notebooks-top'>
+      <div className='browse-notebooks-top'>
         <label className='browse-search' role='search'>
           <Search size={15} aria-hidden='true' />
           <input
@@ -138,32 +110,43 @@ export function NotebookColumn({ mode, columnId, notebooks, groups, unavailableN
             : searchShortcut && <kbd>{searchShortcut}</kbd>}
         </label>
       </div>
-      <div className='browse-notebooks-scroll'>
-        <NavTree aria-label={t('sidebar.notebooks')} className='browse-notebooks'>
-          {sections.map((section, index) => {
-            const rows = section.notebooks.map(nb =>
-              nb.id === selectedNotebookId ? <div key={nb.id} data-browse-content=''>{current}</div> : (
-                <Tooltip key={nb.id} label={titleOf(nb)} detail={counts?.[nb.id]} side='right'>
-                  <button type='button' className='browse-notebook-row' disabled={switchDisabled} onClick={() => onSelectNotebook(nb.id)} onContextMenu={onNotebookContextMenu && (event => onNotebookContextMenu(event, nb.id))}>
-                    {hasNotebookMark(nb) ? <NotebookMark notebook={nb} size='row' /> : <BookOpen size={16} aria-hidden='true' />}
-                    <span className='browse-notebook-title'>{titleOf(nb)}</span>
-                    {counts?.[nb.id] !== undefined && <span className='sidebar-notebook-count' aria-hidden='true'>{counts[nb.id]}</span>}
-                  </button>
-                </Tooltip>
-              )
-            );
-            if (!section.label) return <div key='notebooks' className='browse-notebooks-group' data-browse-content=''>{rows}</div>;
-            const headingId = `${columnId}-group-${index}`;
-            return (
-              <div key={section.label} role='group' aria-labelledby={headingId} className='browse-notebooks-group' data-browse-content=''>
-                <h3 id={headingId} className='browse-notebooks-heading'>{section.label}</h3>
-                {rows}
-              </div>
-            );
-          })}
-        </NavTree>
+      <div className='browse-stage-folders' {...(foldersHidden ? { inert: '' } : {})}>
+        <div className='browse-notebooks-scroll'>
+          <NavTree aria-label={t('sidebar.notebooks')} className='browse-notebooks'>
+            {sections.map((section, index) => {
+              const rows = section.notebooks.map(nb =>
+                nb.id === selectedNotebookId ? <div key={nb.id}>{current}</div> : (
+                  <Tooltip key={nb.id} label={titleOf(nb)} detail={counts?.[nb.id]} side='right'>
+                    <button
+                      type='button'
+                      className='browse-notebook-row'
+                      disabled={switchDisabled}
+                      onClick={() => {
+                        onSelectNotebook(nb.id);
+                        onChoose?.();
+                      }}
+                      onContextMenu={onNotebookContextMenu && (event => onNotebookContextMenu(event, nb.id))}
+                    >
+                      {hasNotebookMark(nb) ? <NotebookMark notebook={nb} size='row' /> : <BookOpen size={16} aria-hidden='true' />}
+                      <span className='browse-notebook-title'>{titleOf(nb)}</span>
+                      {counts?.[nb.id] !== undefined && <span className='sidebar-notebook-count' aria-hidden='true'>{counts[nb.id]}</span>}
+                    </button>
+                  </Tooltip>
+                )
+              );
+              if (!section.label) return <div key='notebooks' className='browse-notebooks-group'>{rows}</div>;
+              const headingId = `${columnId}-group-${index}`;
+              return (
+                <div key={section.label} role='group' aria-labelledby={headingId} className='browse-notebooks-group'>
+                  <h3 id={headingId} className='browse-notebooks-heading'>{section.label}</h3>
+                  {rows}
+                </div>
+              );
+            })}
+          </NavTree>
+        </div>
+        {footer}
       </div>
-      {footer}
     </>
   );
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { browsePath, phoneBrowseLayout } from './browse-layout.js';
 
 describe('phoneBrowseLayout', () => {
-  it('lays out nothing wider than a phone, beside a Focus or not: the notebooks column holds the folders and the list column the filters', () => {
+  it('lays out nothing wider than a phone, beside a Focus or not: the sidebar holds the folders and the note list the filters', () => {
     for (const viewMode of ['list', 'flat', 'kanban'] as const) {
       for (const focusShown of [false, true]) expect(phoneBrowseLayout({ phone: false, focusShown, viewMode })).toEqual({ path: false, chips: null });
     }

@@ -15,7 +15,7 @@ export interface KanbanPrefs {
   columns: Readonly<Record<string, 'strip' | 'open'>>;
   /** Status groups folded in the folded list, by status ('' is no status). */
   foldedGroups: readonly string[];
-  /** Whether the board, beside a one-pane Focus, is folded into the list column; with more panes it always is. */
+  /** Whether the board, beside a one-pane Focus, is folded into the note list; with more panes it always is. */
   folded: boolean;
   /** The board's share of the width it shares with the Focus beside it, in percent. */
   boardShare: number;

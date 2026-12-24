@@ -47,7 +47,7 @@ export function useWorkspaceOverview({ config, remote, repositories, defaultRepo
   const manifestWritable = Boolean(defaultRepository?.write);
   // A workspace-wide tag change commits to every repository that serves a notebook.
   const canManageTags = repositories.some(repository => repository.notebooks.length) && repositories.every(repository => repository.write || !repository.notebooks.length);
-  /** With several repositories, the notebooks column and the notebook switchers group notebooks under each repository's title. */
+  /** With several repositories, the sidebar and the notebook switchers group notebooks under each repository's title. */
   const notebookGroups = repositories.length > 1 ? repositories.filter(repository => repository.notebooks.length).map(repository => ({ label: repository.title, notebooks: repository.notebooks })) : undefined;
   const unavailableNotebooks = repositories.filter(repository => repository.unavailable).flatMap(repository => repository.notebooks);
   const syncTargets = useMemo(() => remote ? [] : repositories.filter(repository => !repository.unavailable).map(repository => ({ id: repository.id, label: repository.repository ?? repository.id.replace(/^local:/, ''), writable: repository.write, gitStatus: repository.id === sourceId ? gitStatus : repository.gitStatus ?? null })), [remote, repositories, sourceId, gitStatus]);

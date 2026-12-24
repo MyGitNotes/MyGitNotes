@@ -1,17 +1,27 @@
-/* The Notes page's three columns: notebooks, note list and note. Widths match lib/browse-columns.ts. */
-.browse-columns { --browse-notebooks-width: 232px; --browse-rail-width: 56px; --browse-list-width: 296px; display: flex; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+/* The Notes page: one sidebar, the note list and the note on a grid. The sidebar is one column of two stages, the folders and the note list
+   over them; the list keeps its element and takes the main area while it is the table or the board. */
+.browse-columns { --browse-sidebar-width: 296px; --browse-search-height: 52px; display: grid; flex: 1; grid-template-columns: var(--browse-sidebar-width) minmax(0, 1fr); grid-template-rows: var(--browse-search-height) minmax(0, 1fr); min-width: 0; min-height: 0; overflow: hidden; }
+.browse-columns[data-collapsed] { grid-template-columns: 0 minmax(0, 1fr); }
 .browse-column { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .browse-column[hidden] { display: none; }
-.browse-column-notebooks { flex: 0 0 var(--browse-notebooks-width); width: var(--browse-notebooks-width); border-right: 1px solid var(--workspace-divider); background: var(--workspace-rail); color: var(--color-text); }
-.browse-columns[data-notebooks='rail'] .browse-column-notebooks { flex-basis: var(--browse-rail-width); width: var(--browse-rail-width); }
-.browse-column-list { flex: 0 0 var(--browse-list-width); width: var(--browse-list-width); border-right: 1px solid var(--workspace-divider); background: var(--color-surface); }
-.kanban-focus-split[data-board] > .browse-column-list { width: auto; border-right: 0; }
-/* Folded, or on its way: the list slides to no width (BrowseColumns hides it once the slide ends), its content clipped at its own width. */
-.browse-columns[data-list='closed'] .kanban-focus-split:not([data-board]) > .browse-column-list { flex-basis: 0; width: 0; overflow: hidden; border-right-width: 0; }
-.browse-columns[data-list='closed'] .kanban-focus-split:not([data-board]) > .browse-column-list > * { min-width: var(--browse-list-width); }
-.browse-column-note { flex: 1 1 0%; flex-direction: row; background: var(--color-surface); }
+.browse-column-sidebar { grid-column: 1; grid-row: 1 / -1; overflow: hidden; border-right: 1px solid var(--workspace-divider); background: var(--color-surface); color: var(--color-text); }
+.browse-column-list { background: var(--color-surface); }
+/* The second stage lies over the folders, under the search. */
+.browse-columns[data-list='sidebar'] .kanban-focus-split > .browse-column-list { grid-column: 1; grid-row: 2; border-right: 1px solid var(--workspace-divider); background: var(--color-surface); }
+.browse-columns[data-list='main'] .kanban-focus-split:not([data-board]) > .browse-column-list { grid-column: 2; grid-row: 1 / -1; }
+.kanban-focus-split[data-board] > .browse-column-list { border-right: 0; }
+.browse-column-note { grid-column: 2; grid-row: 1 / -1; flex-direction: row; background: var(--color-surface); }
+/* A stage that does not show stays laid out, so the list keeps its scroll; BrowseColumns takes it out of the keyboard's reach. */
+.browse-columns[data-list='sidebar'][data-stage='folders'] .browse-column-list:not([data-peek]) { visibility: hidden; }
+.browse-columns[data-stage='notes'] .browse-stage-folders { visibility: hidden; }
+/* The folders under a dragged note: the list is unseen and unhit, its rows still drawn so the drag from one goes on. */
+.browse-column-list[data-peek] { opacity: 0; pointer-events: none; }
+/* Collapsed, or on its way: the sidebar narrows to nothing, its content clipped at its own width. */
+.browse-columns[data-collapsed] > .browse-column-sidebar, .browse-columns[data-collapsed][data-list='sidebar'] .browse-column-list { overflow: hidden; visibility: hidden; border-right-width: 0; }
+.browse-columns[data-collapsed] > .browse-column-sidebar > *, .browse-columns[data-collapsed][data-list='sidebar'] .browse-column-list > * { min-width: var(--browse-sidebar-width); }
 .browse-column-restore { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 0; padding: 6px 4px 8px 8px; }
-/* The folded list as its status dots, one per note (or per section of the book that holds it, a chapter heading a dash), scrolling on their own under the toggle. */
+.browse-column-restore:empty { display: none; }
+/* A list folded away as its status dots, one per note (or per section of the book that holds it, a chapter heading a dash), scrolling on their own. */
 .browse-folded-notes { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 2px; min-height: 0; margin: 0; padding: 0; overflow-x: hidden; overflow-y: auto; list-style: none; scrollbar-width: none; }
 .browse-folded-notes::-webkit-scrollbar { display: none; }
 .browse-folded-note { display: grid; place-items: center; width: 24px; height: 20px; border-radius: 5px; }
@@ -29,8 +39,9 @@
 .browse-column-note-body { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 .browse-column-note-body > .browse-note-empty { display: grid; flex: 1; place-items: center; padding: 24px; color: var(--color-muted); font-size: 13px; }
 
-/* Column 1, open. */
-.browse-notebooks-top { display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px; }
+/* The sidebar's search, and its first stage, the folders. */
+.browse-notebooks-top { display: flex; flex: none; align-items: center; gap: 8px; box-sizing: border-box; height: var(--browse-search-height); padding: 12px 12px 8px; }
+.browse-stage-folders { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .browse-search { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; height: 32px; padding: 0 8px; border: 1px solid var(--color-line-strong); border-radius: var(--radius-control); background: var(--color-surface); }
 .browse-search:focus-within { outline: 2px solid var(--color-primary); outline-offset: 1px; }
 .browse-search > svg { flex: none; color: var(--color-muted); }
@@ -51,26 +62,7 @@
 .browse-notebook-row > .sidebar-notebook-count { margin-left: auto; }
 .browse-notebooks-footer { flex: none; padding: 8px; border-top: 1px solid var(--workspace-divider); }
 
-/* Column 1 as its rail. */
-.browse-rail { display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 0; flex: 1; padding: 10px 0; overflow-x: hidden; overflow-y: auto; }
-.browse-rail-divider { flex: none; width: 32px; height: 1px; margin: 4px 0; background: var(--workspace-divider); }
-.browse-rail-notebooks { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-/* The open notebook with its outline and compilation buttons under it, framed as one group because those lists are its own. */
-.browse-rail-current { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px 3px 4px; border-radius: 12px; background: var(--workspace-selection); }
-.browse-rail-notebook { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--color-line); border-radius: 10px; background: var(--color-surface); color: var(--color-text); font-size: 15px; font-weight: 600; }
-/* The open notebook's tile keeps the accent under the pointer: its text is the accent's dark, unreadable on the hover grey. */
-.browse-rail-notebook:hover:not(:disabled):not([aria-current='true']) { background: var(--workspace-selection); }
-.browse-rail-notebook[aria-current='true'] { border-color: var(--color-primary); background: var(--color-primary); color: var(--color-on-primary); }
-.browse-rail-notebook:disabled { cursor: default; opacity: 0.6; }
-/* A notebook with a mark of its own is its tinted tile (notebook-mark.css), the open one marked by the tile's stronger tint and ring. */
-.browse-rail-notebook[data-marked], .browse-rail-notebook[data-marked][aria-current='true'] { border-color: transparent; background: transparent; color: var(--color-text); }
-.browse-rail-notebook[data-marked]:hover:not(:disabled) { background: var(--workspace-selection); }
-.browse-rail .ui-icon-button[aria-pressed='true'] { background: var(--workspace-selection); color: var(--color-primary); }
-.browse-rail .sidebar-links { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; }
-.browse-rail .sidebar-link { justify-content: center; width: 40px; height: 36px; padding: 0; }
-.browse-rail .sidebar-link-label, .browse-rail .sidebar-link-external { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-
-/* Column 2. */
+/* The note list. */
 .browse-list-header { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 10px 12px 4px 16px; }
 .browse-list-path { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; font-size: 15px; font-weight: 600; }
 .browse-list-path > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -105,7 +97,18 @@
 .browse-list-filters .list-filter-anchor { max-width: 100%; }
 .browse-list-filters .list-filter-button { padding-inline: 8px; }
 .kanban-focus-split:not([data-board]) .browse-list-body { padding-inline: 8px; }
-.browse-columns[data-browsing] .browse-column-list { --browse-inset: clamp(16px, 3vw, 40px); flex: 1 1 0%; width: auto; border: none; background: var(--color-bg); }
+/* As the sidebar's second stage: the back button to the folders, then the view switch at the right. */
+.browse-columns[data-list='sidebar'] .browse-list-header { min-height: 40px; gap: 6px; padding: 2px 12px 2px 8px; }
+.browse-columns[data-list='sidebar'] .browse-list-filters { padding: 8px 12px 10px; }
+.browse-list-heading { display: flex; flex: 0 1 auto; min-width: 0; margin: 0 auto 0 0; }
+.browse-list-back { display: flex; align-items: center; gap: 6px; min-width: 0; height: 32px; padding: 0 8px 0 4px; border-radius: var(--radius-control); background: var(--workspace-selection); font-size: 15px; font-weight: 600; text-align: left; }
+.browse-list-back:hover { background: color-mix(in srgb, var(--color-text) 12%, transparent); }
+.browse-list-back > svg { flex: none; color: var(--color-muted); }
+.browse-list-back .browse-list-count { font-weight: 400; }
+/* The folded board's tools take the chips' row, their popovers placed against it, and expanding ends it. */
+.browse-list-filters[data-board-toolbar] { position: relative; }
+.browse-list-filters > .ui-icon-button { margin-left: auto; }
+.browse-columns[data-browsing] .browse-column-list { --browse-inset: clamp(16px, 3vw, 40px); border: none; background: var(--color-bg); }
 .browse-columns[data-browsing] .browse-list-header { padding: 22px var(--browse-inset) 12px; gap: 8px; }
 .browse-columns[data-browsing] .browse-list-path, .browse-columns[data-browsing] .browse-list-path .select-trigger { font: 700 1.75rem/1.4 var(--font-heading); }
 .browse-columns[data-browsing] .browse-list-filters { padding: 2px var(--browse-inset) 10px; border: none; }
@@ -138,4 +141,10 @@
 .list-kind-option:hover { background: var(--workspace-selection); }
 .list-kind-option[aria-pressed='true'] { border-color: var(--color-primary); background: var(--workspace-selection); font-weight: 600; }
 
-@media (prefers-reduced-motion: no-preference) { .browse-column-notebooks, .browse-column-list { transition: flex-basis 160ms ease, width 160ms ease; } }
+/* Forward, the list comes in from the right over the folders leaving to the left; back, the reverse. The list is clipped at the sidebar's edge
+   only while it moves, so its popovers reach past it at rest. */
+@media (prefers-reduced-motion: no-preference) { .browse-columns { transition: grid-template-columns 160ms ease; } .browse-columns[data-collapsed] > .browse-column-sidebar, .browse-columns[data-collapsed][data-list='sidebar'] .browse-column-list { transition: visibility 0s linear 160ms; } .browse-columns[data-slide][data-stage='notes'] .browse-column-list { animation: browse-stage-from-right 160ms ease; } .browse-columns[data-slide][data-stage='notes'] .browse-stage-folders { animation: browse-stage-to-left 160ms ease; } .browse-columns[data-slide][data-stage='folders'] .browse-column-list { animation: browse-stage-to-right 160ms ease; } .browse-columns[data-slide][data-stage='folders'] .browse-stage-folders { animation: browse-stage-from-left 160ms ease; } }
+@keyframes browse-stage-from-right { from { transform: translateX(100%); clip-path: inset(0 100% 0 0); } to { transform: translateX(0); clip-path: inset(0 0 0 0); } }
+@keyframes browse-stage-to-right { from { visibility: visible; transform: translateX(0); clip-path: inset(0 0 0 0); } to { visibility: visible; transform: translateX(100%); clip-path: inset(0 100% 0 0); } }
+@keyframes browse-stage-from-left { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+@keyframes browse-stage-to-left { from { visibility: visible; transform: translateX(0); } to { visibility: visible; transform: translateX(-100%); } }

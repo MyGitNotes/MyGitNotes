@@ -104,7 +104,7 @@ export const KEYMAP: readonly KeymapEntry[] = [
   entry('editor.indentTab', 'editor', EDITORS, 'codemirror', ['Tab'], { description: 'command.editor.indentTab.describe' }),
   entry('editor.outdentTab', 'editor', EDITORS, 'codemirror', ['Shift+Tab'], { description: 'command.editor.outdentTab.describe' }),
   entry('editor.deleteLine', 'editor', EDITORS, 'codemirror', ['Mod+Shift+K']),
-  // The note list's toggle takes Mod+Shift+\ in a note's editor, where people write; the code-file editor keeps it for brackets.
+  // The sidebar's stage switch takes Mod+Shift+\ in a note's editor, where people write; the code-file editor keeps it for brackets.
   entry('editor.matchingBracket', 'editor', CODE, 'codemirror', ['Mod+Shift+\\']),
   entry('editor.toggleLineComment', 'editor', CODE, 'codemirror', ['Mod+/']),
   entry('editor.toggleComment', 'editor', EDITORS, 'codemirror', [mac('Ctrl+Shift+A'), other('Shift+Alt+A')]),
@@ -128,10 +128,10 @@ export const KEYMAP: readonly KeymapEntry[] = [
   entry('assistant.complete', 'panes', ['assistant-input'], 'widget', ['Tab']),
   entry('assistant.menu', 'panes', ['assistant-input'], 'widget', ['ArrowUp', 'ArrowDown']),
   entry('assistant.dismiss', 'panes', ['assistant-input'], 'widget', ['Escape']),
-  // The Notes page's columns: the note list alone, or every column. The list's chord comes first, since Mod+\ also takes Shift (some
-  // layouts need Shift for punctuation).
-  entry('browse.toggleList', 'panes', ['global'], 'dispatcher', [{ keys: 'Mod+Shift+\\', when: { exceptScopes: CODE } }], { phase: 'capture', description: 'command.browse.toggleList.describe' }),
-  entry('browse.toggleNotebooks', 'panes', ['global'], 'dispatcher', ['Mod+\\'], { phase: 'capture', description: 'command.browse.toggleNotebooks.describe' }),
+  // The Notes page's sidebar: its stage, or the whole of it. The stage's chord comes first, since Mod+\ also takes Shift (some layouts need
+  // Shift for punctuation).
+  entry('browse.switchStage', 'panes', ['global'], 'dispatcher', [{ keys: 'Mod+Shift+\\', when: { exceptScopes: CODE } }], { phase: 'capture', description: 'command.browse.switchStage.describe' }),
+  entry('browse.toggleSidebar', 'panes', ['global'], 'dispatcher', ['Mod+\\'], { phase: 'capture', description: 'command.browse.toggleSidebar.describe' }),
   // On macOS Cmd+` switches windows before the page sees it, and Ctrl+` belongs to the terminal, so the Mac takes Cmd+'.
   entry('assistant.toggleFocus', 'panes', ['global'], 'dispatcher', [mac("Mod+'"), other('Ctrl+`')], { phase: 'capture', description: 'command.assistant.toggleFocus.describe' }),
   // Focus

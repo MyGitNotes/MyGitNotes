@@ -22,7 +22,7 @@ it('holds the Focus controls, then New, on the Notes page, before the utilities,
   header('notes');
   const group = screen.getByRole('group', { name: 'Focus' });
   expect(group).toContainElement(screen.getByRole('button', { name: 'Focus switcher' }));
-  // The notebooks column switches notebooks on this page.
+  // The sidebar switches notebooks on this page.
   expect(screen.queryByRole('combobox', { name: 'Notebooks' })).toBeNull();
   const order = [group, account().getByRole('button', { name: 'New Note' }), screen.getByRole('button', { name: 'New menu' }), screen.getByRole('button', { name: 'Quick open' })];
   for (let index = 1; index < order.length; index++) expect(order[index - 1]!.compareDocumentPosition(order[index]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

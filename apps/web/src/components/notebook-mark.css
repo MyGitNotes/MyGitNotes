@@ -14,6 +14,4 @@
 .notebook-mark[data-size='row'] { --mark-size: 20px; }
 .notebook-mark[data-size='inline'] { --mark-size: 22px; }
 .notebook-mark[data-size='tab'] { --mark-size: 16px; }
-/* The open notebook: a stronger tint and a ring in its colour. */
-.notebook-mark[data-selected] { background: color-mix(in srgb, var(--mark) 30%, transparent); box-shadow: 0 0 0 2px var(--workspace-rail, var(--color-surface)), 0 0 0 3.5px var(--mark); }
 .notebook-mark.select-option-mark { margin-inline-end: 8px; vertical-align: -3px; }

@@ -16,7 +16,7 @@ const linkClass: Record<SidebarLinksVariant, string> = { sidebar: 'sidebar-link'
 function SidebarLinkAnchor({ link, className, label, title, onNavigate, children }: { link: ShownSidebarLink; className: string; label?: string; title?: string; onNavigate?: () => void; children: ReactNode; }) {
   const routed = useInRouterContext();
   const anchor = link.external ? <a className={className} href={link.href} target='_blank' rel='noopener noreferrer' aria-label={label}>{children}</a> : routed ? <Link className={className} to={link.href} aria-label={label} onClick={onNavigate}>{children}</Link> : <a className={className} href={link.href} aria-label={label} onClick={onNavigate}>{children}</a>;
-  // In the sidebar, where the rail hides the label, a tooltip names the link.
+  // In the sidebar, where a long label is cut short, a tooltip names the link.
   return title ? <Tooltip label={title} side='right'>{anchor}</Tooltip> : anchor;
 }
 

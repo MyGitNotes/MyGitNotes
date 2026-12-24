@@ -1,99 +1,83 @@
 import './browse-columns.css';
-import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { BrowseColumnsLayout, BrowsePresentation } from '../lib/browse-columns.js';
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react';
+import type { BrowsePresentation, SidebarStage } from '../lib/browse-columns.js';
 import { useTranslation } from '../lib/i18n/index.js';
 import { KanbanFocusSplit } from './KanbanFocusSplit.js';
 
-export const NOTEBOOK_COLUMN_ID = 'browse-notebooks';
+export const SIDEBAR_ID = 'browse-sidebar';
 export const LIST_COLUMN_ID = 'browse-list';
 
 export interface BrowseColumnsProps {
-  layout: BrowseColumnsLayout;
-  /** Measures the width the columns share. */
-  measure?: (element: HTMLElement | null) => void;
+  /** The whole sidebar is hidden. */
+  collapsed: boolean;
+  /** The note list is the sidebar's second stage (`notesStageAvailable`); else it is the main content, the table or the board. */
+  available: boolean;
+  /** The stage the sidebar shows; the folders wherever the list is not a stage of it. */
+  stage: SidebarStage;
+  /** The folders show only under a note being dragged from the list, which stays drawn so the drag goes on. */
+  peeking: boolean;
   presentation: BrowsePresentation;
   /** The board takes the whole width unless there is a note in the Focus. */
   focusOpen: boolean;
-  /** With a note in the Focus, the board folds into the list column (the status list) instead of standing beside the Focus. */
-  boardFolded?: boolean;
-  /** Column 1: the notebooks, open or as the rail. */
-  notebooks: ReactNode;
-  /** Column 2: the note list. */
+  /** The search and the folders (`NotebookColumn`). */
+  sidebar: ReactNode;
+  /** The note list (`NoteListColumn`). */
   list: ReactNode;
-  /** Column 3: the Focus. */
+  /** The Focus. */
   note: ReactNode;
-  /** At the note column's top left while the list is folded away: what brings it back. */
+  /** At the note column's left edge while the sidebar is collapsed: the list's notes. */
   restore?: ReactNode;
-  /** At the note column's top left while the board stands beside it: what folds the board into the list column. */
+  /** At the note column's top left while the board stands beside it: what folds the board into the list. */
   fold?: ReactNode;
 }
 
-/** Whether `element` no longer takes focus where it is: removed from the page, or inside a column that folded away or is sliding shut. */
+/** Whether `element` no longer takes focus where it is: removed from the page, or inside a part that is hidden. */
 const lost = (element: Element | null) => !element || !element.isConnected || Boolean(element.closest('[hidden], [inert]'));
 
-/** Where motion is welcome, the list slides shut and open as the notebooks column slides to its rail (browse-columns.css). */
-const motionWelcome = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches === true;
-/** Past the 160ms slide: a list whose transition never ends (an interrupted or skipped one) hides anyway. */
-const SLIDE_FALLBACK_MS = 300;
-
-/** The list column on its way: `closing` slides its width to nothing before it hides, `opening` shows it at no width for a frame to slide from. */
-type ListPhase = 'open' | 'closing' | 'closed' | 'opening';
-
 /**
- * The Notes page's three columns: the notebooks, the note list and the note. Their elements stay the same whatever the person opens, closes or
- * switches; only their content follows. Folding the list hides it in place; the notebooks column turns into its rail inside the same element.
- * When the focused control goes with a fold, the keyboard moves to the toggle that brings that column back, else to the first toggle left.
+ * The Notes page: the sidebar, the note list and the note. Their elements stay the same whatever the person opens, closes, switches or
+ * collapses; only their content and their place in the grid follow (browse-columns.css). The sidebar shows one stage at a time, the folders or
+ * the note list over them; a stage that does not show stays laid out, so the list keeps its scroll, but out of reach. When the focused control
+ * goes, the keyboard moves to its counterpart: the back button or the chosen folder, and the header's button when the sidebar collapses.
  */
-export function BrowseColumns({ layout, measure, presentation, focusOpen, boardFolded = false, notebooks, list, note, restore, fold }: BrowseColumnsProps): JSX.Element {
+export function BrowseColumns({ collapsed, available, stage, peeking, presentation, focusOpen, sidebar, list, note, restore, fold }: BrowseColumnsProps): JSX.Element {
   const { t } = useTranslation();
   const root = useRef<HTMLDivElement | null>(null);
   const focused = useRef<Element | null>(null);
   const focusId = useId();
-  // Folded beside the Focus, the board is the list column's status list and the columns behave as for the list.
-  const board = presentation === 'kanban' && !(focusOpen && boardFolded);
+  // Folded beside the Focus, the board is the list's status list and the page behaves as for the list.
+  const board = presentation === 'kanban' && !available;
   const split = board && focusOpen;
-  const listShown = layout.list || board;
-  const browsing = presentation === 'list' && !focusOpen && layout.list;
-  const [phase, setPhase] = useState<ListPhase>(listShown ? 'open' : 'closed');
-  const [wasShown, setWasShown] = useState(listShown);
-  if (wasShown !== listShown) {
-    setWasShown(listShown);
-    setPhase(listShown ? (!board && motionWelcome() ? 'opening' : 'open') : (motionWelcome() ? 'closing' : 'closed'));
+  const browsing = presentation === 'list' && !available;
+  // Only a change of stage in an open sidebar slides: a note opening, a view changing or the sidebar coming back shows its stage at once.
+  const [shown, setShown] = useState({ available, stage, collapsed });
+  const [slide, setSlide] = useState(false);
+  if (shown.available !== available || shown.stage !== stage || shown.collapsed !== collapsed) {
+    setShown({ available, stage, collapsed });
+    setSlide(shown.available && available && !shown.collapsed && !collapsed && shown.stage !== stage);
   }
-  useEffect(() => {
-    if (phase === 'closing') {
-      const timer = window.setTimeout(() => setPhase('closed'), SLIDE_FALLBACK_MS);
-      return () => window.clearTimeout(timer);
-    }
-    if (phase !== 'opening') return;
-    // Two frames: the first lays the list out at no width, the second gives it its width to slide to.
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => setPhase('open'));
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [phase]);
   useLayoutEffect(() => {
     const was = focused.current;
-    if (!was || !lost(was) || !root.current) return;
-    const column = was.isConnected ? was.closest('.browse-column')?.id : undefined;
-    const toggles = [...root.current.querySelectorAll<HTMLElement>('[data-column-toggle]')].filter(toggle => !lost(toggle));
-    const target = toggles.find(toggle => column && toggle.getAttribute('aria-controls') === column) ?? toggles.find(toggle => toggle.getAttribute('aria-controls') === LIST_COLUMN_ID && !layout.list) ?? toggles[0];
+    const page = root.current;
+    if (!was || !lost(was) || !page) return;
     focused.current = null;
-    target?.focus();
-  }, [layout.notebooks, layout.list, board, split, browsing]);
-  // Stable across renders: a new callback each render would hand `measure` null and the element again on every commit, and its state update
-  // would render the page again without end.
-  const attach = useCallback((element: HTMLDivElement | null) => {
-    root.current = element;
-    measure?.(element);
-  }, [measure]);
+    // The person moved on to something else meanwhile.
+    if (document.activeElement && document.activeElement !== was && document.activeElement !== document.body) return;
+    const find = (selector: string) => page.querySelector<HTMLElement>(selector);
+    const toggle = document.querySelector<HTMLElement>('[data-sidebar-toggle]');
+    const counterparts = collapsed ? [toggle] : [stage === 'notes' ? find('[data-stage-back]') : null, split ? find('[data-board-fold]') : null, find('.browse-stage-folders .nav-tree-entry[aria-current="location"]'), find('.browse-search input'), toggle];
+    counterparts.find(element => !lost(element))?.focus();
+  }, [collapsed, available, stage, split]);
+  const listHidden = available && (collapsed || (stage === 'folders' && !peeking));
   return (
     <div
-      ref={attach}
+      ref={root}
       className='browse-columns'
-      data-notebooks={layout.notebooks}
+      data-collapsed={collapsed || undefined}
+      data-list={available ? 'sidebar' : 'main'}
+      data-stage={stage}
       data-browsing={browsing || undefined}
-      data-list={phase === 'open' ? 'open' : 'closed'}
+      data-slide={slide || undefined}
       onFocus={event => {
         focused.current = event.target;
       }}
@@ -101,27 +85,8 @@ export function BrowseColumns({ layout, measure, presentation, focusOpen, boardF
         if (!event.relatedTarget || !root.current?.contains(event.relatedTarget as Node)) focused.current = event.relatedTarget ? null : focused.current;
       }}
     >
-      <aside id={NOTEBOOK_COLUMN_ID} className='browse-column browse-column-notebooks' aria-label={t('sidebar.notebooks')}>{notebooks}</aside>
-      <KanbanFocusSplit
-        board={board}
-        split={split}
-        focusId={focusId}
-        list={
-          <section
-            id={LIST_COLUMN_ID}
-            className='browse-column browse-column-list'
-            aria-label={t('browse.listColumn')}
-            hidden={!board && phase === 'closed'}
-            {...(!board && phase === 'closing' ? { inert: '' } : {})}
-            onTransitionEnd={event => {
-              if (event.target === event.currentTarget && phase === 'closing') setPhase('closed');
-            }}
-          >
-            {list}
-          </section>
-        }
-        focus={<div id={focusId} className='browse-column browse-column-note' hidden={browsing || (board && !split)}>{!board && !layout.list && restore && <div className='browse-column-restore'>{restore}</div>}{split && fold && <div className='browse-column-restore'>{fold}</div>}{(!board || split) && <div className='browse-column-note-body'>{note}</div>}</div>}
-      />
+      <aside id={SIDEBAR_ID} className='browse-column browse-column-sidebar' aria-label={t('browse.sidebar')} {...(collapsed ? { inert: '' } : {})}>{sidebar}</aside>
+      <KanbanFocusSplit board={board} split={split} focusId={focusId} list={<section id={LIST_COLUMN_ID} className='browse-column browse-column-list' aria-label={t('browse.listColumn')} data-peek={peeking || undefined} {...(listHidden ? { inert: '' } : {})}>{list}</section>} focus={<div id={focusId} className='browse-column browse-column-note' hidden={browsing || (board && !split)}>{collapsed && available && restore && <div className='browse-column-restore'>{restore}</div>}{split && fold && <div className='browse-column-restore'>{fold}</div>}{(!board || split) && <div className='browse-column-note-body'>{note}</div>}</div>} />
     </div>
   );
 }

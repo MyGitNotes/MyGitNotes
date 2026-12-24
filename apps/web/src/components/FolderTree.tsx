@@ -123,7 +123,7 @@ function TreeBranch({ node, target, expanded, onToggleExpand, disabled, isSelect
   );
 }
 
-export function FolderTree({ showHeading = false, showRoot = false, onManageFiles, selectedPaths, allFoldersSelected, folders, notebookId, selected, onSelect, writable, beforeChange, onChanged, onDropNote, expandCommand }: {
+export function FolderTree({ showHeading = false, showRoot = false, onManageFiles, selectedPaths, allFoldersSelected, folders, notebookId, selected, onSelect, onChoose, writable, beforeChange, onChanged, onDropNote, expandCommand }: {
   showHeading?: boolean;
   showRoot?: boolean;
   onManageFiles: (path: string, action?: FolderAction) => void;
@@ -133,6 +133,8 @@ export function FolderTree({ showHeading = false, showRoot = false, onManageFile
   notebookId: string;
   selected: string | null;
   onSelect: (folder: string | null) => void;
+  /** A row was chosen by hand, even the one already chosen; a folder change selecting its result does not call it. */
+  onChoose?: () => void;
   writable: boolean;
   /** Refuses a folder change before it is sent, by throwing the reason. */
   beforeChange?: (command: FolderCommand) => Promise<void>;
@@ -176,6 +178,12 @@ export function FolderTree({ showHeading = false, showRoot = false, onManageFile
     const paths = (nodes: FolderTreeNode[]): string[] => nodes.flatMap(node => [node.path, ...paths(node.children)]);
     setExpanded(expandCommand.expanded ? new Set(paths(tree)) : new Set());
   }
+
+  /** A row chosen by hand. */
+  const choose = (folder: string | null) => {
+    onSelect(folder);
+    onChoose?.();
+  };
 
   const toggleExpand = (path: string, event: React.MouseEvent) => {
     event.stopPropagation();
@@ -303,7 +311,7 @@ export function FolderTree({ showHeading = false, showRoot = false, onManageFile
           if (command) void mutate(command);
         }}
       >
-        <NavTree aria-label={t('folder.folders')}>{showRoot && <RootRow hint={target?.path === '' ? target.position : undefined} selected={isSelected(null)} disabled={disabled} onSelect={() => onSelect(null)} onDropNote={dropNote && (note => dropNote(note, null))} />} {tree.map(rootNode => <TreeBranch key={rootNode.path} node={rootNode} target={target} expanded={expanded} onToggleExpand={toggleExpand} disabled={disabled} isSelected={isSelected} selectFolder={onSelect} onManageFiles={onManageFiles} onDropNote={writable ? dropNote : undefined} />)}</NavTree>
+        <NavTree aria-label={t('folder.folders')}>{showRoot && <RootRow hint={target?.path === '' ? target.position : undefined} selected={isSelected(null)} disabled={disabled} onSelect={() => choose(null)} onDropNote={dropNote && (note => dropNote(note, null))} />} {tree.map(rootNode => <TreeBranch key={rootNode.path} node={rootNode} target={target} expanded={expanded} onToggleExpand={toggleExpand} disabled={disabled} isSelected={isSelected} selectFolder={choose} onManageFiles={onManageFiles} onDropNote={writable ? dropNote : undefined} />)}</NavTree>
         <DragOverlay>
           {dragging && (
             <div className='screen-drag-overlay'>

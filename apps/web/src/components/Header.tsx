@@ -42,8 +42,8 @@ interface HeaderProps {
   focusControls?: React.ReactNode;
   /** The New button's actions, shown on the Notes page right of the Focus controls; absent for a read-only notebook, which then shows none. */
   newNote?: NewNoteActions;
-  /** The Notes page's notebooks column toggle, left of the logo: open, or folded to its rail. */
-  notebooksToggle?: { open: boolean; controls: string; onToggle: () => void; };
+  /** The Notes page's sidebar toggle, left of the logo: open, or collapsed. */
+  sidebarToggle?: { open: boolean; controls: string; onToggle: () => void; };
 }
 
 /** The assistant dock's button, the command palette's, and the account controls: the header's right end, and a phone's Notes drawer where there is no header. */
@@ -122,12 +122,12 @@ function PhoneCreateButton({ disabled, onCreateNote, onQuickCard }: { disabled: 
   );
 }
 
-export function Header({ workspaceTitle, notebookGroups, unavailableNotebooks = [], accountControls, activeTab, setActiveTab, notebooks, selectedNotebookId, onSelectNotebook, notebookDisabled, onCreateNote, onQuickCard, onSearch, onOpenCommands, navigationDisabled = false, navOnly = false, focusControls, newNote, notebooksToggle }: HeaderProps) {
+export function Header({ workspaceTitle, notebookGroups, unavailableNotebooks = [], accountControls, activeTab, setActiveTab, notebooks, selectedNotebookId, onSelectNotebook, notebookDisabled, onCreateNote, onQuickCard, onSearch, onOpenCommands, navigationDisabled = false, navOnly = false, focusControls, newNote, sidebarToggle }: HeaderProps) {
   const { t } = useTranslation();
   useEffect(() => {
     document.title = `${t(`nav.${activeTab}`)} · MyGitNotes`;
   }, [activeTab, t]);
-  // The pages 筆記・合輯・設定; a phone's bar adds New (快速卡片 on a tap) and Search, New in the middle. Search is an action, not a page, so it is never current, and wider screens search from the notebooks column instead.
+  // The pages 筆記・合輯・設定; a phone's bar adds New (快速卡片 on a tap) and Search, New in the middle. Search is an action, not a page, so it is never current, and wider screens search from the Notes sidebar instead.
   const items = [{ id: 'notes', label: t('nav.notes'), icon: BookOpen }, { id: 'compilations', label: t('nav.compilations'), icon: GalleryHorizontalEnd }, { id: 'search', label: t('nav.search'), icon: Search }, { id: 'settings', label: t('nav.settings'), icon: Settings }] as const;
   const nav = (
     <nav aria-label='Main navigation' className='header-nav'>
@@ -165,16 +165,16 @@ export function Header({ workspaceTitle, notebookGroups, unavailableNotebooks = 
   );
   // The Notes page's own actions; every other page shows only the notebook switcher and the utilities here.
   const notes = activeTab === 'notes';
-  const notebooksLabel = t(notebooksToggle?.open ? 'browse.collapseNotebooks' : 'browse.expandNotebooks');
-  const [notebooksKeys] = bindingsFor(keymapEntry('browse.toggleNotebooks'), keyEnvironment);
+  const sidebarLabel = t(sidebarToggle?.open ? 'browse.collapseSidebar' : 'browse.expandSidebar');
+  const [sidebarKeys] = bindingsFor(keymapEntry('browse.toggleSidebar'), keyEnvironment);
   if (navOnly) return <header className='workspace-header' data-nav-only=''>{nav}</header>;
   return (
     <header className='workspace-header'>
       <div className='header-layout'>
         <div className='header-brand'>
-          {notebooksToggle && (
-            <Tooltip label={notebooksLabel} detail={notebooksKeys && formatKeys(notebooksKeys, keyEnvironment).join(' ')}>
-              <button type='button' className='ui-icon-button header-notebooks-toggle' aria-label={notebooksLabel} aria-keyshortcuts={notebooksKeys && ariaKeyShortcuts(notebooksKeys, keyEnvironment)} aria-expanded={notebooksToggle.open} aria-controls={notebooksToggle.controls} onClick={notebooksToggle.onToggle}>
+          {sidebarToggle && (
+            <Tooltip label={sidebarLabel} detail={sidebarKeys && formatKeys(sidebarKeys, keyEnvironment).join(' ')}>
+              <button type='button' className='ui-icon-button header-sidebar-toggle' data-sidebar-toggle='' aria-label={sidebarLabel} aria-keyshortcuts={sidebarKeys && ariaKeyShortcuts(sidebarKeys, keyEnvironment)} aria-expanded={sidebarToggle.open} aria-controls={sidebarToggle.controls} onClick={sidebarToggle.onToggle}>
                 <PanelLeft size={17} aria-hidden='true' />
               </button>
             </Tooltip>
@@ -191,7 +191,7 @@ export function Header({ workspaceTitle, notebookGroups, unavailableNotebooks = 
           {notes && focusControls && <div className='note-focus-controls header-focus-controls' role='group' aria-label={t('focus.title')}>{focusControls}</div>}
           <div className='header-notebook'>
             <span id='workspace-sidebar-toggle-slot-mobile' className='sidebar-toggle-slot' />
-            {/* The Notes page switches notebooks from its notebooks column; the other pages keep the switcher here. */}
+            {/* The Notes page switches notebooks from its sidebar; the other pages keep the switcher here. */}
             {!notes && notebooks.length > 0 && (
               <>
                 <BookOpen aria-hidden='true' />

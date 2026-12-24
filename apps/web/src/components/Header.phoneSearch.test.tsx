@@ -31,7 +31,7 @@ it('puts the cursor in the note search when Search is pressed, and never marks i
   expect(onSearch).toHaveBeenCalledOnce();
 });
 
-it('leaves Search out of a wider screen, which searches from the notebooks column', () => {
+it('leaves Search out of a wider screen, which searches from the Notes sidebar', () => {
   header({});
   expect(screen.queryByRole('button', { name: '搜尋' })).toBeNull();
   expect(navLabels()).toEqual(['筆記', '合輯', '新增筆記', '設定']);

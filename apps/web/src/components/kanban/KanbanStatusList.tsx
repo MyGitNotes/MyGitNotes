@@ -39,7 +39,7 @@ export interface KanbanStatusListProps {
 }
 
 /**
- * The board folded into the list column beside the Focus: one group per column, in the board's order, the notes with no status last. Each
+ * The board folded into the note list beside the Focus: one group per column, in the board's order, the notes with no status last. Each
  * group folds on its header (kept for this device), and a row dropped onto another group takes its status, by the board's rules.
  */
 export function KanbanStatusList({ query, hiddenNote, statuses, readOnly = false, onOpenNote, onUpdateNoteStatus, sortField = 'updated', sortOrder = 'desc', focusMode, selectedKeys, onToggleSelect }: KanbanStatusListProps) {

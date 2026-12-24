@@ -45,7 +45,7 @@ function app(features: WebFeature[], children: ReactNode) {
 }
 
 const sidebar = (tabbed = false) => <Sidebar filters={filters} facets={facets} folders={[]} selectedNotebookId='life' onManageFiles={() => {}} onSelectFolder={() => {}} workspaceTagNames={['work']} tabbed={tabbed} />;
-const notebookColumn = (mode: 'open' | 'rail') => <NotebookColumn mode={mode} columnId='browse-notebooks' notebooks={filters.notebooks} selectedNotebookId='life' onSelectNotebook={() => {}} current={<p>Life</p>} query='' onQueryChange={() => {}} onOpenSearch={() => {}} />;
+const notebookColumn = () => <NotebookColumn columnId='browse-sidebar' notebooks={filters.notebooks} selectedNotebookId='life' onSelectNotebook={() => {}} current={<p>Life</p>} query='' onQueryChange={() => {}} />;
 const sheet = (onClose = vi.fn()) => (
   <PhoneFilterSheet onClose={onClose} sortField='updated' sortOrder='desc' onSortChange={vi.fn()} viewMode='flat' setViewMode={vi.fn()} showHidden={false} hiddenNoteCount={0} onShowHiddenChange={vi.fn()}>
     <p>filters</p>
@@ -75,16 +75,11 @@ it("shows an edition's links at the bottom of the sidebar and opens a path in th
   expect(screen.getByRole('heading', { name: 'Help page' })).toBeInTheDocument();
 });
 
-it('shows the links at the foot of the notebooks column, open or folded to its rail, and opens a path in the app', () => {
-  const open = app([archive], notebookColumn('open'));
+it('shows the links at the foot of the Notes sidebar, and opens a path in the app', () => {
+  app([archive], notebookColumn());
   const group = screen.getByRole('navigation', { name: 'Links' });
   expect(group.closest('.browse-notebooks-footer')).not.toBeNull();
-  expectLinks(group);
-  open.unmount();
-  app([archive], notebookColumn('rail'));
-  const rail = screen.getByRole('navigation', { name: 'Links' });
-  expect(rail.closest('.browse-rail')).not.toBeNull();
-  fireEvent.click(expectLinks(rail));
+  fireEvent.click(expectLinks(group));
   expect(screen.getByRole('heading', { name: 'Help page' })).toBeInTheDocument();
 });
 
@@ -112,7 +107,7 @@ it("leaves the links out of the sidebar's filters inside the phone sheet, which 
 it('adds nothing when no feature registers a link, or only unsafe ones', () => {
   const unsafe: WebFeature = { id: 'unsafe', sidebarLinks: () => [{ id: 'x', label: 'X', href: 'javascript:void 0' }, { id: 'y', label: 'Y', href: 'data:text/html,hi' }, { id: 'z', label: 'Z', href: '//evil.example.com' }] };
   for (const features of [[], [{ id: 'plain' }], [unsafe]]) {
-    for (const view of [sidebar(), notebookColumn('open'), notebookColumn('rail'), sheet()]) {
+    for (const view of [sidebar(), notebookColumn(), sheet()]) {
       const { unmount } = app(features, view);
       expect(screen.queryByRole('navigation', { name: 'Links' })).toBeNull();
       expect(document.querySelector('.workspace-sidebar-footer, .browse-notebooks-footer')).toBeNull();
@@ -120,12 +115,4 @@ it('adds nothing when no feature registers a link, or only unsafe ones', () => {
       unmount();
     }
   }
-});
-
-it('names a link on the rail by tooltip, not a native title', async () => {
-  app([archive], notebookColumn('rail'));
-  const help = screen.getByRole('link', { name: 'Help' });
-  expect(help).not.toHaveAttribute('title');
-  fireEvent.pointerEnter(help, { pointerType: 'mouse' });
-  expect(await screen.findByRole('tooltip')).toHaveTextContent('Help');
 });

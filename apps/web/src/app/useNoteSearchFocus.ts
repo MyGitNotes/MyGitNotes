@@ -6,7 +6,7 @@ import type { useFocusPanes } from './useFocusPanes.js';
 import type { useWorkspaceNavigation } from './useWorkspaceNavigation.js';
 
 interface Params {
-  /** Whether the Notes page shows its columns, the notebooks column holding the search. */
+  /** Whether the Notes page shows its sidebar, which holds the search. */
   notesColumns: boolean;
   columns: BrowseColumns;
   activeTab: WorkspaceTab;
@@ -22,10 +22,10 @@ export function useNoteSearchFocus({ notesColumns, columns, activeTab, phoneNote
   // Searching from another page opens Notes, then focuses the search once it has rendered.
   const noteSearchPending = useRef(false);
   const focusNoteSearch = () => {
-    // The search sits at the top of the notebooks column: a folded column opens first, then the field takes the cursor once it is back.
-    if (notesColumns && columns.layout.notebooks !== 'open') {
+    // The search sits at the top of the sidebar: a collapsed one opens first, then the field takes the cursor once it is back.
+    if (notesColumns && columns.collapsed) {
       noteSearchPending.current = true;
-      return columns.toggleNotebooks();
+      return columns.toggleSidebar();
     }
     if (noteSearch.current) return noteSearch.current.focus();
     if (activeTab === 'notes' && !phoneNoteScreen) return;
@@ -36,6 +36,8 @@ export function useNoteSearchFocus({ notesColumns, columns, activeTab, phoneNote
   };
   useEffect(() => {
     if (!noteSearchPending.current || activeTab !== 'notes') return;
+    // A search asked for on another page can arrive at a collapsed sidebar, whose field cannot take the cursor yet.
+    if (notesColumns && columns.collapsed) return columns.toggleSidebar();
     // A phone's search is on the list screen, which a note screen has to give way to first.
     if (!noteSearch.current) {
       setFocusNarrowView('browse');
@@ -43,6 +45,7 @@ export function useNoteSearchFocus({ notesColumns, columns, activeTab, phoneNote
     }
     noteSearchPending.current = false;
     noteSearch.current.focus();
-  }, [activeTab, phoneNoteScreen, columns.layout.notebooks, setFocusNarrowView]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- The toggle is a new function on every render; only the sidebar's state asks for another try.
+  }, [activeTab, phoneNoteScreen, notesColumns, columns.collapsed, setFocusNarrowView]);
   return { noteSearch, focusNoteSearch };
 }

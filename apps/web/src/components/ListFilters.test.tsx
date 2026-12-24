@@ -100,7 +100,7 @@ it("holds only the folder tree on a phone drawer's 目錄 tab, the status and ta
   expect(screen.queryByRole('group', { name: 'Tags' })).toBeNull();
 });
 
-/** Roles and names of a phone's drawer, which the three columns leave unchanged. */
+/** Roles and names of a phone's drawer, which the desktop sidebar leaves unchanged. */
 function landmarks() {
   return [...document.querySelectorAll('aside, nav, section[aria-label], details, [role="tree"], [role="group"], [role="status"]')].map(element => {
     const summary = element.tagName === 'DETAILS' ? element.querySelector(':scope > summary')?.textContent : undefined;

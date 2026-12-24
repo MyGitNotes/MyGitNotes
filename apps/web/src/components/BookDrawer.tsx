@@ -22,7 +22,7 @@ export interface BookDrawerProps extends Omit<BookContentsProps, 'onJump'> {
   /** Closes the drawer and returns focus to the button that opened it. */
   onClose: () => void;
   kind?: ListKind;
-  /** The compilation's name and item count, which the drawer's header shows as the list column's does. */
+  /** The compilation's name and item count, which the drawer's header shows as the note list's does. */
   title?: string;
   count?: number;
   /** The list's controls, under the header. */
@@ -30,11 +30,11 @@ export interface BookDrawerProps extends Omit<BookContentsProps, 'onJump'> {
 }
 
 /**
- * The button that opens a compilation's list where the list column does not show it: 目錄 for a book, 清單 for a lane or a board. On the
+ * The button that opens a compilation's list where the note list does not show it: 目錄 for a book, 清單 for a lane or a board. On the
  * 合輯 page the list is in its contents column: none while the column stands beside the display, and below desktop width the button
  * opens the column's drawer instead of the display's own.
  */
-export function ListButton({ kind, expanded, popup = true, compact = false, className = '', buttonRef, onClick }: { kind: ListKind; expanded: boolean; /** False where the button puts the list back in the list column rather than opening a drawer. */ popup?: boolean; /** An icon button, as the title row's buttons are; a phone's book bar keeps the word. */ compact?: boolean; className?: string; buttonRef?: Ref<HTMLButtonElement>; onClick: () => void; }) {
+export function ListButton({ kind, expanded, popup = true, compact = false, className = '', buttonRef, onClick }: { kind: ListKind; expanded: boolean; /** False where the button puts the list back in the note list rather than opening a drawer. */ popup?: boolean; /** An icon button, as the title row's buttons are; a phone's book bar keeps the word. */ compact?: boolean; className?: string; buttonRef?: Ref<HTMLButtonElement>; onClick: () => void; }) {
   const { t } = useTranslation();
   const column = useContentsColumn();
   if (column && !column.drawer) return null;

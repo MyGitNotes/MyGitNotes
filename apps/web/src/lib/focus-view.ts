@@ -150,7 +150,7 @@ export function readFocusView(raw: unknown): FocusViewState {
   const last = typeof raw.last === 'string' && FOCUS_KEY_RE.test(raw.last) ? raw.last : null;
   const defaults = emptyFocusView().dock;
   const dockRaw = isRecord(raw.dock) ? raw.dock : {};
-  // The desktop dock's width, height and fold (`left`, `top`, `bottom`, `collapsed`) went with the dock; the three columns keep their own state.
+  // The desktop dock's width, height and fold (`left`, `top`, `bottom`, `collapsed`) went with the dock; the Notes sidebar keeps its own state.
   const share = (value: unknown) => typeof value === 'number' && value >= DOCK_SPLIT_MIN && value <= DOCK_SPLIT_MAX ? value : undefined;
   const filtersShare = share(dockRaw.filtersShare) ?? (dockRaw.split === OLD_DEFAULT_DOCK_SPLIT ? undefined : share(dockRaw.split)) ?? defaults.filtersShare;
   const splitCollapsed = typeof dockRaw.splitCollapsed === 'boolean' ? dockRaw.splitCollapsed : defaults.splitCollapsed;

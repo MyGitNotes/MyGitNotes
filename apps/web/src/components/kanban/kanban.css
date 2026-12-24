@@ -46,7 +46,7 @@
 /* The note the active pane shows. */
 .kanban-card[data-active] { box-shadow: 0 0 0 1px var(--color-primary); }
 
-/* The board folded into the list column: one foldable group per status, rows of title and date. */
+/* The board folded into the note list: one foldable group per status, rows of title and date. */
 .kanban-status-list { display: flex; flex-direction: column; gap: 4px; }
 .kanban-group { border-radius: var(--radius-control); }
 .kanban-group[data-over] { background: var(--color-primary-light); box-shadow: inset 0 0 0 1px var(--color-primary); }

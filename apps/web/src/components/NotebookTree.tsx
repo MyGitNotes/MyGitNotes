@@ -22,6 +22,8 @@ export interface NotebookTreeProps {
   foldersWritable: boolean;
   selectedFolder: string | null;
   onSelectFolder: (folder: string | null) => void;
+  /** A row was chosen by hand, even the one already chosen; unfolding and managing folders do not call it. */
+  onChoose?: () => void;
   onManageFiles: (notebookId: string, path: string, action?: FolderAction) => void;
   beforeFolderChange?: (command: FolderCommand) => Promise<void>;
   onFoldersChanged?: () => Promise<void>;
@@ -36,11 +38,11 @@ export interface NotebookTreeProps {
 }
 
 /**
- * The open notebook's row with its folders under it: the sidebar's and the notebooks column's tree of the notebook. Outlines are
+ * The open notebook's row with its folders under it: the sidebar's and a phone drawer's tree of the notebook. Outlines are
  * a kind the list's options menu chooses, and read as books on the 合輯 page (slice 27). The row shows the notebook's mark where
  * it has one; every row is named by a tooltip.
  */
-export function NotebookTree({ notebook: nb, filters, facets, folders, foldersLoading, foldersWritable, selectedFolder, onSelectFolder, onManageFiles, beforeFolderChange, onFoldersChanged, onDropNote, expanded, onToggleExpanded, folderExpandCommand, onContextMenu }: NotebookTreeProps): JSX.Element {
+export function NotebookTree({ notebook: nb, filters, facets, folders, foldersLoading, foldersWritable, selectedFolder, onSelectFolder, onChoose, onManageFiles, beforeFolderChange, onFoldersChanged, onDropNote, expanded, onToggleExpanded, folderExpandCommand, onContextMenu }: NotebookTreeProps): JSX.Element {
   const { t } = useTranslation();
   const { value } = filters;
   const root = nb.root.replace(/\/$/, '');
@@ -53,9 +55,23 @@ export function NotebookTree({ notebook: nb, filters, facets, folders, foldersLo
   return (
     <section className='sidebar-notebook-group' data-selected={isSelected || selectedPaths.length > 0}>
       <NoteDropTarget className='sidebar-notebook-drop' onDrop={foldersWritable && onDropNote ? note => note.notebookId === nb.id && onDropNote(note, null) : undefined}>
-        <NavTreeRow hasChildren isExpanded={expanded} onToggleExpand={onToggleExpanded} icon={hasNotebookMark(nb) ? <NotebookMark notebook={nb} size='row' /> : <BookOpen size={16} />} title={nb.title} selected={isSelected} onSelect={() => onSelectFolder(null)} suffix={<span className='sidebar-notebook-count'>{count ?? '—'}</span>} tooltip={{ detail: counted(count, count === 1 ? 'folder.noteCount' : 'folder.notesCount') }} buttonProps={onContextMenu && { onContextMenu }} />
+        <NavTreeRow
+          hasChildren
+          isExpanded={expanded}
+          onToggleExpand={onToggleExpanded}
+          icon={hasNotebookMark(nb) ? <NotebookMark notebook={nb} size='row' /> : <BookOpen size={16} />}
+          title={nb.title}
+          selected={isSelected}
+          onSelect={() => {
+            onSelectFolder(null);
+            onChoose?.();
+          }}
+          suffix={<span className='sidebar-notebook-count'>{count ?? '—'}</span>}
+          tooltip={{ detail: counted(count, count === 1 ? 'folder.noteCount' : 'folder.notesCount') }}
+          buttonProps={onContextMenu && { onContextMenu }}
+        />
       </NoteDropTarget>
-      <div id={`notebook-folders-${nb.id}`} hidden={!expanded} className='sidebar-notebook-folders'>{hasFolders ? <FolderTree onManageFiles={(path, action) => onManageFiles(nb.id, path, action)} folders={folders} notebookId={nb.id} selected={selectedFolder} onSelect={onSelectFolder} allFoldersSelected={value.folders.length === 0} selectedPaths={selectedPaths} writable={foldersWritable} beforeChange={beforeFolderChange} onChanged={onFoldersChanged} onDropNote={onDropNote} expandCommand={folderExpandCommand} /> : foldersLoading ? <LoadingStatus className='sidebar-notebook-empty'>{t('folder.loading')}</LoadingStatus> : <p className='sidebar-notebook-empty'>{t('folder.subfolderCount', { count: 0 })}</p>}</div>
+      <div id={`notebook-folders-${nb.id}`} hidden={!expanded} className='sidebar-notebook-folders'>{hasFolders ? <FolderTree onManageFiles={(path, action) => onManageFiles(nb.id, path, action)} folders={folders} notebookId={nb.id} selected={selectedFolder} onSelect={onSelectFolder} onChoose={onChoose} allFoldersSelected={value.folders.length === 0} selectedPaths={selectedPaths} writable={foldersWritable} beforeChange={beforeFolderChange} onChanged={onFoldersChanged} onDropNote={onDropNote} expandCommand={folderExpandCommand} /> : foldersLoading ? <LoadingStatus className='sidebar-notebook-empty'>{t('folder.loading')}</LoadingStatus> : <p className='sidebar-notebook-empty'>{t('folder.subfolderCount', { count: 0 })}</p>}</div>
     </section>
   );
 }
