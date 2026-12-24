@@ -1,0 +1,46 @@
+
+const RQ = (React18 as any).default.__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED.ReactCurrentActQueue;
+async function traced(name: string, run: () => void) {
+  let n = 0, q = RQ.current;
+  const seen = new Map<string, number>();
+  const hook = (v: any) => {
+    if (v && !v.hooked) {
+      Object.defineProperty(v, 'hooked', { value: true });
+      const push = v.push;
+      Object.defineProperty(v, 'push', {
+        value(...a: any[]) {
+          n++;
+          const s = (new Error().stack ?? '').split('\n').slice(2).filter(x => !x.includes('react-dom')).slice(0, 7).join('\n');
+          seen.set(s, (seen.get(s) ?? 0) + 1);
+          return push.apply(this, a);
+        },
+      });
+    }
+    return v;
+  };
+  Object.defineProperty(RQ, 'current', { configurable: true, get: () => q, set: v => { q = hook(v); } });
+  const done = await Promise.race([act(async () => run()).then(() => true), new Promise(resolve => setTimeout(() => resolve(false), 4000))]);
+  process.stderr.write(`AT ${name} settled=${done} pushes=${n} at=${at.location?.search.slice(-34)}\n`);
+  for (const [s, c] of [...seen].sort((a, b) => b[1] - a[1]).slice(0, 4)) process.stderr.write(`STACK x${c}\n${s}\nENDSTACK\n`);
+}
+const listStage = () => document.querySelector<HTMLElement>('[data-list-stage]') ?? document.body;
+const goList = () => {
+  const back = document.querySelector<HTMLElement>('[data-stage-back]');
+  if (back) fireEvent.click(back);
+};
+it('trace switch', async () => {
+  openPage(compilationsRoute(notebookId, READING));
+  await row('Note B');
+  goList();
+  await traced('switch', () => void fireEvent.click(within(listStage()).getByRole('button', { name: 'Other' })));
+});
+it('trace discard', async () => {
+  openPage(compilationsRoute(notebookId, READING));
+  await row('Note B');
+  openMenu(within(document.querySelector<HTMLElement>('[data-contents-stage]')!).getByRole('button', { name: 'Add item: Reading' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: /New card/ }));
+  fireEvent.change(await screen.findByRole('textbox', { name: 'Card title' }), { target: { value: 'Half' } });
+  goList();
+  fireEvent.click(within(listStage()).getByRole('button', { name: 'Other' }));
+  await traced('discard', () => void fireEvent.click(screen.getByRole('button', { name: 'Discard' })));
+});
