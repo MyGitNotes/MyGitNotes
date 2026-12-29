@@ -21,7 +21,7 @@
 .agent-document-body > pre { margin: 0; font: 13px/1.6 ui-monospace, monospace; white-space: pre-wrap; }
 .agent-document-body > img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 /* An agent's page brings its own colours and expects a browser's white behind them. */
-.agent-document-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: #fff; color-scheme: light; }
+.agent-document-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: Canvas; color-scheme: light; }
 
 /* The marks over the page, which reach a little into its margins and no further, so none makes the page scroll sideways. */
 .agent-document-marks { position: absolute; inset: 0 -16px; overflow: clip; pointer-events: none; }
