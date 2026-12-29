@@ -1,3 +1,5 @@
+import { type BlockAnswer, splitBlockAnswer } from './block-answers.js';
+
 /** The note and caret the agent panel names to Pi with each message. Lines and columns count from 1. */
 /** The file a message is about, and the caret in it when the user sends the line too. */
 export interface AgentFocus {
@@ -24,7 +26,7 @@ export interface AttachedFile {
   text: string;
 }
 
-export type TranscriptEntry = { kind: 'user'; key: number; text: string; focus?: AgentFocus; skill?: string; files?: string[]; } | { kind: 'assistant'; key: number; blocks: AssistantBlock[]; error?: string; } | { kind: 'notice'; key: number; level: 'info' | 'warning' | 'error'; text: string; } | ShellEntry;
+export type TranscriptEntry = { kind: 'user'; key: number; text: string; focus?: AgentFocus; skill?: string; files?: string[]; /** The block of an earlier reply this message answers. */ answer?: BlockAnswer; } | { kind: 'assistant'; key: number; blocks: AssistantBlock[]; error?: string; /** When Pi wrote the reply, in milliseconds, which names it over a reload. */ stamp?: number; } | { kind: 'notice'; key: number; level: 'info' | 'warning' | 'error'; text: string; } | ShellEntry;
 
 /** A shell command the user ran with `!` (or `!!`, kept out of Pi's context), streaming its output until Pi answers. */
 export interface ShellEntry {
@@ -69,6 +71,8 @@ export interface TranscriptState {
   widgets: Record<string, string[]>;
   /** Messages Pi holds until the run reaches them: steering after the current tool calls, follow-ups once it ends. */
   queued: QueuedMessage[];
+  /** Block answers sent from this page that the conversation or the queue does not show yet, by block, with the request that carried them. */
+  answering: Record<string, { fields: BlockAnswer['fields']; request: string; }>;
   /** Pi is summarizing the conversation, by /compact or because the context filled up. */
   compacting: boolean;
   /** The conversation's display name, which /name sets. */
@@ -81,9 +85,10 @@ export interface TranscriptState {
 export interface QueuedMessage {
   kind: 'steer' | 'followUp';
   text: string;
+  answer?: BlockAnswer;
 }
 
-export const emptyTranscript: TranscriptState = { entries: [], tools: {}, dialogs: [], running: false, statuses: {}, widgets: {}, queued: [], compacting: false, nextKey: 0 };
+export const emptyTranscript: TranscriptState = { entries: [], tools: {}, dialogs: [], running: false, statuses: {}, widgets: {}, queued: [], answering: {}, compacting: false, nextKey: 0 };
 
 const CONTEXT_OPEN = '<editor-context>';
 const CONTEXT_CLOSE = '</editor-context>';
@@ -178,7 +183,9 @@ const SKILL_PATTERN = /^<skill name="([^"]+)" location="[^"]*">\n[\s\S]*?\n<\/sk
  * Splits a sent message for display: the skill Pi expanded `/skill:name` into, then the focus prefix, then the files at
  * its end. A skill reads as its command and a file as its name, since their whole text otherwise fills the transcript.
  */
-export function splitUserMessage(message: string): { text: string; focus?: AgentFocus; skill?: string; files?: string[]; } {
+export function splitUserMessage(message: string): { text: string; focus?: AgentFocus; skill?: string; files?: string[]; answer?: BlockAnswer; } {
+  const answered = splitBlockAnswer(message);
+  if (answered.answer) return answered;
   const skill = SKILL_PATTERN.exec(message);
   const { text, focus } = splitFocus(skill ? message.slice(skill[0].length) : message);
   const { text: typed, files } = splitFiles(text);
@@ -246,16 +253,46 @@ function append(state: TranscriptState, entry: NewEntry): TranscriptState {
   return { ...state, entries: [...state.entries, { ...entry, key: state.nextKey }], nextKey: state.nextKey + 1 };
 }
 
+const omit = <T>(record: Record<string, T>, key: string): Record<string, T> => {
+  const { [key]: _, ...rest } = record;
+  return rest;
+};
+
+/** Marks a block as answered from the moment its answer is on the socket, before Pi echoes it. */
+export function startAnswer(state: TranscriptState, answer: BlockAnswer, request: string): TranscriptState {
+  return { ...state, answering: { ...state.answering, [answer.id]: { fields: answer.fields, request } } };
+}
+
+const LEFT_QUEUE = '';
+
+/** Opens the blocks whose answers are among `messages`, which were taken back unsent. */
+export function reopenAnswers(state: TranscriptState, messages: readonly string[]): TranscriptState {
+  const taken = new Set(messages.flatMap(message => splitBlockAnswer(message).answer?.id ?? []));
+  if (!taken.size) return state;
+  return { ...state, answering: Object.fromEntries(Object.entries(state.answering).filter(([id]) => !taken.has(id))), queued: state.queued.filter(message => !message.answer || !taken.has(message.answer.id)) };
+}
+
+/** Every answer the conversation knows, by block: those sent, those Pi still holds in its queue, and those on their way. */
+export function answeredBlocks(state: TranscriptState): Record<string, BlockAnswer['fields']> {
+  const answers = Object.fromEntries(Object.entries(state.answering).map(([id, { fields }]) => [id, fields]));
+  for (const message of state.queued) if (message.answer) answers[message.answer.id] = message.answer.fields;
+  for (const entry of state.entries) if (entry.kind === 'user' && entry.answer) answers[entry.answer.id] = entry.answer.fields;
+  return answers;
+}
+
 /** Adds one finished message; returns the state unchanged for roles the panel does not show. */
 function addMessage(state: TranscriptState, message: unknown): TranscriptState {
   if (!isRecord(message)) return state;
-  if (message.role === 'user') return append(state, userEntry(message.content));
+  if (message.role === 'user') {
+    const entry = userEntry(message.content);
+    return append(entry.answer ? { ...state, answering: omit(state.answering, entry.answer.id) } : state, entry);
+  }
   if (message.role === 'bashExecution') {
     return append(state, { kind: 'shell', command: String(message.command ?? ''), output: String(message.output ?? ''), excluded: message.excludeFromContext === true, running: false, ...(typeof message.exitCode === 'number' ? { exitCode: message.exitCode } : {}), ...(message.cancelled === true ? { cancelled: true } : {}) });
   }
   if (message.role === 'assistant') {
     const error = message.stopReason === 'error' || message.stopReason === 'aborted' ? String(message.errorMessage || message.stopReason) : undefined;
-    return append(state, { kind: 'assistant', blocks: assistantBlocks(message.content), ...(error ? { error } : {}) });
+    return append(state, { kind: 'assistant', blocks: assistantBlocks(message.content), ...(error ? { error } : {}), ...(typeof message.timestamp === 'number' ? { stamp: message.timestamp } : {}) });
   }
   if (message.role === 'toolResult' && typeof message.toolCallId === 'string') {
     return { ...state, tools: { ...state.tools, [message.toolCallId]: { text: contentText(message.content), isError: message.isError === true, running: false } } };
@@ -354,10 +391,20 @@ function applyResponse(state: TranscriptState, record: PiRecord): TranscriptStat
     if (record.success !== false) return ended;
     return append(ended, { kind: 'notice', level: 'error', text: `bash: ${String(record.error ?? '')}` });
   }
-  if (record.success === false) return append(state, { kind: 'notice', level: 'error', text: `${String(record.command ?? '')}: ${String(record.error ?? '')}` });
+  if (record.success === false) {
+    // An answer Pi refused was not sent, so its block opens again.
+    const refused = Object.entries(state.answering).find(([, answer]) => answer.request === record.id)?.[0];
+    if (refused !== undefined) state = { ...state, answering: omit(state.answering, refused) };
+    return append(state, { kind: 'notice', level: 'error', text: `${String(record.command ?? '')}: ${String(record.error ?? '')}` });
+  }
   if (record.command === 'get_state' && isRecord(record.data)) return { ...state, name: typeof record.data.sessionName === 'string' && record.data.sessionName ? record.data.sessionName : undefined };
   return state;
 }
+
+const answerOf = (message: string): Pick<QueuedMessage, 'answer'> => {
+  const { answer } = splitBlockAnswer(message);
+  return answer ? { answer } : {};
+};
 
 /** Applies one record from the bridge: a Pi session event, extension UI request, command failure or bridge notice. */
 export function applyRecord(state: TranscriptState, record: unknown): TranscriptState {
@@ -366,7 +413,8 @@ export function applyRecord(state: TranscriptState, record: unknown): Transcript
     case 'agent_start':
       return { ...state, running: true };
     case 'agent_settled':
-      return { ...state, running: false, streaming: undefined };
+      // One that left the queue and never arrived was taken back elsewhere.
+      return { ...state, running: false, streaming: undefined, answering: Object.fromEntries(Object.entries(state.answering).filter(([, answer]) => answer.request !== LEFT_QUEUE)) };
     case 'message_start':
       return isRecord(record.message) && record.message.role === 'assistant' ? { ...state, streaming: [] } : state;
     case 'message_update':
@@ -403,8 +451,13 @@ export function applyRecord(state: TranscriptState, record: unknown): Transcript
     case 'extension_error':
       return append(state, { kind: 'notice', level: 'error', text: String(record.error ?? '') });
     case 'queue_update': {
-      const texts = (value: unknown) => Array.isArray(value) ? value.map(text => queuedText(String(text))) : [];
-      return { ...state, queued: [...texts(record.steering).map(text => ({ kind: 'steer' as const, text })), ...texts(record.followUp).map(text => ({ kind: 'followUp' as const, text }))] };
+      const messages = (value: unknown, kind: QueuedMessage['kind']) => Array.isArray(value) ? value.map((message): QueuedMessage => ({ kind, text: queuedText(String(message)), ...answerOf(String(message)) })) : [];
+      const queued = [...messages(record.steering, 'steer'), ...messages(record.followUp, 'followUp')];
+      // An answer that left the queue is on its way into the conversation, so its block stays locked until it is there.
+      const answering = { ...state.answering };
+      for (const { answer } of state.queued) if (answer) answering[answer.id] = { fields: answer.fields, request: LEFT_QUEUE };
+      for (const { answer } of queued) if (answer) delete answering[answer.id];
+      return { ...state, queued, answering };
     }
     case 'auto_retry_start':
       return append(state, { kind: 'notice', level: 'warning', text: String(record.errorMessage ?? 'retrying') });

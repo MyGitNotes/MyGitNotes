@@ -6,6 +6,7 @@ import { AgentPanel } from '../../components/pi-agent/AgentPanel.js';
 import type { NotebookConfig } from '../types.js';
 import { type WebFeature, WebFeaturesProvider } from '../web-features.js';
 import { agentSocketTarget, PiAgentProvider, type PiAgentValue, type PiSessionInfo, usePiAgent, usePublishAgentTarget, type WebToolHandler } from './session.js';
+import { answeredBlocks } from './transcript.js';
 import type { ScopedNote, WriteScope } from './write-scope.js';
 
 /** A socket that never reaches Pi; tests push bridge records into it. */
@@ -311,25 +312,6 @@ it('keeps the open dialogs, status lines and widgets replayed on attach when the
   expect(agent.current?.transcript.widgets).toEqual({ lsp: ['ts: ready'] });
 });
 
-it('takes queued messages back before stopping the run, and resolves with their text', async () => {
-  const agent = mount();
-  await waitFor(() => expect(FakeSocket.last).toBeDefined());
-  const socket = FakeSocket.last!;
-  act(() => {
-    socket.readyState = FakeSocket.OPEN;
-    socket.onopen?.();
-  });
-  let restored: Promise<{ text: string; files: unknown[]; }> | undefined;
-  act(() => {
-    restored = agent.current!.abort();
-  });
-  const clear = socket.sent.find(command => command.type === 'clear_queue')!;
-  expect(socket.sent.indexOf(clear)).toBeLessThan(socket.sent.findIndex(command => command.type === 'abort'));
-  act(() => socket.receive({ type: 'response', id: clear.id, command: 'clear_queue', success: true, data: { steering: ['<editor-context>\nfile: notes/a.md\n</editor-context>\n\nlook here'], followUp: ['then this\n\n<attached-file name="plan.md">\n# Plan\n</attached-file>'] } }));
-  // The files a queued message carried come back whole, to return to the message box with its text.
-  await expect(restored).resolves.toEqual({ text: 'look here\n\nthen this', files: [{ name: 'plan.md', text: '# Plan' }] });
-});
-
 async function opened() {
   const agent = mount();
   await waitFor(() => expect(FakeSocket.last).toBeDefined());
@@ -340,6 +322,112 @@ async function opened() {
   });
   return { agent, socket };
 }
+
+const QUEUED = ['<editor-context>\nfile: notes/a.md\n</editor-context>\n\nlook here', 'then this\n\n<attached-file name="plan.md">\n# Plan\n</attached-file>'];
+const queueUpdate = (steering: string[], followUp: string[] = []) => ({ type: 'queue_update', steering, followUp });
+
+it('takes queued messages back before stopping the run, and returns their text and files to the message box', async () => {
+  const { agent, socket } = await opened();
+  act(() => agent.current!.abort());
+  const clear = socket.sent.find(command => command.type === 'clear_queue')!;
+  expect(socket.sent.indexOf(clear)).toBeLessThan(socket.sent.findIndex(command => command.type === 'abort'));
+  act(() => socket.receive({ type: 'response', id: clear.id, command: 'clear_queue', success: true, data: { steering: [QUEUED[0]], followUp: [QUEUED[1]] } }));
+  expect(agent.current!.editorText).toEqual({ text: 'look here\n\nthen this', serial: 1, above: true, files: [{ name: 'plan.md', text: '# Plan' }] });
+});
+
+it('takes every queued message back while the run goes on, with the images this page sent', async () => {
+  const { agent, socket } = await opened();
+  act(() => socket.receive({ type: 'agent_start' }));
+  const image = { type: 'image', data: 'YWJj', mimeType: 'image/png' } as const;
+  act(() => void agent.current!.send('look at this', undefined, [image]));
+  act(() => socket.receive(queueUpdate(['look at this'], ['and then'])));
+  act(() => agent.current!.takeBack());
+  expect(socket.sent.some(command => command.type === 'abort')).toBe(false);
+  const clear = socket.sent.at(-1)!;
+  act(() => {
+    socket.receive(queueUpdate([]));
+    socket.receive({ type: 'response', id: clear.id, command: 'clear_queue', success: true, data: { steering: ['look at this'], followUp: ['and then'] } });
+  });
+  expect(agent.current!.editorText).toEqual({ text: 'look at this\n\nand then', serial: 1, above: true, images: [image] });
+  expect(agent.current!.transcript.queued).toEqual([]);
+});
+
+it('loses no queued message when Pi refuses to give them back, or the connection drops before it answers', async () => {
+  const { agent, socket } = await opened();
+  act(() => socket.receive(queueUpdate([QUEUED[0]], [QUEUED[1]])));
+  act(() => agent.current!.takeBack());
+  act(() => socket.receive({ type: 'response', id: socket.sent.at(-1)!.id, command: 'clear_queue', success: false, error: 'busy' }));
+  expect(agent.current!.error).toBe('busy');
+  expect(agent.current!.editorText).toBeNull();
+  expect(agent.current!.transcript.queued).toHaveLength(2);
+  act(() => agent.current!.takeBack());
+  act(() => {
+    socket.receive(queueUpdate([]));
+    socket.onclose?.();
+  });
+  expect(agent.current!.editorText).toMatchObject({ text: 'look here\n\nthen this', files: [{ name: 'plan.md', text: '# Plan' }] });
+});
+
+const ANSWER = { id: '1700000000000.0.0', fields: [['picked', '/Thursday']] as [string, string][] };
+const answerText = 'User picked "/Thursday".';
+
+it('sends a block answer as a plain message under its marker, locked until Pi refuses it, and steering while Pi works', async () => {
+  const { agent, socket } = await opened();
+  expect(agent.current!.answerBlock(ANSWER, answerText)).toBeUndefined();
+  const sent = socket.sent.at(-1)!;
+  expect(sent).toMatchObject({ type: 'prompt', message: `<block-answer id="1700000000000.0.0">\n[["picked","/Thursday"]]\n</block-answer>\n\n${answerText}` });
+  expect(sent).not.toHaveProperty('streamingBehavior');
+  await waitFor(() => expect(answeredBlocks(agent.current!.transcript)).toEqual({ [ANSWER.id]: ANSWER.fields }));
+  act(() => socket.receive({ type: 'response', id: sent.id, command: 'prompt', success: false, error: 'No model' }));
+  expect(answeredBlocks(agent.current!.transcript)).toEqual({});
+  act(() => socket.receive({ type: 'agent_start' }));
+  act(() => void agent.current!.answerBlock(ANSWER, answerText));
+  expect(socket.sent.at(-1)).toMatchObject({ type: 'prompt', streamingBehavior: 'steer' });
+});
+
+it('opens a block again when its queued answer is taken back, and returns the answer as plain text', async () => {
+  const { agent, socket } = await opened();
+  act(() => socket.receive({ type: 'agent_start' }));
+  act(() => void agent.current!.answerBlock(ANSWER, answerText));
+  const message = String(socket.sent.at(-1)!.message);
+  act(() => socket.receive(queueUpdate([message])));
+  expect(agent.current!.transcript.queued).toEqual([{ kind: 'steer', text: answerText, answer: ANSWER }]);
+  expect(Object.keys(answeredBlocks(agent.current!.transcript))).toEqual([ANSWER.id]);
+  act(() => agent.current!.takeBack());
+  act(() => {
+    socket.receive(queueUpdate([]));
+    socket.receive({ type: 'response', id: socket.sent.at(-1)!.id, command: 'clear_queue', success: true, data: { steering: [message], followUp: [] } });
+  });
+  expect(answeredBlocks(agent.current!.transcript)).toEqual({});
+  expect(agent.current!.editorText?.text).toBe(answerText);
+});
+
+it('sends no block answer while Pi is not connected', async () => {
+  const { agent, socket } = await opened();
+  socket.readyState = 3;
+  const before = socket.sent.length;
+  expect(agent.current!.answerBlock(ANSWER, answerText)).toBe('offline');
+  expect(socket.sent).toHaveLength(before);
+  expect(answeredBlocks(agent.current!.transcript)).toEqual({});
+});
+
+it('times what Pi is doing from when it began, and starts again when it turns to something else', async () => {
+  const { agent, socket } = await opened();
+  expect(agent.current!.activitySince).toBeUndefined();
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
+  act(() => socket.receive({ type: 'agent_start' }));
+  expect(agent.current!.activitySince).toBe(1000);
+  now.mockReturnValue(5000);
+  act(() => {
+    socket.receive({ type: 'message_end', message: { role: 'assistant', content: [{ type: 'toolCall', id: 't1', name: 'bash', arguments: {} }], timestamp: 1 } });
+    socket.receive({ type: 'tool_execution_start', toolCallId: 't1' });
+  });
+  expect(agent.current!.activitySince).toBe(5000);
+  now.mockReturnValue(9000);
+  act(() => socket.receive({ type: 'tool_execution_update', toolCallId: 't1', partialResult: { content: [] } }));
+  expect(agent.current!.activitySince).toBe(5000);
+  now.mockRestore();
+});
 
 it('routes ! to a shell run, the built-ins to their RPC commands, and a skill with the focus in its arguments', async () => {
   const { agent, socket } = await opened();
