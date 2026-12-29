@@ -5,6 +5,7 @@ import { EditorNotice } from '../EditorNotice.js';
 import { Button } from '../Button.js';
 import { KeptDraftNotice } from '../KeptDraftNotice.js';
 import { type TranslationKey, useTranslation } from '../../lib/i18n/index.js';
+import { blockedKey } from '../../lib/working-notes.js';
 import type { BlockReason, NoteEditorSessionState } from './useNoteEditorSession.js';
 
 /** Whether the editor shows any notice, which sits above the text. */
@@ -22,7 +23,7 @@ function blockText(reason: BlockReason | null, t: ReturnType<typeof useTranslati
     case 'gone':
       return t('editor.remoteNoteMovedOrDeleted');
     case 'other':
-      return t(reason.reason as TranslationKey);
+      return t(blockedKey(reason.reason));
     default:
       return t('editor.remoteConflict');
   }

@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 const note = { notebookId: 'notes~life', path: 'notes/life/a.md' };
-const repository = { id: 'github:me/notes@main', type: 'github' as const, repository: 'me/notes', branch: 'main', write: true };
+const repository = { alias: 'notes', id: 'github:me/notes@main', type: 'github' as const, repository: 'me/notes', branch: 'main', write: true };
 
 function Panel() {
   const [metadata, setMetadata] = useState<Record<string, unknown>>({});

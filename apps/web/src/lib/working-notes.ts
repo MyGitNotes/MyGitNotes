@@ -1,3 +1,4 @@
+import type { TranslationKey } from './i18n/index.js';
 import type { NoteItem } from './types.js';
 import { sameIgnoringTimestamps, sameValue } from './merge-note.js';
 import { stagedNoteFields } from './staged-note.js';
@@ -22,9 +23,18 @@ export type WorkingNotes = Record<string, WorkingNote>;
  * picks what to keep, and nothing is staged over it meanwhile (cf16-F002).
  */
 export const LIVE_MERGE_CONFLICT = 'live-merge-conflict';
-/** The `blocked` reasons a commit from Changes stages, in its own words: the note is gone from where it was, or the remote conflicts. */
+/** The `blocked` reasons a commit from Changes stages: the note is gone from where it was, the remote conflicts, or the note deleted here changed since. Stored drafts keep these words; {@link blockedKey} says them to the person. */
 export const COMMIT_MOVED_OR_DELETED = 'Moved or deleted remotely. Open the note and refresh after it is restored.';
 export const COMMIT_CONFLICT = 'Remote changes conflict with this draft. Open the note and Refresh remote version.';
+export const COMMIT_DELETED_CHANGED = 'The note changed remotely after it was deleted here. Restore it from the trash and delete it again.';
+/** The words for a stored draft's `blocked` reason, which is a code, an English sentence or already a translation key. */
+export function blockedKey(reason: string): TranslationKey {
+  if (reason === LIVE_MERGE_CONFLICT) return 'live.mergeConflict';
+  if (reason === COMMIT_CONFLICT) return 'editor.remoteConflict';
+  if (reason === COMMIT_MOVED_OR_DELETED) return 'editor.remoteNoteMovedOrDeleted';
+  if (reason === COMMIT_DELETED_CHANGED) return 'changes.deletedNoteChanged';
+  return reason as TranslationKey;
+}
 const prefix = 'gh_notes_working:';
 export const workingNotesKey = (scope: string) => prefix + scope;
 

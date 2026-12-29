@@ -1,4 +1,4 @@
-import { COMMIT_CONFLICT, COMMIT_MOVED_OR_DELETED, type CommittedNote, committedNote, readWorkingNotes, type WorkingNote, type WorkingNotes } from '../lib/working-notes.js';
+import { blockedKey, COMMIT_CONFLICT, COMMIT_DELETED_CHANGED, COMMIT_MOVED_OR_DELETED, type CommittedNote, committedNote, readWorkingNotes, type WorkingNote, type WorkingNotes } from '../lib/working-notes.js';
 import { announceCommittedNotes } from '../lib/committed-notes.js';
 import { handOverDraft, LIVE_MERGE_CONFLICT } from '../lib/live-handover.js';
 import { liveEditableKind } from '../lib/live-api.js';
@@ -10,6 +10,7 @@ import { isCompilationPath } from '@mygitnotes/core/compilation';
 import { ApiError, commitRemoteNotes, fetchWorkspace, type GistConfirmation, type GistSync, type PublishSync, readNotes, syncConfirmedGists } from '../lib/api.js';
 import { createdGistConfirmations, forgetCreatedGist } from '../lib/created-gists.js';
 import { draftScope, draftStore, type WorkspaceRepository } from '../lib/workspace-repositories.js';
+import { repositoryName } from '../lib/note-location.js';
 import { appendLocalCommit, committedLayer, localCurrentRaw, localVersions, type NoteChangeInput, readLocalCommits } from '../lib/local-commits.js';
 import { readDocumentDraft, settleDocumentDraft, type WorkspaceDocumentClient } from '../lib/use-workspace-document.js';
 import { documentClientsOf } from '../lib/workspace-document-clients.js';
@@ -98,6 +99,8 @@ interface CommitGroup {
 /** Commits selected drafts one repository at a time, one commit each, stopping at the first repository that fails. */
 export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote, clearCommittedDrafts, setRepositoryRevision, setActionError, confirmGists }: Params) {
   const inDemo = useDemo() !== null;
+  /** Why the draft of `entry` is not committed, in the person's language. */
+  const refusal = (entry: WorkingNote, blocked: string) => new Error(`${entry.note.path}: ${t(blockedKey(blocked))}`);
   /**
    * Demo mode: records the selected drafts as one commit in this browser. Nothing is sent to the server; the commit joins
    * the repository's history in the version panel and is cleared with the rest of the visitor's demo data after 24 hours.
@@ -108,8 +111,8 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
     const changes: Record<string, NoteChangeInput> = {};
     const layer = committedLayer(readLocalCommits(scope));
     for (const entry of entries) {
-      if (entry.blocked) throw new Error(`${entry.note.path}: ${entry.blocked === LIVE_MERGE_CONFLICT ? t('live.mergeConflict') : entry.blocked}`);
-      if (!sameValue(readWorkingNotes(store)[entry.note.path], entry)) throw new Error('Local draft changed during review. Retry Commit.');
+      if (entry.blocked) throw refusal(entry, entry.blocked);
+      if (!sameValue(readWorkingNotes(store)[entry.note.path], entry)) throw new Error(t('changes.draftChanged'));
       const { path, notebookId } = entry.note;
       sent[path] = entry;
       // The server's note this change replaces: the one an earlier local commit already replaced, else the draft's own base.
@@ -146,7 +149,7 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
     // The demo page says a commit stays in this browser: a repository of the signed-in person's own never gets one sent from it.
     if (inDemo) throw new Error(t('demo.referrer'));
     const { repository, entries, documents: sentDocuments } = group;
-    if (!repository.write) throw new Error('Sign in with write access to this workspace before committing.');
+    if (!repository.write) throw new Error(t('changes.signInToCommit'));
     const store = draftStore(repository);
     const expected = repository.revision;
     const sent: WorkingNotes = {};
@@ -170,14 +173,14 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
       const answer = await handOverDraft(entry, { scope: draftScope(repository), notebookRoot: '' });
       if (answer.kind === 'conflict') {
         blockDraft(entry, LIVE_MERGE_CONFLICT);
-        throw new Error(`${entry.note.path}: ${t('live.mergeConflict')}`);
+        throw refusal(entry, LIVE_MERGE_CONFLICT);
       }
       if (answer.kind === 'failed') throw answer.error;
       clearCommittedDrafts(repository, { [entry.note.path]: entry });
     }
     for (const entry of entries) {
       if (merged.includes(entry)) continue;
-      if (entry.blocked) throw new Error(`${entry.note.path}: ${entry.blocked === LIVE_MERGE_CONFLICT ? t('live.mergeConflict') : entry.blocked}`);
+      if (entry.blocked) throw refusal(entry, entry.blocked);
       const taken = entry.base ? undefined : takenByPath.get(entry.note.path);
       if (taken) {
         if (!holdsNew(entry, taken)) throw new Error(t('files.moveTaken', { path: entry.note.path }));
@@ -193,22 +196,21 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
         let latest: NoteItem;
         try {
           latest = latestByPath.get(entry.note.path)!;
-          if (!latest) throw new ApiError('Note moved or deleted remotely.', 404);
+          if (!latest) throw new ApiError(`${entry.note.path}: ${t('editor.remoteNoteMovedOrDeleted')}`, 404);
         } catch (error) {
           if (error instanceof ApiError && error.status === 404) {
             blockDraft(entry, COMMIT_MOVED_OR_DELETED);
           }
           throw error;
         }
-        if (latest.revision !== expected) throw new Error('Remote changed during review. Retry Commit to check the latest revision.');
+        if (latest.revision !== expected) throw new Error(t('changes.remoteChanged'));
         if (entry.deleted) {
           // A deletion removes the note it was made from; a note changed since then is the person's to look at again.
           if (!sameValue({ content: latest.content, metadata: latest.metadata }, { content: entry.base.content, metadata: entry.base.metadata })) {
-            const blocked = 'The note changed remotely after it was deleted here. Restore it from the trash and delete it again.';
-            stageWorkingNote(entry.note, entry.base, blocked, true);
-            throw new Error(`${entry.note.path}: ${blocked}`);
+            stageWorkingNote(entry.note, entry.base, COMMIT_DELETED_CHANGED, true);
+            throw refusal(entry, COMMIT_DELETED_CHANGED);
           }
-          if (!sameValue(readWorkingNotes(store)[entry.note.path], entry)) throw new Error('Local draft changed during review. Retry Commit.');
+          if (!sameValue(readWorkingNotes(store)[entry.note.path], entry)) throw new Error(t('changes.draftChanged'));
           sent[entry.note.path] = entry;
           continue;
         }
@@ -216,7 +218,7 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
         const merged = isCompilationPath(entry.note.path) ? mergeCompilation(entry.note.path, entry.base, entry.note, latest) : mergeNote(entry.base, entry.note, latest);
         if (merged.conflict) {
           blockDraft(entry, COMMIT_CONFLICT);
-          throw new Error(`${entry.note.path}: ${COMMIT_CONFLICT}`);
+          throw refusal(entry, COMMIT_CONFLICT);
         }
         // The timestamps the server stamped on the person's own last commit are nothing to review, nor is a head that already holds this text.
         const held = merged.draft.content === latest.content && sameIgnoringTimestamps(merged.draft.metadata, latest.metadata);
@@ -224,7 +226,7 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
         prepared = { base: latest, note: { ...entry.note, ...merged.draft, revision: latest.revision } };
       }
       // Compare again after network reads so another tab's newer draft survives.
-      if (!sameValue(readWorkingNotes(store)[entry.note.path], entry)) throw new Error('Local draft changed during review. Retry Commit.');
+      if (!sameValue(readWorkingNotes(store)[entry.note.path], entry)) throw new Error(t('changes.draftChanged'));
       stageWorkingNote(prepared.note, prepared.base);
       const persisted = readWorkingNotes(store)[entry.note.path];
       if (persisted) sent[entry.note.path] = persisted;
@@ -326,25 +328,25 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
   /** With `version`, the one selected note's version file joins its commit. */
   const commitWorkingNotes = async (files: Pick<FileChange, 'path' | 'repository'>[], message: string, version?: NewVersionRequest) => {
     const workspace = await fetchWorkspace(true);
-    if ((workspace.defaultRepository ?? '') !== sourceId) throw new Error('Sign in with write access to this workspace before committing.');
+    if ((workspace.defaultRepository ?? '') !== sourceId) throw new Error(t('changes.signInToCommit'));
     const repositories = workspace.repositories.filter(repository => !repository.unavailable);
     const groups = new Map<string, CommitGroup>();
     for (const file of files) {
-      if (file.path === '.mygitnotes-bookmarks.yaml') throw new Error('Legacy bookmark drafts require explicit recovery, not a Changes commit.');
+      if (file.path === '.mygitnotes-bookmarks.yaml') throw new Error(t('changes.legacyBookmarks'));
       const repository = repositories.find(candidate => candidate.id === file.repository);
-      if (!repository) throw new Error('Pending files changed. Review the selection again.');
+      if (!repository) throw new Error(t('changes.selectionChanged'));
       const group = groups.get(repository.id) ?? { repository, entries: [], documents: [] };
       groups.set(repository.id, group);
       const clients = documentClientsOf(file.path);
       if (clients.length) {
         const drafted = clients.map(client => ({ client, draft: readDocumentDraft(client, repository, client.document.empty()) })).find(entry => entry.draft);
-        if (!drafted?.draft) throw new Error('Pending files changed. Review the selection again.');
+        if (!drafted?.draft) throw new Error(t('changes.selectionChanged'));
         const { client, draft } = drafted;
         group.documents.push({ client, path: file.path, page: draft.page, base: draft.base, id: draft.id });
         continue;
       }
       const entry = readWorkingNotes(draftStore(repository))[file.path];
-      if (!entry) throw new Error('Pending files changed. Review the selection again.');
+      if (!entry) throw new Error(t('changes.selectionChanged'));
       group.entries.push(entry);
     }
     // The old Focus file's online deletion and the files its conversion drafted go in one commit, or neither does.
@@ -369,7 +371,7 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
         if (failed.length) setActionError(t('editor.gistSyncFailed', { errors: failed.map(gist => `${gist.path}: ${gist.error}`).join('; ') }));
         throw new Error(t('changes.partialCommit', { repositories: committed.join(', '), error: (error as Error).message }));
       }
-      committed.push(group.repository.repository || group.repository.id);
+      committed.push(repositoryName(group.repository));
     }
     failedGists.push(...await confirmUnpublished(unconfirmed));
     if (failedGists.length) setActionError(t('editor.gistSyncFailed', { errors: failedGists.map(gist => `${gist.path}: ${gist.error}`).join('; ') }));

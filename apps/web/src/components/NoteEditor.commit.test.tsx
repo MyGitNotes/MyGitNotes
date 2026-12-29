@@ -598,7 +598,7 @@ it('still refuses to commit over another person’s change to the same line made
   heads.push(heads.at(-1)!.replace('First.', 'Theirs.'));
   await refreshed();
   await commit();
-  expect(errors.join()).toMatch(/Remote changes conflict/);
+  expect(errors.join()).toContain('editor.remoteConflict');
   expect(committed()!.content).toBe('# Alpha\nTheirs.\n');
   expect(text()).toBe('# Alpha\nMine.');
   expect(readWorkingNotes(store)[PATH].note.content).toBe('# Alpha\nMine.');

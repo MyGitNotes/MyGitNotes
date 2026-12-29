@@ -103,7 +103,7 @@ it('refuses a repository the requester may not write', async () => {
   repositories[1] = { ...other, write: false };
   try {
     const { commitWorkingNotes } = commitHook();
-    await expect(commitWorkingNotes([change('trpg/b.md', other)], 'docs: update')).rejects.toThrow(/write access/);
+    await expect(commitWorkingNotes([change('trpg/b.md', other)], 'docs: update')).rejects.toThrow('changes.signInToCommit');
     expect(commits).toEqual([]);
   } finally {
     repositories[1] = other;
@@ -181,7 +181,7 @@ it('blocks a deletion of a note that changed remotely since, keeping it in the t
   stubServer();
   updateWorkingNote(draftStore(home), base.path, deletionEntry({ ...base, content: '# Older A' }));
   const { commitWorkingNotes } = commitHook();
-  await expect(commitWorkingNotes([change(base.path, home)], 'docs: remove a')).rejects.toThrow(/changed remotely after it was deleted/);
+  await expect(commitWorkingNotes([change(base.path, home)], 'docs: remove a')).rejects.toThrow(`${base.path}: changes.deletedNoteChanged {}`);
   expect(commits).toEqual([]);
   expect(readWorkingNotes(draftStore(home))[base.path]).toMatchObject({ deleted: true, blocked: expect.stringContaining('Restore it from the trash') });
 });
@@ -379,4 +379,37 @@ it('merges a compilation draft with the remote by entry, staging the merge for r
   expect(readWorkingNotes(draftStore(home))[path]).toMatchObject({ note: { content: yaml('x: 48, y: 80', 'x: 0, y: 400') }, base: { content: yaml('x: 0, y: 0', 'x: 0, y: 400') } });
   await commitWorkingNotes([change(path, home)], 'board: move');
   expect(commits.map(commit => commit.notes.map((item: any) => [item.path, item.content]))).toEqual([[[path, yaml('x: 48, y: 80', 'x: 0, y: 400')]]]);
+});
+
+it.each([['Remote changes conflict with this draft. Open the note and Refresh remote version.', 'editor.remoteConflict'], ['editor.remoteConflict', 'editor.remoteConflict'], ['Moved or deleted remotely. Open the note and refresh after it is restored.', 'editor.remoteNoteMovedOrDeleted'], ['live-merge-conflict', 'live.mergeConflict']])('says in the app’s words why a commit refuses a draft blocked as %s', async (blocked, key) => {
+  stubServer();
+  updateWorkingNote(draftStore(home), base.path, { note: { ...base, content: '# A mine' }, base, blocked });
+  const { commitWorkingNotes } = commitHook();
+  await expect(commitWorkingNotes([change(base.path, home)], 'docs: update')).rejects.toThrow(`${base.path}: ${key} {}`);
+});
+
+it('says in the app’s words that a note is gone, that it conflicts, and that the selected files changed', async () => {
+  stubServer();
+  const { commitWorkingNotes } = commitHook();
+  await expect(commitWorkingNotes([change('notes/life/none.md', home)], 'docs: update')).rejects.toThrow('changes.selectionChanged {}');
+  await expect(commitWorkingNotes([change('.mygitnotes-bookmarks.yaml', home)], 'docs: update')).rejects.toThrow('changes.legacyBookmarks {}');
+  const gone = { ...base, id: 'gone', path: 'notes/life/gone.md' };
+  updateWorkingNote(draftStore(home), gone.path, { note: { ...gone, content: '# Mine' }, base: gone });
+  await expect(commitWorkingNotes([change(gone.path, home)], 'docs: update')).rejects.toThrow(`${gone.path}: editor.remoteNoteMovedOrDeleted {}`);
+  updateWorkingNote(draftStore(home), base.path, { note: { ...base, content: '# Mine' }, base: { ...base, content: '# Older' } });
+  await expect(commitWorkingNotes([change(base.path, home)], 'docs: update')).rejects.toThrow(`${base.path}: editor.remoteConflict {}`);
+  expect(commits).toEqual([]);
+});
+
+it('names a hosted repository by its alias when a commit stops after it', async () => {
+  stubServer(other.id);
+  repositories[0] = { ...home, type: 'edition', repository: '1' };
+  try {
+    updateWorkingNote(draftStore(repositories[0]), base.path, { note: { ...base, content: '# Mine' }, base });
+    updateWorkingNote(draftStore(other), 'trpg/b.md', { note: note('trpg/b.md', 'campaign~trpg', '# B', other.revision), base: null });
+    const { commitWorkingNotes } = commitHook();
+    await expect(commitWorkingNotes([change(base.path, home), change('trpg/b.md', other)], 'docs: update')).rejects.toThrow(`"repositories":"${home.alias}"`);
+  } finally {
+    repositories[0] = home;
+  }
 });
