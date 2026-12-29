@@ -74,7 +74,7 @@ function stubServer() {
 }
 
 /** What the page does besides typing in the editor: the Changes dialog's commit, a draft another browser tab stored, and closing and opening the note. */
-let page: { commitFromChanges: (version?: NewVersionRequest) => Promise<void>; otherTabTypes: (content: string) => void; reopen: () => void; };
+let page: { commitFromChanges: (version?: NewVersionRequest) => Promise<void>; otherTabTypes: (content: string) => void; otherTabCommits: (content: string) => () => void; reopen: () => void; };
 
 /** What App does around an editor: the draft store, the committed note its queries hold, and the commit from the footer. */
 function Host({ opened }: { opened: NoteItem; }) {
@@ -114,6 +114,18 @@ function Host({ opened }: { opened: NoteItem; }) {
       otherTabTypes: content => {
         const base = item(heads[0]!, 'r0');
         setDrafts(updateWorkingNote(store, PATH, { note: { ...base, content }, base }));
+      },
+      otherTabCommits: content => {
+        const base = committed()!, sent = { ...base, content };
+        heads.push(serializeNoteFile(PATH, base.metadata, content, false, new Date(Date.now() + 5000), heads.at(-1)!));
+        const note = { sent, base, stored: committed()!, onto: base.revision! };
+        // Its draft goes from the shared storage, then it tells the other tabs.
+        return () => {
+          setDrafts(clearCommittedNotes(store, { [PATH]: { note: sent, base } }, { [PATH]: note }));
+          const channel = new BroadcastChannel('mygitnotes:committed-notes');
+          channel.postMessage({ scope: draftScope(repository), notes: [note] });
+          channel.close();
+        };
       },
       reopen: () => {
         flushSync(() => setShown(false));
@@ -176,7 +188,23 @@ const settled = async (body: string) => {
   expect(screen.queryByText(/remote changes/i)).toBeNull();
 };
 
+/** Delivers at once: the tests hold the clock a real channel would answer on. */
+class Channel {
+  static open = new Set<Channel>();
+  onmessage?: (event: { data: unknown; }) => void;
+  constructor(readonly name: string) {
+    Channel.open.add(this);
+  }
+  postMessage(data: unknown) {
+    for (const other of Channel.open) if (other !== this && other.name === this.name) other.onmessage?.({ data: structuredClone(data) });
+  }
+  close() {
+    Channel.open.delete(this);
+  }
+}
+
 beforeEach(() => {
+  vi.stubGlobal('BroadcastChannel', Channel);
   localStorage.clear();
   vi.useFakeTimers();
   gates = {};
@@ -288,6 +316,30 @@ it('keeps an edit not rendered yet when the commit lands', async () => {
   });
   await commit();
   await settled('# Alpha\nFirst, and more.\n');
+});
+
+it('commits a line added right after another tab committed the one above it', async () => {
+  await open();
+  act(() => page.otherTabTypes('# Alpha\nOther tab.'));
+  await wait(100);
+  act(page.otherTabCommits('# Alpha\nOther tab.'));
+  await wait(0);
+  expect(text()).toBe('# Alpha\nOther tab.\n');
+  await type('# Alpha\nOther tab.\nThis tab.\n');
+  await commit();
+  await settled('# Alpha\nOther tab.\nThis tab.\n');
+  expect(heads).toHaveLength(3);
+});
+
+it('never takes text behind another tab’s commit for an edit that undoes it', async () => {
+  await open();
+  act(() => page.otherTabTypes('# Alpha\nOther'));
+  await wait(100);
+  act(page.otherTabCommits('# Alpha\nOther tab.\n'));
+  await wait(120_000);
+  expect(errors).toEqual([]);
+  expect(committed()!.content).toBe('# Alpha\nOther tab.\n');
+  expect(readWorkingNotes(store)[PATH]?.base?.revision).not.toBe('r1');
 });
 
 it('shows a draft another tab made on the head from before the commit, and keeps its text when typing on', async () => {

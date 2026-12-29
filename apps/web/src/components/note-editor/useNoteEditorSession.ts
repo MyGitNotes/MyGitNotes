@@ -190,17 +190,19 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     return { ...result.draft, revision: latest.revision };
   };
   /**
-   * A commit of this note from this page landed: the note as stored is what this session edits now, so the next draft is an
+   * A commit of this note from this browser landed: the note as stored is what this session edits now, so the next draft is an
    * edit of it and not a conflict with it. Text typed since the commit was sent stays as typed. Runs in one step with the
    * clearing of the committed draft, before any later keystroke is staged.
    */
-  const adoptCommitted = (committed: CommittedNote) => {
+  const adoptCommitted = (committed: CommittedNote, otherTab: boolean) => {
     const state = current.current, { sent, base, stored } = committed;
     if (!mounted.current || readOnly || state.blocked || note.path !== sent.path) return;
     if (committed.onto !== stored.revision) passedHeads.current.add(committed.onto);
     // An editor or dialog elsewhere sent it: this session edits the stored note only when it showed the draft that was sent
     // and still stands on the note that draft changed. One that has read a later head, or holds text it could not save, keeps its own base.
     if (!ownCommit.current && (hasUnsaved() || state.baseNote.revision === stored.revision || base && !(base.content === state.baseNote.content && sameIgnoringTimestamps(base.metadata, state.baseNote.metadata)))) return;
+    // Another tab's commit may land before its last keystrokes show here: any other text would be taken for an edit that undoes them.
+    if (otherTab && !(state.content === sent.content && sameIgnoringTimestamps(state.metadata, sent.metadata))) return;
     if (state.baseNote.revision && state.baseNote.revision !== stored.revision) passedHeads.current.add(state.baseNote.revision);
     // What is saved is the stored note: anything else shown, an undo of the committed text included, is an edit of it to stage.
     markSaved({ content: stored.content, metadata: stored.metadata });
@@ -216,7 +218,7 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
   useLayoutEffect(() => {
     adoptCommittedRef.current = adoptCommitted;
   });
-  useLayoutEffect(() => draftMode && draftScope ? subscribeCommittedNotes((scope, notes) => scope === draftScope && notes.forEach(committed => adoptCommittedRef.current(committed))) : undefined, [draftMode, draftScope]);
+  useLayoutEffect(() => draftMode && draftScope ? subscribeCommittedNotes((scope, notes, otherTab) => scope === draftScope && notes.forEach(committed => adoptCommittedRef.current(committed, otherTab))) : undefined, [draftMode, draftScope]);
   /** `during` says what failed: a read of the note, a save of it, or another call. */
   const handleRemoteFailure = (error: unknown, during: 'read' | 'save' | 'other') => {
     if (!mounted.current) return;
