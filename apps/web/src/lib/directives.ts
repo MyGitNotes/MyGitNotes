@@ -679,6 +679,11 @@ export function directiveHeadings(content: string): { start: number; end: number
   }).sort((a, b) => a.start - b.start);
 }
 
+/** The 0-based opening and closing lines of every closed container of a note, nested ones too. */
+export function directiveContainers(content: string): { start: number; end: number; }[] {
+  return closedContainers(content.split('\n'), false);
+}
+
 /** The line where the figure block (an infographic or an argument map) opened at `start` closes, tracking the containers nested in it; undefined when it never does. */
 export function infographicEnd(lines: readonly string[], start: number, fenceLength: number): number | undefined {
   const fences = [fenceLength];

@@ -1,5 +1,5 @@
 import { headingSlug } from './workspace-links.js';
-import { directiveHeadings, fencedCodeLines, leafBookPage } from './directives.js';
+import { directiveContainers, directiveHeadings, fencedCodeLines, leafBookPage } from './directives.js';
 export interface TextMatch {
   from: number;
   to: number;
@@ -116,10 +116,18 @@ export interface NoteSection {
   body: string;
 }
 
+/** Where the container closing on line `index` stops holding text: the start of that line, past any words before its closing colons. */
+function closingOffset(lines: readonly string[], index: number): number {
+  const words = lines[index].replace(/[ \t]*:{3,}\s*$/, '');
+  return lines.slice(0, index).join('\n').length + 1 + (/^[\s>]*$/.test(words) ? 0 : words.length);
+}
+
 /**
  * The section of `content` a heading anchor names: the first heading whose slug matches the anchor's, as a `#heading`
  * link matches, so the heading text and its slug both work. Deeper sub-headings stay in the section; headings in fenced
- * code never match. A directive's title heads the section its whole block begins. `null` when no heading matches.
+ * code never match. A directive's title heads the section its whole block begins. Where a block's title is one of the two, a
+ * heading in a container that does not hold the anchored one does not end the section, which so cuts no container open.
+ * `null` when no heading matches.
  */
 export function noteSection(content: string, anchor: string): NoteSection | null {
   const slug = headingSlug(anchor);
@@ -127,11 +135,19 @@ export function noteSection(content: string, anchor: string): NoteSection | null
   const index = outline.findIndex(heading => headingSlug(heading.label) === slug);
   if (index < 0) return null;
   const heading = outline[index];
-  const next = outline.slice(index + 1).find(candidate => candidate.depth <= heading.depth);
+  const containers = directiveContainers(content);
+  /** The containers a heading stands in, outermost first: a title's own block is not one of them. */
+  const holding = (at: OutlineHeading) => containers.filter(block => block.start < at.line - 1 && block.end >= at.line - 1).sort((a, b) => a.start - b.start);
+  const foreign = (candidate: OutlineHeading) => (heading.blockEnd !== undefined || candidate.blockEnd !== undefined) && holding(candidate).some(block => block.start > heading.line - 1 || block.end < heading.line - 1);
+  const next = outline.slice(index + 1).find(candidate => candidate.depth <= heading.depth && !foreign(candidate));
   const end = next ? next.from : content.length;
-  // A block's title heads the block, so the section starts with its opening line and never cuts it open.
-  if (heading.blockEnd !== undefined) return { heading: heading.label, depth: heading.depth, titled: true, body: content.slice(heading.from, Math.max(end, heading.blockEnd)).trim() };
   const lines = content.split('\n');
+  // A block's title heads the block: the section starts with its opening line, holds it whole and stays inside what holds it.
+  if (heading.blockEnd !== undefined) {
+    const holder = holding(heading).at(-1);
+    const whole = Math.max(end, heading.blockEnd);
+    return { heading: heading.label, depth: heading.depth, titled: true, body: content.slice(heading.from, holder ? Math.min(whole, closingOffset(lines, holder.end)) : whole).trim() };
+  }
   // An ATX heading is one line; a setext heading is its text line and the underline below it.
   const setext = /^\s{0,3}(=+|-+)\s*$/.test(lines[heading.line] ?? '') && !/^\s{0,3}#{1,6}(\s|$)/.test(lines[heading.line - 1]);
   const start = lines.slice(0, heading.line + (setext ? 1 : 0)).reduce((offset, line) => offset + line.length + 1, 0);
