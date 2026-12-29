@@ -15,7 +15,7 @@ import { type BlockHost, BlockMarkdown, type ChatLinks } from '../../blocks/Bloc
 import { Button } from '../../Button.js';
 import { Tooltip } from '../../Tooltip.js';
 import { sessionLinks } from '../session-links.js';
-import { badgePlace, type Line, locateQuote, markBox, type Passage, rangeLines, selectedPassage } from './anchors.js';
+import { badgePlaces, type Line, locateQuote, markBox, type Passage, rangeLines, selectedPassage } from './anchors.js';
 import { CommentComposer } from './CommentComposer.js';
 import { type DocumentBlocks, documentBlocks } from './document-blocks.js';
 import { DocumentPage, type PageReply } from './DocumentPage.js';
@@ -228,6 +228,7 @@ function Surface({ document: shown, zoomed }: { document: AgentDocument; zoomed:
   const { writing, comments, sending } = draft;
   const passages = useMemo(() => [...comments.filter(comment => comment.id !== writing?.id), ...writing ? [{ id: 'writing', quote: writing.quote, start: writing.start }] : []].map(({ id, quote, start }) => ({ id, quote, start })), [comments, writing]);
   const marks = useMarks(page, body, passages, ready);
+  const places = badgePlaces(marks.map(mark => mark.id === 'writing' ? undefined : mark.lines.at(-1)));
   const [selected, clearSelected] = useSelectedPassage(body, page, Boolean(content) && !framed);
   const [framePassage, setFramePassage] = useState('');
   const passage: Passage | undefined = framed ? framePassage ? { quote: framePassage } : undefined : selected;
@@ -359,8 +360,8 @@ function Surface({ document: shown, zoomed }: { document: AgentDocument; zoomed:
             <div ref={page} className='agent-document-page' data-kind={content.kind}>
               <div ref={body} className='agent-document-body'>{content.kind === 'markdown' && <BlockMarkdown text={content.text ?? ''} links={links} host={host} />}{content.kind === 'text' && <pre>{content.text}</pre>}{content.kind === 'image' && <img src={`data:${content.mime};base64,${content.data}`} alt={content.title} />}</div>
               <div className='agent-document-marks'>
-                {marks.map(({ id: mark, lines }) => {
-                  const number = comments.findIndex(comment => comment.id === mark) + 1, last = lines.at(-1), place = last && badgePlace(last);
+                {marks.map(({ id: mark, lines }, at) => {
+                  const number = comments.findIndex(comment => comment.id === mark) + 1, place = places[at];
                   return (
                     <div key={mark}>
                       {lines.map((line, index) => {

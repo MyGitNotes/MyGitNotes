@@ -156,13 +156,27 @@ const BADGE = 18, BADGE_GAP = 5, BADGE_OUT = 14;
  * Where a comment's number stands: after its last line, or where other text follows at once, in the margin beside the line, and in a
  * table under the end of the line. Nothing while that end is scrolled out of view.
  */
-export function badgePlace({ left, top, width, height, clip, crowded }: Line): { left: string; top: number; } | undefined {
+function badgePlace({ left, top, width, height, clip, crowded }: Line): { left: string; top: number; } | undefined {
   const end = left + width, middle = top + height / 2;
   if (clip && (end < clip.left || end > clip.left + clip.width + 1 || middle < clip.top || middle > clip.top + clip.height)) return undefined;
   if (crowded === 'cell') return { left: `${end - BADGE + 4}px`, top: top + height + 6 };
   if (crowded) return { left: clip ? `${clip.left + clip.width - BADGE + BADGE_OUT}px` : `calc(100% - ${BADGE - BADGE_OUT}px)`, top: middle };
   const at = clip ? Math.min(end + BADGE_GAP, clip.left + clip.width - BADGE + BADGE_OUT) : end + BADGE_GAP;
   return { left: `min(${at}px, 100% - ${BADGE - BADGE_OUT}px)`, top: middle };
+}
+
+/** From one number to the next below it: the edge around a number that takes a finger on a phone stays off the other's face. */
+const BADGE_STEP = 31;
+/** Where the numbers of several comments stand, by their last lines: one that would stand on another goes below it. */
+export function badgePlaces(lines: readonly (Line | undefined)[]): ReturnType<typeof badgePlace>[] {
+  const taken: { left: string; top: number; }[] = [];
+  return lines.map(line => {
+    const place = line && badgePlace(line);
+    if (!place) return undefined;
+    for (const other of [...taken].sort((a, b) => a.top - b.top)) if (other.left === place.left && Math.abs(other.top - place.top) < BADGE) place.top = other.top + BADGE_STEP;
+    taken.push(place);
+    return place;
+  });
 }
 
 export interface Passage {
