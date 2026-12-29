@@ -199,12 +199,13 @@
 .compilation-book > * { flex: none; width: 100%; max-width: 960px; margin-inline: auto; }
 .compilation-book-section { min-width: 0; border: 1px solid var(--workspace-divider); border-radius: 10px; background: var(--color-surface); }
 .compilation-book-section[data-level='3'] { border-width: 1px 0 0; border-radius: 0; }
-.compilation-book-heading-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 12px; border-bottom: 1px solid var(--workspace-divider); }
+.compilation-book-heading-row { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 12px; border-bottom: 1px solid var(--workspace-divider); }
 .compilation-book-section[data-level='3'] > .compilation-book-heading-row { border-bottom: 0; padding-bottom: 0; }
 .compilation-book-heading { flex: 1; min-width: 0; margin: 0; font-size: 15px; font-weight: 600; }
 .compilation-book-section[data-level='3'] .compilation-book-heading { font-size: 14px; font-weight: 500; }
 .compilation-book-heading:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 4px; }
-/* A heading whose block prints the same title is not drawn: it sits at the top of its row, where a jump lands, and the row shows its focus. */
+/* A heading whose block prints the same title is not drawn: it sits at the top of its row, where a jump lands, and the row shows its focus.
+   The row is what it is placed by: placed by the panel around the scrolling page, it would stay where it is while the page scrolls. */
 .compilation-book-heading-row > .compilation-book-heading.sr-only { align-self: flex-start; }
 .compilation-book-heading-row:has(> .compilation-book-heading.sr-only:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: -2px; border-radius: 4px; }
 .compilation-book-title { display: block; max-width: 100%; overflow: hidden; font: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
@@ -269,7 +270,7 @@
 .screen-lane-strip { display: flex; gap: 10px; overflow-x: auto; overflow-y: hidden; padding: 2px 2px 0; min-height: 120px; }
 .screen-card-slot { flex: 0 0 var(--screen-card-width); width: var(--screen-card-width); max-width: 100%; min-width: 0; }
 .screen-card { position: relative; display: flex; flex-direction: column; border: 1px solid var(--workspace-divider); border-radius: 10px; background: var(--color-surface); overflow: hidden; box-shadow: 0 2px 4px color-mix(in srgb, var(--color-scrim) 1%, transparent); }
-.screen-card-header { display: flex; align-items: center; gap: 7px; padding: 6px 10px; min-width: 0; }
+.screen-card-header { position: relative; display: flex; align-items: center; gap: 7px; padding: 6px 10px; min-width: 0; }
 .screen-card-header > svg { width: 14px; height: 14px; color: var(--color-muted); flex: none; }
 .screen-card-title { min-width: 0; flex: 1; font-size: 13px; font-weight: 500; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .screen-card-header .ui-icon-button { width: 22px; height: 24px; }

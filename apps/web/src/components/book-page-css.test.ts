@@ -39,3 +39,11 @@ describe("a paged book's ground", () => {
     expect(css).not.toMatch(/compilation-book-page-title/);
   });
 });
+
+// `sr-only` takes a title out of the flow. Placed by a box outside the scrolling page it does not scroll with it, and a jump to it, which
+// measures where it stands, lands anywhere.
+describe('a title that is not drawn', () => {
+  it('is placed by its own row, in a book and on a card', () => {
+    for (const selector of ['.compilation-book-heading-row', '.screen-card-header']) expect(rule(selector)).toMatch(/position:\s*relative/);
+  });
+});
