@@ -129,9 +129,13 @@ function keepLoadsInWorkspace(document: Document) {
  * links, so the surrounding WorkspaceLinks opens a note in the app and a web page in a new tab; without a
  * `base` only web links stay. Nothing in it loads from another host until it is clicked.
  */
-export function renderChatMarkdown(text: string, base?: ChatLinkBase): string {
+export function renderChatMarkdown(text: string, base?: ChatLinkBase, { deferImages = false }: { /** Leaves a workspace image's source in `data-image` for a caller that reads the file itself, as for a document whose images only the bridge can reach. */ deferImages?: boolean; } = {}): string {
   const parsed = new DOMParser().parseFromString(DOMPurify.sanitize(md.parse(text, { gfm: true }) as string, { FORBID_TAGS: ['style'] }), 'text/html');
   keepLoadsInWorkspace(parsed);
+  for (const image of deferImages ? parsed.querySelectorAll('img[src]') : []) {
+    image.setAttribute('data-image', image.getAttribute('src')!);
+    image.removeAttribute('src');
+  }
   const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
   // A file standing in the folder, since relative hrefs resolve from their source file's folder.
   const sourcePath = base ? `${base.folder}/.pi-agent` : '';

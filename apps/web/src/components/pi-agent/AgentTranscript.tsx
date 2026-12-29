@@ -1,87 +1,18 @@
+import { AlertTriangle, ArrowDown, Check, CircleCheck, CircleX, Copy, Info, LoaderCircle, SquareTerminal } from 'lucide-react';
+import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type BlockFields, type BlockHost, BlockMarkdown, type ChatLinks } from '../blocks/BlockMarkdown.js';
 import { Tooltip } from '../Tooltip.js';
-import { AlertTriangle, ChevronRight, CircleCheck, CircleX, Info, LoaderCircle, SquareTerminal, Wrench } from 'lucide-react';
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { NoteHtml } from '../NoteHtml.js';
-import { type ChatLinkBase, renderChatMarkdown } from '../../lib/markdown.js';
-import { type AssistantBlock, focusLabel, type ShellEntry, type TranscriptState } from '../../lib/pi-agent/transcript.js';
+import { copyToClipboard } from '../../lib/clipboard.js';
+import { type BlockAnswer, blockAnswerId } from '../../lib/pi-agent/block-answers.js';
+import { answeredBlocks, focusLabel, type ShellEntry, type TranscriptEntry, type TranscriptState } from '../../lib/pi-agent/transcript.js';
+import { conversationItems, type Turn, type TurnPart } from '../../lib/pi-agent/turns.js';
 import { useTranslation } from '../../lib/i18n/index.js';
+import { AgentShownDocument } from './AgentShownDocument.js';
+import { FeedbackMessage } from './documents/FeedbackMessage.js';
+import { clip, Thinking, ToolGroup } from './AgentToolCall.js';
 
-const OUTPUT_LIMIT = 4000;
-
-/** One line naming a tool call's main argument: a path, a command or a pattern. */
-function argsSummary(args: unknown): string {
-  if (typeof args !== 'object' || args === null) return '';
-  const record = args as Record<string, unknown>;
-  const main = record.path ?? record.command ?? record.pattern ?? record.query ?? record.url ?? record.question;
-  if (typeof main === 'string') return main;
-  const json = JSON.stringify(args);
-  return json === '{}' ? '' : json;
-}
-
-type ToolBlock = Extract<AssistantBlock, { type: 'toolCall'; }>;
-type ToolState = 'pending' | 'running' | 'error' | 'done';
-
-function toolState(block: ToolBlock, transcript: TranscriptState): ToolState {
-  const outcome = transcript.tools[block.id];
-  return !outcome ? 'pending' : outcome.running ? 'running' : outcome.isError ? 'error' : 'done';
-}
-
-function ToolCall({ block, transcript }: { block: ToolBlock; transcript: TranscriptState; }) {
-  const { t } = useTranslation();
-  const outcome = transcript.tools[block.id];
-  const state = toolState(block, transcript);
-  const Icon = state === 'running' || state === 'pending' ? LoaderCircle : state === 'error' ? CircleX : CircleCheck;
-  const output = outcome?.text ?? '';
-  return (
-    <details className='pi-agent-tool' data-state={state}>
-      <summary>
-        <Wrench aria-hidden='true' />
-        <span className='pi-agent-tool-name'>{block.name}</span>
-        <Tooltip label={argsSummary(block.args)}>
-          <span className='pi-agent-tool-args'>{argsSummary(block.args)}</span>
-        </Tooltip>
-        <Icon aria-label={t(`piAgent.tool.${state}`)} className='pi-agent-tool-state' />
-      </summary>
-      {block.args !== undefined && <pre className='pi-agent-pre'>{JSON.stringify(block.args, null, 2)}</pre>}
-      {output && <pre className='pi-agent-pre'>{clip(output)}</pre>}
-    </details>
-  );
-}
-
-/**
- * Two or more tool calls in a row, as one summary row ("Ran 2 tools: bash, read") that opens onto the calls. The group
- * is open while a call runs and stays open when one failed; the reader's own toggle wins over that until it changes.
- */
-function ToolGroup({ blocks, transcript }: { blocks: ToolBlock[]; transcript: TranscriptState; }) {
-  const { t } = useTranslation();
-  const states = blocks.map(block => toolState(block, transcript));
-  const working = blocks.find((_, index) => states[index] === 'running' || states[index] === 'pending');
-  const failed = states.includes('error');
-  const state = working ? 'running' : failed ? 'error' : 'done';
-  const automatic = state !== 'done';
-  const [chosen, setChosen] = useState<boolean | null>(null);
-  const [wasAutomatic, setWasAutomatic] = useState(automatic);
-  // The reader's choice answers the state the group was in; a new state (a call starts, or fails) opens it afresh.
-  if (wasAutomatic !== automatic) {
-    setWasAutomatic(automatic);
-    setChosen(null);
-  }
-  const open = chosen ?? automatic;
-  const names = [...new Set(blocks.map(block => block.name))];
-  const Icon = state === 'running' ? LoaderCircle : state === 'error' ? CircleX : CircleCheck;
-  return (
-    <details className='pi-agent-tool-group' data-state={state} open={open} onToggle={event => event.currentTarget.open !== open && setChosen(event.currentTarget.open)}>
-      <summary>
-        <ChevronRight aria-hidden='true' className='pi-agent-tool-group-chevron' />
-        <span className='pi-agent-tool-group-text'>{working ? t('piAgent.toolGroup.running', { name: working.name, count: blocks.length }) : t('piAgent.toolGroup', { count: blocks.length, names: names.join(', ') })}</span>
-        <Icon aria-label={t(`piAgent.tool.${state === 'running' ? 'running' : state}`)} className='pi-agent-tool-state' />
-      </summary>
-      <div className='pi-agent-tool-group-body'>{blocks.map((block, index) => <ToolCall key={block.id || index} block={block} transcript={transcript} />)}</div>
-    </details>
-  );
-}
-
-const clip = (output: string) => output.length > OUTPUT_LIMIT ? `${output.slice(0, OUTPUT_LIMIT)}\n…` : output;
+/** Sends a block's answer to Pi; answers with nothing once it went, or with why it did not. */
+export type AnswerBlock = (answer: BlockAnswer, text: string) => string | undefined;
 
 /** A command the user ran with `!`, in a tool call's card: `!!` marks one kept out of Pi's context. */
 function ShellRun({ entry }: { entry: ShellEntry; }) {
@@ -102,50 +33,91 @@ function ShellRun({ entry }: { entry: ShellEntry; }) {
             <span className='pi-agent-badge'>{t('piAgent.shell.excluded')}</span>
           </Tooltip>
         )}
-        <Icon aria-label={label} className='pi-agent-tool-state' />
+        <Icon role='img' aria-label={label} className='pi-agent-tool-state' />
       </summary>
       {entry.output && <pre className='pi-agent-pre'>{clip(entry.output)}</pre>}
     </details>
   );
 }
 
-/** Pi writes Markdown; the reply is re-rendered as it streams in. */
-function MarkdownText({ text, links }: { text: string; links?: ChatLinks; }) {
-  const html = useMemo(() => renderChatMarkdown(text, links?.base), [text, links?.base]);
-  return <NoteHtml className='prose-custom pi-agent-markdown' html={html} notebookId={links?.notebookId} untrusted />;
-}
+/** One text of a reply with its blocks, which can be answered once the reply is finished and named. */
+const ReplyText = memo(function ReplyText({ part, answers, links, onAnswer }: { part: Extract<TurnPart, { type: 'text'; }>; answers: Record<string, BlockFields>; links?: ChatLinks; onAnswer?: AnswerBlock; }) {
+  const { stamp, text } = part.source ?? {};
+  const host = useMemo<BlockHost | undefined>(() => {
+    if (stamp === undefined || text === undefined) return undefined;
+    const prefix = blockAnswerId(stamp, text, 0).slice(0, -1);
+    const own = Object.entries(answers).filter(([id]) => id.startsWith(prefix)).map(([id, fields]) => [Number(id.slice(prefix.length)), fields] as const);
+    return { answers: Object.fromEntries(own), ...(onAnswer ? { onAnswer: (block, answer, message) => onAnswer({ id: blockAnswerId(stamp, text, block), fields: answer.fields.map(([name, value]) => [name, value]) }, message) } : {}) };
+  }, [stamp, text, answers, onAnswer]);
+  return <BlockMarkdown text={part.text} links={links} host={host} streaming={part.streaming} proseClassName='pi-agent-markdown' />;
+}, (before, after) => before.part.text === after.part.text && before.part.streaming === after.part.streaming && before.part.source?.stamp === after.part.source?.stamp && before.part.source?.text === after.part.source?.text && before.answers === after.answers && before.links === after.links && before.onAnswer === after.onAnswer);
 
-/** Where reply links resolve: the session's notebook, which scopes them to its repository, and its folder. */
-export interface ChatLinks {
-  notebookId: string;
-  base: ChatLinkBase;
-}
+const COPIED_MS = 1500;
 
-function Blocks({ blocks, transcript, links }: { blocks: AssistantBlock[]; transcript: TranscriptState; links?: ChatLinks; }) {
+/** Copies a reply as the Markdown Pi wrote. */
+function CopyReply({ markdown }: { markdown: string; }) {
   const { t } = useTranslation();
-  const parts: (AssistantBlock | ToolBlock[])[] = [];
-  for (const block of blocks) {
-    const last = parts[parts.length - 1];
-    if (block.type !== 'toolCall') parts.push(block);
-    else if (Array.isArray(last)) last.push(block);
-    else parts.push([block]);
-  }
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  useEffect(() => {
+    if (state === 'idle') return;
+    const timer = setTimeout(() => setState('idle'), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [state]);
   return (
-    <>
-      {parts.map((part, index) => {
-        if (Array.isArray(part)) return part.length > 1 ? <ToolGroup key={part[0].id || index} blocks={part} transcript={transcript} /> : <ToolCall key={part[0].id || index} block={part[0]} transcript={transcript} />;
-        if (part.type === 'text') return part.text ? <MarkdownText key={index} text={part.text} links={links} /> : null;
-        if (part.type === 'thinking') {
-          return (
-            <details key={index} className='pi-agent-thinking'>
-              <summary>{t('piAgent.thinking')}</summary>
-              <p className='pi-agent-text'>{part.text}</p>
-            </details>
-          );
+    <button type='button' className='pi-agent-copy' onClick={() => void copyToClipboard(markdown).then(copied => setState(copied ? 'copied' : 'failed'))}>
+      {state === 'copied' ? <Check aria-hidden='true' /> : <Copy aria-hidden='true' />}
+      <span aria-live='polite'>{t(state === 'copied' ? 'piAgent.copied' : state === 'failed' ? 'piAgent.copyFailed' : 'piAgent.copy')}</span>
+    </button>
+  );
+}
+
+function Reply({ turn, live, transcript, answers, links, onAnswer }: { turn: Turn; /** Pi is still at it. */ live: boolean; transcript: TranscriptState; answers: Record<string, BlockFields>; links?: ChatLinks; onAnswer?: AnswerBlock; }) {
+  return (
+    <div className='pi-agent-message' data-role='assistant' data-streaming={live || undefined}>
+      {turn.parts.map((part, index) => {
+        switch (part.type) {
+          case 'text':
+            return <ReplyText key={part.key} part={part} answers={answers} links={links} onAnswer={onAnswer} />;
+          case 'thinking':
+            return <Thinking key={part.key} text={part.text} />;
+          case 'tools':
+            return <ToolGroup key={part.key} steps={part.steps} transcript={transcript} live={live && index === turn.parts.length - 1} />;
+          case 'document':
+            return <AgentShownDocument key={part.key} block={part.block} transcript={transcript} />;
+          case 'error':
+            return <p key={part.key} role='alert' className='pi-agent-error'>{part.text}</p>;
         }
-        return null;
       })}
-    </>
+      {turn.markdown && !live && <CopyReply markdown={turn.markdown} />}
+    </div>
+  );
+}
+
+function UserMessage({ entry }: { entry: Extract<TranscriptEntry, { kind: 'user'; }>; }) {
+  const { t } = useTranslation();
+  return (
+    <div className='pi-agent-message' data-role='user'>
+      {(entry.skill || entry.focus || entry.files) && (
+        <span className='pi-agent-chips'>
+          {entry.skill && (
+            <Tooltip label={t('piAgent.skillChip')}>
+              <span className='pi-agent-focus-chip' data-kind='skill'>/skill:{entry.skill}</span>
+            </Tooltip>
+          )}
+          {entry.focus && (
+            <Tooltip label={entry.focus.file}>
+              <span className='pi-agent-focus-chip'>{focusLabel(entry.focus)}</span>
+            </Tooltip>
+          )}
+          {entry.files?.map((file, index) => (
+            <Tooltip key={index} label={t('piAgent.fileChip', { name: file })}>
+              <span className='pi-agent-focus-chip' data-kind='file'>{file}</span>
+            </Tooltip>
+          ))}
+        </span>
+      )}
+      {entry.feedback ? <FeedbackMessage feedback={entry.feedback} /> : entry.text && <p className='pi-agent-text'>{entry.text}</p>}
+    </div>
   );
 }
 
@@ -153,8 +125,8 @@ const NOTICE_ICONS = { info: Info, warning: AlertTriangle, error: CircleX };
 /** How near the bottom still counts as at it, so a fraction of a pixel never stops the list following. */
 const PIN_SLACK_PX = 24;
 
-/** The conversation: sent messages with the note they named, Pi's replies with its tool calls, and notices; `children` follow the latest entry, as Pi's open questions do. */
-export function AgentTranscript({ transcript, links, children }: { transcript: TranscriptState; links?: ChatLinks; children?: ReactNode; }) {
+/** The conversation: sent messages with the note they named, Pi's replies with its tool calls, and notices; `children` follow the latest entry, as Pi's open questions do, and `empty` stands where nothing was said yet. */
+export function AgentTranscript({ transcript, links, onAnswer, empty, children }: { transcript: TranscriptState; links?: ChatLinks; onAnswer?: AnswerBlock; empty?: ReactNode; children?: ReactNode; }) {
   const { t } = useTranslation();
   const list = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -162,82 +134,63 @@ export function AgentTranscript({ transcript, links, children }: { transcript: T
   // opens on its end; reading further up stops following. Scrolls only this list; scrollIntoView would also
   // move the panels around it.
   const pinned = useRef(true);
-  const follow = () => {
+  const [away, setAway] = useState(false);
+  const follow = useCallback(() => {
     if (list.current && pinned.current) list.current.scrollTop = list.current.scrollHeight;
-  };
-  useLayoutEffect(follow, [transcript]);
+  }, []);
+  useLayoutEffect(follow, [transcript, follow]);
   // Markdown, math and diagrams can grow after they render, so the list keeps its end in view as they do.
   useEffect(() => {
     if (!content.current || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(follow);
     observer.observe(content.current);
+    // The list itself shrinks as the message box grows or Pi's present activity appears under it.
+    observer.observe(list.current!);
     return () => observer.disconnect();
-  }, []);
+  }, [follow]);
   const onScroll = () => {
     const element = list.current;
-    if (element) pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < PIN_SLACK_PX;
+    if (!element) return;
+    pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < PIN_SLACK_PX;
+    setAway(!pinned.current);
   };
+  const toLatest = () => {
+    pinned.current = true;
+    setAway(false);
+    follow();
+    // The button goes away, so the keyboard continues in the conversation it scrolled.
+    list.current?.focus({ preventScroll: true });
+  };
+  const items = useMemo(() => conversationItems(transcript), [transcript]);
+  // The same answers keep their identity, so a reply is drawn again only when one of them changed.
+  const answersKey = JSON.stringify(answeredBlocks(transcript));
+  const answers = useMemo(() => JSON.parse(answersKey) as Record<string, BlockFields>, [answersKey]);
   return (
-    <div ref={list} className='pi-agent-transcript' aria-live='polite' onScroll={onScroll}>
-      <div ref={content} className='pi-agent-transcript-content'>
-        {transcript.entries.length === 0 && !transcript.streaming && transcript.dialogs.length === 0 && <p className='pi-agent-empty'>{t('piAgent.empty')}</p>}
-        {transcript.entries.map(entry => {
-          if (entry.kind === 'user') {
+    <div className='pi-agent-transcript-frame'>
+      <div ref={list} className='pi-agent-transcript' role='log' aria-live='polite' aria-label={t('piAgent.conversation')} tabIndex={0} onScroll={onScroll}>
+        <div ref={content} className='pi-agent-transcript-content'>
+          {items.length === 0 && transcript.dialogs.length === 0 && !transcript.running && empty}
+          {items.map((item, index) => {
+            if (item.kind === 'turn') return <Reply key={item.key} turn={item} live={transcript.running && index === items.length - 1} transcript={transcript} answers={answers} links={links} onAnswer={onAnswer} />;
+            if (item.kind === 'user') return <UserMessage key={item.key} entry={item} />;
+            if (item.kind === 'shell') return <ShellRun key={item.key} entry={item} />;
+            const Icon = NOTICE_ICONS[item.level];
             return (
-              <div key={entry.key} className='pi-agent-message' data-role='user'>
-                {(entry.skill || entry.focus || entry.files) && (
-                  <span className='pi-agent-chips'>
-                    {entry.skill && (
-                      <Tooltip label={t('piAgent.skillChip')}>
-                        <span className='pi-agent-focus-chip' data-kind='skill'>/skill:{entry.skill}</span>
-                      </Tooltip>
-                    )}
-                    {entry.focus && (
-                      <Tooltip label={entry.focus.file}>
-                        <span className='pi-agent-focus-chip'>{focusLabel(entry.focus)}</span>
-                      </Tooltip>
-                    )}
-                    {entry.files?.map((file, index) => (
-                      <Tooltip key={index} label={t('piAgent.fileChip', { name: file })}>
-                        <span className='pi-agent-focus-chip' data-kind='file'>{file}</span>
-                      </Tooltip>
-                    ))}
-                  </span>
-                )}
-                {entry.text && <p className='pi-agent-text'>{entry.text}</p>}
-              </div>
+              <p key={item.key} className='pi-agent-notice' data-level={item.level}>
+                <Icon aria-hidden='true' />
+                {item.text === 'compacted' ? t('piAgent.compacted') : item.text}
+              </p>
             );
-          }
-          if (entry.kind === 'assistant') {
-            return (
-              <div key={entry.key} className='pi-agent-message' data-role='assistant'>
-                <Blocks blocks={entry.blocks} transcript={transcript} links={links} />
-                {entry.error && <p role='alert' className='pi-agent-error'>{entry.error}</p>}
-              </div>
-            );
-          }
-          if (entry.kind === 'shell') return <ShellRun key={entry.key} entry={entry} />;
-          const Icon = NOTICE_ICONS[entry.level];
-          return (
-            <p key={entry.key} className='pi-agent-notice' data-level={entry.level}>
-              <Icon aria-hidden='true' />
-              {entry.text === 'compacted' ? t('piAgent.compacted') : entry.text}
-            </p>
-          );
-        })}
-        {transcript.streaming && (
-          <div className='pi-agent-message' data-role='assistant' data-streaming='true'>
-            <Blocks blocks={transcript.streaming} transcript={transcript} links={links} />
-          </div>
-        )}
-        {(transcript.compacting || (transcript.running && !transcript.streaming)) && (
-          <p className='pi-agent-working'>
-            <LoaderCircle aria-hidden='true' />
-            {t(transcript.compacting ? 'piAgent.compacting' : 'piAgent.working')}
-          </p>
-        )}
-        {children}
+          })}
+          {children}
+        </div>
       </div>
+      {away && (
+        <button type='button' className='pi-agent-latest' onClick={toLatest}>
+          <ArrowDown aria-hidden='true' />
+          {t('piAgent.toLatest')}
+        </button>
+      )}
     </div>
   );
 }

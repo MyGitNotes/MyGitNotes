@@ -3,6 +3,7 @@ import { tooltipText } from '../tooltip-test-helpers.js';
 import { createElement } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { allInBlock, stubBlockDom } from '../blocks/block-test-dom.js';
 import { type AgentDockControls, AgentPanel } from './AgentPanel.js';
 import { createCaretStore } from '../../lib/pi-agent/caret-store.js';
 import { type AgentTarget, PiAgentContext, type PiAgentValue } from '../../lib/pi-agent/session.js';
@@ -30,7 +31,7 @@ const repositories = [{ id: home, notebooks: ['nb', 'blog'], title: 'Knowledge B
 const workspaces = [{ repository: home, folder: '', hasInstructions: true, parents: [] }, { repository: home, folder: 'blog', hasInstructions: true, parents: [''] }];
 
 function agent(overrides: Partial<PiAgentValue> = {}): PiAgentValue {
-  return { available: true, session: { id: 's1', cwd: '/home/me/workspace', location: { repository: home, folder: '' }, trusted: true, status: 'ready', startedAt: '' }, target: null, notebooks, repositories, defaultRepository: home, workspaces, loadWorkspaces: vi.fn(async () => {}), connected: true, historyLoaded: true, transcript: emptyTranscript, modelState: { models: [], levels: [] }, checkModels: vi.fn(), setModel: vi.fn(), setThinking: vi.fn(), error: '', starting: false, start: vi.fn(async () => {}), wake: vi.fn(), send: vi.fn(() => true), held: null, commands: [], loadCommands: vi.fn(), editorText: null, takeEditorText: vi.fn(), abort: vi.fn(async () => ({ text: '', files: [] })), answer: vi.fn(), newConversation: vi.fn(), end: vi.fn(async () => {}), switchWorkspace: vi.fn(async () => {}), locate: vi.fn(async (path: string) => `/home/me/workspace/${path}`), noteTools: false, editable: [], setEditable: vi.fn(), ...overrides };
+  return { available: true, session: { id: 's1', cwd: '/home/me/workspace', location: { repository: home, folder: '' }, trusted: true, status: 'ready', startedAt: '' }, target: null, notebooks, repositories, defaultRepository: home, workspaces, loadWorkspaces: vi.fn(async () => {}), connected: true, historyLoaded: true, transcript: emptyTranscript, modelState: { models: [], levels: [] }, checkModels: vi.fn(), setModel: vi.fn(), setThinking: vi.fn(), error: '', starting: false, start: vi.fn(async () => {}), wake: vi.fn(), send: vi.fn(() => true), held: null, commands: [], loadCommands: vi.fn(), editorText: null, takeEditorText: vi.fn(), abort: vi.fn(), takeBack: vi.fn(), sendFeedback: vi.fn(async () => undefined), askDocuments: vi.fn(async () => undefined), documentsRevision: 0, answerBlock: vi.fn(), answer: vi.fn(), newConversation: vi.fn(), end: vi.fn(async () => {}), switchWorkspace: vi.fn(async () => {}), locate: vi.fn(async (path: string) => `/home/me/workspace/${path}`), noteTools: false, editable: [], setEditable: vi.fn(), ...overrides };
 }
 
 function noteTarget(caret = createCaretStore()): AgentTarget {
@@ -52,6 +53,22 @@ async function chooseContext(name: string) {
     fireEvent.click(screen.getByRole('menuitemradio', { name }));
   });
 }
+
+/** Opens the header's 「⋯」 menu, which holds what is needed now and then. */
+async function openMenu() {
+  screen.getByRole('button', { name: 'More' }).focus();
+  await act(async () => {
+    fireEvent.keyDown(screen.getByRole('button', { name: 'More' }), { key: 'Enter' });
+  });
+  return within(screen.getByRole('menu')).getAllByRole('menuitem');
+}
+const menuItem = async (name: RegExp) => (await openMenu()).find(item => name.test(item.textContent!))!;
+const choose = async (name: RegExp) => {
+  const item = await menuItem(name);
+  await act(async () => {
+    fireEvent.click(item);
+  });
+};
 
 const write = (text: string) => fireEvent.change(screen.getByRole('textbox', { name: 'Message to Pi' }), { target: { value: text } });
 
@@ -279,50 +296,59 @@ it('shows a several-line dialog title as a heading over its remaining lines, whi
   expect(value.answer).toHaveBeenCalledWith(transcript.dialogs[0], { value: '1,2' });
 });
 
-it("shows Pi's own project-trust decision in a drawer under the message box's top row, and remembers it open", () => {
+const status = () => screen.queryByRole('region', { name: 'Pi status' });
+const liveSession = { id: 's1', cwd: '/w', location: { repository: home, folder: '' }, status: 'ready' as const, startedAt: '' };
+
+it("opens Pi's status from the menu above the message box, moves the keyboard there and back, and remembers it open", async () => {
+  panel(agent({ contextUsage: { tokens: 68_400, contextWindow: 200_000, percent: 34.2 } }));
+  expect(status()).toBeNull();
+  await choose(/^Pi status/);
+  await waitFor(() => expect(document.activeElement).toBe(status()));
+  expect(status()!.compareDocumentPosition(screen.getByRole('textbox', { name: 'Message to Pi' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(status()!.querySelector('.pi-agent-info-usage')!.textContent).toBe('68.4k of 200k tokens34%');
+  expect(status()!.textContent).toContain('This folder is trusted');
+  // How to change the trust stays there, folded.
+  expect(status()!.querySelector('details')!.open).toBe(false);
+  expect(status()!.textContent).toContain('/trust');
+  cleanup();
+  panel(agent({ session: { ...liveSession, trusted: false } }));
+  expect(status()!.querySelector('details')!.open).toBe(true);
+  fireEvent.keyDown(status()!, { key: 'Escape' });
+  expect(status()).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'More' }));
+  cleanup();
   panel(agent());
-  // The toggle sits in the card's top row, beside the context chip; the drawer opens right under that row, above the message box.
-  const toggle = screen.getByRole('button', { name: 'Trusted' });
-  expect(toggle.closest('.pi-agent-context')).toBeTruthy();
-  fireEvent.click(toggle);
-  const drawer = screen.getByRole('region', { name: 'Project trust' });
-  expect(drawer.previousElementSibling).toBe(toggle.closest('.pi-agent-context'));
-  // The message box sits in its wrapper with the command menu that floats above it.
-  expect(drawer.nextElementSibling?.querySelector('textarea')).toBe(screen.getByRole('textbox', { name: 'Message to Pi' }));
-  expect(drawer.textContent).toContain('/trust');
-  expect(localStorage.getItem('mygitnotes.piAgent.infoSection')).toBe('trust');
-  cleanup();
-  panel(agent({ session: { id: 's2', cwd: '/w', location: { repository: home, folder: '' }, trusted: false, status: 'ready', startedAt: '' } }));
-  // Still open after a reload; the open toggle closes it.
-  expect(screen.getByRole('region', { name: 'Project trust' }).textContent).toContain('Not trusted');
-  fireEvent.click(screen.getByRole('button', { name: 'Not trusted' }));
-  expect(screen.queryByRole('region', { name: 'Project trust' })).toBeNull();
-  expect(localStorage.getItem('mygitnotes.piAgent.infoSection')).toBeNull();
+  expect(status()).toBeNull();
 });
 
-it("lists Pi's MCP servers in the drawer, enabled ones and disabled ones apart, each with a status badge", () => {
-  const session = { id: 's1', cwd: '/w', location: { repository: home, folder: '' }, status: 'ready' as const, startedAt: '' };
-  panel(agent({ session: { ...session, mcpServers: [{ name: 'linear', status: 'connected', toolCount: 12 }, { name: 'figma', status: 'cached', toolCount: 1 }, { name: 'trello', status: 'disabled', toolCount: 0 }, { name: 'local', status: 'blocked', toolCount: 0, blockedReason: 'untrusted' }] } }));
-  fireEvent.click(screen.getByRole('button', { name: 'MCP servers: 2 of 4 enabled' }));
-  const rows = [...screen.getByRole('region', { name: 'MCP servers' }).querySelectorAll('h4, li')].map(row => row.textContent);
-  expect(rows).toEqual(['Enabled (2)', 'linearconnected12 tools', 'figmanot started yet1 tool', 'Disabled (2)', 'trello', 'localblocked']);
-  expect(screen.getByText('connected').getAttribute('data-tone')).toBe('ok');
-  expect(tooltipText(screen.getByText('blocked'))).toBe('untrusted');
+it('warns beside the context usage, and in the menu, only when something needs a look; each opens the status', async () => {
+  const mcpServers = [{ name: 'trello', status: 'disabled', toolCount: 0 }, { name: 'linear', status: 'connected', toolCount: 12 }, { name: 'figma', status: 'needs-auth', toolCount: 1 }];
+  panel(agent({ session: { ...liveSession, trusted: true, mcpServers }, contextUsage: { tokens: 10, contextWindow: 200_000, percent: 1 } }));
+  const usage = screen.getByRole('button', { name: 'Context: 10 of 200k tokens' });
+  expect((await menuItem(/^Pi status/)).textContent).toBe('Pi status figma needs sign-in');
+  await act(async () => {
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Needs a look: figma needs sign-in' }));
+  // Those switched off come last.
+  expect([...status()!.querySelectorAll('li')].map(row => row.textContent)).toEqual(['linearconnected12 tools', 'figmaneeds sign-in1 tool', 'trellodisabled']);
+  expect(usage.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.click(usage);
+  expect(status()).toBeNull();
   cleanup();
-  // Without pi-mcp-adapter's report there is no toggle.
-  panel(agent({ session }));
-  expect(screen.queryByRole('button', { name: /MCP servers/ })).toBeNull();
+  panel(agent({ session: { ...liveSession, trusted: true, mcpServers: mcpServers.slice(0, 2) } }));
+  expect(screen.queryByRole('button', { name: /^Needs a look/ })).toBeNull();
+  expect((await menuItem(/^Pi status/)).textContent).toBe('Pi status');
 });
 
-it('labels each extension report with its key and clamps a long one until clicked', () => {
+it('names each extension report in the status and clamps a long one until clicked', async () => {
   panel(agent({ transcript: { ...emptyTranscript, statuses: { 'usage-status': 'usage unavailable' }, widgets: { lsp: ['ts: ready'] } } }));
-  fireEvent.click(screen.getByRole('button', { name: 'Extension status' }));
-  const drawer = screen.getByRole('region', { name: 'Extension status' });
-  expect([...drawer.querySelectorAll('.pi-agent-badge')].map(badge => badge.textContent)).toEqual(['usage-status', 'lsp']);
-  const report = screen.getByRole('button', { name: 'usage unavailable' });
+  await choose(/^Pi status/);
+  const report = await screen.findByRole('button', { name: 'usage unavailable' });
+  expect(report.closest('li')!.textContent).toBe('usage-statususage unavailable');
   fireEvent.click(report);
   expect(report.getAttribute('aria-expanded')).toBe('true');
-  expect(drawer.querySelector('pre')?.textContent).toBe('ts: ready');
+  expect(status()!.querySelector('.pi-agent-info-widget')!.textContent).toBe('lspts: ready');
 });
 
 it('switches to another agent workspace picked in the header dialog, after warning that the conversation ends', async () => {
@@ -358,7 +384,7 @@ it('offers a manual start when no session runs, showing why the last one ended',
   panel(value);
   expect(screen.getByText('No API key')).toBeTruthy();
   expect(screen.queryByRole('textbox', { name: 'Message to Pi' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Start session' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Start Pi' }));
   expect(value.start).toHaveBeenCalled();
 });
 
@@ -369,17 +395,17 @@ it('says calmly that a session ended because its repository was hidden, offering
   expect(screen.queryByText('The Pi session has ended.')).toBeNull();
   expect(screen.queryByText('stopping')).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Start session' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Start Pi' }));
   expect(value.start).toHaveBeenCalled();
 });
 
-const sessionControls = () => ['New conversation', 'End session'].filter(name => screen.queryByRole('button', { name }));
+const sessionControls = () => ['New conversation'].filter(name => screen.queryByRole('button', { name }));
 
 it('shows a start under way as loading, not as a button, until the session answers', () => {
   panel(agent({ session: null, connected: false, historyLoaded: false, starting: true }));
   expect(screen.getByRole('status').textContent).toBe('Starting Pi…');
   expect(tooltipText(screen.getByRole('img', { name: 'Starting' }))).toBe('Starting');
-  expect(screen.queryByRole('button', { name: 'Start session' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Start Pi' })).toBeNull();
   expect(screen.queryByRole('textbox', { name: 'Message to Pi' })).toBeNull();
   expect(sessionControls()).toEqual([]);
 });
@@ -388,13 +414,15 @@ it('rests without a session, offering only its workspace and a start, with no me
   const value = agent({ session: null, connected: false, historyLoaded: false });
   panel(value);
   expect(screen.getByRole('img', { name: 'Standby' }).getAttribute('data-status')).toBe('none');
-  expect(screen.getByText('Pi is not running. Start it to pick up the conversation.')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Change agent workspace' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Pi is not running' })).toBeTruthy();
+  expect(screen.getByText('Start it to begin a conversation.')).toBeTruthy();
+  // The header names the workspace the start uses.
+  expect(screen.getByRole('button', { name: 'Knowledge Base' })).toBeTruthy();
   expect(screen.queryByRole('textbox', { name: 'Message to Pi' })).toBeNull();
   expect(sessionControls()).toEqual([]);
   expect(screen.queryByRole('alert')).toBeNull();
   expect(value.wake).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Start session' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Start Pi' }));
   expect(value.start).toHaveBeenCalled();
 });
 
@@ -410,7 +438,7 @@ it('joins a running session behind a loading notice until its history arrives, t
   panel({ ...value, historyLoaded: true });
   expect(screen.getByRole('textbox', { name: 'Message to Pi' })).toBeTruthy();
   expect(screen.getByRole('combobox', { name: 'Model' })).toBeTruthy();
-  expect(sessionControls()).toEqual(['New conversation', 'End session']);
+  expect(sessionControls()).toEqual(['New conversation']);
 });
 
 it('keeps the conversation while reconnecting to the same session, holding what is sent until Pi is back', () => {
@@ -422,19 +450,107 @@ it('keeps the conversation while reconnecting to the same session, holding what 
   write('and list its links');
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
   expect(value.send).toHaveBeenCalledWith('and list its links', undefined);
-  expect(sessionControls()).toEqual(['New conversation', 'End session']);
+  expect(sessionControls()).toEqual(['New conversation']);
 });
 
-it('shows messages Pi has queued while it works, and puts them back in the message box when the run is stopped', async () => {
-  const value = agent({ transcript: { ...emptyTranscript, running: true, queued: [{ kind: 'steer', text: 'also check the intro' }, { kind: 'followUp', text: 'then summarize' }] }, abort: vi.fn(async () => ({ text: 'also check the intro\n\nthen summarize', files: [{ name: 'plan.md', text: '# Plan' }] })) });
+it('shows messages Pi has queued while it works, with one way to take all of them back while it goes on', () => {
+  const value = agent({ transcript: { ...emptyTranscript, running: true, queued: [{ kind: 'steer', text: 'also check the intro' }, { kind: 'followUp', text: 'then summarize' }] } });
   panel(value);
   const queue = screen.getByRole('list', { name: 'Queued messages' });
   expect([...queue.querySelectorAll('li')].map(item => item.textContent)).toEqual(['Queuedalso check the intro', 'Afterthen summarize']);
-  fireEvent.change(screen.getByRole('textbox', { name: 'Message to Pi' }), { target: { value: 'draft in progress' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
-  await waitFor(() => expect((screen.getByRole('textbox', { name: 'Message to Pi' }) as HTMLTextAreaElement).value).toBe('also check the intro\n\nthen summarize\n\ndraft in progress'));
-  // The files the queued messages carried come back to the tray.
-  expect([...document.querySelectorAll('.pi-agent-attachment-file')].map(item => item.textContent)).toEqual(['plan.md']);
+  fireEvent.click(screen.getByRole('button', { name: 'Take all back to edit' }));
+  expect(value.takeBack).toHaveBeenCalledTimes(1);
+  expect(value.abort).not.toHaveBeenCalled();
+  cleanup();
+  panel(agent({ transcript: { ...emptyTranscript, running: true, queued: [{ kind: 'steer', text: 'one' }] } }));
+  expect(screen.getByRole('button', { name: 'Take back to edit' })).toBeTruthy();
+});
+
+it('puts messages taken back above what was typed since, with their files, and focuses the message box', async () => {
+  const view = render(createElement(PiAgentContext.Provider, { value: agent() }, createElement(AgentPanel)));
+  write('draft in progress');
+  const editorText = { text: 'also check the intro\n\nthen summarize', serial: 1, above: true, files: [{ name: 'plan.md', text: '# Plan' }] };
+  view.rerender(createElement(PiAgentContext.Provider, { value: agent({ editorText }) }, createElement(AgentPanel)));
+  expect(box().value).toBe('also check the intro\n\nthen summarize\n\ndraft in progress');
+  expect(attachedFiles()).toEqual(['plan.md']);
+  expect(document.activeElement).toBe(box());
+});
+
+const running = (entries: TranscriptState['entries'] = [], tools: TranscriptState['tools'] = {}): TranscriptState => ({ ...emptyTranscript, running: true, entries, tools, nextKey: entries.length });
+
+it('says above the message box what Pi is doing and for how long, with Stop beside it, and shows it in the header dot', () => {
+  vi.useFakeTimers();
+  try {
+    const value = agent({ transcript: running([{ kind: 'assistant', key: 0, blocks: [{ type: 'toolCall', id: 't1', name: 'bash', args: { command: 'sleep 90' } }] }], { t1: { text: '', isError: false, running: true } }), activitySince: Date.now() - 42_000 });
+    panel(value);
+    const strip = document.querySelector('.pi-agent-activity')!;
+    expect(strip.nextElementSibling).toBe(document.querySelector('.pi-agent-composer'));
+    expect(within(strip as HTMLElement).getByRole('status').textContent).toBe('Running a command');
+    expect(strip.querySelector('.pi-agent-activity-time')!.textContent).toBe('42s');
+    act(() => void vi.advanceTimersByTime(23_000));
+    expect(strip.querySelector('.pi-agent-activity-time')!.textContent).toBe('1m 5s');
+    expect(screen.getByRole('img', { name: 'Working' }).getAttribute('data-status')).toBe('working');
+    expect(screen.queryByRole('img', { name: 'Ready' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(value.abort).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('says when Pi waits for the person, and shows nothing above the message box while Pi rests', () => {
+  panel(agent({ transcript: { ...running(), dialogs: [{ id: 'd', method: 'confirm', title: 'Sure?' }] } }));
+  expect(document.querySelector('.pi-agent-activity')!.textContent).toContain('Pi is waiting for your answer');
+  expect(screen.getByRole('img', { name: 'Waiting for your answer' })).toBeTruthy();
+  cleanup();
+  panel(agent());
+  expect(document.querySelector('.pi-agent-activity')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+});
+
+it('names the conversation over its workspace: by its name, else its title, else how it began', () => {
+  const heading = () => screen.getByRole('heading', { level: 2 }).textContent;
+  const entries: TranscriptState['entries'] = [{ kind: 'user', key: 0, text: 'Plan the season\nwith dates' }];
+  panel(agent({ transcript: { ...emptyTranscript, entries, name: 'Reading group', title: 'pi' } }));
+  expect(heading()).toBe('Reading group');
+  cleanup();
+  panel(agent({ transcript: { ...emptyTranscript, entries } }));
+  expect(heading()).toBe('Plan the season');
+  cleanup();
+  panel(agent());
+  expect(heading()).toBe('New conversation');
+});
+
+it('offers three beginnings about the open note, and puts the chosen one in the message box without sending it', () => {
+  const target = { ...noteTarget(), content: () => '# Season\n\nIntro\n\n## Candidate books\n\nList' };
+  target.caret!.set(40);
+  const value = agent({ target });
+  panel(value);
+  const starters = within(screen.getByRole('region', { name: 'Start from this note' }));
+  expect(starters.getAllByRole('button').map(button => button.textContent)).toEqual(['Find what this note has not decided yet', 'Turn “Candidate books” into a schedule', 'Make it a one-page document for me']);
+  fireEvent.click(starters.getAllByRole('button')[1]);
+  expect(box().value).toBe('Turn “Candidate books” into a schedule');
+  expect(document.activeElement).toBe(box());
+  expect(value.send).not.toHaveBeenCalled();
+  cleanup();
+  localStorage.clear();
+  // Without a note, they are about the workspace.
+  panel(agent());
+  expect(within(screen.getByRole('region', { name: 'Start from this workspace' })).getAllByRole('button')).toHaveLength(3);
+});
+
+it('sends a block answer through Pi, and says under the block why one could not go', async () => {
+  stubBlockDom();
+  const answerBlock = vi.fn<PiAgentValue['answerBlock']>(() => 'offline');
+  const transcript: TranscriptState = { ...emptyTranscript, entries: [{ kind: 'assistant', key: 0, stamp: 7, blocks: [{ type: 'text', text: 'Hi' }, { type: 'text', text: '```options\n- title: Thursday\n- title: Saturday\n```' }] }] };
+  panel(agent({ transcript, answerBlock }));
+  await waitFor(() => expect(allInBlock('pbs-options', '[part="pick"]')).toHaveLength(2));
+  await act(async () => {
+    fireEvent.click(allInBlock('pbs-options', '[part="pick"]')[1]);
+  });
+  expect(answerBlock).toHaveBeenCalledWith({ id: '7.1.0', fields: [['picked', 'Saturday']] }, 'User picked "Saturday".');
+  expect(screen.getByRole('alert').textContent).toBe('Pi is not connected, so the answer was not sent. Try again once it is back.');
+  vi.unstubAllGlobals();
 });
 
 it('offers the matching slash commands while the name is typed, completing one with Enter and sending it with the next', () => {
@@ -485,7 +601,7 @@ it('labels a shell command Run, fills the message box when an extension sets its
   panel(value);
   write('!ls -la');
   expect(screen.getByRole('button', { name: 'Run' })).toBeTruthy();
-  const usage = screen.getByLabelText('Context: 164k of 200k tokens');
+  const usage = screen.getByRole('button', { name: 'Context: 164k of 200k tokens' });
   expect(usage.textContent).toBe('82%');
   expect(usage.getAttribute('data-tone')).toBe('warning');
   cleanup();
@@ -506,11 +622,11 @@ it("shows an edition gate's reason in place of the panel, and the panel again on
   expect(screen.queryByText('The agent is part of Pro.')).toBeNull();
 });
 
-it('keeps a header with the Agents page and Close in a gated dock, so it can still be left and closed', () => {
+it('keeps a header with the Agents page and Close in a gated dock, so it can still be left and closed', async () => {
   const dock = { expanded: false, onToggleExpanded: vi.fn(), onClose: vi.fn(), onOpenAgents: vi.fn() };
   render(createElement(WebFeaturesProvider, { features: [{ id: 'plans', gate: () => ({ allowed: false, reason: 'The agent is part of Pro.' }) }] }, createElement(PiAgentContext.Provider, { value: agent() }, createElement(AgentPanel, { dock }))));
   expect(screen.getByRole('status').textContent).toBe('The agent is part of Pro.');
-  fireEvent.click(screen.getByRole('button', { name: 'Agent workspaces' }));
+  await choose(/^Manage agent workspaces/);
   fireEvent.click(screen.getByRole('button', { name: 'Close agent' }));
   expect(dock.onOpenAgents).toHaveBeenCalledTimes(1);
   expect(dock.onClose).toHaveBeenCalledTimes(1);
@@ -549,8 +665,8 @@ it("shows an edition's model setup instead of Pi's own, with the check-again but
   expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
 });
 
-it('puts the model and thinking selects beside Send in the message box, and the info buttons in its top row', () => {
-  panel(agent({ modelState: { model: 'anthropic/claude-opus', thinking: 'high', models: [{ value: 'anthropic/claude-opus', label: 'Claude Opus (anthropic)', name: 'Claude Opus' }], levels: ['low', 'high'] } }));
+it('puts the model and thinking selects beside Send in the message box, and the context usage in its top row', () => {
+  panel(agent({ contextUsage: { tokens: 10, contextWindow: 200_000, percent: 1 }, modelState: { model: 'anthropic/claude-opus', thinking: 'high', models: [{ value: 'anthropic/claude-opus', label: 'Claude Opus (anthropic)', name: 'Claude Opus' }], levels: ['low', 'high'] } }));
   const bar = screen.getByRole('button', { name: 'Send' }).closest('.pi-agent-composer-bar')!;
   const model = screen.getByRole('combobox', { name: 'Model' });
   expect(bar.contains(model)).toBe(true);
@@ -558,8 +674,8 @@ it('puts the model and thinking selects beside Send in the message box, and the 
   // The button names the model alone; its tooltip keeps the provider.
   expect(model.textContent).toBe('Claude Opus');
   expect(tooltipText(model)).toBe('Model: Claude Opus (anthropic)');
-  expect(bar.contains(screen.getByRole('button', { name: 'Trusted' }))).toBe(false);
-  expect(screen.getByRole('button', { name: 'Trusted' }).closest('.pi-agent-composer-card')).toBe(bar.closest('.pi-agent-composer-card'));
+  expect(screen.getByRole('combobox', { name: 'Thinking level' }).textContent).toBe('Thinking: high');
+  expect(screen.getByRole('button', { name: /^Context: / }).closest('.pi-agent-context')).toBeTruthy();
   expect(screen.getByRole('textbox', { name: 'Message to Pi' }).closest('.pi-agent-composer-card')).toBe(bar.closest('.pi-agent-composer-card'));
 });
 
@@ -583,12 +699,13 @@ it('grows the message box with its text, up to two fifths of the panel', () => {
   expect(box.style.height).toBe('200px');
 });
 
-it('adds Expand and Close to the header in the dock only, and shows the status as a labelled dot', () => {
+const headerButtons = () => [...document.querySelectorAll('.pi-agent-header button')].map(button => button.getAttribute('aria-label') ?? button.textContent);
+
+it('keeps New conversation, Expand, More and Close in the dock header, and shows the status as a labelled dot', () => {
   const dock = { expanded: false, onToggleExpanded: vi.fn(), onClose: vi.fn() };
   panel(agent(), dock);
-  const header = screen.getByRole('img', { name: 'Ready' }).closest('header')!;
-  expect(header.querySelector('.pi-agent-status')!.getAttribute('data-status')).toBe('ready');
-  expect([...header.querySelectorAll('button')].map(button => button.getAttribute('aria-label') ?? button.textContent)).toEqual(['Knowledge Base', 'New conversation', 'End session', 'Expand', 'Close agent']);
+  expect(screen.getByRole('img', { name: 'Ready' }).getAttribute('data-status')).toBe('ready');
+  expect(headerButtons()).toEqual(['Knowledge Base', 'New conversation', 'Expand', 'More', 'Close agent']);
   fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
   expect(dock.onToggleExpanded).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole('button', { name: 'Close agent' }));
@@ -597,20 +714,34 @@ it('adds Expand and Close to the header in the dock only, and shows the status a
   panel(agent(), { ...dock, expanded: true });
   expect(screen.getByRole('button', { name: 'Shrink' })).toBeTruthy();
   cleanup();
-  // A phone's dock already fills the screen, so it offers no Expand; it keeps the Agents page and Close.
+  // A phone's dock already fills the screen, so it offers no Expand.
   panel(agent(), { expanded: false, onClose: vi.fn(), onOpenAgents: vi.fn() });
-  expect(screen.queryByRole('button', { name: 'Expand' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Agent workspaces' })).toBeTruthy();
+  expect(headerButtons()).toEqual(['Knowledge Base', 'New conversation', 'More', 'Close agent']);
   cleanup();
   panel(agent());
-  expect(screen.queryByRole('button', { name: 'Expand' })).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Close agent' })).toBeNull();
+  expect(headerButtons()).toEqual(['Knowledge Base', 'New conversation', 'More']);
 });
 
-it('shows only the status, the workspace button and Close in the dock until a session has its history', () => {
-  panel(agent({ session: null, connected: false, historyLoaded: false }), { expanded: false, onToggleExpanded: vi.fn(), onClose: vi.fn() });
-  const header = screen.getByRole('img', { name: 'Standby' }).closest('header')!;
-  expect([...header.querySelectorAll('button')].map(button => button.getAttribute('aria-label') ?? button.textContent)).toEqual(['Change agent workspace', 'Close agent']);
+it('offers the workspace, Expand, More and Close in the dock before Pi runs', async () => {
+  panel(agent({ session: null, connected: false, historyLoaded: false }), { expanded: false, onToggleExpanded: vi.fn(), onClose: vi.fn(), onOpenAgents: vi.fn() });
+  expect(headerButtons()).toEqual(['Knowledge Base', 'Expand', 'More', 'Close agent']);
+  // There is no status to show and no conversation to end yet.
+  expect((await openMenu()).map(item => item.textContent)).toEqual(['Change agent workspace Knowledge Base', 'Manage agent workspaces']);
+});
+
+it('holds the workspace picker, the Agents page and the end of the conversation in the menu', async () => {
+  const dock = { expanded: false, onClose: vi.fn(), onOpenAgents: vi.fn() };
+  const value = agent();
+  panel(value, dock);
+  await choose(/^Manage agent workspaces/);
+  expect(dock.onOpenAgents).toHaveBeenCalledTimes(1);
+  await choose(/^End conversation/);
+  expect(value.end).toHaveBeenCalledTimes(1);
+  await choose(/^Change agent workspace/);
+  expect(screen.getByRole('dialog', { name: 'Change agent workspace' })).toBeTruthy();
+  cleanup();
+  panel(agent(), { ...dock, agentsDisabled: true });
+  expect((await menuItem(/^Manage agent workspaces/)).hasAttribute('data-disabled')).toBe(true);
 });
 
 const imageModel = { model: 'anthropic/claude-opus', models: [], levels: [], images: true };

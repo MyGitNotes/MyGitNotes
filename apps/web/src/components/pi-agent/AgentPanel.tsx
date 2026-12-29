@@ -1,29 +1,38 @@
 import { Tooltip } from '../Tooltip.js';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Check, ChevronDown, FileText, FolderCog, FolderGit2, Maximize2, MessageSquarePlus, Minimize2, Paperclip, Power, Send, Square, SquareTerminal, X } from 'lucide-react';
+import { Check, ChevronDown, FileText, FolderGit2, Maximize2, MessageSquarePlus, Minimize2, Paperclip, Send, SquareTerminal, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Button } from '../Button.js';
 import { LoadingStatus } from '../LoadingStatus.js';
 import { WorkspaceDialog } from '../WorkspaceDialog.js';
 import { Select } from '../Select.js';
 import { AgentDialogCard } from './AgentDialogCard.js';
-import { InfoDrawer, InfoToggles, useInfoSection } from './AgentInfo.js';
-import { AgentTranscript, type ChatLinks } from './AgentTranscript.js';
+import { AgentActivity } from './AgentActivity.js';
+import { AgentNotRunning, AgentStarters } from './AgentIntro.js';
+import { AgentPanelMenu } from './AgentPanelMenu.js';
+import { AgentStatus, StatusButtons, useAttention, useStatusOpen } from './AgentStatus.js';
+import { AgentTranscript, type AnswerBlock } from './AgentTranscript.js';
 import { CommandMenu } from './CommandMenu.js';
+import { useFeedbackTitle } from './documents/FeedbackMessage.js';
+import { PastDocuments } from './documents/PastDocuments.js';
+import { sessionLinks } from './session-links.js';
+import { useAgentDocuments } from '../../lib/pi-agent/documents.js';
 import { BUILTIN_COMMANDS, isSkillCommand, matchCommands, parseComposerInput, type PiCommand, slashQuery } from '../../lib/pi-agent/commands.js';
-import { type PiContextUsage, type PiEditorText, type PiLocation, type PiSessionInfo, usePiAgent } from '../../lib/pi-agent/session.js';
+import { nextStartLocation, type PiEditorText, type PiLocation, usePiAgent } from '../../lib/pi-agent/session.js';
 import { draftKey, useAgentDraft } from '../../lib/pi-agent/draft.js';
 import { acceptedTypes, addFiles, type Attachment, attachmentFiles, attachmentImages, type AttachmentProblem, imageBytes, thumbnailUrl } from '../../lib/pi-agent/attachments.js';
 import { sameWorkspace, workspaceKey, workspaceName } from '../../lib/agent-workspaces.js';
+import { activityOf } from '../../lib/pi-agent/tools.js';
 import { useAgentInputFocusRequest } from '../../lib/pi-agent/input-focus.js';
 import { type AgentFocus, type AttachedFile, focusLabel, selectionPosition } from '../../lib/pi-agent/transcript.js';
-import { useTranslation } from '../../lib/i18n/index.js';
+import { type TranslationKey, useTranslation } from '../../lib/i18n/index.js';
 import { FEATURE_IDS, useAgentModelSetup, useFeatureGate } from '../../lib/web-features.js';
 import './pi-agent.css';
 
 type ContextMode = 'line' | 'path' | 'none';
 const CONTEXT_MODES: readonly ContextMode[] = ['line', 'path', 'none'];
 const CONTEXT_KEY = 'mygitnotes.piAgent.context';
+const THINKING_LEVELS = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 const noSelection = { from: 0, to: 0 };
 const noCaret = { subscribe: () => () => {}, get: () => noSelection };
 
@@ -105,37 +114,6 @@ function useWorkspaceName() {
   return (workspace: PiLocation) => workspaceName(workspace, agent.repositories);
 }
 
-/**
- * Where links in Pi's replies resolve: the session folder in repository terms, and the repository on disk,
- * read off the session's absolute folder by dropping that relative folder from its end. Links are scoped to the
- * workspace's repository through one of its notebooks, the one holding the folder when there is one.
- */
-function chatLinks(session: PiSessionInfo | null, notebooks: { id: string; root: string; }[], repositories: { id: string; notebooks: string[]; }[]): ChatLinks | undefined {
-  if (!session) return undefined;
-  const { folder, repository } = session.location;
-  const owned = repositories.find(candidate => candidate.id === repository)?.notebooks ?? [];
-  const candidates = notebooks.filter(notebook => owned.includes(notebook.id));
-  const notebook = candidates.find(candidate => folder === candidate.root || folder.startsWith(`${candidate.root}/`)) ?? candidates[0];
-  if (!notebook) return undefined;
-  const cwd = session.cwd.replace(/\/+$/, '');
-  const repositoryRoot = folder ? cwd.endsWith(`/${folder}`) ? cwd.slice(0, -folder.length - 1) : undefined : cwd;
-  return repositoryRoot === undefined ? undefined : { notebookId: notebook.id, base: { folder, repositoryRoot } };
-}
-
-/** Token counts as the usage badge's tooltip reads them: 1.2k, 200k. */
-const tokenCount = (tokens: number) => tokens < 1000 ? String(tokens) : `${Math.round(tokens / 100) / 10}k`.replace('.0k', 'k');
-
-/** How full the context window is, beside the info toggles; it turns to a warning as compaction nears. */
-function ContextUsage({ usage }: { usage: PiContextUsage; }) {
-  const { t } = useTranslation();
-  const label = t('piAgent.contextUsage', { tokens: usage.tokens === null ? '?' : tokenCount(usage.tokens), window: tokenCount(usage.contextWindow) });
-  return (
-    <Tooltip label={label}>
-      <span className='pi-agent-badge pi-agent-usage' data-tone={usage.percent !== null && usage.percent >= 80 ? 'warning' : undefined} aria-label={label}>{usage.percent === null ? '–' : `${Math.round(usage.percent)}%`}</span>
-    </Tooltip>
-  );
-}
-
 /** A file as Pi should read it: relative to the folder Pi runs in when it lies inside, absolute otherwise. */
 function fromCwd(absolute: string, cwd: string | undefined): string {
   const base = cwd?.replace(/\/+$/, '');
@@ -178,24 +156,15 @@ export interface AgentDockControls {
   agentsDisabled?: boolean;
 }
 
-/** The dock's own buttons at the end of its header, shown whatever state the conversation is in. */
-function DockActions({ dock }: { dock: AgentDockControls; }) {
+/** The dock's Close, at the end of its header whatever state the conversation is in. */
+function CloseDock({ onClose }: { onClose: () => void; }) {
   const { t } = useTranslation();
   return (
-    <>
-      {dock.onOpenAgents && (
-        <Tooltip label={t('nav.agent')}>
-          <Button size='icon' aria-label={t('nav.agent')} disabled={dock.agentsDisabled} onClick={dock.onOpenAgents}>
-            <FolderCog aria-hidden='true' />
-          </Button>
-        </Tooltip>
-      )}
-      <Tooltip label={t('piAgent.dock.close')}>
-        <Button size='icon' aria-label={t('piAgent.dock.close')} onClick={dock.onClose}>
-          <X aria-hidden='true' />
-        </Button>
-      </Tooltip>
-    </>
+    <Tooltip label={t('piAgent.dock.close')}>
+      <Button size='icon' aria-label={t('piAgent.dock.close')} onClick={onClose}>
+        <X aria-hidden='true' />
+      </Button>
+    </Tooltip>
   );
 }
 
@@ -209,8 +178,11 @@ export function AgentPanel({ dock }: { dock?: AgentDockControls; }) {
   return (
     <section className='pi-agent-panel' aria-label={t('piAgent.title')}>
       <header className='pi-agent-header'>
-        <span className='pi-agent-session-name'>{t('piAgent.title')}</span>
-        <DockActions dock={dock} />
+        <div className='pi-agent-heading'>
+          <h2 className='pi-agent-session-name'>{t('piAgent.title')}</h2>
+        </div>
+        {dock.onOpenAgents && <AgentPanelMenu onOpenAgents={dock.onOpenAgents} agentsDisabled={dock.agentsDisabled} />}
+        <CloseDock onClose={dock.onClose} />
       </header>
       <div className='pi-agent-gate' role='status'>{reason}</div>
     </section>
@@ -237,7 +209,33 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
   const picker = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState(savedContextMode);
   const [switching, setSwitching] = useState(false);
-  const [infoSection, setInfoSection] = useInfoSection();
+  const [statusOpen, setStatusOpen] = useStatusOpen();
+  const status = useRef<HTMLElement>(null), menuButton = useRef<HTMLButtonElement>(null);
+  const statusId = useId();
+  /** The keyboard goes to the status once it is drawn, and back to where it was opened from when it closes. */
+  const enterStatus = useRef(false), statusOpener = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (statusOpen && enterStatus.current) status.current?.focus();
+    enterStatus.current = false;
+  }, [statusOpen]);
+  const documents = useAgentDocuments(), feedbackTitle = useFeedbackTitle();
+  /** The documents shown before, listed over the message box where Pi's status opens too, one at a time. */
+  const [pastOpen, setPastOpen] = useState(false);
+  const showPast = () => {
+    setStatusOpen(false);
+    setPastOpen(true);
+  };
+  const showStatus = () => {
+    setPastOpen(false);
+    statusOpener.current = menuButton.current;
+    if (statusOpen) status.current?.focus();
+    enterStatus.current = !statusOpen;
+    setStatusOpen(true);
+  };
+  const closeStatus = () => {
+    setStatusOpen(false);
+    (statusOpener.current?.isConnected ? statusOpener.current : menuButton.current)?.focus();
+  };
   const [highlight, setHighlight] = useState(0);
   /** The draft the user closed the command menu on with Esc; the menu stays closed until the draft changes. */
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -255,7 +253,8 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
   const [shownEditorText, setShownEditorText] = useState<PiEditorText | null>(null);
   if (editorText && editorText !== shownEditorText) {
     setShownEditorText(editorText);
-    setDraft(editorText.text);
+    // Messages taken back go above what was typed since; an extension's text replaces it.
+    setDraft(current => editorText.above && current.trim() ? [editorText.text, current].filter(Boolean).join('\n\n') : editorText.text);
     // The images and files of a message that was held while Pi started come back with its text; a PDF's page pictures come back as images.
     const images = editorText.images ?? [];
     if (images.length || editorText.files?.length) {
@@ -331,8 +330,9 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
   /** Images are taken, and a PDF page without text drawn as one, only for a model that declares image input. */
   const readsImages = model.images === true;
   const currentModel = model.models.find(option => option.value === model.model);
-  const links = useMemo(() => chatLinks(session, agent.notebooks, agent.repositories), [session, agent.notebooks, agent.repositories]);
+  const links = useMemo(() => sessionLinks(session, agent.notebooks, agent.repositories), [session, agent.notebooks, agent.repositories]);
   const name = useWorkspaceName();
+  const levelName = (level: string) => THINKING_LEVELS.has(level) ? t(`piAgent.level.${level}` as TranslationKey) : level;
   const live = Boolean(session && session.status !== 'exited');
   // Until a start answers there is no session, but nothing for the person to do either.
   const starting = !live && agent.starting;
@@ -407,7 +407,27 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
     input.current?.focus();
   };
 
-  const statusLabel = t(initialized ? `piAgent.status.${session!.status}` as const : loading ? 'piAgent.status.starting' : 'piAgent.status.none');
+  const activity = initialized ? activityOf(agent.transcript) : undefined;
+  const statusName = activity ? activity.kind === 'asking' ? 'asking' : 'working' : initialized ? session!.status : loading ? 'starting' : ended ? 'exited' : 'none';
+  const statusLabel = t(`piAgent.status.${statusName}` as const);
+  // The name /name sets, else the title an extension gave it, else how the conversation began.
+  const firstMessage = initialized ? agent.transcript.entries.find(entry => entry.kind === 'user' && entry.text) : undefined;
+  const title = !initialized ? t(resting ? 'piAgent.rest.title' : ended ? 'piAgent.exited.title' : 'piAgent.title') : agent.transcript.name ?? agent.transcript.title ?? (firstMessage?.kind === 'user' ? firstMessage.text.split('\n')[0] : t(agent.transcript.entries.length ? 'piAgent.title' : 'piAgent.newConversation'));
+  const workspace = name(session?.location ?? nextStartLocation(agent.defaultRepository));
+  const attention = useAttention(session);
+  const pickStarter = (text: string) => {
+    setDraft(current => current.trim() ? `${current.trimEnd()}\n\n${text}` : text);
+    input.current?.focus();
+  };
+  // Stable, so the replies above are not drawn again each time the agent's state changes.
+  const answerBlock = useRef(agent.answerBlock);
+  useEffect(() => {
+    answerBlock.current = agent.answerBlock;
+  });
+  const onAnswerBlock = useCallback<AnswerBlock>((answer, text) => {
+    const refused = answerBlock.current(answer, text);
+    return refused && t(refused === 'offline' ? 'piAgent.answer.offline' : 'piAgent.answer.tooLarge');
+  }, [t]);
   // The notes the agent may change: the open one (always, listed first; checking it keeps it after another note opens) and those kept.
   const scopeItems = useMemo(() => {
     if (!noteTools) return [];
@@ -422,59 +442,65 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
   return (
     <section ref={panel} className='pi-agent-panel' aria-label={t('piAgent.title')}>
       <header className='pi-agent-header'>
-        {/* The dot's colour says the session's status; its label is the tooltip and the accessible name. */}
+        {/* The dot's colour says how Pi stands; its label is the tooltip and the accessible name. */}
         <Tooltip label={statusLabel}>
-          <span className='pi-agent-status' role='img' aria-label={statusLabel} data-status={initialized ? session!.status : loading ? 'starting' : 'none'} />
+          <span className='pi-agent-status' role='img' aria-label={statusLabel} data-status={statusName} />
         </Tooltip>
-        {/* The workspace name opens the workspace picker; its tooltip names the absolute folder Pi runs in. */}
-        <Tooltip label={session?.cwd ? `${t('piAgent.switchWorkspace')}\n${session.cwd}` : t('piAgent.switchWorkspace')}>
-          <button type='button' className='pi-agent-cwd' aria-haspopup='dialog' aria-expanded={switching} onClick={() => setSwitching(open => !open)}>
-            <span>{session ? name(session.location) : t('piAgent.switchWorkspace')}</span>
-            <ChevronDown aria-hidden='true' />
-          </button>
-        </Tooltip>
-        {/* The conversation's name, which /name sets, else the title an extension gave it. */}
-        <Tooltip label={initialized ? agent.transcript.name ?? agent.transcript.title : undefined}>
-          <span className='pi-agent-session-name'>{initialized ? agent.transcript.name ?? agent.transcript.title : undefined}</span>
-        </Tooltip>
+        <div className='pi-agent-heading'>
+          <Tooltip label={title}>
+            <h2 className='pi-agent-session-name'>{title}</h2>
+          </Tooltip>
+          {/* The workspace name opens the workspace picker; its tooltip names the absolute folder Pi runs in. */}
+          <Tooltip label={session?.cwd ? `${t('piAgent.switchWorkspace')}\n${session.cwd}` : t('piAgent.switchWorkspace')}>
+            <button type='button' className='pi-agent-cwd' aria-haspopup='dialog' aria-expanded={switching} onClick={() => setSwitching(open => !open)}>
+              <span>{workspace}</span>
+              <ChevronDown aria-hidden='true' />
+            </button>
+          </Tooltip>
+        </div>
         {initialized && (
-          <>
-            <Tooltip label={t('piAgent.newConversation')}>
-              <Button size='icon' aria-label={t('piAgent.newConversation')} disabled={!ready} onClick={agent.newConversation}>
-                <MessageSquarePlus aria-hidden='true' />
-              </Button>
-            </Tooltip>
-            <Tooltip label={t('piAgent.end')}>
-              <Button size='icon' aria-label={t('piAgent.end')} onClick={() => void agent.end()}>
-                <Power aria-hidden='true' />
-              </Button>
-            </Tooltip>
-            {dock?.onToggleExpanded && (
-              <Tooltip label={t(dock.expanded ? 'piAgent.dock.shrink' : 'piAgent.dock.expand')}>
-                <Button size='icon' aria-label={t(dock.expanded ? 'piAgent.dock.shrink' : 'piAgent.dock.expand')} onClick={dock.onToggleExpanded}>{dock.expanded ? <Minimize2 aria-hidden='true' /> : <Maximize2 aria-hidden='true' />}</Button>
-              </Tooltip>
-            )}
-          </>
+          <Tooltip label={t('piAgent.newConversation')}>
+            <Button size='icon' aria-label={t('piAgent.newConversation')} disabled={!ready} onClick={agent.newConversation}>
+              <MessageSquarePlus aria-hidden='true' />
+            </Button>
+          </Tooltip>
         )}
-        {dock && <DockActions dock={dock} />}
+        {dock?.onToggleExpanded && (
+          <Tooltip label={t(dock.expanded ? 'piAgent.dock.shrink' : 'piAgent.dock.expand')}>
+            <Button size='icon' aria-label={t(dock.expanded ? 'piAgent.dock.shrink' : 'piAgent.dock.expand')} onClick={dock.onToggleExpanded}>{dock.expanded ? <Minimize2 aria-hidden='true' /> : <Maximize2 aria-hidden='true' />}</Button>
+          </Tooltip>
+        )}
+        <AgentPanelMenu ref={menuButton} onStatus={live ? showStatus : undefined} onDocuments={documents.available ? showPast : undefined} attention={attention[0] && (attention.length > 1 ? t('piAgent.info.attentionMore', { count: attention.length }) : attention[0])} workspace={workspace} onSwitchWorkspace={() => setSwitching(true)} onOpenAgents={dock?.onOpenAgents} agentsDisabled={dock?.agentsDisabled} onEnd={initialized ? () => void agent.end() : undefined} />
+        {dock && <CloseDock onClose={dock.onClose} />}
       </header>
       {switching && <SwitchWorkspace onDone={() => setSwitching(false)} />}
       {agent.error && <p role='alert' className='pi-agent-error'>{agent.error}</p>}
       {loading && <LoadingStatus className='pi-agent-idle'>{t(starting ? 'piAgent.startingSession' : 'piAgent.connecting')}</LoadingStatus>}
       {(resting || ended) && (
-        <div className='pi-agent-idle'>
-          {/* Hiding a repository ends its session on purpose: a notice of what happened, not a failure to show output for. */}
-          {resting ? <p>{t('piAgent.notStarted')}</p> : session?.endedBecause === 'repository-hidden' ? <p>{t('piAgent.endedHidden')}</p> : (
+        <AgentNotRunning
+          // Hiding a repository ends its session on purpose: a notice of what happened, not a failure to show output for.
+          reason={resting ? undefined : session?.endedBecause === 'repository-hidden' ? <p>{t('piAgent.endedHidden')}</p> : (
             <>
-              <p>{t('piAgent.exited')}</p>
+              <h3>{t('piAgent.exited')}</h3>
               {session?.exit?.stderr && <pre className='pi-agent-pre'>{session.exit.stderr}</pre>}
             </>
           )}
-          <Button variant='primary' onClick={() => void agent.start()}>{t('piAgent.start')}</Button>
-        </div>
+          onStart={() => void agent.start()}
+          onSwitchWorkspace={() => setSwitching(true)}
+        />
       )}
       {/* Pi's questions scroll with the conversation, so a tall one never pushes the composer out of the panel. */}
-      {live && (agent.historyLoaded || agent.transcript.dialogs.length > 0) && <AgentTranscript transcript={agent.transcript} links={links}>{agent.transcript.dialogs.map(dialog => <AgentDialogCard key={dialog.id} dialog={dialog} onAnswer={answer => agent.answer(dialog, answer)} />)}</AgentTranscript>}
+      {live && (agent.historyLoaded || agent.transcript.dialogs.length > 0) && <AgentTranscript transcript={agent.transcript} links={links} onAnswer={onAnswerBlock} empty={initialized && !noModel && <AgentStarters target={effectiveMode === 'none' ? null : target} offset={selection.to} onPick={pickStarter} />}>{agent.transcript.dialogs.map(dialog => <AgentDialogCard key={dialog.id} dialog={dialog} onAnswer={answer => agent.answer(dialog, answer)} />)}</AgentTranscript>}
+      {documents.available && pastOpen && (
+        <PastDocuments
+          onClose={opened => {
+            setPastOpen(false);
+            if (!opened) menuButton.current?.focus();
+          }}
+        />
+      )}
+      {live && statusOpen && <AgentStatus ref={status} id={statusId} onClose={closeStatus} />}
+      {initialized && <AgentActivity />}
       {!initialized ? null : noModel ? <ModelSetup onCheck={agent.checkModels} /> : (
         <form
           className='pi-agent-composer'
@@ -501,10 +527,7 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
               attach([...event.dataTransfer.files]);
             }}
           >
-            {
-              /* The card's top row says what goes with each message and how Pi stands: the context chip, then Pi's trust, MCP and
-                extension status with the context usage, so the bottom row keeps its room for the model and Send. */
-            }
+            {/* The card's top row says what goes with each message and how full the context is, so the bottom row keeps its room for the model and Send. */}
             <div className='pi-agent-context'>
               {target && (
                 <DropdownMenu.Root>
@@ -563,35 +586,48 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
                   </DropdownMenu.Portal>
                 </DropdownMenu.Root>
               )}
-              <div className='pi-agent-indicators'>
-                <InfoToggles section={infoSection} onToggle={setInfoSection} />
-                {live && agent.contextUsage && <ContextUsage usage={agent.contextUsage} />}
-              </div>
+              <StatusButtons
+                open={statusOpen}
+                attention={attention}
+                controls={statusId}
+                onToggle={opener => {
+                  statusOpener.current = opener;
+                  setPastOpen(false);
+                  setStatusOpen(!statusOpen);
+                }}
+              />
             </div>
-            <InfoDrawer section={infoSection} onClose={() => setInfoSection(null)} />
             {(agent.transcript.queued.length > 0 || agent.held) && (
-              <ul className='pi-agent-queue' aria-label={t('piAgent.queue')}>
-                {agent.held && (
-                  <li>
-                    <Tooltip label={t('piAgent.queue.heldHint')}>
-                      <span className='pi-agent-badge'>{t('piAgent.queue.held')}</span>
-                    </Tooltip>
-                    <Tooltip label={agent.held}>
-                      <span className='pi-agent-queue-text'>{agent.held}</span>
-                    </Tooltip>
-                  </li>
+              <div className='pi-agent-queue'>
+                <ul aria-label={t('piAgent.queue')}>
+                  {agent.held && (
+                    <li>
+                      <Tooltip label={t('piAgent.queue.heldHint')}>
+                        <span className='pi-agent-badge'>{t('piAgent.queue.held')}</span>
+                      </Tooltip>
+                      <Tooltip label={agent.held}>
+                        <span className='pi-agent-queue-text'>{agent.held}</span>
+                      </Tooltip>
+                    </li>
+                  )}
+                  {agent.transcript.queued.map((message, index) => (
+                    <li key={index}>
+                      <Tooltip label={t(message.kind === 'steer' ? 'piAgent.queue.steerHint' : 'piAgent.queue.followUpHint')}>
+                        <span className='pi-agent-badge'>{t(message.kind === 'steer' ? 'piAgent.queue.steer' : 'piAgent.queue.followUp')}</span>
+                      </Tooltip>
+                      <Tooltip label={message.feedback ? feedbackTitle(message.feedback) : message.text}>
+                        <span className='pi-agent-queue-text'>{message.feedback ? feedbackTitle(message.feedback) : message.text}</span>
+                      </Tooltip>
+                    </li>
+                  ))}
+                </ul>
+                {/* Pi gives its whole queue back at once, so one button takes back all of it. */}
+                {agent.transcript.queued.length > 0 && (
+                  <Tooltip label={t('piAgent.queue.takeBackHint')}>
+                    <button type='button' className='pi-agent-link' disabled={!ready} onClick={agent.takeBack}>{t(agent.transcript.queued.length > 1 ? 'piAgent.queue.takeBackAll' : 'piAgent.queue.takeBack')}</button>
+                  </Tooltip>
                 )}
-                {agent.transcript.queued.map((message, index) => (
-                  <li key={index}>
-                    <Tooltip label={t(message.kind === 'steer' ? 'piAgent.queue.steerHint' : 'piAgent.queue.followUpHint')}>
-                      <span className='pi-agent-badge'>{t(message.kind === 'steer' ? 'piAgent.queue.steer' : 'piAgent.queue.followUp')}</span>
-                    </Tooltip>
-                    <Tooltip label={message.text}>
-                      <span className='pi-agent-queue-text'>{message.text}</span>
-                    </Tooltip>
-                  </li>
-                ))}
-              </ul>
+              </div>
             )}
             {attachments.length > 0 && (
               <ul className='pi-agent-attachments' aria-label={t('piAgent.attachments')}>
@@ -698,28 +734,11 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
                 <div className='pi-agent-model-row'>
                   {/* The button names the model alone, since a provider suffix pushes the part that tells models apart out of view; the menu and tooltip keep it. */}
                   <Select className='pi-agent-model' aria-label={t('piAgent.model')} tooltip={currentModel ? `${t('piAgent.model')}: ${currentModel.label}` : t('piAgent.model')} icon={currentModel?.name} value={model.model ?? ''} onValueChange={agent.setModel} options={model.model && !model.models.some(option => option.value === model.model) ? [{ value: model.model, label: model.model }, ...model.models] : model.models} />
-                  {model.levels.length > 1 && <Select className='pi-agent-thinking' aria-label={t('piAgent.thinkingLevel')} tooltip={t('piAgent.thinkingLevel')} value={model.thinking ?? ''} onValueChange={agent.setThinking} options={model.levels.map(level => ({ value: level, label: level }))} />}
+                  {model.levels.length > 1 && <Select className='pi-agent-thinking' aria-label={t('piAgent.thinkingLevel')} tooltip={t('piAgent.thinkingLevel')} icon={model.thinking && t('piAgent.thinkingValue', { level: levelName(model.thinking) })} value={model.thinking ?? ''} onValueChange={agent.setThinking} options={model.levels.map(level => ({ value: level, label: levelName(level) }))} />}
                 </div>
               )}
-              {agent.transcript.running && (
-                <Tooltip label={t(agent.transcript.queued.length ? 'piAgent.abortQueued' : 'piAgent.abort')}>
-                  <Button
-                    size='small'
-                    onClick={async () => {
-                      const restored = await agent.abort();
-                      if (restored.text) {
-                        setDraft(current => current.trim() ? `${restored.text}\n\n${current}` : restored.text);
-                      }
-                      if (restored.files.length) setAttachments(current => (latestAttachments.current = [...current, ...restoredFiles(restored.files, `taken-${crypto.randomUUID()}`)]));
-                    }}
-                  >
-                    <Square aria-hidden='true' />
-                    {t('piAgent.abort')}
-                  </Button>
-                </Tooltip>
-              )}
               <Tooltip label={readingFiles > 0 ? t('piAgent.attachment.reading') : undefined}>
-                <Button type='submit' variant='primary' size='small' disabled={readingFiles > 0 || (!draft.trim() && attachments.length === 0)}>{shell ? <SquareTerminal aria-hidden='true' /> : <Send aria-hidden='true' />}{t(shell ? 'piAgent.run' : agent.transcript.running ? 'piAgent.steer' : 'piAgent.send')}</Button>
+                <Button type='submit' variant='primary' disabled={readingFiles > 0 || (!draft.trim() && attachments.length === 0)}>{shell ? <SquareTerminal aria-hidden='true' /> : <Send aria-hidden='true' />}{t(shell ? 'piAgent.run' : agent.transcript.running ? 'piAgent.steer' : 'piAgent.send')}</Button>
               </Tooltip>
             </div>
           </div>

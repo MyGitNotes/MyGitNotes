@@ -53,6 +53,7 @@
     "node-diff3": "^3.2.1",
     "nuqs": "^2.10.1",
     "pdfjs-dist": "6.4.299",
+    "pi-better-show": "0.13.0",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

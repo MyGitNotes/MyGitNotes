@@ -2,6 +2,7 @@ import { isCompilationPath } from '@mygitnotes/core/compilation';
 import { useNoteSort } from './app/useNoteSort.js';
 import { useOutlineActions } from './app/useOutlineActions.js';
 import { AssistantDock } from './components/assistant/AssistantDock.js';
+import { AgentDocumentSurface } from './components/pi-agent/documents/AgentDocumentSurface.js';
 import { TypstPreviewDock } from './components/typst-preview/TypstPreviewDock.js';
 import { useWebAgentTools } from './app/useWebAgentTools.js';
 import { AddToOutlineDialog } from './components/AddToOutlineDialog.js';
@@ -409,6 +410,7 @@ export const AppContent: React.FC = () => {
                   <SettingsModal files={{ active: route.files, href: filesRoute(selectedNotebookId), onNavigate: navigateSettings, content: notebookUnavailable ? <NotebookUnavailableRoute inline notebookTitle={selectedNotebook?.title ?? selectedNotebookId} unavailable={notebookUnavailable} /> : <FileManager key={`${sourceId}:${selectedNotebookId}`} ref={fileManagerRef} layout='inline' notebookId={selectedNotebookId} notebooks={config?.notebooks || []} onNotebookChange={id => void setSelectedNotebookId(id)} writable={canWriteFiles} initialPath={filesInitialPath(location.search, folderRoot, selectedNotebook?.assets || 'assets')} onBusyChange={setResourceNavigationBusy} beforeChange={beforeFileChange} onChanged={onFilesChanged} onOpenIndex={openFileIndex} /> }} manifest={{ repositories, defaultRepository: sourceId, initialRepository: repositoryFor(selectedNotebookId)?.id ?? sourceId, onManifestRevision: setManifestRevision }} repositories={{ repositories, onMembershipChanged: membershipChanged, onOpenChanges: () => openCommitModal() }} recovery={nothingToShow} local={!remote} coreUpdates={coreUpdate} accountSettings={<AgentAccessSettings local={!remote} />} repositoryChoice={repositoryChoice && defaultRepository?.repository ? <RepositorySwitch repository={defaultRepository.repository} branch={defaultRepositoryBranch} /> : undefined} onRefreshWorkspace={refreshWorkspace} currentTheme={currentTheme} onSelectTheme={handleSelectTheme} />
                 </main>
               )}
+              <AgentDocumentSurface zoomed={noteEditorOpen} />
             </WorkspaceSplitLayout>
           </div>
         </SidebarProvider>

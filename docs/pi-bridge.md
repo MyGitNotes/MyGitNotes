@@ -79,6 +79,17 @@ You can instead set `MYGITNOTES_EXTERNAL_PI_URL` and `MYGITNOTES_EXTERNAL_PI_SEC
 Giving the pairing code and either of those two together is an error.
 A self-hosted page must also be allowed by the bridge: start it with `--origin https://your-deployment.example.com`, with the origin of the address people open the page at.
 
+## Read the documents Pi shows you
+
+With `--allow-local-tools` and the [pi-better-show][better-show] package installed in Pi, Pi can show you a document with its `show_doc` tool.
+The conversation then holds a card for it, which opens the document inside MyGitNotes, on a phone too.
+Select text to comment on it; your comments wait in this browser until you send them to Pi together.
+The panel's **⋯** menu lists every document Pi showed in this working folder, earlier conversations included.
+Each opens as its file is now, and one whose file is gone says so.
+
+Without pi-better-show, or with the default tools, there are no cards and nothing changes.
+pi-better-show up to 0.13.0 also opens each document in a browser on the computer that runs Pi.
+
 ## A quick tunnel address changes
 
 A Cloudflare quick tunnel gets a new address every time the bridge starts.
@@ -124,6 +135,13 @@ Keep those log files readable only by you, and run `--rotate-secret` if one is e
   Pi then runs as you and can read files, write files and run commands.
   Three things can steer it: text in a note or in the workspace's `AGENTS.md` and skills that tells the agent what to do (a repository you opened from someone else, or a web page it was asked to read), anyone who holds the secret and can reach the bridge, and, on a self-hosted deployment, every login listed in `MYGITNOTES_EXTERNAL_PI_OWNERS`, because they all talk to the same Pi.
   Use it only on a computer and in an account you are willing to expose, and keep the pairing code private.
+- **A page can open only the documents Pi showed.**
+  This applies where Pi has `show_doc`, which the default bridge does not offer.
+  The page names a document by an id the bridge gave it, never by a path, over the same socket and token as the conversation.
+  Everyone who can talk to this Pi can open every document it showed in this working folder, those of earlier conversations included.
+  The bridge refuses a path that has since come to lead to another file, a document over 2 MB, and any image or other file outside the document's own folder.
+  Documents go from the bridge straight to the browser; the deployment does not store them.
+  A web page Pi wrote runs in a sandboxed frame that cannot reach MyGitNotes or load anything from the network, and what it wants to send to Pi goes only after you press Send.
 
 ## Troubleshooting
 
@@ -142,5 +160,6 @@ Keep those log files readable only by you, and run `--rotate-secret` if one is e
 | The agent worked, then stopped working after a restart | The tunnel address or the secret changed. Paste the latest pairing code. |
 
 [pi]: https://github.com/earendil-works/pi
+[better-show]: https://github.com/wayne930242/pi-better-show
 [cloudflared]: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/
 [named-tunnel]: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/get-started/create-remote-tunnel/

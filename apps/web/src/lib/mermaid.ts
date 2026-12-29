@@ -60,12 +60,12 @@ const results = new Map<string, MermaidResult>();
 let queue: Promise<unknown> = Promise.resolve();
 let counter = 0;
 
-function resultKey(source: string, appearance: MermaidAppearance): string {
-  return `${appearance.familyId}\u0000${appearance.mode}\u0000${source}`;
+function resultKey(source: string, appearance: MermaidAppearance, agent: boolean): string {
+  return `${agent ? 'agent' : 'note'}\u0000${appearance.familyId}\u0000${appearance.mode}\u0000${source}`;
 }
 
-function cached(source: string, appearance: MermaidAppearance): MermaidResult | undefined {
-  const key = resultKey(source, appearance);
+function cached(source: string, appearance: MermaidAppearance, agent: boolean): MermaidResult | undefined {
+  const key = resultKey(source, appearance, agent);
   const hit = results.get(key);
   if (hit) {
     results.delete(key);
@@ -74,28 +74,97 @@ function cached(source: string, appearance: MermaidAppearance): MermaidResult | 
   return hit;
 }
 
+/**
+ * Whether a diagram from an agent names something to load: an image node, an icon of a sequence's participant, or a style's `url()`.
+ * Mermaid fetches the image of an image node through the page itself, out of reach of the frame an agent's diagram is laid out in
+ * ({@link sealedContainer}), so such a source must never be drawn; the others would only draw badly there. An escape that could spell
+ * one, or a directive in the middle of a line, which Mermaid cuts out and so joins what is around it, counts as well.
+ */
+export function mermaidLoads(source: string): boolean {
+  if (source.includes('@{') && /img|\\/i.test(source)) return true;
+  return /[^\s][^\n]*%%\{/.test(source) || /^\s*properties\b/im.test(source) || /\b(?:url|src)\(|image-set\(|@import|\\[0-9a-f]/i.test(source);
+}
+
+/** Mermaid settings a diagram's own source may not change when an agent wrote it: every one that takes CSS, HTML or a sanitizer. */
+const AGENT_LOCKED = ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges', 'dompurifyConfig', 'htmlLabels', 'flowchart', 'theme', 'themeCSS', 'themeVariables', 'fontFamily', 'altFontFamily'];
+/** Fonts the system has, since an SVG shown as an image cannot use the page's own and its labels would not fit. */
+const AGENT_FONT = "'PingFang TC', 'Microsoft JhengHei', 'Noto Sans CJK TC', system-ui, sans-serif";
+
+/**
+ * Where an agent's diagram is laid out, off screen. In its sandbox mode Mermaid measures inside a frame it adds here, which gets a policy
+ * that lets it load and run nothing before anything is drawn in it.
+ */
+export function sealedContainer(): HTMLElement {
+  const container = document.createElement('div');
+  container.setAttribute('aria-hidden', 'true');
+  container.style.cssText = 'position: fixed; top: 0; left: -9999px; width: 1200px; height: 800px; visibility: hidden;';
+  container.appendChild = <T extends Node>(node: T): T => {
+    Node.prototype.appendChild.call(container, node);
+    if (node instanceof HTMLIFrameElement) {
+      const frame = node.contentDocument!;
+      const policy = frame.createElement('meta');
+      policy.httpEquiv = 'Content-Security-Policy';
+      policy.content = "default-src 'none'; style-src 'unsafe-inline'";
+      frame.head.append(policy);
+    }
+    return node;
+  };
+  document.body.append(container);
+  return container;
+}
+
+/** The SVG in what Mermaid's sandbox mode answers with: a frame whose address is the page around the SVG. */
+function svgOfFrame(html: string): SVGSVGElement | null {
+  const data = /;base64,([A-Za-z0-9+/=]+)"/.exec(html)?.[1];
+  if (!data) return null;
+  const page = new TextDecoder().decode(Uint8Array.from(atob(data), character => character.charCodeAt(0)));
+  return new DOMParser().parseFromString(page, 'text/html').querySelector('svg');
+}
+
+/**
+ * Renders a diagram an agent wrote, as the URL of an image. As an image it runs nothing, follows no link and loads nothing, whatever
+ * its source says; it is laid out in a frame that cannot either, with its labels as plain text.
+ */
+export async function renderAgentMermaid(source: string, appearance: MermaidAppearance): Promise<{ ok: true; url: string; } | { ok: false; message: string; }> {
+  if (mermaidLoads(source)) return { ok: false, message: '' };
+  const result = await renderMermaid(source, appearance, true);
+  if (!result.ok) return result;
+  const svg = svgOfFrame(result.svg);
+  if (!svg) return { ok: false, message: '' };
+  // An image has no size of its own without one in pixels, and the diagram is shown at the size it was laid out for.
+  const [, , width, height] = (svg.getAttribute('viewBox') ?? '').split(/[\s,]+/).map(Number);
+  if (width > 0 && height > 0) {
+    svg.setAttribute('width', String(Math.ceil(width)));
+    svg.setAttribute('height', String(Math.ceil(height)));
+  }
+  return { ok: true, url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}` };
+}
+
 /** Renders one diagram. Mermaid's configuration is global, so renders run one at a time under their own theme. */
-export function renderMermaid(source: string, appearance: MermaidAppearance): Promise<MermaidResult> {
-  const hit = cached(source, appearance);
+export function renderMermaid(source: string, appearance: MermaidAppearance, agent = false): Promise<MermaidResult> {
+  const hit = cached(source, appearance, agent);
   if (hit) return Promise.resolve(hit);
   const run = queue.then(async (): Promise<MermaidResult> => {
     const id = `mermaid-diagram-${++counter}`;
-    const fontFamily = getComputedStyle(document.body).fontFamily;
+    const fontFamily = agent ? AGENT_FONT : getComputedStyle(document.body).fontFamily;
+    const container = agent ? sealedContainer() : undefined;
     try {
       // Labels are sized from measured text, so the font faces covering this diagram's characters load first.
       await document.fonts?.load(`16px ${fontFamily}`, source);
       const { default: mermaid } = await import('mermaid');
-      mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, theme: 'base', look: 'classic', fontFamily, flowchart: { wrappingWidth: 400, useMaxWidth: false }, themeVariables: mermaidThemeVariables(getFamily(appearance.familyId).variants[appearance.mode], fontFamily) });
-      const { svg } = await mermaid.render(id, source);
+      mermaid.initialize({ startOnLoad: false, securityLevel: agent ? 'sandbox' : 'strict', suppressErrorRendering: true, theme: 'base', look: 'classic', fontFamily, ...(agent ? { secure: AGENT_LOCKED, htmlLabels: false, dompurifyConfig: { ALLOWED_TAGS: ['br', 'b', 'strong', 'i', 'em'], ALLOWED_ATTR: [] } } : {}), flowchart: { wrappingWidth: 400, useMaxWidth: false, ...(agent ? { htmlLabels: false } : {}) }, themeVariables: mermaidThemeVariables(getFamily(appearance.familyId).variants[appearance.mode], fontFamily) });
+      const { svg } = await mermaid.render(id, source, container);
       return { ok: true, svg };
     } catch (error) {
       document.getElementById(`d${id}`)?.remove();
       return { ok: false, message: error instanceof Error ? error.message : String(error) };
+    } finally {
+      container?.remove();
     }
   });
   queue = run;
   return run.then(result => {
-    results.set(resultKey(source, appearance), result);
+    results.set(resultKey(source, appearance, agent), result);
     if (results.size > RESULT_LIMIT) results.delete(results.keys().next().value!);
     return result;
   });
