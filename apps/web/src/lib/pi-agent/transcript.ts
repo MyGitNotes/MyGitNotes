@@ -306,6 +306,17 @@ export function transcriptFromMessages(messages: unknown[]): TranscriptState {
   return messages.reduce<TranscriptState>(addMessage, emptyTranscript);
 }
 
+/**
+ * Rebuilds the transcript from `get_messages` when the page attaches again. A reply this page already shows keeps its key, so what the
+ * person typed in its blocks stays. Dialogs, status lines, widgets and the queue are not in the messages; the bridge replays them first.
+ */
+export function rebuiltTranscript(current: TranscriptState, messages: unknown[]): TranscriptState {
+  const shown = new Map<number, number[]>();
+  for (const entry of current.entries) if (entry.kind === 'assistant' && entry.stamp !== undefined) shown.set(entry.stamp, [...shown.get(entry.stamp) ?? [], entry.key]);
+  const { entries, tools, nextKey } = messages.reduce<TranscriptState>(addMessage, { ...emptyTranscript, nextKey: current.nextKey });
+  return { ...emptyTranscript, tools, nextKey, entries: entries.map(entry => entry.kind === 'assistant' && entry.stamp !== undefined ? { ...entry, key: shown.get(entry.stamp)?.shift() ?? entry.key } : entry), dialogs: current.dialogs, running: current.running, statuses: current.statuses, widgets: current.widgets, queued: current.queued };
+}
+
 function applyDelta(blocks: AssistantBlock[], event: PiRecord): AssistantBlock[] {
   const index = typeof event.contentIndex === 'number' ? event.contentIndex : -1;
   if (index < 0) return blocks;

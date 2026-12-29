@@ -2,10 +2,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useEffect, useMemo, useRef } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { inBlock, stubBlockDom } from '../../components/blocks/block-test-dom.js';
 import { AgentPanel } from '../../components/pi-agent/AgentPanel.js';
+import { AgentTranscript } from '../../components/pi-agent/AgentTranscript.js';
 import type { NotebookConfig } from '../types.js';
 import { type WebFeature, WebFeaturesProvider } from '../web-features.js';
 import { agentSocketTarget, PiAgentProvider, type PiAgentValue, type PiSessionInfo, usePiAgent, usePublishAgentTarget, type WebToolHandler } from './session.js';
+import { splitBlockAnswer, withBlockAnswer } from './block-answers.js';
 import { answeredBlocks } from './transcript.js';
 import type { ScopedNote, WriteScope } from './write-scope.js';
 
@@ -366,6 +369,119 @@ it('loses no queued message when Pi refuses to give them back, or the connection
     socket.onclose?.();
   });
   expect(agent.current!.editorText).toMatchObject({ text: 'look here\n\nthen this', files: [{ name: 'plan.md', text: '# Plan' }] });
+});
+
+const picture = (data: string) => ({ type: 'image', data, mimeType: 'image/png' }) as const;
+type Opened = Awaited<ReturnType<typeof opened>>;
+/** Pi's side of a message sent while it works: it queues `text`, which it may have expanded, and says so. */
+function queue({ agent, socket }: Opened, queued: string[], message: string, images: ReturnType<typeof picture>[], text = message) {
+  act(() => void agent.current!.send(message, undefined, images));
+  const { id } = socket.sent.at(-1)!;
+  queued.push(text);
+  act(() => {
+    socket.receive(queueUpdate(queued));
+    socket.receive({ type: 'response', id, command: 'prompt', success: true, data: { disposition: 'queued' } });
+  });
+}
+/** Pi gives `queued` back to a take-back. */
+function giveBack({ agent, socket }: Opened, queued: string[]) {
+  act(() => agent.current!.takeBack());
+  act(() => {
+    socket.receive(queueUpdate([]));
+    socket.receive({ type: 'response', id: socket.sent.at(-1)!.id, command: 'clear_queue', success: true, data: { steering: queued, followUp: [] } });
+  });
+  return agent.current!.editorText?.images?.map(image => image.data);
+}
+const SKILL_TEXT = '<skill name="review" location="/s/SKILL.md">\nbody\n</skill>\n\nlook';
+
+it.each([['messages that hold only an image', [['', 'A'], ['', 'B']], ['A', 'B']], ['a skill, whose text Pi expands', [['/skill:review look', 'A', SKILL_TEXT]], ['A']], ['a prompt template after a plain message, whose text Pi expands', [['hello', ''], ['/weekly', 'A', 'Write the weekly review.'], ['same', 'B'], ['same', 'C']], ['A', 'B', 'C']], ['a message an extension rewrote', [['look', 'A', 'look closely']], ['A']]])('gives back once each image of %s', async (_name, messages, images) => {
+  const session = await opened();
+  act(() => session.socket.receive({ type: 'agent_start' }));
+  const queued: string[] = [];
+  for (const [message, image, text] of messages) queue(session, queued, message, image ? [picture(image)] : [], text);
+  expect(giveBack(session, queued)).toEqual(images);
+  expect(giveBack(session, [])).toEqual(images);
+});
+
+it('gives back no image of a message Pi has read, handled as a command or refused', async () => {
+  const session = await opened();
+  const { agent, socket } = session;
+  act(() => socket.receive({ type: 'agent_start' }));
+  const queued: string[] = [];
+  queue(session, queued, '', [picture('A')]);
+  queue(session, queued, '', [picture('B')]);
+  for (const outcome of [{ success: true, data: { disposition: 'handled' } }, { success: false, error: 'busy' }]) {
+    act(() => void agent.current!.send('/panel', undefined, [picture('C')]));
+    act(() => socket.receive({ type: 'response', id: socket.sent.at(-1)!.id, command: 'prompt', ...outcome }));
+  }
+  // Pi reads the first: it leaves the queue.
+  act(() => socket.receive(queueUpdate([''])));
+  expect(giveBack(session, [''])).toEqual(['B']);
+});
+
+it('sends a message typed to look like a block answer as the words it is', async () => {
+  const { agent, socket } = await opened();
+  const typed = withBlockAnswer('my own words', ANSWER);
+  act(() => void agent.current!.send(typed));
+  const { message } = socket.sent.at(-1)! as { message?: string; };
+  expect(message?.trim()).toBe(typed);
+  expect(splitBlockAnswer(message!).answer).toBeUndefined();
+});
+
+it('ends a pending take-back with its conversation, so the next one gets none of its messages', async () => {
+  const { agent, socket } = await opened();
+  act(() => socket.receive(queueUpdate(['old message'])));
+  act(() => agent.current!.takeBack());
+  await act(async () => agent.current!.end());
+  await act(async () => agent.current!.start());
+  await waitFor(() => expect(FakeSocket.last).not.toBe(socket));
+  const next = FakeSocket.last!;
+  act(() => {
+    next.receive(queueUpdate(['new message']));
+    next.onclose?.();
+  });
+  expect(agent.current!.editorText).toBeNull();
+});
+
+it('asks for the session no more once it is gone from the page', async () => {
+  const { socket } = await opened();
+  vi.useFakeTimers();
+  try {
+    act(() => socket.onclose?.());
+    cleanup();
+    const asked = requests.length;
+    vi.advanceTimersByTime(5000);
+    expect(requests).toHaveLength(asked);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('keeps what was typed in a form over a reconnect, whatever notices stood before its reply', async () => {
+  stubBlockDom();
+  running = live();
+  const { agent, socket } = await opened();
+  const reply = (timestamp: number, text: string) => ({ role: 'assistant', content: [{ type: 'text', text }], timestamp });
+  const messages = [{ role: 'user', content: 'hi' }, reply(4000, 'First.'), reply(5000, '```form\nquestions:\n  - label: Why?\n```')];
+  const notice = { type: 'extension_ui_request', id: 'n', method: 'notify', message: 'indexed' };
+  act(() => {
+    for (const record of [notice, ...messages.map(message => ({ type: 'message_end', message }))].flatMap(record => [record, notice])) socket.receive(record);
+  });
+  const view = render(<AgentTranscript transcript={agent.current!.transcript} />);
+  const box = () => inBlock<HTMLTextAreaElement>('pbs-form', '[part="textarea"]');
+  await waitFor(() => expect(box()).not.toBeNull());
+  box()!.value = 'New Year';
+  act(() => socket.onclose?.());
+  await waitFor(() => expect(FakeSocket.last).not.toBe(socket), { timeout: 4000 });
+  const next = FakeSocket.last!;
+  act(() => {
+    next.readyState = FakeSocket.OPEN;
+    next.onopen?.();
+  });
+  act(() => next.receive({ type: 'response', id: next.sent.find(command => command.type === 'get_messages')!.id, command: 'get_messages', success: true, data: { messages: [...messages, reply(6000, 'New.')] } }));
+  expect(agent.current!.transcript.entries).toHaveLength(4);
+  view.rerender(<AgentTranscript transcript={agent.current!.transcript} />);
+  expect(box()!.value).toBe('New Year');
 });
 
 const ANSWER = { id: '1700000000000.0.0', fields: [['picked', '/Thursday']] as [string, string][] };

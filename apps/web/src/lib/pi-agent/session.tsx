@@ -9,9 +9,10 @@ import { frameBytes, imagesWithinLimits, MAX_FRAME_BYTES, type PiImage } from '.
 import type { CaretStore } from './caret-store.js';
 import { type ScopedNote, scopedNoteKey, type WriteScope } from './write-scope.js';
 import { commandsFromResponse, commandWithFocus, isSkillCommand, parseComposerInput, type PiCommand } from './commands.js';
-import { type BlockAnswer, withBlockAnswer } from './block-answers.js';
+import { type BlockAnswer, splitBlockAnswer, withBlockAnswer } from './block-answers.js';
+import { SentImages } from './sent-images.js';
 import { activityOf } from './tools.js';
-import { type AgentDialog, type AgentFocus, applyRecord, type AttachedFile, emptyTranscript, queuedText, reopenAnswers, startAnswer, startShell, takeFiles, transcriptFromMessages, type TranscriptState, withFiles, withFocus } from './transcript.js';
+import { type AgentDialog, type AgentFocus, applyRecord, type AttachedFile, emptyTranscript, queuedText, rebuiltTranscript, reopenAnswers, startAnswer, startShell, takeFiles, type TranscriptState, withFiles, withFocus } from './transcript.js';
 
 /** Where Pi runs: an agent workspace, a folder of one repository (`folder` empty for its root). */
 export interface PiLocation {
@@ -257,9 +258,14 @@ const SESSION_FILE_KEY = 'mygitnotes.piAgent.sessionFile';
 const MODEL_COMMANDS = new Set(['get_state', 'get_available_models', 'get_available_thinking_levels', 'set_model', 'set_thinking_level']);
 const RECONNECT_MS = 1500;
 
-/** The `images` field of a `prompt` (and so of the `steer` it becomes while Pi works); absent when there are none, as Pi expects. */
 const HELD_TOO_LARGE = 'The held messages are too large to send in one go, so they were put back in the message box.';
 const HELD_TOO_LARGE_TO_ADD = 'This message and the held ones together are too large to send at once. Wait for Pi to connect, then send it on its own.';
+/** A message as Pi gets it. One typed to begin as a block answer does starts on a line of its own, so nothing takes it for one. */
+function typedMessage(text: string, focus: AgentFocus | undefined, files: readonly AttachedFile[]): string {
+  const message = withFocus(withFiles(text, files), focus);
+  return splitBlockAnswer(message).answer ? `\n${message}` : message;
+}
+/** The `images` field of a `prompt` (and so of the `steer` it becomes while Pi works); absent when there are none, as Pi expects. */
 const promptImages = (images: readonly PiImage[]) => images.length ? { images } : {};
 
 /** The workspace the user last switched to; the server refuses it once it is no longer a workspace. */
@@ -418,22 +424,24 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
   const takingBack = useRef(new Set<string>());
   /** The queue as Pi last told it, for when the socket drops before that answer. */
   const queuedMessages = useRef<string[]>([]);
-  /** The images of messages sent while Pi worked, by the message, since a message taken back out of the queue comes without them. */
-  const steeredImages = useRef(new Map<string, PiImage[]>());
+  /** The images of the messages sent, for those taken back out of the queue. */
+  const sentImages = useRef(new SentImages());
 
   /** Puts messages that left the queue unsent above what the message box holds, whole: text, files and images. */
   const putBack = useCallback((messages: string[]) => {
     if (!messages.length) return;
-    const images = messages.flatMap(message => steeredImages.current.get(message) ?? []);
+    const images = sentImages.current.giveBack(messages);
     const files = messages.flatMap(message => takeFiles(message).files);
-    for (const message of messages) steeredImages.current.delete(message);
     const text = messages.map(queuedText).filter(Boolean).join('\n\n');
     setTranscript(current => reopenAnswers(current, messages));
     // Text still waiting for a closed panel is kept, below these.
     setEditorText(waiting => ({ text: [text, waiting?.text].filter(Boolean).join('\n\n'), serial: (waiting?.serial ?? 0) + 1, above: true, ...images.length || waiting?.images ? { images: [...images, ...waiting?.images ?? []] } : {}, ...files.length || waiting?.files ? { files: [...files, ...waiting?.files ?? []] } : {} }));
   }, []);
 
+  const reconnect = useRef<ReturnType<typeof setTimeout>>(undefined);
   const disconnect = useCallback(() => {
+    clearTimeout(reconnect.current);
+    reconnect.current = undefined;
     const current = socket.current;
     socket.current = null;
     current?.close();
@@ -527,9 +535,14 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
       // A finished run or compaction changes how full the context is.
       if (record.type === 'agent_settled' || record.type === 'compaction_end') requestStats();
       // Nothing is queued any more once the run is over.
-      if (record.type === 'agent_settled') steeredImages.current.clear();
+      if (record.type === 'agent_settled') sentImages.current.clear();
+      if (record.type === 'response' && record.command === 'prompt' && typeof record.id === 'string') sentImages.current.answered(record.id, record.success === true, (record.data as { disposition?: unknown; } | undefined)?.disposition);
       // While messages are being taken back, the queue already reads empty; what it held is kept until they are here.
-      if (record.type === 'queue_update' && !takingBack.current.size) queuedMessages.current = [record.steering, record.followUp].flatMap(messages => Array.isArray(messages) ? messages.map(String) : []);
+      if (record.type === 'queue_update' && !takingBack.current.size) {
+        const held = [record.steering, record.followUp].flatMap(messages => Array.isArray(messages) ? messages.map(String) : []);
+        sentImages.current.queueChanged(queuedMessages.current, held);
+        queuedMessages.current = held;
+      }
       if (record.type === 'response' && typeof record.id === 'string' && takingBack.current.delete(record.id)) {
         // Refused, the queue still holds the messages.
         if (record.success === true) queuedMessages.current = [];
@@ -544,13 +557,16 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
         const data = (record.data ?? {}) as { messages?: unknown[]; isStreaming?: boolean; };
         // A refused history still ends the wait, so the panel never hangs on loading; the conversation then starts empty.
         if (request === 'messages') setHistoryLoaded(true);
-        // Dialogs, status lines, widgets and the queue replayed on attach arrive before the history, so a rebuilt transcript keeps them.
-        if (request === 'messages' && Array.isArray(data.messages)) setTranscript(current => ({ ...transcriptFromMessages(data.messages!), dialogs: current.dialogs, running: current.running, statuses: current.statuses, widgets: current.widgets, queued: current.queued }));
+        const { messages } = data;
+        if (request === 'messages' && Array.isArray(messages)) setTranscript(current => rebuiltTranscript(current, messages));
+        // Nothing is queued while Pi rests, as when its run ended while this page was offline.
+        if (request === 'state' && data.isStreaming !== true) sentImages.current.clear();
         if (request === 'state') setTranscript(current => ({ ...applyRecord(current, record), running: data.isStreaming === true }));
         return;
       }
       if (record.type === 'response' && record.command === 'new_session' && record.success === true && !(record.data as { cancelled?: boolean; } | undefined)?.cancelled) {
         setTranscript(emptyTranscript);
+        sentImages.current.clear();
         requestStats();
         return;
       }
@@ -564,14 +580,19 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
       if (takingBack.current.size) putBack(queuedMessages.current);
       takingBack.current.clear();
       // The process may still run (a dev-server restart dropped the socket); reattach while it does.
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         sessionRequest('GET').then(({ session: info }) => {
+          // The page has gone, or gone to another session, meanwhile.
+          if (reconnect.current !== timer) return;
           // The session's address may carry a ticket that is valid once, so a reattach takes the fresh one.
           if (info) socketInfo.current = info.socket;
           setSession(info);
           if (info && info.status !== 'exited' && info.id === sessionId.current) connect();
-        }).catch((reason: Error) => setError(reason.message));
+        }).catch((reason: Error) => {
+          if (reconnect.current === timer) setError(reason.message);
+        });
       }, RECONNECT_MS);
+      reconnect.current = timer;
     };
   }, [releaseHeld, setEditable, putBack]);
 
@@ -584,6 +605,10 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
       setCommands([]);
       setContextUsage(undefined);
       setEditorText(null);
+      // What was queued, or on its way back, ended with that session.
+      takingBack.current.clear();
+      queuedMessages.current = [];
+      sentImages.current.clear();
     }
     sessionId.current = info?.id ?? null;
     socketInfo.current = info?.socket;
@@ -702,7 +727,7 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
       // Before Pi connects a message or command waits, starting Pi if none runs; the built-ins and shell runs need Pi itself.
       const waiting = socket.current?.readyState !== WebSocket.OPEN && (startingNow.current || (session ? session.status !== 'exited' : ready));
       if (waiting && (input.kind === 'message' || input.kind === 'command')) {
-        const message = input.kind === 'message' ? withFocus(withFiles(input.text, files), focus) : commandWithFocus(input.text, focus, files);
+        const message = input.kind === 'message' ? typedMessage(input.text, focus, files) : commandWithFocus(input.text, focus, files);
         // Only a message or a skill carries files (see commandWithFocus), so only theirs come back if Pi fails to start.
         const carried = input.kind === 'message' || isSkillCommand(input.text) ? files : [];
         const before = heldMessage.current;
@@ -720,8 +745,9 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
       // A message sent while Pi works steers the current run, as Enter does in Pi's terminal.
       const steer = transcript.running ? { streamingBehavior: 'steer' } : {};
       const prompt = (message: string) => {
-        const sent = command({ type: 'prompt', message, ...promptImages(images), ...steer });
-        if (sent && transcript.running && images.length) steeredImages.current.set(message, [...images]);
+        const id = crypto.randomUUID();
+        const sent = command({ id, type: 'prompt', message, ...promptImages(images), ...steer });
+        if (sent) sentImages.current.add(id, message, images);
         return sent;
       };
       switch (input.kind) {
@@ -742,7 +768,7 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
         case 'command':
           return prompt(commandWithFocus(input.text, focus, files));
         case 'message':
-          return prompt(withFocus(withFiles(input.text, files), focus));
+          return prompt(typedMessage(input.text, focus, files));
       }
     },
     held,
@@ -761,9 +787,11 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
       const ws = socket.current;
       if (ws?.readyState !== WebSocket.OPEN) return 'offline';
       const id = crypto.randomUUID();
-      const frame = JSON.stringify({ id, type: 'prompt', message: withBlockAnswer(text, answer), ...(transcript.running ? { streamingBehavior: 'steer' } : {}) });
+      const message = withBlockAnswer(text, answer);
+      const frame = JSON.stringify({ id, type: 'prompt', message, ...(transcript.running ? { streamingBehavior: 'steer' } : {}) });
       if (frameBytes(frame) > MAX_FRAME_BYTES) return 'too-large';
       ws.send(frame);
+      sentImages.current.add(id, message, []);
       setTranscript(current => startAnswer(current, answer, id));
       return undefined;
     },
