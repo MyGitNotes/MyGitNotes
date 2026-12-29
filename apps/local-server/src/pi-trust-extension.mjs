@@ -50,7 +50,7 @@ export default function reportProjectTrust(pi) {
     // The reload replaced this runtime, so the new one confirms it; the old context is gone by then.
     if (event?.reason === 'reload') ui.notify('Reloaded extensions, skills, prompt templates, settings and context files.', 'info');
   });
-  pi.registerCommand(DOCUMENTS_VIEWER_COMMAND, { description: 'Used by MyGitNotes: documents open in its page', handler: async () => pi.events.emit(DOCUMENTS_VIEWER_EVENT, { version: DOCUMENTS_VERSION, present: true }) });
+  pi.registerCommand(DOCUMENTS_VIEWER_COMMAND, { description: 'Used by MyGitNotes: documents open in its page', handler: async () => pi.events.emit(DOCUMENTS_VIEWER_EVENT, { version: DOCUMENTS_VERSION, present: true, images: true }) });
   pi.registerCommand('reload', {
     description: 'Reload extensions, skills, prompt templates, settings and context files',
     handler: async (_args, ctx) => {

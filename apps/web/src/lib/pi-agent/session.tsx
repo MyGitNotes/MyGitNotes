@@ -10,6 +10,8 @@ import type { CaretStore } from './caret-store.js';
 import { type ScopedNote, scopedNoteKey, type WriteScope } from './write-scope.js';
 import { commandsFromResponse, commandWithFocus, isSkillCommand, parseComposerInput, type PiCommand } from './commands.js';
 import { type BlockAnswer, withBlockAnswer } from './block-answers.js';
+import { documentDrafts } from './document-drafts.js';
+import { type DocumentFeedback, splitDocumentFeedback, withDocumentFeedback } from './document-feedback.js';
 import { activityOf } from './tools.js';
 import { type AgentDialog, type AgentFocus, applyRecord, type AttachedFile, emptyTranscript, queuedText, reopenAnswers, startAnswer, startShell, takeFiles, transcriptFromMessages, type TranscriptState, withFiles, withFocus } from './transcript.js';
 
@@ -35,6 +37,8 @@ export interface PiSessionInfo {
   trusted?: boolean;
   /** The MCP servers pi-mcp-adapter has configured and how each stands, once it reports them. */
   mcpServers?: PiMcpServer[];
+  /** Pi can show documents, which the page lists and reads over the socket (see `askDocuments`); absent from a bridge or a Pi that cannot. */
+  documents?: boolean;
   /** The session file Pi records this conversation in, once Pi reports it. */
   sessionFile?: string;
   status: 'starting' | 'ready' | 'exited';
@@ -231,6 +235,12 @@ export interface PiAgentValue {
   takeBack: () => void;
   /** Sends an answer to a block of a reply, `text` being what Pi reads. Returns why it could not go, or nothing once it is on the socket. */
   answerBlock: (answer: BlockAnswer, text: string) => 'offline' | 'too-large' | undefined;
+  /** Sends the person's comments on a document as one message; resolves with why it did not go, or nothing once Pi has it. Across a dropped socket it waits for the conversation to say. */
+  sendFeedback: (feedback: DocumentFeedback) => Promise<string | undefined>;
+  /** Asks the bridge about the documents Pi showed; it answers this page alone. Rejects with the problem's name. */
+  askDocuments: (type: 'document_list' | 'document_read' | 'document_asset', body?: Record<string, unknown>) => Promise<unknown>;
+  /** Changes when Pi showed a document or may have changed one. */
+  documentsRevision: number;
   /** When Pi's present activity (see `activityOf`) began, as this page saw it. */
   activitySince?: number;
   answer: (dialog: AgentDialog, answer: DialogAnswer) => void;
@@ -417,8 +427,38 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
   /** The images of messages sent while Pi worked, by the message, since a message taken back out of the queue comes without them. */
   const steeredImages = useRef(new Map<string, PiImage[]>());
 
+  const documentRequests = useRef(new Map<string, { resolve: (result: unknown) => void; reject: (error: Error) => void; }>());
+  const [documentsRevision, setDocumentsRevision] = useState(0);
+  /** Comments on their way to Pi, by the request that carries them; `dropped` once its socket closed before the answer. */
+  const feedbackRequests = useRef(new Map<string, { message: string; dropped: boolean; settle: (reason?: string) => void; }>());
+  const askDocuments = useCallback<PiAgentValue['askDocuments']>((type, body) =>
+    new Promise((resolve, reject) => {
+      const ws = socket.current;
+      if (ws?.readyState !== WebSocket.OPEN) return reject(new Error('offline'));
+      const id = crypto.randomUUID();
+      documentRequests.current.set(id, { resolve, reject });
+      ws.send(JSON.stringify({ ...body, id, type }));
+    }), []);
+  /** The socket is gone, so no document request on it is answered; comments wait for the next one, unless there is `none`. */
+  const dropRequests = useCallback((none: boolean) => {
+    for (const { reject } of documentRequests.current.values()) reject(new Error('offline'));
+    documentRequests.current.clear();
+    for (const [id, request] of feedbackRequests.current) {
+      request.dropped = true;
+      if (!none) continue;
+      feedbackRequests.current.delete(id);
+      request.settle('offline');
+    }
+  }, []);
+
   /** Puts messages that left the queue unsent above what the message box holds, whole: text, files and images. */
-  const putBack = useCallback((messages: string[]) => {
+  const putBack = useCallback((taken: string[]) => {
+    // Comments on a document go back to the document, where they were written.
+    const messages = taken.filter(message => {
+      const feedback = splitDocumentFeedback(message)?.feedback;
+      if (feedback) documentDrafts.restore(feedback);
+      return !feedback;
+    });
     if (!messages.length) return;
     const images = messages.flatMap(message => steeredImages.current.get(message) ?? []);
     const files = messages.flatMap(message => takeFiles(message).files);
@@ -433,8 +473,9 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
     const current = socket.current;
     socket.current = null;
     current?.close();
+    dropRequests(true);
     setConnected(false);
-  }, []);
+  }, [dropRequests]);
 
   const connect = useCallback(function connect() {
     if (socket.current) return;
@@ -489,6 +530,23 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
         }
         return;
       }
+      if (record.type === 'document_response') {
+        const request = documentRequests.current.get(String(record.id));
+        documentRequests.current.delete(String(record.id));
+        if (typeof record.error === 'string') request?.reject(new Error(record.error));
+        else request?.resolve(record.result);
+        return;
+      }
+      if (record.type === 'documents_changed') {
+        setDocumentsRevision(current => current + 1);
+        return;
+      }
+      const feedback = record.type === 'response' ? feedbackRequests.current.get(String(record.id)) : undefined;
+      if (feedback) {
+        feedbackRequests.current.delete(String(record.id));
+        feedback.settle(record.success === true ? undefined : String(record.error ?? 'Pi rejected the message.'));
+        return;
+      }
       if (record.type === 'bridge_status') {
         // A bridge on another host does not know the address it was reached at, so the session keeps the one that opened it.
         const info = { ...record.session as PiSessionInfo, ...(socketInfo.current ? { socket: socketInfo.current } : {}) };
@@ -540,6 +598,14 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
         const data = (record.data ?? {}) as { messages?: unknown[]; isStreaming?: boolean; };
         // A refused history still ends the wait, so the panel never hangs on loading; the conversation then starts empty.
         if (request === 'messages') setHistoryLoaded(true);
+        if (request === 'messages') {
+          const known = [...(data.messages ?? []).flatMap(message => transcriptFromMessages([message]).entries.map(entry => entry.kind === 'user' ? entry.feedback?.id : undefined)), ...queuedMessages.current.map(message => splitDocumentFeedback(message)?.feedback.id)];
+          for (const [id, { message, dropped, settle }] of feedbackRequests.current) {
+            if (!dropped) continue;
+            feedbackRequests.current.delete(id);
+            settle(known.includes(message) ? undefined : 'offline');
+          }
+        }
         // Dialogs, status lines, widgets and the queue replayed on attach arrive before the history, so a rebuilt transcript keeps them.
         if (request === 'messages' && Array.isArray(data.messages)) setTranscript(current => ({ ...transcriptFromMessages(data.messages!), dialogs: current.dialogs, running: current.running, statuses: current.statuses, widgets: current.widgets, queued: current.queued }));
         if (request === 'state') setTranscript(current => ({ ...applyRecord(current, record), running: data.isStreaming === true }));
@@ -559,6 +625,7 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
       // Whether Pi cleared the queue is unknown now; a message shown twice can be deleted, a lost one cannot be typed again.
       if (takingBack.current.size) putBack(queuedMessages.current);
       takingBack.current.clear();
+      dropRequests(false);
       // The process may still run (a dev-server restart dropped the socket); reattach while it does.
       setTimeout(() => {
         sessionRequest('GET').then(({ session: info }) => {
@@ -566,10 +633,14 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
           if (info) socketInfo.current = info.socket;
           setSession(info);
           if (info && info.status !== 'exited' && info.id === sessionId.current) connect();
-        }).catch((reason: Error) => setError(reason.message));
+          else dropRequests(true);
+        }).catch((reason: Error) => {
+          dropRequests(true);
+          setError(reason.message);
+        });
       }, RECONNECT_MS);
     };
-  }, [releaseHeld, setEditable, putBack]);
+  }, [releaseHeld, setEditable, putBack, dropRequests]);
 
   const attach = useCallback((info: PiSessionInfo | null) => {
     if (info?.id !== sessionId.current) {
@@ -763,6 +834,19 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
       setTranscript(current => startAnswer(current, answer, id));
       return undefined;
     },
+    sendFeedback: feedback => {
+      const ws = socket.current;
+      if (ws?.readyState !== WebSocket.OPEN) return Promise.resolve('offline');
+      const id = crypto.randomUUID();
+      const frame = JSON.stringify({ id, type: 'prompt', message: withDocumentFeedback(feedback), ...(transcript.running ? { streamingBehavior: 'steer' } : {}) });
+      if (frameBytes(frame) > MAX_FRAME_BYTES) return Promise.resolve('too-large');
+      return new Promise(resolve => {
+        feedbackRequests.current.set(id, { message: feedback.id, dropped: false, settle: resolve });
+        ws.send(frame);
+      });
+    },
+    askDocuments,
+    documentsRevision,
     activitySince,
     answer: (dialog, answer) => {
       command({ type: 'extension_ui_response', ...answer, id: dialog.id });
@@ -814,7 +898,7 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
     editable,
     setEditable,
     locate,
-  }), [editable, setEditable, enabled, piAvailable, probed, noteTools, locate, session, target, notebooks, repositories, defaultRepository, workspaces, loadWorkspaces, connected, historyLoaded, transcript, error, starting, ready, wake, held, modelState, commands, contextUsage, editorText, takeEditorText, loadCommands, start, command, takeBack, activitySince, attach]);
+  }), [editable, setEditable, enabled, piAvailable, probed, noteTools, locate, session, target, notebooks, repositories, defaultRepository, workspaces, loadWorkspaces, connected, historyLoaded, transcript, error, starting, ready, wake, held, modelState, commands, contextUsage, editorText, takeEditorText, loadCommands, start, command, takeBack, activitySince, attach, askDocuments, documentsRevision]);
 
   return (
     <PiAgentTargetContext.Provider value={registerTarget}>

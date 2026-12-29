@@ -180,8 +180,8 @@ export default function BlockSegments({ text, links, host, streaming, proseClass
     <>
       {segments.map((segment, index) => {
         const unfinished = streaming && index === segments.length - 1 && segment.type !== 'markdown' && !isClosed(segment.raw);
-        if (segment.type === 'markdown') return <AgentProse key={index} text={segment.text} links={links} className={proseClassName} />;
-        if (unfinished) return <AgentProse key={index} text={segment.raw} links={links} className={proseClassName} />;
+        if (segment.type === 'markdown') return <AgentProse key={index} text={segment.text} links={links} deferImages={host?.deferImages} className={proseClassName} />;
+        if (unfinished) return <AgentProse key={index} text={segment.raw} links={links} deferImages={host?.deferImages} className={proseClassName} />;
         return segment.type === 'invalid' ? <InvalidBlock key={index} segment={segment} /> : <Block key={index} segment={segment} host={host} />;
       })}
     </>

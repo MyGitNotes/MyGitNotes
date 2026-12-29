@@ -9,6 +9,7 @@ import { NoteLocationProvider } from '../lib/note-location.js';
 import { OutlineActionsProvider } from '../lib/outline-actions.js';
 import { FilingActionsProvider } from '../lib/filing-actions.js';
 import { PhoneNotesProvider } from '../lib/phone-notes.js';
+import { AgentDocumentsProvider } from '../lib/pi-agent/documents.js';
 import { PiAgentProvider } from '../lib/pi-agent/session.js';
 import { StatusColorProvider } from '../lib/status-color.js';
 import type { NotebookConfig } from '../lib/types.js';
@@ -57,35 +58,37 @@ export function WorkspaceProviders({ remote, loading, sourceId, notebooks, folde
   // A local workspace starts its Pi agent in the background, so the agent tab opens onto a warm session.
   return (
     <PiAgentProvider webTools={remote ? webAgentTools : undefined} enabled={agentEnabled} defaultRepository={sourceId} notebooks={notebooks ?? NO_NOTEBOOKS} repositories={repositories}>
-      <AgentFocusCommand />
-      <OutlineActionsProvider value={outlineActions}>
-        <FilingActionsProvider value={filingActions}>
-          <StatusColorProvider statuses={statusEntries}>
-            {/* The Typst preview and its citations run on this machine, so only a local workspace has them. */}
-            <TypstPreviewProvider enabled={!remote && !loading}>
-              <PhoneNotesProvider value={phoneNotes}>
-                <EditorModeRouteProvider>
-                  <WorkspaceGitSyncProvider enabled={!remote} targets={syncTargets} onSynced={onSynced} flushEditors={noteEditing.flushEditors}>
-                    <LiveEditLinkProvider target={liveEditTarget}>
-                      <CompilationActionsProvider value={compilationActions}>
-                        <LiveDraftsProvider value={liveDrafts}>
-                          <WorkspaceLinks notebooks={notebooks || []} folders={folders} onOpenNote={openLink} onZoomNote={zoomLink} addToFocus={noteEditing.addToFocus}>
-                            <NoteLocationProvider locate={locateNote}>
-                              <NoteEditingProvider {...noteEditing}>
-                                <NoteActionSheetProvider actions={noteSheet}>{children}</NoteActionSheetProvider>
-                              </NoteEditingProvider>
-                            </NoteLocationProvider>
-                          </WorkspaceLinks>
-                        </LiveDraftsProvider>
-                      </CompilationActionsProvider>
-                    </LiveEditLinkProvider>
-                  </WorkspaceGitSyncProvider>
-                </EditorModeRouteProvider>
-              </PhoneNotesProvider>
-            </TypstPreviewProvider>
-          </StatusColorProvider>
-        </FilingActionsProvider>
-      </OutlineActionsProvider>
+      <AgentDocumentsProvider>
+        <AgentFocusCommand />
+        <OutlineActionsProvider value={outlineActions}>
+          <FilingActionsProvider value={filingActions}>
+            <StatusColorProvider statuses={statusEntries}>
+              {/* The Typst preview and its citations run on this machine, so only a local workspace has them. */}
+              <TypstPreviewProvider enabled={!remote && !loading}>
+                <PhoneNotesProvider value={phoneNotes}>
+                  <EditorModeRouteProvider>
+                    <WorkspaceGitSyncProvider enabled={!remote} targets={syncTargets} onSynced={onSynced} flushEditors={noteEditing.flushEditors}>
+                      <LiveEditLinkProvider target={liveEditTarget}>
+                        <CompilationActionsProvider value={compilationActions}>
+                          <LiveDraftsProvider value={liveDrafts}>
+                            <WorkspaceLinks notebooks={notebooks || []} folders={folders} onOpenNote={openLink} onZoomNote={zoomLink} addToFocus={noteEditing.addToFocus}>
+                              <NoteLocationProvider locate={locateNote}>
+                                <NoteEditingProvider {...noteEditing}>
+                                  <NoteActionSheetProvider actions={noteSheet}>{children}</NoteActionSheetProvider>
+                                </NoteEditingProvider>
+                              </NoteLocationProvider>
+                            </WorkspaceLinks>
+                          </LiveDraftsProvider>
+                        </CompilationActionsProvider>
+                      </LiveEditLinkProvider>
+                    </WorkspaceGitSyncProvider>
+                  </EditorModeRouteProvider>
+                </PhoneNotesProvider>
+              </TypstPreviewProvider>
+            </StatusColorProvider>
+          </FilingActionsProvider>
+        </OutlineActionsProvider>
+      </AgentDocumentsProvider>
     </PiAgentProvider>
   );
 }

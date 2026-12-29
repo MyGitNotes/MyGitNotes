@@ -1,4 +1,5 @@
 import { type BlockAnswer, splitBlockAnswer } from './block-answers.js';
+import { type DocumentFeedback, splitDocumentFeedback } from './document-feedback.js';
 
 /** The note and caret the agent panel names to Pi with each message. Lines and columns count from 1. */
 /** The file a message is about, and the caret in it when the user sends the line too. */
@@ -26,7 +27,7 @@ export interface AttachedFile {
   text: string;
 }
 
-export type TranscriptEntry = { kind: 'user'; key: number; text: string; focus?: AgentFocus; skill?: string; files?: string[]; /** The block of an earlier reply this message answers. */ answer?: BlockAnswer; } | { kind: 'assistant'; key: number; blocks: AssistantBlock[]; error?: string; /** When Pi wrote the reply, in milliseconds, which names it over a reload. */ stamp?: number; } | { kind: 'notice'; key: number; level: 'info' | 'warning' | 'error'; text: string; } | ShellEntry;
+export type TranscriptEntry = { kind: 'user'; key: number; text: string; focus?: AgentFocus; skill?: string; files?: string[]; /** The block of an earlier reply this message answers. */ answer?: BlockAnswer; /** The document this message comments on. */ feedback?: DocumentFeedback; } | { kind: 'assistant'; key: number; blocks: AssistantBlock[]; error?: string; /** When Pi wrote the reply, in milliseconds, which names it over a reload. */ stamp?: number; } | { kind: 'notice'; key: number; level: 'info' | 'warning' | 'error'; text: string; } | ShellEntry;
 
 /** A shell command the user ran with `!` (or `!!`, kept out of Pi's context), streaming its output until Pi answers. */
 export interface ShellEntry {
@@ -86,6 +87,7 @@ export interface QueuedMessage {
   kind: 'steer' | 'followUp';
   text: string;
   answer?: BlockAnswer;
+  feedback?: DocumentFeedback;
 }
 
 export const emptyTranscript: TranscriptState = { entries: [], tools: {}, dialogs: [], running: false, statuses: {}, widgets: {}, queued: [], answering: {}, compacting: false, nextKey: 0 };
@@ -183,7 +185,9 @@ const SKILL_PATTERN = /^<skill name="([^"]+)" location="[^"]*">\n[\s\S]*?\n<\/sk
  * Splits a sent message for display: the skill Pi expanded `/skill:name` into, then the focus prefix, then the files at
  * its end. A skill reads as its command and a file as its name, since their whole text otherwise fills the transcript.
  */
-export function splitUserMessage(message: string): { text: string; focus?: AgentFocus; skill?: string; files?: string[]; answer?: BlockAnswer; } {
+export function splitUserMessage(message: string): { text: string; focus?: AgentFocus; skill?: string; files?: string[]; answer?: BlockAnswer; feedback?: DocumentFeedback; } {
+  const about = splitDocumentFeedback(message);
+  if (about) return about;
   const answered = splitBlockAnswer(message);
   if (answered.answer) return answered;
   const skill = SKILL_PATTERN.exec(message);
@@ -401,9 +405,9 @@ function applyResponse(state: TranscriptState, record: PiRecord): TranscriptStat
   return state;
 }
 
-const answerOf = (message: string): Pick<QueuedMessage, 'answer'> => {
-  const { answer } = splitBlockAnswer(message);
-  return answer ? { answer } : {};
+const answerOf = (message: string): Pick<QueuedMessage, 'answer' | 'feedback'> => {
+  const { answer } = splitBlockAnswer(message), feedback = splitDocumentFeedback(message)?.feedback;
+  return { ...answer ? { answer } : {}, ...feedback ? { feedback } : {} };
 };
 
 /** Applies one record from the bridge: a Pi session event, extension UI request, command failure or bridge notice. */

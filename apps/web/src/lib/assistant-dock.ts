@@ -105,7 +105,7 @@ export function useAssistantDock() {
   return { ...snapshot, openDock: assistantDock.open, closeDock: assistantDock.close, toggleDock: assistantDock.toggle };
 }
 
-/** Whether a node lies inside the dock, or in the menu it opens, whose keys (Escape included) belong to it and not to the editor beside it. */
+/** Whether a node lies inside the dock, in the menu it opens or in a document Pi showed, whose keys (Escape included) belong to it and not to the editor beside it. */
 export function insideAssistantDock(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest('.assistant-dock, .assistant-dock-menu') !== null;
+  return target instanceof Element && target.closest('.assistant-dock, .assistant-dock-menu, .agent-document') !== null;
 }

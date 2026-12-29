@@ -312,7 +312,7 @@ describe('the extension that relays pi-better-show', () => {
   it('tells pi-better-show that a page shows its documents', async () => {
     const { commands, emitted } = load({ answers: { version: 2, documents: [] } });
     await commands.get(DOCUMENTS_VIEWER_COMMAND)!.handler();
-    expect(emitted.at(-1)).toEqual(['better-show:viewer', { version: 2, present: true }]);
+    expect(emitted.at(-1)).toEqual(['better-show:viewer', { version: 2, present: true, images: true }]);
   });
 });
 

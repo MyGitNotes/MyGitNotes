@@ -28,6 +28,8 @@ export interface BlockHost {
   onAnswer?: (block: number, answer: Answer, text: string) => string | undefined | Promise<string | undefined>;
   /** The URL a review item's `image` may load, or nothing. Without it only images inside the text itself (raster `data:` URLs) load. */
   imageUrl?: (ref: string) => string | undefined;
+  /** The surface loads the images of the prose itself: each keeps its source in `data-image` and loads nothing. */
+  deferImages?: boolean;
 }
 
 export interface BlockMarkdownProps {
@@ -41,8 +43,8 @@ export interface BlockMarkdownProps {
 }
 
 /** Agent-written prose: sanitized Markdown that loads nothing from another host. */
-export function AgentProse({ text, links, className = '' }: { text: string; links?: ChatLinks; className?: string; }) {
-  const html = useMemo(() => renderChatMarkdown(text, links?.base), [text, links?.base]);
+export function AgentProse({ text, links, deferImages, className = '' }: { text: string; links?: ChatLinks; deferImages?: boolean; className?: string; }) {
+  const html = useMemo(() => renderChatMarkdown(text, links?.base, { deferImages }), [text, links?.base, deferImages]);
   return <NoteHtml className={`prose-custom ${className}`} html={html} notebookId={links?.notebookId} untrusted />;
 }
 
@@ -64,7 +66,7 @@ class PlainOnFailure extends Component<{ plain: ReactNode; children: ReactNode; 
  * without one, the text is plain Markdown. Its elements build text nodes only, so nothing the agent writes becomes markup.
  */
 export function BlockMarkdown({ text, links, host, streaming, proseClassName }: BlockMarkdownProps) {
-  const plain = <AgentProse text={text} links={links} className={proseClassName} />;
+  const plain = <AgentProse text={text} links={links} deferImages={host?.deferImages} className={proseClassName} />;
   if (!hasBlocks(text)) return plain;
   return (
     <PlainOnFailure plain={plain}>

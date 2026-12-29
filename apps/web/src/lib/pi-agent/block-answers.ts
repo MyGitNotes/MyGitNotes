@@ -1,6 +1,6 @@
-/** An answer the person sent to a block of one of Pi's replies: which block, and its fields as `pi-better-show` names them. */
+/** An answer the person sent to a block of one of Pi's replies, or of a document Pi showed: which block, and its fields as `pi-better-show` names them. */
 export interface BlockAnswer {
-  /** See {@link blockAnswerId}. */
+  /** See {@link blockAnswerId}, and `documentAnswerId` for a document's. */
   id: string;
   fields: [string, string][];
 }
@@ -12,7 +12,7 @@ export interface BlockAnswer {
 export const blockAnswerId = (stamp: number, text: number, block: number): string => `${stamp}.${text}.${block}`;
 
 const OPEN = '<block-answer id="';
-const PATTERN = /^<block-answer id="(\d+\.\d+\.\d+)">\n(\[.*\])\n<\/block-answer>\n\n/;
+const PATTERN = /^<block-answer id="([\w-]+\.[\w-]+\.\d+)">\n(\[.*\])\n<\/block-answer>\n\n/;
 
 /**
  * An answer as Pi gets it: the plain text Pi reads, under a marker with the fields. The conversation keeps the marker, so after a

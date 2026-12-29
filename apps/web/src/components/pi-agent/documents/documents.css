@@ -1,0 +1,92 @@
+/* A document Pi showed, over the note area with the conversation beside it. The note stays laid out underneath, so it is where it was. */
+.workspace-main-column:has(> .agent-document) { position: relative; }
+.agent-document { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--color-bg); color: var(--color-text); outline: none; }
+/* Beside the Notes page's sidebar the lists stay in view. */
+.workspace-main-column:has(> .browse-columns:not([data-collapsed])) > .agent-document:not([data-zoomed]) { left: 296px; }
+/* Over a zoomed note, which ends where the docks begin. */
+.agent-document[data-zoomed] { position: fixed; right: var(--assistant-dock-width, 0px); z-index: 55; }
+.agent-document-header { display: flex; flex: none; align-items: center; gap: 6px; min-height: 49px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--color-line); }
+.agent-document-back { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 32px; padding: 4px 6px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-primary); font-size: 13px; font-weight: 500; cursor: pointer; }
+.agent-document-back:hover { background: color-mix(in srgb, var(--color-text) 6%, transparent); }
+.agent-document-back svg { width: 15px; height: 15px; }
+.agent-document-name { flex: 1; min-width: 0; margin: 0 0 0 22px; overflow: hidden; color: var(--color-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.agent-document-problem { flex: none; margin: 0; padding: 14px 22px; color: var(--color-muted); font-size: 13px; line-height: 1.6; }
+.agent-document-problem[role='alert'] { color: var(--color-text); }
+.agent-document-scroll { flex: 1; min-height: 0; overflow: auto; }
+/* Room below the last line for the box a comment on it is typed in. */
+.agent-document-page { position: relative; box-sizing: border-box; width: min(600px, 100% - 48px); min-height: 100%; margin: 0 auto; padding: 20px 0 190px; }
+.agent-document-page[data-kind='text'] { width: min(860px, 100% - 48px); }
+.agent-document-page[data-kind='image'] { width: calc(100% - 48px); padding-bottom: 20px; }
+.agent-document-body { overflow-wrap: anywhere; }
+.agent-document-body > pre { margin: 0; font: 13px/1.6 ui-monospace, monospace; white-space: pre-wrap; }
+.agent-document-body > img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+/* An agent's page brings its own colours and expects a browser's white behind them. */
+.agent-document-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: #fff; color-scheme: light; }
+
+.agent-document-mark { position: absolute; border-radius: 4px; background: color-mix(in srgb, var(--color-warning) 18%, transparent); pointer-events: none; }
+.agent-document-mark[data-writing] { background: color-mix(in srgb, var(--color-primary) 18%, transparent); }
+.agent-document-badge, .agent-document-number { display: grid; flex: none; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 999px; background: var(--color-warning); color: var(--color-on-warning); font-size: 11px; font-weight: 600; line-height: 1; }
+.agent-document-badge { position: absolute; translate: 0 -50%; cursor: pointer; }
+.agent-document-pick { position: absolute; z-index: 2; box-shadow: 0 4px 14px color-mix(in srgb, var(--color-text) 16%, transparent); }
+
+.agent-document-composer { display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; padding: 10px; border: 1px solid var(--color-line-strong); border-radius: var(--radius-panel); background: var(--color-bg); }
+.agent-document-composer:not([data-docked]) { position: absolute; z-index: 3; width: min(380px, 100%); box-shadow: 0 6px 20px color-mix(in srgb, var(--color-text) 14%, transparent); }
+.agent-document-composer[data-docked], .agent-document-asked { flex: none; margin: 8px 16px; }
+.agent-document-composer textarea { box-sizing: border-box; width: 100%; min-height: 46px; padding: 6px 9px; border: 1px solid var(--color-line-strong); border-radius: var(--radius-control); background: var(--color-bg); color: var(--color-text); font: 13px/1.5 var(--font-body); resize: vertical; }
+.agent-document-composer textarea:focus-visible, .agent-document-overall:focus-visible { border-color: var(--color-primary); outline: 1px solid var(--color-primary); }
+.agent-document-composer-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.ui-button.agent-document-plain { --button-border: transparent; --button-bg: transparent; --button-text: var(--color-muted); }
+.agent-document-quote { display: -webkit-box; margin: 0; padding: 4px 8px; overflow: hidden; border-radius: var(--radius-control); background: var(--color-bg); color: var(--color-muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.agent-document :is(.agent-document-composer, .agent-document-list) .agent-document-quote { background: var(--color-surface); }
+.agent-document-asked { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--color-line-strong); border-radius: var(--radius-panel); background: var(--color-bg); font-size: 13px; }
+.agent-document-asked p { margin: 0; color: var(--color-muted); }
+.agent-document-asked pre { max-height: 30vh; margin: 0; padding: 8px 10px; overflow: auto; border-radius: var(--radius-control); background: var(--color-surface); font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.agent-document-list { flex: none; max-height: 45%; overflow: auto; border-top: 1px solid var(--color-line); background: var(--color-surface); }
+.agent-document-list ol { margin: 0; padding: 6px 16px; list-style: none; }
+.agent-document-list li { display: flex; align-items: flex-start; gap: 8px; padding: 8px 0; font-size: 13px; line-height: 1.5; }
+.agent-document-list li + li { border-top: 1px solid var(--color-line); }
+.agent-document-list li > div { flex: 1; min-width: 0; }
+.agent-document-list li p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.agent-document-list li .agent-document-quote { margin-bottom: 4px; }
+.agent-document-list .agent-document-overall { width: calc(100% - 32px); margin: 0 16px 12px; }
+.agent-document-footer { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 60px; box-sizing: border-box; padding: 10px 16px; border-top: 1px solid var(--color-line); background: var(--color-surface); }
+.agent-document-reason { flex: 1 0 100%; margin: 0; color: var(--color-danger); font-size: 12px; }
+.agent-document-count { display: inline-flex; flex: none; align-items: center; gap: 8px; min-height: 32px; margin-right: 12px; padding: 4px 6px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-text); font-size: 13px; cursor: pointer; }
+.agent-document-count:disabled { color: var(--color-muted); cursor: default; }
+.agent-document-count:not(:disabled):hover { background: color-mix(in srgb, var(--color-text) 6%, transparent); }
+.agent-document-count svg { flex: none; width: 15px; height: 15px; color: var(--color-primary); }
+.agent-document-overall { flex: 1; box-sizing: border-box; min-width: 120px; min-height: 34px; padding: 6px 10px; border: 1px solid var(--color-line-strong); border-radius: var(--radius-control); background: var(--color-bg); color: var(--color-text); font: 13px var(--font-body); }
+.agent-document-send { min-height: 34px; font-size: 13px; }
+.agent-document-send svg { width: 14px; height: 14px; }
+
+/* In the conversation: a card for each document, and the comments sent on one. */
+.agent-document-cards { display: flex; flex-direction: column; gap: 8px; }
+.agent-document-card { display: flex; align-items: center; gap: 11px; min-width: 0; padding: 12px 10px; border: 1px solid var(--color-line); border-radius: var(--radius-panel); background: var(--color-bg); }
+.agent-document-card[data-reading] { border-color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 5%, var(--color-bg)); }
+.agent-document-icon { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-control); background: color-mix(in srgb, var(--color-primary) 16%, transparent); color: var(--color-primary); }
+.agent-document-icon svg { width: 17px; height: 17px; }
+.agent-document-card-text { display: flex; flex: 1; flex-direction: column; min-width: 0; line-height: 1.5; }
+.agent-document-card-text > * { margin: 0; overflow: hidden; color: var(--color-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.agent-document-card-text > :first-child { color: var(--color-text); font-size: 13px; font-weight: 600; }
+.agent-document-reading { flex: none; padding: 0 2px; color: var(--color-primary); font-size: 12px; font-weight: 600; }
+.agent-document-feedback { display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.55; }
+.agent-document-feedback p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.agent-document-feedback .agent-document-quote { margin-bottom: 4px; background: var(--color-bg); }
+.agent-document-feedback .agent-document-feedback-title { display: flex; align-items: flex-start; gap: 6px; color: var(--color-muted); font-size: 12px; }
+.agent-document-feedback-title svg { flex: none; width: 13px; height: 13px; margin-top: 3px; }
+
+/* The documents shown before, over the message box as Pi's status is. */
+.agent-documents-panel { display: flex; flex: 0 1 auto; flex-direction: column; min-height: 0; max-height: 60%; margin: 8px 8px 0; border: 1px solid var(--color-line-strong); border-radius: var(--radius-panel); background: var(--color-bg); box-shadow: 0 4px 14px color-mix(in srgb, var(--color-text) 10%, transparent); outline: none; }
+.agent-documents-panel header { display: flex; flex: none; align-items: center; justify-content: space-between; padding: 5px 8px 5px 12px; border-bottom: 1px solid var(--color-line); }
+.agent-documents-panel h2 { margin: 0; font: 600 13px var(--font-body); }
+.agent-documents-panel ul { flex: 1; min-height: 0; margin: 0; padding: 4px; overflow-y: auto; list-style: none; }
+.agent-documents-panel li button { display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 100%; padding: 7px 8px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-text); text-align: left; cursor: pointer; }
+.agent-documents-panel li button:not(:disabled):hover { background: color-mix(in srgb, var(--color-text) 6%, transparent); }
+.agent-documents-panel li button:disabled { cursor: default; }
+.agent-documents-panel li button:disabled :is(.agent-document-icon, .agent-document-card-text > :first-child) { color: var(--color-muted); }
+.agent-documents-panel time { flex: none; color: var(--color-muted); font-size: 11px; }
+.agent-documents-empty { margin: 0; padding: 12px; color: var(--color-muted); font-size: 12px; }
+
+/* On a phone the document is a screen of its own over the conversation; a finger needs 44px, and a field under 16px zooms the page. */
+@media (max-width: 767px) { .agent-document, .workspace-main-column:has(> .browse-columns:not([data-collapsed])) > .agent-document:not([data-zoomed]), .agent-document[data-zoomed] { position: fixed; top: var(--visual-top, 0px); right: 0; bottom: auto; left: 0; z-index: 61; height: var(--visual-height, 100dvh); box-sizing: border-box; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); } .agent-document-header { min-height: 55px; padding: 0 6px 0 10px; background: var(--color-surface); } .agent-document-back { min-width: 72px; min-height: 44px; font-size: 15px; } .agent-document-name { margin: 0; color: var(--color-text); font-size: 15px; font-weight: 600; text-align: center; } .agent-document-header .ui-icon-button { width: 44px; height: 44px; margin-left: 28px; padding: 12px; } .agent-document-page { width: calc(100% - 32px); padding-bottom: 40px; } /* The number keeps its size inside a target a finger can hit. */ .agent-document-badge::before { content: ''; position: absolute; inset: -13px; } .agent-document-composer textarea, .agent-document-overall { min-height: 44px; font-size: 16px; } .agent-document :is(.agent-document-composer-actions, .agent-document-footer) .ui-button, .agent-document-count, .agent-document-card .ui-button { min-height: 44px; font-size: 15px; } .agent-document-list .ui-icon-button, .agent-documents-panel header .ui-icon-button { width: 44px; height: 44px; padding: 13px; } .agent-document-count { flex: 1; min-width: 0; margin-right: 0; border: 0; text-align: left; justify-content: flex-start; } .agent-document-send { padding-inline: 20px; } .agent-documents-panel li button { min-height: 52px; } }
