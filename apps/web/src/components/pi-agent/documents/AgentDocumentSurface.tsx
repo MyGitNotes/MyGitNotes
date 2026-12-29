@@ -141,7 +141,7 @@ function useCovered(surface: React.RefObject<HTMLElement>, phone: boolean, zoome
   useEffect(() => {
     const column = surface.current?.parentElement;
     if (!column) return;
-    const page = column.querySelector(':scope > .browse-columns');
+    const page = column.querySelector(':scope > .notes-main > .browse-columns');
     // Beside the Notes page's sidebar the lists stay usable; elsewhere the document covers the whole page.
     const covered = page && !phone && !zoomed ? [...page.querySelectorAll('.browse-column-note, .browse-column-list')].filter(element => element.matches('.browse-column-note') || page.getAttribute('data-list') === 'main') : [...column.children].filter(element => element !== surface.current);
     if (zoomed) covered.push(...document.querySelectorAll('.note-overlay'));

@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
@@ -9,6 +11,7 @@ import { type AgentDocument, AgentDocumentsProvider } from '../../../lib/pi-agen
 import { PiAgentProvider, type PiSessionInfo, usePiAgent } from '../../../lib/pi-agent/session.js';
 import type { ToolBlock } from '../../../lib/pi-agent/tools.js';
 import { allInBlock, inBlock, stubBlockDom } from '../../blocks/block-test-dom.js';
+import { BrowseColumns } from '../../BrowseColumns.js';
 import { AgentDocumentSurface } from './AgentDocumentSurface.js';
 import { DocumentCards } from './DocumentCards.js';
 import { FeedbackMessage } from './FeedbackMessage.js';
@@ -99,13 +102,13 @@ function Elsewhere() {
   const navigate = useNavigate();
   return <button onClick={() => navigate('/notes/other')}>other note</button>;
 }
-function mount(past = false) {
+function mount(past = false, conversation = <Conversation />, under = <textarea aria-label='note' defaultValue='unsaved words' />) {
   return render(
     <MemoryRouter>
       <PiAgentProvider enabled defaultRepository={home} notebooks={[{ id: 'nb', title: 'Notes', root: 'notes' }]} repositories={[{ id: home, notebooks: ['nb'], title: 'Notes' }]}>
         <AgentDocumentsProvider>
-          <div>
-            <textarea aria-label='note' defaultValue='unsaved words' />
+          <div className='workspace-main-column'>
+            {under}
             <AgentDocumentSurface />
           </div>
           <Elsewhere />
@@ -150,6 +153,22 @@ describe('the card', () => {
     expect(note).not.toHaveAttribute('inert');
     expect(note.value).toBe('still unsaved');
     expect(screen.getByRole('button', { name: 'Read Plan again' })).toBeInTheDocument();
+  });
+
+  it("covers the note of the Notes page and leaves its sidebar's folders and notes in reach", async () => {
+    const pane = (name: string) => <div data-testid={name}>{name}</div>;
+    const columns = (collapsed: boolean) => (
+      <main className='notes-main'>
+        <BrowseColumns collapsed={collapsed} available stage='notes' peeking={false} presentation='list' focusOpen sidebar={pane('folders')} list={pane('list')} note={pane('note')} />
+      </main>
+    );
+    mount(false, <Conversation />, columns(false));
+    await openPlan();
+    const covered = (name: string) => screen.getByTestId(name).closest('[inert]') !== null;
+    expect(['folders', 'list', 'note'].map(covered)).toEqual([false, false, true]);
+    // The stylesheet leaves the sidebar's width free by the same nesting.
+    const selector = /^(\.workspace-main-column.*?) \{ left: 296px; \}/m.exec(readFileSync(path.resolve(__dirname, 'documents.css'), 'utf8'))![1];
+    expect(surface().matches(selector)).toBe(true);
   });
 
   it('leaves the plain row where the bridge offers no documents, as without pi-better-show', async () => {
