@@ -1,7 +1,7 @@
 import { type Answer, type BlockSegment, encodeAnswer, type InvalidSegment, parse } from 'pi-better-show';
 import { configure, type PbsElement, TAGS } from 'pi-better-show/elements';
 import { CircleCheck } from 'lucide-react';
-import { memo, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, type RefObject, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../Button.js';
 import { useTranslation } from '../../lib/i18n/index.js';
 import { BlockDiagram } from './BlockDiagram.js';
@@ -41,10 +41,11 @@ function Element({ kind, data, answered, off, className, onAnswer }: { kind: Blo
     element.current!.toggleAttribute('inert', Boolean(off));
   }, [off]);
   const deliver = useRef(onAnswer);
-  useEffect(() => {
+  // Before the block can be seen, so no click on it goes unheard.
+  useLayoutEffect(() => {
     deliver.current = onAnswer;
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     const current = element.current!;
     const take = (event: Event) => {
       // The host takes the answer, so the element stays open until the host lists it as sent.
@@ -56,7 +57,7 @@ function Element({ kind, data, answered, off, className, onAnswer }: { kind: Blo
   }, []);
   // React 18 passes a custom element's props on as attributes, so its class is `class`.
   const Tag = TAGS[kind] as 'div';
-  return <Tag ref={element as RefObject<HTMLDivElement>} {...{ class: className, density: 'compact' }} lang={language} />;
+  return <Tag ref={element as unknown as RefObject<HTMLDivElement>} {...{ class: className, density: 'compact' }} lang={language} />;
 }
 
 /** An answered options block: only the picked card, with the others a click away, since the rejected ones fill half a narrow panel. */
