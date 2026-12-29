@@ -7,7 +7,7 @@ import { DocumentIcon } from './DocumentCards.js';
 import './documents.css';
 
 /** Every document Pi showed in this workspace, earlier conversations included, the latest first. */
-export function PastDocuments({ onClose }: { onClose: () => void; }) {
+export function PastDocuments({ onClose }: { /** `opened`: a document took its place, and the keyboard with it. */ onClose: (opened?: boolean) => void; }) {
   const { t, language } = useTranslation();
   const { documents, listed, open } = useAgentDocuments();
   const panel = useRef<HTMLElement>(null);
@@ -28,7 +28,7 @@ export function PastDocuments({ onClose }: { onClose: () => void; }) {
     >
       <header>
         <h2>{t('agentDocument.past')}</h2>
-        <Button size='icon' aria-label={t('common.close')} onClick={onClose}>
+        <Button size='icon' aria-label={t('common.close')} onClick={() => onClose()}>
           <X aria-hidden='true' />
         </Button>
       </header>
@@ -43,7 +43,7 @@ export function PastDocuments({ onClose }: { onClose: () => void; }) {
                 disabled={document.state !== 'ok'}
                 onClick={() => {
                   open(document.id);
-                  onClose();
+                  onClose(true);
                 }}
               >
                 <DocumentIcon kind={document.kind} />

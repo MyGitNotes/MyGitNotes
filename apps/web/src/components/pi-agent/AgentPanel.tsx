@@ -7,15 +7,18 @@ import { LoadingStatus } from '../LoadingStatus.js';
 import { WorkspaceDialog } from '../WorkspaceDialog.js';
 import { Select } from '../Select.js';
 import { AgentDialogCard } from './AgentDialogCard.js';
-import type { ChatLinks } from '../blocks/BlockMarkdown.js';
 import { AgentActivity } from './AgentActivity.js';
 import { AgentNotRunning, AgentStarters } from './AgentIntro.js';
 import { AgentPanelMenu } from './AgentPanelMenu.js';
 import { AgentStatus, StatusButtons, useAttention, useStatusOpen } from './AgentStatus.js';
 import { AgentTranscript, type AnswerBlock } from './AgentTranscript.js';
 import { CommandMenu } from './CommandMenu.js';
+import { useFeedbackTitle } from './documents/FeedbackMessage.js';
+import { PastDocuments } from './documents/PastDocuments.js';
+import { sessionLinks } from './session-links.js';
+import { useAgentDocuments } from '../../lib/pi-agent/documents.js';
 import { BUILTIN_COMMANDS, isSkillCommand, matchCommands, parseComposerInput, type PiCommand, slashQuery } from '../../lib/pi-agent/commands.js';
-import { nextStartLocation, type PiEditorText, type PiLocation, type PiSessionInfo, usePiAgent } from '../../lib/pi-agent/session.js';
+import { nextStartLocation, type PiEditorText, type PiLocation, usePiAgent } from '../../lib/pi-agent/session.js';
 import { draftKey, useAgentDraft } from '../../lib/pi-agent/draft.js';
 import { acceptedTypes, addFiles, type Attachment, attachmentFiles, attachmentImages, type AttachmentProblem, imageBytes, thumbnailUrl } from '../../lib/pi-agent/attachments.js';
 import { sameWorkspace, workspaceKey, workspaceName } from '../../lib/agent-workspaces.js';
@@ -109,23 +112,6 @@ function SwitchWorkspace({ onDone }: { onDone: () => void; }) {
 function useWorkspaceName() {
   const agent = usePiAgent();
   return (workspace: PiLocation) => workspaceName(workspace, agent.repositories);
-}
-
-/**
- * Where links in Pi's replies resolve: the session folder in repository terms, and the repository on disk,
- * read off the session's absolute folder by dropping that relative folder from its end. Links are scoped to the
- * workspace's repository through one of its notebooks, the one holding the folder when there is one.
- */
-function chatLinks(session: PiSessionInfo | null, notebooks: { id: string; root: string; }[], repositories: { id: string; notebooks: string[]; }[]): ChatLinks | undefined {
-  if (!session) return undefined;
-  const { folder, repository } = session.location;
-  const owned = repositories.find(candidate => candidate.id === repository)?.notebooks ?? [];
-  const candidates = notebooks.filter(notebook => owned.includes(notebook.id));
-  const notebook = candidates.find(candidate => folder === candidate.root || folder.startsWith(`${candidate.root}/`)) ?? candidates[0];
-  if (!notebook) return undefined;
-  const cwd = session.cwd.replace(/\/+$/, '');
-  const repositoryRoot = folder ? cwd.endsWith(`/${folder}`) ? cwd.slice(0, -folder.length - 1) : undefined : cwd;
-  return repositoryRoot === undefined ? undefined : { notebookId: notebook.id, base: { folder, repositoryRoot } };
 }
 
 /** A file as Pi should read it: relative to the folder Pi runs in when it lies inside, absolute otherwise. */
@@ -232,7 +218,15 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
     if (statusOpen && enterStatus.current) status.current?.focus();
     enterStatus.current = false;
   }, [statusOpen]);
+  const documents = useAgentDocuments(), feedbackTitle = useFeedbackTitle();
+  /** The documents shown before, listed over the message box where Pi's status opens too, one at a time. */
+  const [pastOpen, setPastOpen] = useState(false);
+  const showPast = () => {
+    setStatusOpen(false);
+    setPastOpen(true);
+  };
   const showStatus = () => {
+    setPastOpen(false);
     statusOpener.current = menuButton.current;
     if (statusOpen) status.current?.focus();
     enterStatus.current = !statusOpen;
@@ -336,7 +330,7 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
   /** Images are taken, and a PDF page without text drawn as one, only for a model that declares image input. */
   const readsImages = model.images === true;
   const currentModel = model.models.find(option => option.value === model.model);
-  const links = useMemo(() => chatLinks(session, agent.notebooks, agent.repositories), [session, agent.notebooks, agent.repositories]);
+  const links = useMemo(() => sessionLinks(session, agent.notebooks, agent.repositories), [session, agent.notebooks, agent.repositories]);
   const name = useWorkspaceName();
   const levelName = (level: string) => THINKING_LEVELS.has(level) ? t(`piAgent.level.${level}` as TranslationKey) : level;
   const live = Boolean(session && session.status !== 'exited');
@@ -476,7 +470,7 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
             <Button size='icon' aria-label={t(dock.expanded ? 'piAgent.dock.shrink' : 'piAgent.dock.expand')} onClick={dock.onToggleExpanded}>{dock.expanded ? <Minimize2 aria-hidden='true' /> : <Maximize2 aria-hidden='true' />}</Button>
           </Tooltip>
         )}
-        <AgentPanelMenu ref={menuButton} onStatus={live ? showStatus : undefined} attention={attention[0] && (attention.length > 1 ? t('piAgent.info.attentionMore', { count: attention.length }) : attention[0])} workspace={workspace} onSwitchWorkspace={() => setSwitching(true)} onOpenAgents={dock?.onOpenAgents} agentsDisabled={dock?.agentsDisabled} onEnd={initialized ? () => void agent.end() : undefined} />
+        <AgentPanelMenu ref={menuButton} onStatus={live ? showStatus : undefined} onDocuments={documents.available ? showPast : undefined} attention={attention[0] && (attention.length > 1 ? t('piAgent.info.attentionMore', { count: attention.length }) : attention[0])} workspace={workspace} onSwitchWorkspace={() => setSwitching(true)} onOpenAgents={dock?.onOpenAgents} agentsDisabled={dock?.agentsDisabled} onEnd={initialized ? () => void agent.end() : undefined} />
         {dock && <CloseDock onClose={dock.onClose} />}
       </header>
       {switching && <SwitchWorkspace onDone={() => setSwitching(false)} />}
@@ -497,6 +491,14 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
       )}
       {/* Pi's questions scroll with the conversation, so a tall one never pushes the composer out of the panel. */}
       {live && (agent.historyLoaded || agent.transcript.dialogs.length > 0) && <AgentTranscript transcript={agent.transcript} links={links} onAnswer={onAnswerBlock} empty={initialized && !noModel && <AgentStarters target={effectiveMode === 'none' ? null : target} offset={selection.to} onPick={pickStarter} />}>{agent.transcript.dialogs.map(dialog => <AgentDialogCard key={dialog.id} dialog={dialog} onAnswer={answer => agent.answer(dialog, answer)} />)}</AgentTranscript>}
+      {documents.available && pastOpen && (
+        <PastDocuments
+          onClose={opened => {
+            setPastOpen(false);
+            if (!opened) menuButton.current?.focus();
+          }}
+        />
+      )}
       {live && statusOpen && <AgentStatus ref={status} id={statusId} onClose={closeStatus} />}
       {initialized && <AgentActivity />}
       {!initialized ? null : noModel ? <ModelSetup onCheck={agent.checkModels} /> : (
@@ -590,6 +592,7 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
                 controls={statusId}
                 onToggle={opener => {
                   statusOpener.current = opener;
+                  setPastOpen(false);
                   setStatusOpen(!statusOpen);
                 }}
               />
@@ -612,8 +615,8 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
                       <Tooltip label={t(message.kind === 'steer' ? 'piAgent.queue.steerHint' : 'piAgent.queue.followUpHint')}>
                         <span className='pi-agent-badge'>{t(message.kind === 'steer' ? 'piAgent.queue.steer' : 'piAgent.queue.followUp')}</span>
                       </Tooltip>
-                      <Tooltip label={message.text}>
-                        <span className='pi-agent-queue-text'>{message.text}</span>
+                      <Tooltip label={message.feedback ? feedbackTitle(message.feedback) : message.text}>
+                        <span className='pi-agent-queue-text'>{message.feedback ? feedbackTitle(message.feedback) : message.text}</span>
                       </Tooltip>
                     </li>
                   ))}

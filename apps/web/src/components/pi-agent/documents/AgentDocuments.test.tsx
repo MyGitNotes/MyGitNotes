@@ -102,7 +102,7 @@ function Elsewhere() {
 function mount(past = false) {
   return render(
     <MemoryRouter>
-      <PiAgentProvider enabled defaultRepository={home} notebooks={[{ id: 'nb', title: 'Notes', root: 'notes' }]} repositories={[{ id: home, notebooks: ['nb'] }]}>
+      <PiAgentProvider enabled defaultRepository={home} notebooks={[{ id: 'nb', title: 'Notes', root: 'notes' }]} repositories={[{ id: home, notebooks: ['nb'], title: 'Notes' }]}>
         <AgentDocumentsProvider>
           <div>
             <textarea aria-label='note' defaultValue='unsaved words' />

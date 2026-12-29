@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 function agent(overrides: Partial<PiAgentValue> = {}): PiAgentValue {
-  return { available: true, session: null, target: null, notebooks: [], repositories: [], defaultRepository: 'local:home', workspaces: [], loadWorkspaces: vi.fn(async () => {}), connected: false, historyLoaded: false, transcript: emptyTranscript, modelState: { models: [], levels: [] }, error: '', starting: false, start: vi.fn(async () => {}), wake: vi.fn(), commands: [], loadCommands: vi.fn(), editorText: null, takeEditorText: vi.fn(), ...overrides } as unknown as PiAgentValue;
+  return { available: true, session: null, target: null, notebooks: [], repositories: [], defaultRepository: 'local:home', workspaces: [], sendFeedback: vi.fn(async () => undefined), askDocuments: vi.fn(async () => undefined), documentsRevision: 0, loadWorkspaces: vi.fn(async () => {}), connected: false, historyLoaded: false, transcript: emptyTranscript, modelState: { models: [], levels: [] }, error: '', starting: false, start: vi.fn(async () => {}), wake: vi.fn(), commands: [], loadCommands: vi.fn(), editorText: null, takeEditorText: vi.fn(), ...overrides } as unknown as PiAgentValue;
 }
 
 const withAgent = (children: ReactNode, value = agent()) => createElement(PiAgentContext.Provider, { value }, children);

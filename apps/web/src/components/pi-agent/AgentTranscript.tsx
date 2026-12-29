@@ -8,6 +8,7 @@ import { answeredBlocks, focusLabel, type ShellEntry, type TranscriptEntry, type
 import { conversationItems, type Turn, type TurnPart } from '../../lib/pi-agent/turns.js';
 import { useTranslation } from '../../lib/i18n/index.js';
 import { AgentShownDocument } from './AgentShownDocument.js';
+import { FeedbackMessage } from './documents/FeedbackMessage.js';
 import { clip, Thinking, ToolGroup } from './AgentToolCall.js';
 
 /** Sends a block's answer to Pi; answers with nothing once it went, or with why it did not. */
@@ -115,7 +116,7 @@ function UserMessage({ entry }: { entry: Extract<TranscriptEntry, { kind: 'user'
           ))}
         </span>
       )}
-      {entry.text && <p className='pi-agent-text'>{entry.text}</p>}
+      {entry.feedback ? <FeedbackMessage feedback={entry.feedback} /> : entry.text && <p className='pi-agent-text'>{entry.text}</p>}
     </div>
   );
 }

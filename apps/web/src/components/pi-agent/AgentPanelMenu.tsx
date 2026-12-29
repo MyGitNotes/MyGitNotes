@@ -1,5 +1,5 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { Ellipsis, FolderCog, FolderGit2, Power, ShieldCheck } from 'lucide-react';
+import { Ellipsis, Files, FolderCog, FolderGit2, Power, ShieldCheck } from 'lucide-react';
 import { forwardRef, useRef } from 'react';
 import { Button } from '../Button.js';
 import { Tooltip } from '../Tooltip.js';
@@ -11,6 +11,8 @@ export interface AgentMenuActions {
   onStatus?: () => void;
   /** What needs a look in Pi's status, in one line. */
   attention?: string;
+  /** Lists the documents Pi showed and moves the keyboard there; called once the menu is gone. */
+  onDocuments?: () => void;
   workspace?: string;
   onSwitchWorkspace?: () => void;
   onOpenAgents?: () => void;
@@ -24,9 +26,10 @@ function ItemText({ label, detail, tone }: { label: string; detail?: string; ton
 }
 
 /** The panel header's 「⋯」 menu: what is needed now and then. */
-export const AgentPanelMenu = forwardRef<HTMLButtonElement, AgentMenuActions>(function AgentPanelMenu({ onStatus, attention, workspace, onSwitchWorkspace, onOpenAgents, agentsDisabled, onEnd }, ref) {
+export const AgentPanelMenu = forwardRef<HTMLButtonElement, AgentMenuActions>(function AgentPanelMenu({ onStatus, attention, onDocuments, workspace, onSwitchWorkspace, onOpenAgents, agentsDisabled, onEnd }, ref) {
   const { t } = useTranslation();
-  const showStatus = useRef(false);
+  /** What the chosen item opens beside the menu. */
+  const opens = useRef<() => void>();
   return (
     <DropdownMenu.Root>
       <Tooltip label={t('piAgent.menu')}>
@@ -45,20 +48,27 @@ export const AgentPanelMenu = forwardRef<HTMLButtonElement, AgentMenuActions>(fu
           aria-label={t('piAgent.menu')}
           onEscapeKeyDown={event => event.stopPropagation()}
           onCloseAutoFocus={event => {
-            if (!showStatus.current) return;
+            const open = opens.current;
+            if (!open) return;
             // The keyboard goes on in what the menu opened, not back to the menu's button.
-            showStatus.current = false;
+            opens.current = undefined;
             event.preventDefault();
-            onStatus?.();
+            open();
           }}
         >
           {onStatus && (
-            <DropdownMenu.Item onSelect={() => (showStatus.current = true)}>
+            <DropdownMenu.Item onSelect={() => (opens.current = onStatus)}>
               <ShieldCheck aria-hidden='true' />
               <ItemText label={t('piAgent.info')} detail={attention} tone='warning' />
             </DropdownMenu.Item>
           )}
-          {onStatus && (onSwitchWorkspace || onOpenAgents) && <DropdownMenu.Separator />}
+          {onDocuments && (
+            <DropdownMenu.Item onSelect={() => (opens.current = onDocuments)}>
+              <Files aria-hidden='true' />
+              <span>{t('agentDocument.past')}</span>
+            </DropdownMenu.Item>
+          )}
+          {(onStatus || onDocuments) && (onSwitchWorkspace || onOpenAgents) && <DropdownMenu.Separator />}
           {onSwitchWorkspace && (
             <DropdownMenu.Item onSelect={onSwitchWorkspace}>
               <FolderGit2 aria-hidden='true' />
