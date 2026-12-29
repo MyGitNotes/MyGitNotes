@@ -35,4 +35,15 @@ describe('planCompilationCopy', () => {
     expect(plan.metadata).not.toHaveProperty('status');
     expect(parseCompilation(plan.content, ['notes/life']).status).toBeUndefined();
   });
+
+  it('gives each copy made before a commit its own path and id', async () => {
+    const drafts = new Map<string, string>();
+    const copy = async () => {
+      const plan = await planCompilationCopy(row, undefined, path => drafts.has(path), () => [...drafts.values()].map(content => parseCompilation(content, ['notes/life']).id));
+      drafts.set(plan.path, plan.content);
+    };
+    await copy();
+    await copy();
+    expect([...drafts].map(([path, content]) => [path, parseCompilation(content, ['notes/life']).id])).toEqual([['notes/life/reading-copy.compilation.yml', 'c1-copy'], ['notes/life/reading-copy-2.compilation.yml', 'c1-copy-2']]);
+  });
 });

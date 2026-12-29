@@ -213,6 +213,20 @@ describe('naming, renaming and deleting a named Focus', () => {
     expect(parseCompilation(content)).toMatchObject({ id, title: 'Reading', arrangement: 'focus', items: [{ id: 'n1', kind: 'note', path: 'notes/life/a.md' }, { id: 'n2', kind: 'note', path: 'notes/work/far.md' }], focus: { root: { kind: 'pane', id: 'p1', tabs: [{ item: 'n1' }, { item: 'n2' }] } } });
   });
 
+  it('takes no path this page holds a draft at that the listing leaves out', async () => {
+    lists.files = [];
+    (actions as { drafted?: (notebookId: string, path: string) => boolean; }).drafted = (notebookId, path) => notebookId === NOTEBOOK && path === 'notes/life/reading.compilation.yml';
+    try {
+      const { result } = render({ focusKey: 'current' });
+      await act(() => result.current.openNote('notes/life/a.md'));
+      act(() => void result.current.name('Reading'));
+      await quiet(350);
+      expect(create.mock.calls.map(call => call[1])).toEqual(['notes/life/reading-2.compilation.yml']);
+    } finally {
+      delete (actions as { drafted?: unknown; }).drafted;
+    }
+  });
+
   it('renames the file’s title and deletes the file only', async () => {
     const remove = (actions as { remove: ReturnType<typeof vi.fn>; }).remove;
     const { result } = render();

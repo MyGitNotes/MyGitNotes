@@ -135,6 +135,8 @@ export function useWorkspaceSync(options: UseWorkspaceSyncOptions) {
     return { repository, store: draftStore(repository) };
   };
   const readDraft = (notebookId: string, path: string): WorkingNote | undefined => readWorkingNotes(draftStoreFor(notebookId).store)[path];
+  /** Every draft of the repository serving a notebook, by path, read as they are stored now rather than as last rendered. */
+  const draftsFor = (notebookId: string): WorkingNotes => readWorkingNotes(draftStoreFor(notebookId).store);
   /** The draft at a path of one repository, as the Changes dialog names it. */
   const readDraftIn = (repositoryId: RepositoryId, path: string): WorkingNote | undefined => {
     const repository = available.find(candidate => candidate.id === repositoryId);
@@ -348,5 +350,5 @@ export function useWorkspaceSync(options: UseWorkspaceSyncOptions) {
     return note;
   };
 
-  return { selectedNotebookId, resolveBareNotebook, folders, foldersLoading, setFolders, sourceId, remote, repositories, defaultRepository, defaultRepositoryBranch, repositoryFor, canWriteNotebook, canChangeFiles, revisionFor, setRepositoryRevision, setNotebookRevision, setManifestRevision, loadError, loading, setLoading, actionError, setActionError, repoRoot, repositoryChoice, coreUpdate, config, setConfig, serverGitStatus, gitStatus, setGitStatus, assets, setAssets, workingNotes, activeWorkingNotes, readDraft, readDraftIn, updateDraft, discardShownDraft, clearCommittedDrafts, draftsUnder, focus, documents, pendingDocuments, refreshWorkspace, membershipChanged, stageWorkingNote };
+  return { selectedNotebookId, resolveBareNotebook, folders, foldersLoading, setFolders, sourceId, remote, repositories, defaultRepository, defaultRepositoryBranch, repositoryFor, canWriteNotebook, canChangeFiles, revisionFor, setRepositoryRevision, setNotebookRevision, setManifestRevision, loadError, loading, setLoading, actionError, setActionError, repoRoot, repositoryChoice, coreUpdate, config, setConfig, serverGitStatus, gitStatus, setGitStatus, assets, setAssets, workingNotes, activeWorkingNotes, readDraft, draftsFor, readDraftIn, updateDraft, discardShownDraft, clearCommittedDrafts, draftsUnder, focus, documents, pendingDocuments, refreshWorkspace, membershipChanged, stageWorkingNote };
 }

@@ -164,7 +164,7 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
     // Nor while a held write may yet be taken back (the 卡片 tool's new card): the copy would keep it.
     if (!compilation.capture()) return;
     try {
-      const next = await planCompilationCopy(row, initialCompilationStatus(notebooks, notebookId, facets.facets), path => actions.drafted?.(notebookId, path) ?? false);
+      const next = await planCompilationCopy(row, initialCompilationStatus(notebooks, notebookId, facets.facets), path => actions.drafted?.(notebookId, path) ?? false, () => actions.draftedIds?.(notebookId) ?? []);
       await actions.create(notebookId, next.path, next.content, next.metadata);
       setNotice(t('compilation.copied', { title: next.title }));
     } catch (error) {

@@ -8,7 +8,7 @@ import type { WorkspaceState } from './workspace-state.js';
 interface Params {
   remote: boolean;
   canWriteNotebook: (notebookId: string) => boolean;
-  readDraft: WorkspaceState['readDraft'];
+  draftsFor: WorkspaceState['draftsFor'];
   repositoryId: (notebookId: string) => string | undefined;
   revisionFor: (notebookId: string) => string | undefined;
   save: (params: { path: string; content: string; metadata?: Record<string, unknown>; notebookId: string; }) => Promise<unknown>;
@@ -24,7 +24,7 @@ interface Params {
 }
 
 /** What compilation views may do to the workspace, wired to the same handlers notes use. */
-export function useCompilationActionsValue({ remote, canWriteNotebook, readDraft, repositoryId, revisionFor, save, remove, stageWorkingNote, invalidateNotes, setGitStatus, createNote, createBoardNote, createCard, newNotesLive, noteStatus }: Params): CompilationActions {
+export function useCompilationActionsValue({ remote, canWriteNotebook, draftsFor, repositoryId, revisionFor, save, remove, stageWorkingNote, invalidateNotes, setGitStatus, createNote, createBoardNote, createCard, newNotesLive, noteStatus }: Params): CompilationActions {
   return useMemo(() => ({
     canWrite: canWriteNotebook,
     save: (note, content, metadata) => save({ path: note.path, notebookId: note.notebookId, content, metadata }),
@@ -39,7 +39,8 @@ export function useCompilationActionsValue({ remote, canWriteNotebook, readDraft
       setGitStatus((await fetchGitStatus()).status);
       return note;
     },
-    drafted: (notebookId, path) => remote && readDraft(notebookId, path) !== undefined,
+    drafted: (notebookId, path) => remote && draftsFor(notebookId)[path] !== undefined,
+    draftedIds: notebookId => remote ? Object.values(draftsFor(notebookId)).flatMap(({ note }) => typeof note.metadata?.id === 'string' ? [note.metadata.id] : []) : [],
     remove,
     repository: repositoryId,
     createNote,
@@ -47,5 +48,5 @@ export function useCompilationActionsValue({ remote, canWriteNotebook, readDraft
     createCard,
     newNotesLive,
     noteStatus,
-  }), [remote, canWriteNotebook, readDraft, repositoryId, revisionFor, save, remove, stageWorkingNote, invalidateNotes, setGitStatus, createNote, createBoardNote, createCard, newNotesLive, noteStatus]);
+  }), [remote, canWriteNotebook, draftsFor, repositoryId, revisionFor, save, remove, stageWorkingNote, invalidateNotes, setGitStatus, createNote, createBoardNote, createCard, newNotesLive, noteStatus]);
 }

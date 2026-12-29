@@ -61,9 +61,16 @@ export function useNamedFocusFiles(wiring: CompilationWiring, notebookId: string
   const refs = useMemo(() => listed.filter(entry => entry.namedFocus).map(entry => ({ notebookId, path: entry.path })), [listed, notebookId]);
   const files = useNoteLookup(refs, true, { keep: true });
   const placement = useNewCompilationRows(notebooks);
-  // A new named Focus never takes the path of another compilation of the notebook, which this controller does not read.
+  // A new named Focus never takes the path of another compilation of the notebook, which this controller does not read, nor of a
+  // draft the listing leaves out (a committed file edited here while the list could not be read, a file deleted here).
   const { newPath } = placement;
-  const placeNew = useCallback((row: CompilationRow, taken: ReadonlySet<string>) => newPath!(row, new Set([...taken, ...listed.map(entry => entry.path)])), [newPath, listed]);
+  const { drafted } = wiring.actions;
+  const placeNew = useCallback((row: CompilationRow, taken: ReadonlySet<string>) => {
+    const used = new Set([...taken, ...listed.map(entry => entry.path)]);
+    let path = newPath!(row, used);
+    while (drafted?.(row.notebookId, path)) path = newPath!(row, used.add(path));
+    return path;
+  }, [newPath, listed, drafted]);
   const controller = useCompilationController({ ...wiring, entries: files.notes, notebooks, loading: list.loading || hasMore || files.loading, error: list.error || files.error, registryKey: `named-focuses:${notebookId}`, ...placement, newPath: placeNew });
   return { ...controller, listed };
 }

@@ -6,6 +6,8 @@ import type { NoteItem } from './types.js';
 export interface CompilationActions {
   /** Whether this page holds an uncommitted draft at a path, which the server does not know: a new file must not take it. */
   drafted?: (notebookId: string, path: string) => boolean;
+  /** The ids the uncommitted drafts of the notebook's repository hold, which the server does not know either: two files with one id open neither. */
+  draftedIds?: (notebookId: string) => string[];
   /** Whether the notebook's repository may be written. */
   canWrite: (notebookId: string) => boolean;
   /** Writes a changed compilation: the YAML, with the title, tags and status the listings show. */
