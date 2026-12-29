@@ -289,6 +289,9 @@ function remember(key: string, value: string | null) {
   } catch { /* Not remembering only costs the next start its default. */ }
 }
 
+/** The workspace the next start uses: the one last used, else the default repository's root. */
+export const nextStartLocation = (defaultRepository: string): PiLocation => savedLocation() ?? { repository: defaultRepository, folder: '' };
+
 /** Whether starting Pi picks up an earlier conversation. */
 export const resumesConversation = (): boolean => savedSessionFile() !== undefined;
 
@@ -386,11 +389,12 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
     }
   }, []);
   const activity = activityOf(transcript)?.key;
-  const [activityStart, setActivityStart] = useState<{ key: string; at: number; }>();
+  const [activityStart, setActivityStart] = useState<{ key?: string; at?: number; }>({});
   useEffect(() => {
-    if (activity !== undefined) setActivityStart({ key: activity, at: Date.now() });
+    // eslint-disable-next-line react/set-state-in-effect -- An activity begins with whichever record of Pi's changed the transcript, and the clock is read once then.
+    setActivityStart(activity === undefined ? {} : { key: activity, at: Date.now() });
   }, [activity]);
-  const activitySince = activityStart !== undefined && activityStart.key === activity ? activityStart.at : undefined;
+  const activitySince = activityStart.key === activity ? activityStart.at : undefined;
   const [editorText, setEditorText] = useState<PiEditorText | null>(null);
   /** What `held` names, with the prompt it becomes and the images and files that go with it, kept in a ref for the socket that sends it. */
   const heldMessage = useRef<{ text: string; message: string; images: PiImage[]; files: AttachedFile[]; } | null>(null);

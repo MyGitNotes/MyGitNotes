@@ -1,7 +1,7 @@
 import { type Answer, type BlockSegment, encodeAnswer, type InvalidSegment, parse } from 'pi-better-show';
 import { configure, type PbsElement, TAGS } from 'pi-better-show/elements';
 import { CircleCheck } from 'lucide-react';
-import { createElement, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../Button.js';
 import { useTranslation } from '../../lib/i18n/index.js';
 import { BlockDiagram } from './BlockDiagram.js';
@@ -54,7 +54,9 @@ function Element({ kind, data, answered, off, className, onAnswer }: { kind: Blo
     current.addEventListener('pbs-answer', take);
     return () => current.removeEventListener('pbs-answer', take);
   }, []);
-  return createElement(TAGS[kind], { ref: element, class: className, lang: language, density: 'compact' });
+  // React 18 passes a custom element's props on as attributes, so its class is `class`.
+  const Tag = TAGS[kind] as 'div';
+  return <Tag ref={element as RefObject<HTMLDivElement>} {...{ class: className, density: 'compact' }} lang={language} />;
 }
 
 /** An answered options block: only the picked card, with the others a click away, since the rejected ones fill half a narrow panel. */
@@ -96,7 +98,6 @@ const Block = memo(function Block({ segment: given, host }: { segment: BlockSegm
   const held = useRef(false);
   useLayoutEffect(() => {
     if (!locked) return;
-    setConfirming(null);
     if (held.current && !wrap.current?.contains(document.activeElement)) wrap.current?.focus({ preventScroll: true });
     held.current = false;
   }, [locked]);
@@ -129,7 +130,7 @@ const Block = memo(function Block({ segment: given, host }: { segment: BlockSegm
   return (
     <div ref={wrap} className='agent-block' data-kind={segment.kind} data-answered={locked || undefined} tabIndex={-1}>
       {segment.kind === 'mermaid' ? <BlockDiagram source={segment.data.source} /> : segment.kind === 'options' && answered ? <PickedOption segment={segment} answered={answered} /> : <Element kind={segment.kind} data={data} answered={answered} off={busy || (interactive && !locked && !host?.onAnswer)} onAnswer={take} />}
-      {confirming && (
+      {confirming && !locked && (
         <div
           className='block-confirm'
           role='group'
