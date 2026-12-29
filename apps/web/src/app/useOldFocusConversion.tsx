@@ -17,8 +17,8 @@ interface Params {
   remote: boolean;
   /** The notebooks of that repository, by key. */
   notebooks: readonly { id: string; root: string; }[];
-  /** Drafts a new file online. */
-  actions: Pick<CompilationActions, 'create'>;
+  /** Drafts a new file online, and knows the ids of the files the listing does not have yet. */
+  actions: Pick<CompilationActions, 'create' | 'draftedIds'>;
   /** Drops a draft the conversion staged online. */
   discard: (ref: NoteRef) => Promise<void> | void;
   /** Whether this browser holds a draft at `ref`. */
@@ -63,7 +63,7 @@ export function useOldFocusConversion({ legacy, owner, remote, notebooks, action
     if (!owner || !offered || state?.kind === 'running' || !await flushEditors()) return;
     setState({ kind: 'running' });
     try {
-      const files = remote ? await convertHosted({ repository: owner, page: legacy.page, notebooks, listCompilations, hasDraft, create: actions.create, discard }) : await convertLocally(owner.id);
+      const files = remote ? await convertHosted({ repository: owner, page: legacy.page, notebooks, listCompilations, hasDraft, draftedIds: () => notebooks[0] ? actions.draftedIds?.(notebooks[0].id) ?? [] : [], create: actions.create, discard }) : await convertLocally(owner.id);
       setAsking(null);
       await legacy.reload();
       await after();

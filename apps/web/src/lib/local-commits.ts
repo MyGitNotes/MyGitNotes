@@ -177,6 +177,12 @@ export function localCommittedEntry(path: string, notebookId?: string): Committe
   return undefined;
 }
 
+/** The notes the local commits of the demo repository serving `notebookId` hold now, which its server does not know; none elsewhere. */
+export function localCommittedNotes(notebookId: string): NoteItem[] {
+  const scope = demoScopeOfNotebook(notebookId)?.scope;
+  return scope === undefined ? [] : Object.values(committedLayer(readLocalCommits(scope))).filter(entry => !entry.deleted).map(entry => entry.note);
+}
+
 /** The scope behind a history target: by its notebook key, else by repository id. */
 export function scopeOfTarget(target: { notebookId?: string; repository?: string; }) {
   return (target.notebookId ? demoScopeOfNotebook(target.notebookId) : undefined) ?? (target.repository ? demoScopeOfRepository(target.repository) : undefined) ?? (target.repository ? demoScope(target.repository) : undefined);

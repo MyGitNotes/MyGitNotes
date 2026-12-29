@@ -138,6 +138,8 @@ export interface HostedConversion {
   listCompilations: () => Promise<NoteListItem[]>;
   /** Whether this browser holds a draft at `ref`, a new file included. */
   hasDraft: (ref: NoteRef) => boolean;
+  /** The ids of the repository's files the listing does not know yet, uncommitted ones among them (`CompilationActions.draftedIds`). */
+  draftedIds: () => readonly string[];
   /** Drafts a new file; a taken path fails. */
   create: (notebookId: string, path: string, content: string, metadata: Record<string, unknown>) => Promise<unknown>;
   /** Drops a draft this conversion staged. */
@@ -149,7 +151,7 @@ export interface HostedConversion {
  * the Focus file's deletion drafted against the file as the repository holds it, when it holds named Focuses, and this
  * device's copy dropped.
  */
-export async function convertHosted({ repository, page, notebooks, listCompilations, hasDraft, create, discard }: HostedConversion): Promise<ConvertedFocusFile[]> {
+export async function convertHosted({ repository, page, notebooks, listCompilations, hasDraft, draftedIds, create, discard }: HostedConversion): Promise<ConvertedFocusFile[]> {
   const ours = new Set(notebooks.map(notebook => notebook.id));
   const listed = (await listCompilations()).filter(entry => ours.has(entry.notebookId));
   const paths = new Set(listed.map(entry => entry.path));
@@ -158,7 +160,7 @@ export async function convertHosted({ repository, page, notebooks, listCompilati
   const owner = (path: string) => [...rootOf].find(([, root]) => path.startsWith(`${root}/`))?.[0] ?? '';
   let conversion;
   try {
-    conversion = convertFocusPage({ page, notebooks, pathTaken: path => paths.has(path) || hasDraft({ notebookId: owner(path), path }), takenIds: listed.flatMap(entry => typeof entry.metadata.id === 'string' ? [entry.metadata.id] : []) });
+    conversion = convertFocusPage({ page, notebooks, pathTaken: path => paths.has(path) || hasDraft({ notebookId: owner(path), path }), takenIds: [...listed.flatMap(entry => typeof entry.metadata.id === 'string' ? [entry.metadata.id] : []), ...draftedIds()] });
   } catch (error) {
     throw error instanceof FocusConversionError ? new Error(error.message) : error;
   }
