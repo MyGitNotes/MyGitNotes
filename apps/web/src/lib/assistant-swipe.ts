@@ -34,7 +34,9 @@ export function attachAssistantSwipe(root: HTMLElement, { isOpen, onOpen, onClos
     suppressClickUntil = 0;
     if (!window.matchMedia(PHONE).matches || event.touches.length !== 1) return;
     const target = event.target as Element;
-    if (target.closest(OWNED) || insideSidewaysScroll(target)) return;
+    // A block of Pi's draws in a shadow root, where the event names only the block; its path starts at what the finger is on.
+    const path = event.composedPath().filter(node => node instanceof Element);
+    if (path.some(element => element.matches(OWNED)) || insideSidewaysScroll(path[0] ?? target)) return;
     const touch = event.touches[0];
     const open = isOpen();
     const dock = target.closest<HTMLElement>('#assistant-dock');

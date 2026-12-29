@@ -27,9 +27,9 @@ beforeEach(() => {
 afterEach(() => detach());
 
 /** One finger from (x, y) moved by dx (and dy) and lifted, on the element with `id`. */
-function swipe(id: string, x: number, dx: number, dy = 0) {
-  const target = document.getElementById(id)!;
-  const fire = (type: string, touches: { clientX: number; clientY: number; }[]) => target.dispatchEvent(Object.defineProperty(new Event(type, { bubbles: true, cancelable: true }), 'touches', { value: touches }));
+const swipe = (id: string, x: number, dx: number, dy = 0) => swipeOn(document.getElementById(id)!, x, dx, dy);
+function swipeOn(target: Element, x: number, dx: number, dy = 0) {
+  const fire = (type: string, touches: { clientX: number; clientY: number; }[]) => target.dispatchEvent(Object.defineProperty(new Event(type, { bubbles: true, cancelable: true, composed: true }), 'touches', { value: touches }));
   fire('touchstart', [{ clientX: x, clientY: 300 }]);
   fire('touchmove', [{ clientX: x + dx / 2, clientY: 300 + dy / 2 }]);
   fire('touchmove', [{ clientX: x + dx, clientY: 300 + dy }]);
@@ -64,6 +64,19 @@ describe('the assistant swipe on a phone', () => {
     swipe('talk', 100, ASSISTANT_SWIPE_DISTANCE + 10);
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(document.getElementById('assistant-dock')!.classList.contains('is-dragging')).toBe(false);
+  });
+  it("leaves a wide table and a field inside a block's shadow root alone", () => {
+    open = true;
+    const block = document.createElement('div');
+    document.getElementById('assistant-dock')!.append(block);
+    block.attachShadow({ mode: 'open' }).innerHTML = "<div id='wide' style='overflow-x: auto'><p id='cell'></p></div><textarea id='field'></textarea><p id='plain'></p>";
+    const inside = (id: string) => block.shadowRoot!.getElementById(id)!;
+    Object.defineProperties(inside('wide'), { scrollWidth: { value: 900 }, clientWidth: { value: 300 } });
+    swipeOn(inside('cell'), 100, 150);
+    swipeOn(inside('field'), 100, 150);
+    expect(onClose).not.toHaveBeenCalled();
+    swipeOn(inside('plain'), 100, 150);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
   it('leaves a swipe that starts on a list row to the row, even in the right half', () => {
     document.getElementById('page')!.insertAdjacentHTML('beforeend', "<div class='notes-main'><div data-row-swipe><span id='row'>A note</span></div></div>");
