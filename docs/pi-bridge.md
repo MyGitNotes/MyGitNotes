@@ -88,6 +88,7 @@ The panel's **⋯** menu lists every document Pi showed in this working folder, 
 Each opens as its file is now, and one whose file is gone says so.
 
 Without pi-better-show, or with the default tools, there are no cards and nothing changes.
+A React page is drawn while pi-better-show serves it; later you see its source, until Pi shows it again.
 pi-better-show up to 0.13.0 also opens each document in a browser on the computer that runs Pi.
 
 ## A quick tunnel address changes
@@ -141,7 +142,11 @@ Keep those log files readable only by you, and run `--rotate-secret` if one is e
   Everyone who can talk to this Pi can open every document it showed in this working folder, those of earlier conversations included.
   The bridge refuses a path that has since come to lead to another file, a document over 2 MB, and any image or other file outside the document's own folder.
   Documents go from the bridge straight to the browser; the deployment does not store them.
-  A web page Pi wrote runs in a sandboxed frame that cannot reach MyGitNotes or load anything from the network, and what it wants to send to Pi goes only after you press Send.
+  A web page Pi wrote runs in a sandboxed frame that cannot reach MyGitNotes, your notes or your sign-in.
+  The browser is told to let it load nothing from the network and go to no other address; a link in it shows you where it leads, and opens only if you press Open.
+  Those are the browser's own limits and cover its ordinary ways out, not every one: a page written to get around them could still give away what it holds itself and what you type into it.
+  If you do not trust what Pi read before it wrote the page, do not trust the page either.
+  What it wants to send to Pi goes only after you press Send, and is exactly the text you see.
 
 ## Troubleshooting
 
