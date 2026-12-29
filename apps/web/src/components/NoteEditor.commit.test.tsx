@@ -15,6 +15,7 @@ import { PanelProvider } from '../lib/panel-context.js';
 import type { NewVersionRequest } from '../lib/history-api.js';
 import type { NoteItem } from '../lib/types.js';
 import { clearCommittedNotes, readWorkingNotes, updateWorkingNote, type WorkingNotes } from '../lib/working-notes.js';
+import { getLocalDraft, saveLocalDraft } from '../lib/storage.js';
 import { draftScope, draftStore, type WorkspaceRepository } from '../lib/workspace-repositories.js';
 import { NoteEditor, type NoteEditorProps } from './NoteEditor.js';
 
@@ -34,8 +35,8 @@ const item = (raw: string, revision: string): NoteItem => ({ id: PATH, path: PAT
 let heads: (string | null)[];
 const head = () => `r${heads.length - 1}`;
 const committed = () => heads.at(-1) === null ? undefined : item(heads.at(-1)!, head());
-/** Holds the commit's answer, the workspace refresh after it, or the end of that refresh once the page has the committed note, until released. */
-type Gate = 'commit' | 'refresh' | 'refreshed';
+/** Holds the commit's answer, the workspace refresh after it, or the end of that refresh once the page has the committed note, or the read a refresh from the notice makes, until released. */
+type Gate = 'commit' | 'refresh' | 'refreshed' | 'restore';
 let gates: Partial<Record<Gate, Promise<void>>>;
 const hold = (gate: Gate) => {
   let release = () => {};
@@ -88,7 +89,7 @@ function stubServer() {
 }
 
 /** What the page does besides typing in the editor: the Changes dialog's commit, a draft another browser tab stored, and closing and opening the note. */
-let page: { commitFromChanges: (version?: NewVersionRequest) => Promise<void>; otherTabTypes: (content: string) => void; otherTabStores: (content: string) => void; otherTabCommits: (content: string) => (step?: 'stored' | 'told') => void; reopen: () => void; };
+let page: { otherTabRefused: (content: string, drop?: boolean) => void; showStored: () => void; commitFromChanges: (version?: NewVersionRequest) => Promise<void>; otherTabTypes: (content: string) => void; otherTabStores: (content: string) => void; otherTabCommits: (content: string) => (step?: 'stored' | 'told') => void; reopen: () => void; };
 
 /** What App does around an editor: the draft store, the committed note its queries hold, and the commit from the footer. */
 function Host({ opened }: { opened: NoteItem; }) {
@@ -129,6 +130,14 @@ function Host({ opened }: { opened: NoteItem; }) {
         const base = item(heads[0]!, 'r0');
         setDrafts(updateWorkingNote(store, PATH, { note: { ...base, content }, base }));
       },
+      otherTabRefused: (content, drop) => {
+        const draft = readWorkingNotes(store)[PATH], base = draft?.base ?? item(heads[0]!, 'r0');
+        updateWorkingNote(store, PATH, { note: { ...(draft?.note ?? base), content }, base, blocked: 'editor.remoteConflict' });
+        saveLocalDraft(`${draftScope(repository)}:conflict`, PATH, content, base.metadata);
+        // Refreshed there as well: only the copy is left.
+        if (drop) updateWorkingNote(store, PATH, null);
+      },
+      showStored: () => setDrafts(readWorkingNotes(store)),
       otherTabStores: content => {
         const draft = readWorkingNotes(store)[PATH], base = draft?.base ?? committed()!;
         updateWorkingNote(store, PATH, { note: { ...(draft?.note ?? base), content }, base });
@@ -170,7 +179,9 @@ function Host({ opened }: { opened: NoteItem; }) {
       return latest;
     },
     onMarkConflict: (reason, note, base) => void stageWorkingNote(note, base, reason),
-    onRestoreFile: async () => {
+    onRestoreFile: async (_path, beforeDrop) => {
+      await gates.restore;
+      beforeDrop?.();
       setDrafts(updateWorkingNote(store, PATH, null));
       return committed() ?? null;
     },
@@ -641,6 +652,71 @@ it.each([['the editor', commit], ['Changes', () => act(() => page.commitFromChan
   await commit();
   expect(errors).toEqual([]);
   expect(committed()!.content).toBe('# Alpha\nTheirs.\nMine.\n');
+});
+
+const copy = () => getLocalDraft(`${draftScope(repository)}:conflict`, PATH)?.content;
+const refresh = async () => {
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh remote version' }));
+  await wait(0);
+};
+const OLDER = '# Alpha\nMine.', NEWER = '# Alpha\nMine, and an hour of typing in the other tab.';
+/** This tab shows OLDER, saved; asleep since, it has not seen NEWER typed and refused in another tab over a conflicting head. */
+async function sleepBehind(drop = false) {
+  await open();
+  await type(OLDER);
+  heads.push(START.replace('# Alpha\n', '# Alpha\nTheirs.\n'));
+  await wait(1000);
+  page.otherTabRefused(NEWER, drop);
+}
+
+it.each([['the refused draft first', () => act(() => page.showStored())], ['the remote note first', () => act(() => void window.dispatchEvent(new Event('online')))]])('takes the newer text another tab stored when a tab that slept hears of %s', async (_name, wake) => {
+  await sleepBehind();
+  await wake();
+  await wait(100);
+  expect(text()).toBe(NEWER);
+  expect(notice()).toHaveTextContent('Remote changes conflict with your draft.');
+  expect(copy()).toBe(NEWER);
+  expect(readWorkingNotes(store)[PATH].note.content).toBe(NEWER);
+  await refresh();
+  expect(text()).toBe('# Alpha\nTheirs.\n');
+  expect(copy()).toBe(NEWER);
+  fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+  expect(screen.getByLabelText('Your version against the note')).toHaveTextContent('an hour of typing');
+});
+
+it.each(['before', 'while'])('keeps the newer text another tab adds to the refused draft %s the remote version is refreshed here', async when => {
+  await sleepBehind();
+  act(() => page.showStored());
+  await wait(0);
+  const release = hold('restore');
+  if (when === 'while') await refresh();
+  page.otherTabStores(`${NEWER} And more.`);
+  if (when === 'before') await refresh();
+  await release();
+  expect(text()).toBe('# Alpha\nTheirs.\n');
+  expect(copy()).toBe(`${NEWER} And more.`);
+});
+
+it('shows a blocked note with what another tab adds to its draft', async () => {
+  await sleepBehind();
+  act(() => page.showStored());
+  await wait(0);
+  act(() => {
+    page.otherTabRefused(`${NEWER} And more.`);
+    page.showStored();
+  });
+  await wait(0);
+  expect(text()).toBe(`${NEWER} And more.`);
+  expect(copy()).toBe(`${NEWER} And more.`);
+});
+
+it('does not put the older text of a tab that slept over the copy another tab left as it refreshed', async () => {
+  await sleepBehind(true);
+  act(() => void window.dispatchEvent(new Event('online')));
+  await wait(100);
+  expect(copy()).toBe(NEWER);
+  await refresh();
+  expect(copy()).toBe(NEWER);
 });
 
 it('keeps what is typed while a commit is being refused', async () => {

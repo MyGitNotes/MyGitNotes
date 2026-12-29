@@ -129,7 +129,7 @@ export function noteEditorProps(context: NoteEditorPropsContext) {
       statuses: noteQueryStatuses(config?.notebooks || [], note.notebookId, Object.keys(facets?.[note.notebookId]?.statuses || {})),
       metadataFields: config?.notebooks.find(nb => nb.id === note.notebookId)?.metadata,
       onSave: params => handleSaveNote({ ...params, notebookId: note.notebookId }),
-      onRestoreFile: path => handleRestoreNoteFile(path, note.notebookId),
+      onRestoreFile: (path, beforeDrop) => handleRestoreNoteFile(path, note.notebookId, beforeDrop),
       onCommitFile: editableNote ? (path, version) => commitNoteFile(path, note.notebookId, version) : undefined,
       // The same diff the Changes panel shows: a remote note's draft against its base, a local note's worktree against HEAD.
       readDiff: remote ? draft && (async () => workingDiff({ [note.path]: draft })) : () => fetchFileDiff({ path: note.path, repository: repository?.id }, 'current'),

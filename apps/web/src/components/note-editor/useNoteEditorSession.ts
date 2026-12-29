@@ -111,8 +111,11 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
    */
   const passedHeads = useRef(new Set<string>());
   const isPassed = (read: NoteItem) => Boolean(read.revision && passedHeads.current.has(read.revision));
+  /** When the text last saved was written or read, to tell which of two copies is the newer. */
+  const savedAt = useRef(0);
   const markSaved = (saved: { content: string; metadata: Record<string, unknown>; }) => {
     refusedDraft.current = null;
+    if (saved.content !== lastSaved.current?.content || !sameIgnoringTimestamps(saved.metadata, lastSaved.current.metadata)) savedAt.current = Date.now();
     lastSaved.current = saved;
     savedStates.current = [...savedStates.current.slice(-7), saved];
   };
@@ -151,18 +154,66 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
   /** A commit, from here or from Changes, refused the stored draft for `reason`: the session is blocked as one opened on that draft is, keeping what it shows. */
   const blockAsStored = (reason: string) => {
     if (current.current.blocked) return;
+    takeStored();
     if (!readOnly) preserveConflict();
     const stored = storedBlock(reason)!;
     block(stored);
     storedBlockOpen.current = true;
     if (stored.kind === 'gone') learnWhere();
   };
+  /**
+   * Shows the draft of this note as storage holds it, when another tab wrote it and nothing here is unsaved: a tab that slept
+   * is behind, and its text must neither be written over the newer one nor stand for it. Answers that stored draft.
+   */
+  const takeStored = () => {
+    if (!draftMode || !draftScope || readOnly || hasUnsaved()) return undefined;
+    const stored = readStoredWorkingNotes(draftScope)[note.path], state = current.current;
+    if (!stored || stored.deleted || stored.blocked === LIVE_MERGE_CONFLICT) return undefined;
+    const taken = { content: stored.note.content, metadata: stored.note.metadata || {} };
+    if (taken.content === state.content && sameIgnoringTimestamps(taken.metadata, state.metadata)) return undefined;
+    // Storage names the notebook by its local id.
+    const baseNote = stored.base ? { ...stored.base, notebookId: note.notebookId } : state.baseNote;
+    markSaved(taken);
+    adopting.current = taken;
+    current.current = { ...state, ...taken, baseNote };
+    setBaseNote(baseNote);
+    setContent(taken.content);
+    setMetadata(taken.metadata);
+    setHasUnsavedChanges(false);
+    return stored;
+  };
+  /** The copy of the person's text this session keeps beside the note, and when it was stored. */
+  const kept = useRef(conflictDraft && { draft: conflictDraft, savedAt: conflictDraftSavedAt });
+  const keep = (copy: typeof kept.current) => {
+    kept.current = copy;
+    setConflictDraft(copy?.draft ?? null);
+    setConflictDraftSavedAt(copy?.savedAt ?? null);
+  };
+  /** The stored copy, as {@link keep} takes it. */
+  const storedCopy = () => {
+    const copy = getLocalDraft(`${draftScope || branch}:conflict`, note.path);
+    return copy && { draft: copy, savedAt: copy.savedAt };
+  };
+  /**
+   * Keeps the text shown as the copy. It is stored unless another tab has stored a newer one there since; then it stays in
+   * memory, where the notice still compares, copies and downloads it.
+   */
   const preserveConflict = () => {
-    const key = `${draftScope || branch}:conflict`;
-    const draft = { content: current.current.content, metadata: current.current.metadata };
-    saveLocalDraft(key, note.path, draft.content, draft.metadata);
-    setConflictDraft(draft);
-    setConflictDraftSavedAt(getLocalDraft(key, note.path)?.savedAt ?? null);
+    const { content, metadata } = current.current, there = storedCopy();
+    const newer = there && there.savedAt !== kept.current?.savedAt && there.draft.content !== content && !hasUnsaved() && there.savedAt > savedAt.current;
+    if (!newer) saveLocalDraft(`${draftScope || branch}:conflict`, note.path, content, metadata);
+    keep({ draft: { content, metadata }, savedAt: storedCopy()?.savedAt ?? null });
+  };
+  /** Stores the text shown as a draft blocked for `reason`; once stored, nothing here is unsaved. */
+  const markConflict = (reason: TranslationKey) => {
+    if (!onMarkConflict) return;
+    const { content, metadata, baseNote } = current.current;
+    try {
+      onMarkConflict(reason, { ...note, content, metadata }, baseNote);
+      markSaved({ content, metadata });
+    } catch (error) {
+      showWriteFailure(error);
+    }
   };
   const dismissNotice = () => {
     if (remoteNotice) setRemoteNoticeDismissed(true);
@@ -172,8 +223,13 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     }
   };
   const applyRemote = (latest: NoteItem) => {
+    if (current.current.blocked) return null;
+    const refused = takeStored()?.blocked;
+    if (refused) {
+      blockAsStored(refused);
+      return null;
+    }
     const state = current.current;
-    if (state.blocked) return null;
     if (isPassed(latest)) return { content: state.content, metadata: state.metadata, revision: state.baseNote.revision };
     // No local edit means nothing of the user's needs merging; adopt the remote version quietly.
     const hasLocalEdits = state.content !== state.baseNote.content || !sameValue(state.metadata, state.baseNote.metadata);
@@ -181,7 +237,7 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     if (result.conflict) {
       preserveConflict();
       block({ kind: 'conflict' });
-      onMarkConflict?.(REMOTE_CONFLICT, { ...note, content: state.content, metadata: state.metadata }, state.baseNote);
+      markConflict(REMOTE_CONFLICT);
       return null;
     }
     // The head already holds the text shown, such as a commit whose answer is still on its way: nothing came in.
@@ -193,6 +249,7 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
       // session, so the debounce below must not mistake it for a fresh edit to persist.
       markSaved({ content: result.draft.content, metadata: result.draft.metadata });
     }
+    adopting.current = null;
     current.current = { ...state, ...result.draft, baseNote: latest };
     setBaseNote(latest);
     setContent(result.draft.content);
@@ -253,6 +310,7 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     // A live note that lies elsewhere now (filed, or moved by someone else) is followed there by an editor that holds nothing
     // of the person's own, as a live note's never does; one that holds text, read-only or not (an offline merge conflict
     // held), keeps it as a conflict below (review3 F001). A pending note gone without saying where is the route's.
+    if (error instanceof ApiError && error.status === 404) takeStored();
     const state = current.current;
     const untouched = state.content === state.baseNote.content && sameValue(state.metadata, state.baseNote.metadata);
     if (error instanceof ApiError && error.status === 404 && error.movedTo && untouched) {
@@ -264,7 +322,7 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     if (error instanceof ApiError && error.status === 404) {
       preserveConflict();
       block(error.movedTo ? { kind: 'moved', to: error.movedTo } : { kind: 'deleted' });
-      onMarkConflict?.(MOVED_OR_DELETED, { ...note, content: current.current.content, metadata: current.current.metadata }, current.current.baseNote);
+      markConflict(MOVED_OR_DELETED);
     } else {
       // The browser's own words for a fetch that reached no server ("Failed to fetch") are said in the app's. A read's
       // clears with the next read; a save's stays until a save succeeds, since a read does not save the note.
@@ -336,8 +394,7 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     /* eslint-disable react/set-state-in-effect -- Following the note to its new path ends the block its old path had. */
     setBlocked(false);
     setBlockReason(null);
-    setConflictDraft(null);
-    setConflictDraftSavedAt(null);
+    keep(null);
     /* eslint-enable react/set-state-in-effect */
   }, [note.path, movedTo]);
   const checkRemoteRef = useRef(checkRemote);
@@ -370,9 +427,16 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     operation.current = true;
     setIsSaving(true);
     try {
-      if (draftMode && current.current.blocked) preserveConflict();
-      const latest = draftMode ? await onRestoreFile(note.path) : await onReadRemote(note.path);
+      // What goes is the draft as storage holds it, which another tab may have written since this one blocked, or while the remote is read.
+      const preserve = () => {
+        if (!current.current.blocked) return;
+        takeStored();
+        preserveConflict();
+      };
+      if (draftMode) preserve();
+      const latest = draftMode ? await onRestoreFile(note.path, preserve) : await onReadRemote(note.path);
       if (!mounted.current || !latest) return;
+      adopting.current = null;
       setBaseNote(latest);
       setContent(latest.content);
       setMetadata(latest.metadata);
@@ -483,12 +547,10 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     if (!storedBlockOpen.current) return;
     storedBlockOpen.current = false;
     current.current.blocked = false;
-    const key = `${draftScope || branch}:conflict`;
     /* eslint-disable react/set-state-in-effect -- The block ends with the draft that set it. */
     setBlocked(false);
     setBlockReason(null);
-    setConflictDraft(getLocalDraft(key, note.path));
-    setConflictDraftSavedAt(getLocalDraft(key, note.path)?.savedAt ?? null);
+    keep(storedCopy());
     /* eslint-enable react/set-state-in-effect */
   }, [conflictReason]);
   /* eslint-enable react-hooks/exhaustive-deps */
@@ -501,6 +563,8 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     const commitEnded = !committing && wasCommitting.current;
     wasCommitting.current = committing;
     if (commitEnded && !propIsDirty) return;
+    // Blocked, this session still shows the stored draft: what another tab adds to it is what Compare, Copy and Refresh are about.
+    if (current.current.blocked && takeStored()) return preserveConflict();
     const saved = lastSaved.current;
     if (readOnly || !saved || sameIgnoringTimestamps(note.metadata || {}, saved.metadata) && note.content === saved.content) return;
     if (savedStates.current.some(state => state.content === note.content && sameIgnoringTimestamps(state.metadata, note.metadata || {}))) return;

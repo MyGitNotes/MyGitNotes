@@ -39,16 +39,18 @@ interface Params {
 
 export function useNoteRestoration({ remote, readDraft, updateDraft, setEditingNote, navigate, returnTo, invalidateNotes, setGitStatus, setActionError, handleSaveNote, readNoteForChange, selectedNotebookId, canWriteNotebook, t, config, queryClient, queryScope, stageWorkingNote, revisionFor, location, liveLocked = note => Boolean(note.live) }: Params) {
   // Restore single note file uncommitted changes from Git HEAD
-  const handleRestoreNoteFile = async (notePath: string, notebookId: string): Promise<NoteItem | null> => {
+  const handleRestoreNoteFile = async (notePath: string, notebookId: string, beforeDrop?: () => void): Promise<NoteItem | null> => {
     try {
       if (remote) {
         if (readDraft(notebookId, notePath)?.base === null) {
+          beforeDrop?.();
           updateDraft(notebookId, notePath, null);
           setEditingNote(null);
           navigate(returnTo, { replace: true });
           return null;
         }
         const latest = await readNote(notePath, notebookId);
+        beforeDrop?.();
         updateDraft(notebookId, notePath, null);
         setEditingNote(latest);
         return latest;
