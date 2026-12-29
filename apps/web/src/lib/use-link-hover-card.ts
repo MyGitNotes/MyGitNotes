@@ -14,6 +14,7 @@ const CARD = '[data-link-preview]';
 const linkOf = (node: EventTarget | null) => node instanceof Element && !node.closest(CARD) ? node.closest<HTMLElement>(LINK) : null;
 let opened = 0;
 const place = (link: HTMLElement): LinkHoverTarget => ({ id: ++opened, anchor: link, rect: link.getBoundingClientRect() });
+const unmoved = (rect: DOMRect, now: DOMRect) => rect.left === now.left && rect.top === now.top && rect.width === now.width && rect.height === now.height;
 
 /**
  * The preview card of the workspace links on a surface (`useHoverCard`). Links are drawn by the editors and the Markdown renderer rather
@@ -24,6 +25,8 @@ export function useLinkHoverCard(accepts: (link: HTMLElement) => boolean) {
   const { target, card, anchor, cardProps, close } = useHoverCard<LinkHoverTarget>();
   /** The link the pointer is over, when it has a card. */
   const hovered = useRef<HTMLElement | null>(null);
+  /** Coming back to the open card's link, as from the card itself, keeps that card unless the link has moved since. */
+  const cardFor = (link: HTMLElement) => target?.anchor === link && unmoved(target.rect, link.getBoundingClientRect()) ? target : place(link);
   const leave = () => {
     if (!hovered.current) return;
     hovered.current = null;
@@ -36,7 +39,7 @@ export function useLinkHoverCard(accepts: (link: HTMLElement) => boolean) {
       leave();
       if (!link || !accepts(link)) return;
       hovered.current = link;
-      anchor.pointerEnter(link, event.pointerType, () => place(link));
+      anchor.pointerEnter(link, event.pointerType, () => cardFor(link));
     },
     onPointerOut: (event: PointerEvent<HTMLElement>) => {
       const link = hovered.current;
@@ -50,7 +53,7 @@ export function useLinkHoverCard(accepts: (link: HTMLElement) => boolean) {
     },
     onFocus: (event: FocusEvent<HTMLElement>) => {
       const link = linkOf(event.target);
-      if (link && event.target === link && accepts(link)) anchor.focus(link, () => place(link));
+      if (link && event.target === link && accepts(link)) anchor.focus(link, () => cardFor(link));
     },
     onBlur: (event: FocusEvent<HTMLElement>) => {
       if (linkOf(event.target) === event.target) anchor.blur(event.relatedTarget);

@@ -69,6 +69,19 @@ const hover = async (element: HTMLElement) => {
 };
 const card = () => screen.queryByRole('group', { name: /^Preview of/ });
 
+/**
+ * jsdom lays nothing out: puts the link at `linkTop` and draws the card as tall as what it holds (a loading line of 40px, then the
+ * note) under the stylesheet's 60vh and the `max-height` it is held to at that moment.
+ */
+function layOut(linkTop: () => number, noteHeight = 1000) {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function(this: HTMLElement) {
+    if (this.matches('[data-testid="link"]')) return new DOMRect(100, linkTop(), 80, 20);
+    if (!this.matches('[data-link-preview]')) return new DOMRect();
+    const held = Number(/([\d.]+)px/.exec(this.style.maxHeight)?.[1] ?? Infinity);
+    return new DOMRect(0, 0, 480, Math.min(this.querySelector('.link-preview-body') ? noteHeight : 40, window.innerHeight * 0.6, held));
+  });
+}
+
 it('opens a card after the pointer rests on an internal link, with the note title and its body as the read view renders it', async () => {
   mount(link('/posts/target/'));
   fireEvent.pointerOver(screen.getByTestId('link'), { pointerType: 'mouse' });
@@ -297,15 +310,56 @@ describe('a link in a notebook published as a site', () => {
   });
 });
 
+describe('where the card goes', () => {
+  // The window is jsdom's 768px tall.
+  it('holds a card above its link by its bottom edge, so a diagram or image drawing later grows it away from the link', async () => {
+    // 34px below the link: not even the loading line fits there.
+    layOut(() => 700);
+    mount(link('/posts/target/'));
+    await hover(screen.getByTestId('link'));
+    expect(card()!.querySelector('.link-preview-body')).not.toBeNull();
+    expect(card()!.style.bottom).toBe('74px');
+    expect(card()!.style.top).toBe('');
+  });
+
+  it("takes the side from the note's own height, though the loading line fitted below and the card was held to that room", async () => {
+    // 314px below the link, 406px above it.
+    layOut(() => 420);
+    mount(link('/posts/target/'));
+    await hover(screen.getByTestId('link'));
+    expect(card()!.style.maxHeight).toBe('min(60vh, 406px)');
+  });
+
+  it('keeps the card it has when the pointer comes back to its link from it, and follows a link that has moved', async () => {
+    let linkTop = 420;
+    layOut(() => linkTop);
+    mount(link('/posts/target/'));
+    const surfaceLink = screen.getByTestId('link');
+    await hover(surfaceLink);
+    const shown = card()!;
+    const toCardAndBack = async () => {
+      fireEvent.pointerOut(surfaceLink, { relatedTarget: shown });
+      fireEvent.pointerOver(card()!, { pointerType: 'mouse' });
+      fireEvent.pointerOut(card()!, { relatedTarget: surfaceLink });
+      await hover(surfaceLink);
+    };
+    await toCardAndBack();
+    expect(card()).toBe(shown);
+    linkTop = 100;
+    await toCardAndBack();
+    expect(card()).not.toBe(shown);
+    expect(card()!.style.top).toBe('126px');
+  });
+});
+
 it('places the card below the link, above it when there is no room below, and on the roomier side, no taller than it, when neither fits', () => {
   const viewport = { width: 1200, height: 800 };
   expect(linkCardPosition({ left: 100, top: 200, bottom: 220 }, { width: 480, height: 300 }, viewport)).toEqual({ left: 100, top: 226, maxHeight: 566 });
-  expect(linkCardPosition({ left: 100, top: 600, bottom: 620 }, { width: 480, height: 300 }, viewport)).toEqual({ left: 100, top: 294, maxHeight: 586 });
+  // Above, it is held by its bottom edge, 6px over the link.
+  expect(linkCardPosition({ left: 100, top: 600, bottom: 620 }, { width: 480, height: 300 }, viewport)).toEqual({ left: 100, bottom: 206, maxHeight: 586 });
   expect(linkCardPosition({ left: 1000, top: 200, bottom: 220 }, { width: 480, height: 300 }, viewport).left).toBe(712);
   // 480 tall between a link at 350 and the window's edges: 416 below, 336 above; it goes below, held to 416.
   expect(linkCardPosition({ left: 100, top: 350, bottom: 370 }, { width: 480, height: 480 }, viewport)).toEqual({ left: 100, top: 376, maxHeight: 416 });
-  // Once held to that room it measures 416 and stays put.
-  expect(linkCardPosition({ left: 100, top: 350, bottom: 370 }, { width: 480, height: 416 }, viewport)).toEqual({ left: 100, top: 376, maxHeight: 416 });
-  // Lower down, above is roomier: the card ends just above the link.
-  expect(linkCardPosition({ left: 100, top: 500, bottom: 520 }, { width: 480, height: 600 }, viewport)).toEqual({ left: 100, top: 8, maxHeight: 486 });
+  // Lower down, above is roomier.
+  expect(linkCardPosition({ left: 100, top: 500, bottom: 520 }, { width: 480, height: 600 }, viewport)).toEqual({ left: 100, bottom: 306, maxHeight: 486 });
 });

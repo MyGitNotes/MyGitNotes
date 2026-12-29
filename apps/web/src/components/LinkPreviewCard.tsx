@@ -24,14 +24,15 @@ const MARGIN = 8;
 
 /**
  * Where the card goes: below the link, or above it when there is no room below, kept inside the window. When it fits on neither side
- * it takes the roomier one with `maxHeight` that room, so it never covers the link; its body scrolls.
+ * it takes the roomier one with `maxHeight` that room, so it never covers the link; its body scrolls. It is held by the edge facing
+ * the link (`top` below it, `bottom` above it), so content that grows or shrinks once it is placed never moves it over the link.
  */
-export function linkCardPosition(link: Pick<DOMRect, 'left' | 'top' | 'bottom'>, size: { width: number; height: number; }, viewport: { width: number; height: number; }): { left: number; top: number; maxHeight: number; } {
+export function linkCardPosition(link: Pick<DOMRect, 'left' | 'top' | 'bottom'>, size: { width: number; height: number; }, viewport: { width: number; height: number; }): { left: number; maxHeight: number; } & ({ top: number; } | { bottom: number; }) {
   const left = Math.max(MARGIN, Math.min(link.left, viewport.width - size.width - MARGIN));
   const below = viewport.height - MARGIN - (link.bottom + GAP), above = link.top - GAP - MARGIN;
   const downward = size.height <= below || size.height > above && below >= above;
   const maxHeight = Math.max(0, downward ? below : above);
-  return { left, top: downward ? link.bottom + GAP : link.top - GAP - Math.min(size.height, maxHeight), maxHeight };
+  return downward ? { left, maxHeight, top: link.bottom + GAP } : { left, maxHeight, bottom: viewport.height - (link.top - GAP) };
 }
 
 export interface LinkPreviewCardProps {
@@ -97,25 +98,27 @@ export function LinkPreviewCard({ target, cardRef, cardProps, resolve, follow, f
   const { t } = useTranslation();
   const link = target.anchor;
   const resolved = useLinkTarget(link, resolve);
-  const [position, setPosition] = useState<{ left: number; top: number; maxHeight: number; }>();
-  const measured = useRef('');
+  const [position, setPosition] = useState<ReturnType<typeof linkCardPosition>>();
+  // The side is chosen for the loading line, then for what was read, and again when the window is resized. What grows later (a
+  // diagram drawing, an image loading) only fills the room that side has, growing away from the link.
   useLayoutEffect(() => {
     const element = cardRef.current;
     if (!element) return;
     const place = () => {
+      // Measured under the stylesheet's height limit alone, so the room an earlier placement held the card to does not pick the side.
+      const body = element.querySelector('.link-preview-body');
+      const scrolled = body?.scrollTop ?? 0;
+      const held = element.style.maxHeight;
+      element.style.maxHeight = '';
       const { width, height } = element.getBoundingClientRect();
-      const next = linkCardPosition(target.rect, { width: width || CARD_WIDTH, height }, { width: window.innerWidth, height: window.innerHeight });
-      const signature = `${next.left}:${next.top}:${next.maxHeight}`;
-      if (signature !== measured.current) {
-        measured.current = signature;
-        setPosition(next);
-      }
+      element.style.maxHeight = held;
+      // The body, briefly taller, may have lost part of its scroll to the link's heading.
+      if (body) body.scrollTop = scrolled;
+      setPosition(linkCardPosition(target.rect, { width: width || CARD_WIDTH, height }, { width: window.innerWidth, height: window.innerHeight }));
     };
     place();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(place);
-    observer.observe(element);
-    return () => observer.disconnect();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
   }, [target, cardRef, resolved]);
 
   const act = (run: () => void) => () => {
@@ -156,7 +159,7 @@ export function LinkPreviewCard({ target, cardRef, cardProps, resolve, follow, f
       aria-label={t('links.previewLabel', { title })}
       className='note-hover-card link-preview-card'
       data-link-preview
-      style={position ? { left: position.left, top: position.top, maxHeight: `min(60vh, ${position.maxHeight}px)` } : { left: -9999, top: 0 }}
+      style={position ? { ...position, maxHeight: `min(60vh, ${position.maxHeight}px)` } : { left: -9999, top: 0 }}
       {...cardProps}
       onClick={clickInside}
       onKeyDown={event => {
