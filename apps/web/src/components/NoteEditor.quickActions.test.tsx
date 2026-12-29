@@ -247,7 +247,7 @@ it("commits on Vim's :w as Commit does, closes a zoomed note on :q, and does not
   const onCommitFile = vi.fn(async () => {});
   const { unmount } = render(editor({ isDirty: true, onCommitFile }));
   await raise('write');
-  expect(onCommitFile).toHaveBeenCalledWith('notes/a.md', undefined, expect.any(Function));
+  expect(onCommitFile).toHaveBeenCalledWith('notes/a.md', undefined);
   unmount();
   const onClose = vi.fn();
   const clean = vi.fn(async () => {});

@@ -4,7 +4,6 @@ import type { useWorkingNoteCommit } from './useWorkingNoteCommit.js';
 import { commitMessage, noteChangeFacts, summarizeCommit } from '../lib/commit-summary.js';
 import type { TranslationKey } from '../lib/i18n/index.js';
 import type { NewVersionRequest } from '../lib/history-api.js';
-import type { CommittedNote } from '../lib/working-notes.js';
 
 interface Params {
   remote: WorkspaceState['remote'];
@@ -22,14 +21,14 @@ export const quickCommitMessage = (path: string) => `docs(notes): update ${path.
 
 /** Commits one note's saved changes alone, from the editor footer. */
 export function useQuickNoteCommit({ remote, repositoryFor, refreshWorkspace, commitWorkingNotes, activeWorkingNotes, t, statusLabel }: Params) {
-  /** With `version`, the commit also records this note's new version. `onCommitted` is told of a remote note's commit as it lands, before the workspace is read again. */
-  const commitNoteFile = async (path: string, notebookId: string, version?: NewVersionRequest, onCommitted?: (committed: CommittedNote) => void) => {
+  /** With `version`, the commit also records this note's new version. */
+  const commitNoteFile = async (path: string, notebookId: string, version?: NewVersionRequest) => {
     const repository = repositoryFor(notebookId)?.id;
     if (remote) {
       // A remote draft holds both versions, so the commit names what changed in it.
       const draft = Object.values(activeWorkingNotes).find(entry => entry.note.path === path && entry.note.notebookId === notebookId);
       const summary = draft && summarizeCommit([noteChangeFacts(draft.note, draft.base)], [], t, statusLabel);
-      await commitWorkingNotes([{ path, repository }], summary ? commitMessage(summary.subject, summary.details) : quickCommitMessage(path), version, notes => notes.filter(note => note.sent.path === path).forEach(note => onCommitted?.(note)));
+      await commitWorkingNotes([{ path, repository }], summary ? commitMessage(summary.subject, summary.details) : quickCommitMessage(path), version);
     } else {
       const message = quickCommitMessage(path);
       // The reviewed revision guards the commit: the server refuses it when the file changed since this read.

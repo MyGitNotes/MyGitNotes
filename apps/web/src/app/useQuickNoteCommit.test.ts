@@ -12,9 +12,9 @@ it('commits a remote draft from the editor footer with a message naming what it 
   const commitWorkingNotes = vi.fn().mockResolvedValue(undefined);
   const { commitNoteFile } = useQuickNoteCommit({ remote: true, repositoryFor: () => ({ id: 'repo' }) as ReturnType<Parameters<typeof useQuickNoteCommit>[0]['repositoryFor']>, refreshWorkspace: vi.fn().mockResolvedValue(undefined), commitWorkingNotes, activeWorkingNotes: { 'a:notes/a/plan.md': { note: note('done', '- [x] Ship'), base: note('working', '- [ ] Ship') } }, t });
   await commitNoteFile('notes/a/plan.md', 'a');
-  expect(commitWorkingNotes).toHaveBeenCalledWith([{ path: 'notes/a/plan.md', repository: 'repo' }], 'Plan: status working → done, completed 1 task(s)\n\nNote-Modified: notes/a/plan.md', undefined, expect.any(Function));
+  expect(commitWorkingNotes).toHaveBeenCalledWith([{ path: 'notes/a/plan.md', repository: 'repo' }], 'Plan: status working → done, completed 1 task(s)\n\nNote-Modified: notes/a/plan.md', undefined);
   // A new version rides on the same commit.
   const version = { path: 'notes/a/plan.md', today: '2026-10-08', name: 'Draft' };
   await commitNoteFile('notes/a/plan.md', 'a', version);
-  expect(commitWorkingNotes).toHaveBeenLastCalledWith([{ path: 'notes/a/plan.md', repository: 'repo' }], expect.any(String), version, expect.any(Function));
+  expect(commitWorkingNotes).toHaveBeenLastCalledWith([{ path: 'notes/a/plan.md', repository: 'repo' }], expect.any(String), version);
 });

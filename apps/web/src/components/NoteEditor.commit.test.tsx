@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { type ChangeEvent, createElement, forwardRef, useState } from 'react';
+import { type ChangeEvent, createElement, forwardRef, useLayoutEffect, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { flushSync } from 'react-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { parseNoteFile, serializeNoteFile } from '@mygitnotes/core/note-file';
 import { DEFAULT_WORKSPACE_PREFERENCES } from '@mygitnotes/core/workspace-preferences';
@@ -67,37 +68,61 @@ function stubServer() {
   );
 }
 
+/** What the page does besides typing in the editor: the Changes dialog's commit, a draft another browser tab stored, and closing and opening the note. */
+let page: { commitFromChanges: () => Promise<void>; otherTabTypes: (content: string) => void; reopen: () => void; };
+
 /** What App does around an editor: the draft store, the committed note its queries hold, and the commit from the footer. */
 function Host({ opened }: { opened: NoteItem; }) {
+  const [shown, setShown] = useState(true);
   const [drafts, setDrafts] = useState<WorkingNotes>(() => readWorkingNotes(store));
   const [listed, setListed] = useState(committed);
   const [last, setLast] = useState(opened);
   const stageWorkingNote = (note: NoteItem, base: NoteItem | null, blocked?: string) => {
     const entry = { note, base, ...(blocked ? { blocked } : {}) };
-    // Staged once, as the app does: a draft written again would ask the editor to save again.
-    if (!sameValue(readWorkingNotes(store)[PATH], entry)) {
-      setDrafts(updateWorkingNote(store, PATH, entry));
+    const previous = readWorkingNotes(store)[PATH];
+    if (sameValue(previous, entry)) return note;
+    const next = updateWorkingNote(store, PATH, entry);
+    // `act` renders again before the save's promise settles, which a browser does not: a draft that stays absent must not render, or the editor saves forever.
+    if (previous || next[PATH]) {
+      setDrafts(next);
       setLast(note);
     }
     return note;
   };
-  const refreshWorkspace = async () => {
+  // The committed note is read again as the head moves, and once more by the footer's commit at its end.
+  const refreshListed = async () => {
     await gates.refresh;
     setListed(committed());
+  };
+  const refreshWorkspace = async () => {
+    await refreshListed();
     await gates.refreshed;
   };
   const t = ((key: string) => key) as never;
   const { handleSaveNote } = useNoteSaving({ canWriteNotebook: () => true, remote: true, readDraft: () => readWorkingNotes(store)[PATH], readCommittedNote: (async () => committed()) as never, t, stageWorkingNote, invalidateNotes: () => {}, setEditingNote: () => {}, setGitStatus: () => {}, defaultDraftScope: '' });
-  const { commitWorkingNotes } = useWorkingNoteCommit({ documents: [], sourceId: repository.id, t, stageWorkingNote, clearCommittedDrafts: (_repository, sent, landed) => setDrafts(clearCommittedNotes(store, sent, landed)), setRepositoryRevision: () => {}, setActionError: error => errors.push(String(error)) });
+  const { commitWorkingNotes } = useWorkingNoteCommit({ documents: [], sourceId: repository.id, t, stageWorkingNote, clearCommittedDrafts: (_repository, sent, landed) => setDrafts(clearCommittedNotes(store, sent, landed)), setRepositoryRevision: () => void refreshListed(), setActionError: error => errors.push(String(error)) });
   const { commitNoteFile } = useQuickNoteCommit({ remote: true, repositoryFor: () => repository, refreshWorkspace: refreshWorkspace as never, commitWorkingNotes, activeWorkingNotes: drafts, t });
   const draft = drafts[PATH];
+  useLayoutEffect(() => {
+    page = {
+      commitFromChanges: () => commitWorkingNotes([{ path: PATH, repository: repository.id }], 'message'),
+      otherTabTypes: content => {
+        const base = item(heads[0]!, 'r0');
+        setDrafts(updateWorkingNote(store, PATH, { note: { ...base, content }, base }));
+      },
+      reopen: () => {
+        flushSync(() => setShown(false));
+        setShown(true);
+      },
+    };
+  });
   const props: Partial<NoteEditorProps> = {
     note: draft?.note ?? listed ?? last,
     remoteBase: draft?.base || listed,
     conflictReason: draft?.blocked,
     isDirty: Boolean(draft),
     onSave: params => handleSaveNote({ ...params, notebookId: NOTEBOOK }) as Promise<NoteItem>,
-    onCommitFile: (path, version, onCommitted) => commitNoteFile(path, NOTEBOOK, version, onCommitted).catch(error => {
+    onCommitFile: (path, version) => commitNoteFile(path, NOTEBOOK, version).catch(error => {
       errors.push((error as Error).message);
       throw error;
     }),
@@ -112,7 +137,7 @@ function Host({ opened }: { opened: NoteItem; }) {
     branch: 'main',
     draftScope: draftScope(repository),
   };
-  return createElement(NoteEditor, props as NoteEditorProps);
+  return shown ? createElement(NoteEditor, props as NoteEditorProps) : null;
 }
 
 const START = '---\ntitle: Alpha\ncreated: 2026-01-01T00:00:00.000Z\nupdated: 2026-01-01T00:00:00.000Z\n---\n\n# Alpha\n';
@@ -228,6 +253,80 @@ it('leaves no draft when what was typed during the commit is taken back', async 
   await type('# Alpha\nFirst.');
   await answer();
   await settled('# Alpha\nFirst.\n');
+});
+
+it.each([['with', '\n'], ['without', '']])('stages an undo to the text from before the commit made while it runs, %s a final newline', async (_name, end) => {
+  await open();
+  await type(`# Alpha\nFirst.${end}`);
+  const answer = hold('commit');
+  await commit();
+  await type('# Alpha\n');
+  await answer();
+  await wait(60_000);
+  expect(text()).toBe('# Alpha\n');
+  expect(readWorkingNotes(store)[PATH]).toMatchObject({ note: { content: '# Alpha\n' }, base: { revision: 'r1' } });
+  await commit();
+  await settled('# Alpha\n');
+});
+
+it('keeps an edit not rendered yet when the commit lands', async () => {
+  await open();
+  await type('# Alpha\nFirst.\n');
+  let release = () => {};
+  gates.commit = new Promise(resolve => (release = resolve));
+  await commit();
+  await act(async () => {
+    fireEvent.change(screen.getByLabelText('Note content'), { target: { value: '# Alpha\nFirst, and more.\n' } });
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  await commit();
+  await settled('# Alpha\nFirst, and more.\n');
+});
+
+it('shows a draft another tab made on the head from before the commit, and keeps its text when typing on', async () => {
+  await open();
+  await type('# Alpha\nFirst.\n');
+  await commit();
+  act(() => page.otherTabTypes('# Alpha\nFirst.\nOther tab.\n'));
+  await wait(100);
+  expect(text()).toBe('# Alpha\nFirst.\nOther tab.\n');
+  await type('# Alpha\nFirst.\nOther tab.\nThis tab.\n');
+  expect(readWorkingNotes(store)[PATH].note.content).toBe('# Alpha\nFirst.\nOther tab.\nThis tab.\n');
+});
+
+it.each([['with', '\n'], ['without', '']])('commits again from the editor after a commit from Changes, whatever was typed meanwhile, %s a final newline', async (_name, end) => {
+  await open();
+  await type(`# Alpha\nFirst.${end}`);
+  const answer = hold('commit'), refreshed = hold('refresh');
+  let sent = Promise.resolve();
+  act(() => void (sent = page.commitFromChanges()));
+  await wait(0);
+  await type(`# Alpha\nFirst.\nSecond.${end}`);
+  await answer();
+  await act(() => sent);
+  await type(`# Alpha\nFirst.\nSecond.\nThird.${end}`);
+  await refreshed();
+  await wait(60_000);
+  await commit();
+  await settled('# Alpha\nFirst.\nSecond.\nThird.\n');
+  expect(heads).toHaveLength(3);
+});
+
+it.each([['an existing note', true], ['a new note', false]])('goes on in the editor opened again while the commit of %s runs', async (_name, existing) => {
+  await open(existing);
+  await type('# Alpha\nFirst.');
+  const answer = hold('commit'), refreshed = hold('refresh');
+  await commit();
+  act(() => page.reopen());
+  await wait(100);
+  await answer();
+  await type('# Alpha\nFirst.\nSecond.');
+  await refreshed();
+  await wait(60_000);
+  await commit();
+  await settled('# Alpha\nFirst.\nSecond.\n');
+  expect(heads).toHaveLength(3);
 });
 
 it('does not put the text from before the commit back when a server still answers from the old head', async () => {

@@ -2,7 +2,6 @@ import type { EditorMode } from '../../lib/editor-mode-url.js';
 import type { FileResult } from '../../lib/files-api.js';
 import type { FileChangeScope } from '../../lib/file-change-scope.js';
 import type { NewVersionRequest } from '../../lib/history-api.js';
-import type { CommittedNote } from '../../lib/working-notes.js';
 import type { AssetItem, NotebookMetadataField, NoteItem } from '../../lib/types.js';
 import type { LiveNoteEditing } from '../../lib/live-api.js';
 
@@ -46,8 +45,8 @@ export interface NoteEditorSharedProps {
    */
   onMoved?: (path: string) => void;
   onRestoreFile: (path: string) => Promise<NoteItem | null>;
-  /** Commits one note's saved file alone, from the footer or with a new version; absent when the note's repository is read-only. `onCommitted` is told what a remote commit stored as it lands, before the promise resolves. */
-  onCommitFile?: (path: string, version?: NewVersionRequest, onCommitted?: (committed: CommittedNote) => void) => Promise<void>;
+  /** Commits one note's saved file alone, from the footer or with a new version; absent when the note's repository is read-only. */
+  onCommitFile?: (path: string, version?: NewVersionRequest) => Promise<void>;
   /** Reads the note's uncommitted changes as a unified diff, for the footer's line counts. */
   readDiff?: () => Promise<string>;
   isDirty?: boolean;

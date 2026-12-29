@@ -103,9 +103,10 @@ export function discardShownWorkingNote(store: DraftStore, path: string, shown: 
   return { entries: keyedEntries(entries, store.alias), dropped: true };
 }
 
-/** A draft a commit wrote: the draft as sent, the note as the server stored it, and the head it was committed onto. */
+/** A draft a commit wrote: the draft as sent, the committed note it changed (null for a new one), the note as the server stored it, and the head it was committed onto. */
 export interface CommittedNote {
   sent: NoteItem;
+  base: NoteItem | null;
   stored: NoteItem;
   onto: string;
 }
