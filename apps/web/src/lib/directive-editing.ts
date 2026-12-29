@@ -286,17 +286,18 @@ export function serializeDirectiveModel(model: DirectiveModel): string {
     // A value holding both kinds of quote leaves the braces' quotes unpaired, so the title then stays out of them.
     const pairs = ![trimmedTitle, ...Object.entries(attrs).flatMap(([k, v]) => k === 'title' ? [] : [v])].some(holdsBothQuotes);
     const asAttribute = Boolean(trimmedTitle && pairs && (attrs.title !== undefined || type === 'definition' || !model.labelled && TITLE_ATTRIBUTE_BLOCKS.has(type)));
-    if (trimmedTitle && !asAttribute) {
-      header += `[${trimmedTitle}]`;
-    }
-    const extraAttrs: string[] = asAttribute ? [`title=${quoteAttribute(trimmedTitle)}`] : [];
-    for (const [k, v] of Object.entries(attrs)) {
-      if (k !== 'title' && v) {
-        extraAttrs.push(`${k}=${quoteAttribute(v)}`);
-      }
-    }
-    if (extraAttrs.length > 0) {
-      header += `{${extraAttrs.join(' ')}}`;
+    const others = Object.entries(attrs).flatMap(([k, v]) => k !== 'title' && v ? [`${k}=${quoteAttribute(v)}`] : []);
+    const opening = (label: string, title: string) => {
+      const parts = title ? [`title=${quoteAttribute(title)}`, ...others] : others;
+      return `${header}${label && `[${label}]`}${parts.length > 0 ? `{${parts.join(' ')}}` : ''}`;
+    };
+    if (!trimmedTitle.includes(']')) header = asAttribute ? opening('', trimmedTitle) : opening(trimmedTitle, '');
+    else {
+      // `[x]` ends at its first `]`, so this title goes in the braces. Both kinds of quote cannot, so the double ones turn typographic.
+      const value = holdsBothQuotes(trimmedTitle) ? trimmedTitle.replace(/(^|[\s([{])"/g, '$1“').replace(/"/g, '”') : trimmedTitle;
+      const braced = opening('', value);
+      // Another attribute's quotes can leave the braces unpaired, where the block would no longer open: then `[x]`, its `]` full-width.
+      header = parseDirectiveOpen(braced)?.attrs.title === value ? braced : opening(trimmedTitle.replace(/\]/g, '］'), '');
     }
   }
 

@@ -53,3 +53,23 @@ describe('a title typed in the block editor', () => {
     for (const name of ['aside', 'github-repo', 'grid']) expect(header(retitled(`:::${name}\nbody\n:::`, { title: 'T' }))).toBe(`:::${name}[T]`);
   });
 });
+
+describe('a title holding ], which [x] cannot', () => {
+  const reread = (source: string, changes: Partial<DirectiveModel>) => {
+    const written = retitled(source, changes);
+    const model = parseDirectiveModel(written.trimEnd());
+    return { header: header(written), type: model.type, title: model.title, body: model.body };
+  };
+
+  it('is written as title="…", on every block', () => {
+    for (const name of ['info', 'sidebar', 'definition', 'aside']) expect(reread(`:::${name}[Old]\nbody\n:::`, { title: 'see [1] here' })).toEqual({ header: `:::${name}{title="see [1] here"}`, type: name, title: 'see [1] here', body: 'body' });
+    expect(reread(':::aside\nbody\n:::', { title: 'a ] "b"' }).header).toBe(':::aside{title=\'a ] "b"\'}');
+  });
+
+  it('keeps the block and all its words where the quotes rule that out', () => {
+    // Both kinds of quote fit neither braces nor brackets: the double quotes are written typographic.
+    expect(reread(':::info[Old]\nbody\n:::', { title: `"a" ] it's` })).toEqual({ header: `:::info{title="“a” ] it's"}`, type: 'info', title: `“a” ] it's`, body: 'body' });
+    // Another attribute's quotes leave the braces unpaired, where a } would end them: the title stays [x], with a full-width bracket.
+    expect(reread(`:::info[Old]{note=a"b'c}\nbody\n:::`, { title: '{x} ] y' })).toMatchObject({ type: 'info', title: '{x} ］ y', body: 'body' });
+  });
+});
