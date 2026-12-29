@@ -31,8 +31,16 @@ function mergeValue(base: unknown, local: unknown, remote: unknown): { conflict:
   }
   return { conflict: true };
 }
+/** Whether two notes' metadata say the same but for `created` and `updated`, which the server stamps on every save. */
+export function sameIgnoringTimestamps(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  const strip = ({ created: _created, updated: _updated, ...rest }: Record<string, unknown>) => rest;
+  return sameValue(strip(a), strip(b));
+}
 export function mergeNote(base: NoteDraft, local: NoteDraft, remote: NoteDraft): { conflict: true; } | { conflict: false; draft: NoteDraft; } {
-  const metadata = mergeValue(base.metadata, local.metadata, remote.metadata);
+  // `updated` is stamped by the server on every save, never the person's own: three different ones are no conflict.
+  const stamps = [base, local, remote].map(side => side.metadata.updated);
+  const theirs = mergeValue(stamps[0], stamps[1], stamps[2]).conflict;
+  const metadata = mergeValue(base.metadata, theirs ? { ...local.metadata, updated: stamps[2] } : local.metadata, remote.metadata);
   if (metadata.conflict) return { conflict: true };
   // A side that did not change gives the other one: the line merge would say the same, and on a long note it takes seconds
   // (every editor reads its note again when it mounts and once a minute, mostly unchanged on both sides).

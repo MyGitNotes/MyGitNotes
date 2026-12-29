@@ -1,10 +1,10 @@
-import { COMMIT_CONFLICT, COMMIT_MOVED_OR_DELETED, readWorkingNotes, type WorkingNote, type WorkingNotes } from '../lib/working-notes.js';
+import { COMMIT_CONFLICT, COMMIT_MOVED_OR_DELETED, type CommittedNote, committedNote, readWorkingNotes, type WorkingNote, type WorkingNotes } from '../lib/working-notes.js';
 import { handOverDraft, LIVE_MERGE_CONFLICT } from '../lib/live-handover.js';
 import { liveEditableKind } from '../lib/live-api.js';
 import { serializeNoteFile } from '@mygitnotes/core/note-file';
 import { addVersion } from '@mygitnotes/core/note-versions';
 import { noteRefKey } from '@mygitnotes/core/note-query';
-import { mergeCompilation, mergeNote, sameValue } from '../lib/merge-note.js';
+import { mergeCompilation, mergeNote, sameIgnoringTimestamps, sameValue } from '../lib/merge-note.js';
 import { isCompilationPath } from '@mygitnotes/core/compilation';
 import { ApiError, commitRemoteNotes, fetchWorkspace, type GistConfirmation, type GistSync, type PublishSync, readNotes, syncConfirmedGists } from '../lib/api.js';
 import { createdGistConfirmations, forgetCreatedGist } from '../lib/created-gists.js';
@@ -115,7 +115,7 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
   };
 
   /** One repository's drafts, merged onto its latest revision and committed as one commit; answers the Gists it failed to update. */
-  const commitGroup = async (group: CommitGroup, message: string, version?: NewVersionRequest): Promise<GroupReports> => {
+  const commitGroup = async (group: CommitGroup, message: string, version?: NewVersionRequest, onCommitted?: (notes: CommittedNote[]) => void): Promise<GroupReports> => {
     if (group.repository.demo) return commitLocally(group, message, version);
     // The demo page says a commit stays in this browser: a repository of the signed-in person's own never gets one sent from it.
     if (inDemo) throw new Error(t('demo.referrer'));
@@ -174,7 +174,8 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
           stageWorkingNote(entry.note, entry.base, COMMIT_CONFLICT);
           throw new Error(`${entry.note.path}: ${COMMIT_CONFLICT}`);
         }
-        if (!sameValue(merged.draft, { content: entry.note.content, metadata: entry.note.metadata })) reviewRequired = true;
+        // The timestamps the server stamped on the person's own last commit are nothing to review.
+        if (merged.draft.content !== entry.note.content || !sameIgnoringTimestamps(merged.draft.metadata, entry.note.metadata)) reviewRequired = true;
         prepared = { base: latest, note: { ...entry.note, ...merged.draft, revision: latest.revision } };
       }
       // Compare again after network reads so another tab's newer draft survives.
@@ -195,7 +196,18 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
       // The open notebook's document shows the committed page and any edit made meanwhile (none, once its deletion is committed).
       documents.find(live => live.file === document.path && live.repository === repository.id)?.refresh();
     }
-    clearCommittedDrafts(repository, sent);
+    const committed: Record<string, CommittedNote> = {};
+    for (const [path, entry] of Object.entries(sent)) {
+      if (entry.deleted) continue;
+      try {
+        committed[path] = { sent: entry.note, stored: committedNote(entry, result.revision), onto: expected };
+      } catch {
+        // The commit stands: a note that cannot be read back here takes its base from the next read, as before.
+      }
+    }
+    // An edit made meanwhile and the editor that made it move to the committed note in one step, so nothing typed next is staged on the old one.
+    clearCommittedDrafts(repository, sent, committed);
+    onCommitted?.(Object.values(committed));
     // A conversion's record goes once its files are committed.
     settleConversionRecord(repository, ref => Boolean(readWorkingNotes(draftStore(repository))[ref.path]));
     setRepositoryRevision(repository.id, result.revision);
@@ -259,8 +271,8 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
   };
 
   /** Commits the selected changes, each named by its repository and path. */
-  /** With `version`, the one selected note's version file joins its commit. */
-  const commitWorkingNotes = async (files: Pick<FileChange, 'path' | 'repository'>[], message: string, version?: NewVersionRequest) => {
+  /** With `version`, the one selected note's version file joins its commit. `onCommitted` is told of each repository's notes the moment their drafts are cleared, before anything else is waited for. */
+  const commitWorkingNotes = async (files: Pick<FileChange, 'path' | 'repository'>[], message: string, version?: NewVersionRequest, onCommitted?: (notes: CommittedNote[]) => void) => {
     const workspace = await fetchWorkspace(true);
     if ((workspace.defaultRepository ?? '') !== sourceId) throw new Error('Sign in with write access to this workspace before committing.');
     const repositories = workspace.repositories.filter(repository => !repository.unavailable);
@@ -294,7 +306,7 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
     const unconfirmed: Unconfirmed[] = [];
     for (const group of groups.values()) {
       try {
-        const reports = await commitGroup(group, message, version);
+        const reports = await commitGroup(group, message, version, onCommitted);
         failedGists.push(...reports.gists);
         publishReports.push(...reports.published);
         if (reports.unconfirmed) unconfirmed.push(reports.unconfirmed);

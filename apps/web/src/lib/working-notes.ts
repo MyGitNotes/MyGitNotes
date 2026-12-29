@@ -1,5 +1,7 @@
 import type { NoteItem } from './types.js';
-import { sameValue } from './merge-note.js';
+import { sameIgnoringTimestamps, sameValue } from './merge-note.js';
+import { stagedNoteFields } from './staged-note.js';
+import { parseNoteFile, serializeNoteFile } from '@mygitnotes/core/note-file';
 import { createUnifiedDiff } from './unified-diff.js';
 import { isBareNotebookId } from '@mygitnotes/core/notebook-key';
 import { stringifyFrontmatterYaml } from '@mygitnotes/core/frontmatter';
@@ -101,10 +103,50 @@ export function discardShownWorkingNote(store: DraftStore, path: string, shown: 
   return { entries: keyedEntries(entries, store.alias), dropped: true };
 }
 
-/** Clear only the committed version, preserving any edit made during the request. */
-export function clearCommittedNotes(store: DraftStore, sent: WorkingNotes): WorkingNotes {
+/** A draft a commit wrote: the draft as sent, the note as the server stored it, and the head it was committed onto. */
+export interface CommittedNote {
+  sent: NoteItem;
+  stored: NoteItem;
+  onto: string;
+}
+
+/**
+ * What a commit to `revision` stored for a draft it accepted. The server takes a commit only onto the head the draft was
+ * merged with, so the file is the draft's own as `serializeNoteFile` writes it: its body trimmed to one final newline. Only
+ * the timestamps are this browser's clock, not the server's.
+ */
+export function committedNote({ note, base }: WorkingNote, revision: string): NoteItem {
+  const stored = parseNoteFile(serializeNoteFile(note.path, note.metadata, note.content, !base, new Date()), note.path);
+  // A save that changed only the frontmatter leaves the body as the file has it.
+  const content = base && base.content === note.content && Object.keys(base.metadata).length ? note.content : stored.content;
+  return stagedNoteFields({ ...note, metadata: stored.metadata, content, revision });
+}
+
+/** `note`, edited from the draft a commit sent, as an edit of the note that commit stored: its frontmatter when nothing in it changed, else the timestamps it did not change. */
+export function onCommitted<T extends { metadata: Record<string, unknown>; }>(note: T, { sent, stored }: CommittedNote): T {
+  if (sameIgnoringTimestamps(note.metadata, sent.metadata)) return { ...note, metadata: stored.metadata };
+  const { created, updated } = stored.metadata;
+  return { ...note, metadata: { ...note.metadata, ...(sameValue(note.metadata.created, sent.metadata.created) ? { created } : {}), updated } };
+}
+
+/**
+ * Clear only the committed version, preserving any edit made during the request. Such an edit was made from the text the
+ * commit sent, so with `committed` the note as stored is its base: left on the older one, or on none for a new note, its
+ * own commit would be refused as a conflict with the person's previous one. A deletion or a blocked draft stays as it is.
+ */
+export function clearCommittedNotes(store: DraftStore, sent: WorkingNotes, committed: Record<string, CommittedNote> = {}): WorkingNotes {
   const entries = readStoredWorkingNotes(store.scope);
-  for (const [path, entry] of Object.entries(sent)) if (entries[path] && sameValue(keyedWorkingNote(entries[path], store.alias), entry)) delete entries[path];
+  for (const [path, entry] of Object.entries(sent)) {
+    if (!entries[path]) continue;
+    const kept = keyedWorkingNote(entries[path], store.alias), landed = committed[path];
+    if (sameValue(kept, entry)) delete entries[path];
+    else if (landed && !entry.deleted && !kept.deleted && !kept.blocked) {
+      const note = { ...onCommitted(kept.note, landed), revision: landed.stored.revision };
+      const unchanged = note.content === landed.stored.content || note.content === landed.sent.content;
+      if (unchanged && sameValue(note.metadata, landed.stored.metadata)) delete entries[path];
+      else entries[path] = storedWorkingNote({ note, base: landed.stored }, store.alias);
+    }
+  }
   localStorage.setItem(workingNotesKey(store.scope), JSON.stringify(entries));
   return keyedEntries(entries, store.alias);
 }

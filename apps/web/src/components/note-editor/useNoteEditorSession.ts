@@ -1,6 +1,6 @@
 import { noteRefKey } from '@mygitnotes/core/note-query';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { mergeNote, NoteDraft, sameValue } from '../../lib/merge-note.js';
+import { mergeNote, NoteDraft, sameIgnoringTimestamps, sameValue } from '../../lib/merge-note.js';
 import { ApiError, isNetworkFailure } from '../../lib/api.js';
 import { isLivePendingPath } from '../../lib/live-api.js';
 import { NoteItem } from '../../lib/types.js';
@@ -16,7 +16,7 @@ import type { NoteEditorSession, NoteEditorSharedProps } from './types.js';
 import type { NewVersionRequest } from '../../lib/history-api.js';
 import { externalEditCount, subscribeExternalEdits } from '../../lib/external-note-edits.js';
 import { isNoteMoving } from '../../lib/moving-notes.js';
-import { COMMIT_CONFLICT, COMMIT_MOVED_OR_DELETED, readStoredWorkingNotes } from '../../lib/working-notes.js';
+import { COMMIT_CONFLICT, COMMIT_MOVED_OR_DELETED, type CommittedNote, onCommitted, readStoredWorkingNotes } from '../../lib/working-notes.js';
 
 /**
  * Why a session is blocked, which its one notice says: the note lies at `to` now, it was deleted, it is gone and a read
@@ -32,12 +32,6 @@ function storedBlock(reason: string | undefined): BlockReason | null {
   if (reason === MOVED_OR_DELETED || reason === COMMIT_MOVED_OR_DELETED) return { kind: 'gone' };
   if (reason === REMOTE_CONFLICT || reason === COMMIT_CONFLICT) return { kind: 'conflict' };
   return { kind: 'other', reason };
-}
-
-/** Server-managed on every save; excluded when deciding whether there is a new edit to save. */
-function sameIgnoringTimestamps(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
-  const strip = ({ created: _created, updated: _updated, ...rest }: Record<string, unknown>) => rest;
-  return sameValue(strip(a), strip(b));
 }
 
 /** `onCommitFile` commits this note's saved file alone; absent when the note cannot be committed from the editor. */
@@ -105,6 +99,12 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
    * not send it again, as the same text and metadata are refused the same way; a changed draft, or an explicit save, is tried.
    */
   const refusedDraft = useRef<{ content: string; metadata: Record<string, unknown>; } | null>(null);
+  /**
+   * The heads known to come before the person's own last commit of this note. A read still answered from one of them (a
+   * server that keeps a branch's head for a while) is older than what the editor holds, not news.
+   */
+  const passedHeads = useRef(new Set<string>());
+  const isPassed = (read: NoteItem) => Boolean(read.revision && passedHeads.current.has(read.revision));
   const markSaved = (saved: { content: string; metadata: Record<string, unknown>; }) => {
     refusedDraft.current = null;
     lastSaved.current = saved;
@@ -124,8 +124,10 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     };
   }, []);
   const current = useRef({ content, metadata, baseNote, blocked });
+  const openPath = useRef(note.path);
   /* eslint-disable react/refs -- The editor keeps current draft and event callbacks in refs for async saves and imperative keyboard handlers. */
   current.current = { content, metadata, baseNote, blocked };
+  openPath.current = note.path;
   /* eslint-enable react/refs */
   /** Whether the session holds typing or metadata edits that no save has taken yet. */
   const hasUnsaved = () => {
@@ -159,6 +161,7 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
   const applyRemote = (latest: NoteItem) => {
     const state = current.current;
     if (state.blocked) return null;
+    if (isPassed(latest)) return { content: state.content, metadata: state.metadata, revision: state.baseNote.revision };
     // No local edit means nothing of the user's needs merging; adopt the remote version quietly.
     const hasLocalEdits = state.content !== state.baseNote.content || !sameValue(state.metadata, state.baseNote.metadata);
     const result = mergeNote(state.baseNote, state, latest);
@@ -168,7 +171,7 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
       onMarkConflict?.(REMOTE_CONFLICT, { ...note, content: state.content, metadata: state.metadata }, state.baseNote);
       return null;
     }
-    if (hasLocalEdits && (latest.content !== state.baseNote.content || !sameValue(latest.metadata, state.baseNote.metadata))) {
+    if (hasLocalEdits && (latest.content !== state.baseNote.content || !sameIgnoringTimestamps(latest.metadata, state.baseNote.metadata))) {
       setRemoteNotice('editor.remoteChangesMerged');
     } else if (!hasLocalEdits) {
       // A clean pass-through adoption: the new content is itself already "saved" for this
@@ -180,6 +183,26 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     setContent(result.draft.content);
     setMetadata(result.draft.metadata);
     return { ...result.draft, revision: latest.revision };
+  };
+  /**
+   * The person's own commit landed: the note as stored is what this session edits now, so the next draft is an edit of it
+   * and not a conflict with it. Text typed since the commit was sent stays as typed. Runs in one step with the clearing of
+   * the committed draft, before any later keystroke is staged.
+   */
+  const adoptCommitted = (committed: CommittedNote) => {
+    // An editor that shows another note by now, or a preserved conflict, takes nothing from this commit.
+    if (!mounted.current || current.current.blocked || openPath.current !== committed.sent.path) return;
+    const state = current.current;
+    for (const head of [committed.onto, state.baseNote.revision]) if (head && head !== committed.stored.revision) passedHeads.current.add(head);
+    const untouched = state.content === committed.sent.content;
+    const content = untouched ? committed.stored.content : state.content;
+    const { metadata } = onCommitted(state, committed);
+    // What is saved so far is the text the commit sent, or an edit staged since, which was moved onto the stored note too.
+    if (untouched && sameIgnoringTimestamps(metadata, committed.stored.metadata)) markSaved({ content, metadata });
+    current.current = { ...state, content, metadata, baseNote: committed.stored };
+    setBaseNote(committed.stored);
+    setContent(content);
+    setMetadata(metadata);
   };
   /** `during` says what failed: a read of the note, a save of it, or another call. */
   const handleRemoteFailure = (error: unknown, during: 'read' | 'save' | 'other') => {
@@ -425,7 +448,7 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     const saved = lastSaved.current;
     if (readOnly || !saved || sameIgnoringTimestamps(note.metadata || {}, saved.metadata) && note.content === saved.content) return;
     if (savedStates.current.some(state => state.content === note.content && sameIgnoringTimestamps(state.metadata, note.metadata || {}))) return;
-    if (hasUnsaved() || current.current.blocked || operation.current || autosaving.current || closing.current) return;
+    if (hasUnsaved() || current.current.blocked || operation.current || autosaving.current || closing.current || isPassed(note)) return;
     markSaved({ content: note.content, metadata: note.metadata || {} });
     adopting.current = { content: note.content, metadata: note.metadata || {} };
     current.current = { ...current.current, content: note.content, metadata: note.metadata || {}, baseNote: remoteBase || note };
@@ -449,7 +472,7 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     const state = current.current;
     if (readOnly || !remoteBase || state.blocked || state.baseNote.revision === remoteBase.revision && state.baseNote.content === remoteBase.content) return;
     // Text not yet saved (an undo back to an older save) stays unsaved even when a late read of that older save matches it.
-    if (hasUnsaved() || operation.current || autosaving.current || closing.current) return;
+    if (hasUnsaved() || operation.current || autosaving.current || closing.current || isPassed(remoteBase)) return;
     // The commit stamped its own timestamps on the note, so only the rest of the metadata has to match.
     if (state.content !== remoteBase.content || !sameIgnoringTimestamps(state.metadata, remoteBase.metadata || {})) return;
     const metadata = remoteBase.metadata || {};
@@ -575,11 +598,13 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
       }
       const saved = await onSave({ path: note.path, ...draft });
       if (!mounted.current) return false;
-      setBaseNote(saved);
+      // A saved file is the new base; a staged draft is not a committed one, and the next draft keeps the base it was made from.
+      const baseNote = draftMode ? current.current.baseNote : saved;
+      setBaseNote(baseNote);
       setContent(saved.content);
       setMetadata(saved.metadata);
       markSaved({ content: saved.content, metadata: saved.metadata });
-      current.current = { ...saved, baseNote: saved, blocked: false };
+      current.current = { ...saved, baseNote, blocked: false };
       clearLocalDraft(draftScope || branch, note.path);
       setHasUnsavedChanges(false);
       setRemoteNotice('');
@@ -620,14 +645,15 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
         if (!mounted.current) return false;
         // Adopting the written note supersedes a pending autosave of the same edit.
         markSaved({ content: written.content, metadata: written.metadata });
-        current.current = { ...current.current, content: written.content, metadata: written.metadata, baseNote: written };
-        setBaseNote(written);
+        const baseNote = draftMode ? current.current.baseNote : written;
+        current.current = { ...current.current, content: written.content, metadata: written.metadata, baseNote };
+        setBaseNote(baseNote);
         setContent(written.content);
         setMetadata(written.metadata);
         clearLocalDraft(draftScope || branch, note.path);
         setHasUnsavedChanges(false);
       }
-      await onCommitFile(note.path, version);
+      await onCommitFile(note.path, version, adoptCommitted);
       clearWriteFailure();
       return true;
     } catch (error) {
