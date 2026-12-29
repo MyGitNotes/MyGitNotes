@@ -6,7 +6,7 @@ import WebSocket from 'ws';
 import { BRIDGE_PROTOCOL_PREFIX, type PiBridge, startPiBridge } from './pi-bridge.js';
 import { signBridgeToken } from './pi-bridge-token.js';
 import { documentTitle, MAX_DOCUMENT_BYTES, pageServerAddress, PiDocuments } from './pi-documents.js';
-import { DOCUMENTS_STATUS_KEY, DOCUMENTS_VIEWER_COMMAND, TRUST_EXTENSION } from './pi-session.js';
+import { DOCUMENTS_STATUS_KEY, DOCUMENTS_VIEWER_COMMAND, PiSession, TRUST_EXTENSION } from './pi-session.js';
 import trustExtension, * as extension from './pi-trust-extension.mjs';
 
 let root: string, home: string, cwd: string, sessions: string;
@@ -200,9 +200,11 @@ describe('who may read what', () => {
     const ids = Object.fromEntries((await made.list()).map(entry => [entry.kind, entry.id]));
     expect(await made.asset(ids.markdown, './img/x.png')).toEqual({ mime: 'image/png', data: Buffer.from('png').toString('base64') });
     expect(await made.asset(ids.html, 'style.css')).toMatchObject({ mime: 'text/css' });
-    for (const reference of ['../outside.png', 'link.png', '.hidden/x.png', path.join(cwd, 'outside.png'), path.join(cwd, 'docs/img/x.png'), 'style.css', 'a.md', 'data.json', '', 7, 'img\\x.png']) expect([reference, await problem(made.asset(ids.markdown, reference))]).toEqual([reference, 'refused']);
+    for (const reference of ['../outside.png', '.hidden/x.png', path.join(cwd, 'outside.png'), path.join(cwd, 'docs/img/x.png'), 'style.css', 'a.md', 'data.json', '', 7, 'img\\x.png', '../none.png', '/none/x.png', '.hidden/none.png', 'none.json']) expect([reference, await problem(made.asset(ids.markdown, reference))]).toEqual([reference, 'refused']);
     expect(await problem(made.asset(ids.html, 'data.json'))).toBe('refused');
-    expect(await problem(made.asset(ids.markdown, 'img/none.png'))).toBe('gone');
+    // Whether a file outside the folder exists shows nowhere: a link to one reads as a link to nothing.
+    fs.symlinkSync(path.join(cwd, 'none.png'), path.join(cwd, 'docs/dead.png'));
+    expect(await Promise.all(['img/none.png', 'link.png', 'dead.png'].map(reference => problem(made.asset(ids.markdown, reference))))).toEqual(['gone', 'gone', 'gone']);
   });
 });
 
@@ -285,8 +287,8 @@ describe('the extension that relays pi-better-show', () => {
     const on = (event: string, handler: (data: unknown) => void) => bus.set(event, [...bus.get(event) ?? [], handler]);
     if (answers) on('better-show:documents-request', () => emit('better-show:documents', answers));
     const handlers = new Map<string, (event: unknown, ctx: unknown) => void>();
-    const commands = new Map<string, { handler: () => Promise<unknown>; }>();
-    trustExtension({ events: { on, emit }, on: (event: string, handler: (event: unknown, ctx: unknown) => void) => handlers.set(event, handler), registerCommand: (name: string, command: { handler: () => Promise<unknown>; }) => commands.set(name, command), getActiveTools: () => tools });
+    const commands = new Map<string, { handler: (args?: string) => Promise<unknown>; }>();
+    trustExtension({ events: { on, emit }, on: (event: string, handler: (event: unknown, ctx: unknown) => void) => handlers.set(event, handler), registerCommand: (name: string, command: { handler: (args?: string) => Promise<unknown>; }) => commands.set(name, command), getActiveTools: () => tools });
     const reports: Record<string, unknown>[] = [];
     const ui = { setStatus: (key: string, text: string) => key === DOCUMENTS_STATUS_KEY && reports.push(JSON.parse(text)), notify: () => {} };
     handlers.get('session_start')!({ reason: 'startup' }, { ui, isProjectTrusted: () => true });
@@ -309,10 +311,12 @@ describe('the extension that relays pi-better-show', () => {
     expect(load(options).reports).toEqual([{ available: false, started: true, documents: [] }]);
   });
 
-  it('tells pi-better-show that a page shows its documents', async () => {
+  it('tells pi-better-show that a page shows its documents, and that none does any more', async () => {
     const { commands, emitted } = load({ answers: { version: 2, documents: [] } });
     await commands.get(DOCUMENTS_VIEWER_COMMAND)!.handler();
     expect(emitted.at(-1)).toEqual(['better-show:viewer', { version: 2, present: true, images: true }]);
+    await commands.get(DOCUMENTS_VIEWER_COMMAND)!.handler('absent');
+    expect(emitted.at(-1)).toEqual(['better-show:viewer', { version: 2, present: false }]);
   });
 });
 
@@ -396,7 +400,7 @@ describe('over the socket of the conversation', () => {
     expect(entry.title).toBe('A');
     expect((await page.ask('document_read', { document: entry.id })).result).toMatchObject({ text: '# A' });
     expect(await page.ask('document_read', { document: path.join(cwd, 'a.md') })).toMatchObject({ error: 'unknown' });
-    expect(await page.ask('document_asset', { document: entry.id, path: '../../x.png' })).toMatchObject({ error: 'gone' });
+    expect(await page.ask('document_asset', { document: entry.id, path: '../../x.png' })).toMatchObject({ error: 'refused' });
     expect(other.received.some(record => record.type === 'document_response')).toBe(false);
     expect(page.received.some(record => record.type === 'leaked')).toBe(false);
   });
@@ -425,6 +429,38 @@ describe('over the socket of the conversation', () => {
     page.ws.send(JSON.stringify({ id: 'commands', type: 'get_commands' }));
     expect((await page.until(record => record.id === 'commands')).data).toEqual({ commands: [{ name: 'reload' }] });
     expect(page.received.some(record => record.type === 'response' && record.command === 'prompt')).toBe(false);
+  });
+
+  it('tells Pi once the last page that shows documents has stayed away, and not over a short reconnect', async () => {
+    const script = write('fake-pi.cjs', FAKE_PI), command = write('fake-pi', `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`);
+    fs.chmodSync(command, 0o755);
+    const pi = new PiSession({ cwd, location: { repository: 'r', folder: '' }, command, viewerGraceMs: 300 });
+    try {
+      const told: string[] = [];
+      const listener = (heard: (record: Record<string, any>) => void = () => {}) => ({ send: (text: string) => heard(JSON.parse(text)), close: () => {} });
+      // It only watches the conversation, so it is no viewer.
+      pi.attach(listener(record => record.type === 'message_end' && told.push(record.message.content[0].text)));
+      const page = () => {
+        const own = listener(), leave = pi.attach(own);
+        expect(pi.forward(JSON.stringify({ id: 'l', type: 'document_list' }), own)).toBeUndefined();
+        return leave;
+      };
+      await vi.waitFor(() => expect(pi.info.documents).toBe(true), { timeout: 10_000 });
+      const present = `/${DOCUMENTS_VIEWER_COMMAND}`, absent = `${present} absent`;
+      const first = page(), second = page();
+      await vi.waitFor(() => expect(told).toEqual([present]), { timeout: 5000 });
+      first();
+      second();
+      const back = page();
+      await new Promise(resolve => setTimeout(resolve, 500));
+      expect(told).toEqual([present]);
+      back();
+      await vi.waitFor(() => expect(told).toEqual([present, absent]), { timeout: 5000 });
+      page();
+      await vi.waitFor(() => expect(told).toEqual([present, absent, present]), { timeout: 5000 });
+    } finally {
+      await pi.end();
+    }
   });
 
   it('answers nothing where Pi has no documents to show, as on the default bridge', async () => {

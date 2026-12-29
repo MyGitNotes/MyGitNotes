@@ -117,6 +117,8 @@ export const WEB_TOOL_TIMEOUT_MS = 30_000;
 const STDERR_LIMIT = 8000;
 const SHUTDOWN_GRACE_MS = 5000;
 const KILL_GRACE_MS = 3000;
+/** How long the last page that shows documents may be gone (a reload, a dropped socket) before Pi is told that none does. */
+const VIEWER_GRACE_MS = 20_000;
 
 export function piCommand(env: NodeJS.ProcessEnv = process.env): string {
   return env.MYGITNOTES_PI_COMMAND?.trim() || 'pi';
@@ -202,8 +204,12 @@ export class PiSession {
   private readonly exited: Promise<void>;
   private stderr = '';
   private readonly documents: PiDocuments;
-  /** A page that shows documents has attached to this session, which Pi is told once for each runtime of its extensions. */
+  /** The attached pages that show documents. */
+  private readonly viewers = new Set<PiSessionListener>();
+  /** Whether Pi was told that a page shows its documents, which each new runtime of its extensions is told again. */
   private documentsShown = false;
+  private viewersGone: ReturnType<typeof setTimeout> | undefined;
+  private readonly viewerGraceMs: number;
 
   /** Whether a client may run shell commands through `bash`; a session in a hosted sandbox refuses them. */
   private readonly shell: boolean;
@@ -216,8 +222,9 @@ export class PiSession {
    * the host must keep (a later `--tools` replaces an earlier one) wins over anything the person put in `piArgs`.
    * Pi never inherits the bridge's own `MYGITNOTES_BRIDGE_*` settings, which hold its secret. `shell: false` refuses `bash` from clients.
    */
-  constructor({ cwd, location, resume, command = piCommand(), onExit, webTools, piArgs = [], fixedArgs = [], env: extraEnv = {}, shell = true }: { cwd: string; location: PiLocation; resume?: string; command?: string; onExit?: (session: PiSession) => void; webTools?: { url: string; }; piArgs?: string[]; fixedArgs?: string[]; env?: Record<string, string>; shell?: boolean; }) {
+  constructor({ cwd, location, resume, command = piCommand(), onExit, webTools, piArgs = [], fixedArgs = [], env: extraEnv = {}, shell = true, viewerGraceMs = VIEWER_GRACE_MS }: { cwd: string; location: PiLocation; resume?: string; command?: string; onExit?: (session: PiSession) => void; webTools?: { url: string; }; piArgs?: string[]; fixedArgs?: string[]; env?: Record<string, string>; shell?: boolean; viewerGraceMs?: number; }) {
     this.shell = shell;
+    this.viewerGraceMs = viewerGraceMs;
     this.info = { id: randomUUID(), cwd, location, status: 'starting', startedAt: new Date().toISOString() };
     this.documents = new PiDocuments(cwd, () => this.info.sessionFile);
     this.webToolToken = webTools ? randomBytes(32).toString('base64url') : undefined;
@@ -239,6 +246,7 @@ export class PiSession {
         this.info.exit = { code, signal, stderr: failure ? `${failure.message}\n${this.stderr}`.trim() : this.stderr };
         this.openDialogs.clear();
         this.prompter = undefined;
+        clearTimeout(this.viewersGone);
         for (const [id, call] of this.webToolCalls) this.settleWebTool(id, () => call.reject(new WebToolError('The Pi session has ended.')));
         this.broadcastStatus();
         for (const listener of this.listeners) listener.close();
@@ -270,6 +278,7 @@ export class PiSession {
     return () => {
       this.listeners.delete(listener);
       if (this.prompter === listener) this.prompter = undefined;
+      if (this.viewers.delete(listener) && !this.viewers.size && this.alive) this.viewersGone = setTimeout(() => this.tellViewer(false), this.viewerGraceMs).unref();
       for (const [id, call] of this.webToolCalls) if (call.listener === listener) this.settleWebTool(id, () => call.reject(new WebToolError('The page holding the agent panel closed before it answered. Ask the person to keep MyGitNotes open.')));
     };
   }
@@ -345,9 +354,10 @@ export class PiSession {
       if (command.type === 'document_read') return answer({ result: await this.documents.read(command.document, command.rev) });
       if (command.type === 'document_asset') return answer({ result: await this.documents.asset(command.document, command.path) });
       if (!this.documents.available) throw new DocumentError('unavailable');
-      if (!this.documentsShown) {
-        this.documentsShown = true;
-        this.tellViewer();
+      if (this.listeners.has(from)) {
+        this.viewers.add(from);
+        clearTimeout(this.viewersGone);
+        if (!this.documentsShown) this.tellViewer(true);
       }
       answer({ result: { documents: await this.documents.list() } });
     } catch (error) {
@@ -355,8 +365,10 @@ export class PiSession {
     }
   }
 
-  private tellViewer() {
-    this.write({ id: VIEWER_REQUEST_ID, type: 'prompt', message: `/${DOCUMENTS_VIEWER_COMMAND}` });
+  /** Tells Pi whether a page shows its documents; while none does, pi-better-show opens them in a browser tab on its own computer. */
+  private tellViewer(present: boolean) {
+    this.documentsShown = present;
+    this.write({ id: VIEWER_REQUEST_ID, type: 'prompt', message: `/${DOCUMENTS_VIEWER_COMMAND}${present ? '' : ' absent'}` });
   }
 
   /** Closes stdin for Pi's orderly shutdown, then escalates to signals if it lingers; `reason` tells clients why. */
@@ -423,7 +435,7 @@ export class PiSession {
         this.broadcastStatus();
       }
       // A page attached before /reload or a new conversation still shows the documents, which the new runtime has not heard.
-      if (restarted && this.documentsShown && this.documents.available) this.tellViewer();
+      if (restarted && this.documentsShown && this.documents.available) this.tellViewer(true);
       if (this.documents.available) this.broadcast(JSON.stringify({ type: 'documents_changed' }));
       return;
     }
