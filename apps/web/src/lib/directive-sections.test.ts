@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { noteSummary } from './compilation-content.js';
+import { directiveContainers, directiveHeadings } from './directives.js';
 import { renderNote } from './markdown.js';
 import { noteSection } from './note-navigation.js';
 
@@ -75,5 +76,15 @@ describe('the words a thumbnail card shows of a section', () => {
     expect(noteSummary(lines('::::grid{cols="2"}', ':::cell', 'Left.', ':::', '> :::info', '> Quoted.', '> :::', 'last words ::::'))).toBe('Left. Quoted. last words');
     // Code shows as written.
     expect(noteSummary(lines('```', ':::info', '```'))).toContain(':::info');
+  });
+});
+
+describe('reading a note’s blocks', () => {
+  it('answers the same note from the last read, with or without containers', () => {
+    for (const note of [titled('U', 'uu'), '## Plain\n\ntext']) {
+      expect(directiveHeadings(note)).toBe(directiveHeadings(note));
+      expect(directiveContainers(note)).toBe(directiveContainers(note));
+    }
+    expect(directiveHeadings(titled('Other', 'x')).map(heading => heading.title)).toEqual(['Other']);
   });
 });

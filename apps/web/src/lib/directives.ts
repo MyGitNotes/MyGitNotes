@@ -627,6 +627,8 @@ function closedContainers(lines: readonly string[], slides: boolean): { start: n
       continue;
     }
     if (stack.length === 0 ? indentedCode.line(line) : (indentedCode.interrupt(), false)) continue;
+    // Only a line holding `:::` opens or closes a container, which spares the others the fence expressions.
+    if (!line.includes(':::')) continue;
     const open = parseDirectiveOpen(line);
     if (open && (isInfographicKind(open.name) || isArgumentMapName(open.name) || isAnnotateName(open.name))) {
       const end = infographicEnd(lines, i, open.fenceLength);
@@ -671,17 +673,31 @@ function directiveTitleHeading(name: string, label: string | undefined, attrs: R
   return title.depth ? { depth: title.depth, title: title.label } : undefined;
 }
 
+type TitleHeading = { start: number; end: number; depth: number; title: string; };
+
+// What was last read of a note: the outline, the sections and the decorations each ask about one note several times over.
+let lastRead: { content: string; containers: { start: number; end: number; }[]; headings: TitleHeading[]; } = { content: '', containers: [], headings: [] };
+
+function readContainers(content: string) {
+  if (content !== lastRead.content) {
+    const containers = content.includes(':::') ? closedContainers(content.split('\n'), false) : [];
+    const headings = containers.flatMap(({ start, end, open }) => {
+      const heading = directiveTitleHeading(open.name, open.label, open.attrs);
+      return heading ? [{ start, end, ...heading }] : [];
+    }).sort((a, b) => a.start - b.start);
+    lastRead = { content, containers, headings };
+  }
+  return lastRead;
+}
+
 /** The directive titles of a note that are headings, in document order, each with the 0-based lines its block opens and closes on. */
-export function directiveHeadings(content: string): { start: number; end: number; depth: number; title: string; }[] {
-  return closedContainers(content.split('\n'), false).flatMap(({ start, end, open }) => {
-    const heading = directiveTitleHeading(open.name, open.label, open.attrs);
-    return heading ? [{ start, end, ...heading }] : [];
-  }).sort((a, b) => a.start - b.start);
+export function directiveHeadings(content: string): readonly TitleHeading[] {
+  return readContainers(content).headings;
 }
 
 /** The 0-based opening and closing lines of every closed container of a note, nested ones too. */
-export function directiveContainers(content: string): { start: number; end: number; }[] {
-  return closedContainers(content.split('\n'), false);
+export function directiveContainers(content: string): readonly { start: number; end: number; }[] {
+  return readContainers(content).containers;
 }
 
 /** The line where the figure block (an infographic or an argument map) opened at `start` closes, tracking the containers nested in it; undefined when it never does. */
