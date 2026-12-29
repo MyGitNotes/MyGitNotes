@@ -197,21 +197,26 @@ export class GitHubApi {
     return structuredClone(result);
   }
 
-  /** Batched GraphQL blob reads. GitHub GraphQL requires a token. */
-  async blobTexts(shas: string[]): Promise<Map<string, string>> {
+  /** The repository `fields` of one GraphQL request, whose variables `declared` names, and whether some of them failed; GitHub GraphQL requires a token. */
+  private async graph<T>(declared: string, fields: string, variables: Record<string, string>): Promise<{ repository?: T | null; failed: boolean; }> {
     const [owner, name] = this.repository.split('/');
-    const fields = shas.map((sha, i) => `b${i}: object(oid: "${sha}") { ... on Blob { isBinary isTruncated text } }`).join('\n');
-    const response = await this.send(this.site.graphql, { method: 'POST', redirect: 'error', body: JSON.stringify({ query: `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields} } }`, variables: { owner, name } }) });
+    const response = await this.send(this.site.graphql, { method: 'POST', redirect: 'error', body: JSON.stringify({ query: `query($owner: String!, $name: String!${declared}) { repository(owner: $owner, name: $name) { ${fields} } }`, variables: { owner, name, ...variables } }) });
     if (!response.ok) {
       if ([401, 403, 404].includes(response.status)) this.invalidate();
       throw this.error(response.status);
     }
-    const result = await response.json() as { data?: { repository?: Record<string, { isBinary?: boolean; isTruncated?: boolean; text?: string | null; } | null>; }; errors?: { type?: string; }[]; };
+    const result = await response.json() as { data?: { repository?: T | null; }; errors?: { type?: string; }[]; };
     if (result.errors?.some(error => error.type === 'RATE_LIMITED')) {
       this.lane.blockedUntil = Math.max(this.lane.blockedUntil, Date.now() + 60_000);
       this.cooldown();
     }
-    const repository = result.data?.repository;
+    return { repository: result.data?.repository, failed: Boolean(result.errors?.length) };
+  }
+
+  /** Batched GraphQL blob reads. GitHub GraphQL requires a token. */
+  async blobTexts(shas: string[]): Promise<Map<string, string>> {
+    const fields = shas.map((sha, i) => `b${i}: object(oid: "${sha}") { ... on Blob { isBinary isTruncated text } }`).join('\n');
+    const { repository } = await this.graph<Record<string, { isBinary?: boolean; isTruncated?: boolean; text?: string | null; } | null>>('', fields, {});
     if (!repository) throw new SourceError('GitHub GraphQL blob request failed.', 502);
     const output = new Map<string, string>();
     shas.forEach((sha, i) => {
@@ -226,26 +231,24 @@ export class GitHubApi {
    * null for a path no commit changed.
    */
   async lastCommits(head: string, paths: string[]): Promise<Map<string, { sha: string; date: string; } | null>> {
-    const [owner, name] = this.repository.split('/');
     const variables = Object.fromEntries(paths.map((path, i) => [`p${i}`, path]));
     const fields = paths.map((_, i) => `f${i}: history(first: 1, path: $p${i}) { nodes { oid authoredDate } }`).join('\n');
     const declared = paths.map((_, i) => `, $p${i}: String!`).join('');
-    const response = await this.send(this.site.graphql, { method: 'POST', redirect: 'error', body: JSON.stringify({ query: `query($owner: String!, $name: String!, $head: GitObjectID!${declared}) { repository(owner: $owner, name: $name) { object(oid: $head) { ... on Commit { ${fields} } } } }`, variables: { owner, name, head, ...variables } }) });
-    if (!response.ok) {
-      if ([401, 403, 404].includes(response.status)) this.invalidate();
-      throw this.error(response.status);
-    }
-    const result = await response.json() as { data?: { repository?: { object?: Record<string, { nodes?: { oid?: string; authoredDate?: string; }[]; } | null> | null; } | null; }; errors?: { type?: string; }[]; };
-    if (result.errors?.some(error => error.type === 'RATE_LIMITED')) {
-      this.lane.blockedUntil = Math.max(this.lane.blockedUntil, Date.now() + 60_000);
-      this.cooldown();
-    }
-    const commit = result.data?.repository?.object;
+    const commit = (await this.graph<{ object?: Record<string, { nodes?: { oid?: string; authoredDate?: string; }[]; } | null> | null; }>(`, $head: GitObjectID!${declared}`, `object(oid: $head) { ... on Commit { ${fields} } }`, { head, ...variables })).repository?.object;
     if (!commit) throw new SourceError('GitHub GraphQL history request failed.', 502);
     return new Map(paths.map((path, i) => {
       const [node] = commit[`f${i}`]?.nodes ?? [];
       return [path, node?.oid && node.authoredDate ? { sha: node.oid, date: node.authoredDate } : null];
     }));
+  }
+
+  /** Which of `commits` hold `path`, in one GraphQL request (GitHub GraphQL requires a token). */
+  async commitsHolding(commits: string[], path: string): Promise<string[]> {
+    const variables = Object.fromEntries(commits.map((commit, i) => [`e${i}`, `${commit}:${path}`]));
+    const { repository, failed } = await this.graph<Record<string, { oid?: string; } | null>>(commits.map((_, i) => `, $e${i}: String!`).join(''), commits.map((_, i) => `c${i}: object(expression: $e${i}) { oid }`).join('\n'), variables);
+    // A field that failed is null like a commit without the file.
+    if (!repository || failed) throw new SourceError('GitHub GraphQL history request failed.', 502);
+    return commits.filter((_, i) => repository[`c${i}`]?.oid);
   }
 
   async archive(sha: string): Promise<Response> {

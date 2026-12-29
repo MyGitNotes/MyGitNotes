@@ -41,6 +41,15 @@ export function githubFixture(extra: Record<string, string> = {}, options: { hex
   const request: typeof fetch = async (input, init) => {
     // Batched blob reads are optional: a failing GraphQL endpoint makes the reader fall back to single blob reads.
     if (String(input).endsWith('/graphql')) {
+      const { query, variables } = JSON.parse(String(init?.body));
+      // Which commits hold a file, asked by `<commit>:<path>`.
+      if (query.includes('object(expression: ')) {
+        const held = Object.entries<string>(variables).filter(([name]) => /^e\d+$/.test(name)).map(([name, expression]) => {
+          const split = expression.indexOf(':'), oid = trees.get(commits.get(expression.slice(0, split)) ?? '')?.get(expression.slice(split + 1));
+          return [name.replace('e', 'c'), oid ? { oid } : null];
+        });
+        return new Response(JSON.stringify({ data: { repository: Object.fromEntries(held) } }));
+      }
       graphql++;
       return new Response('{}', { status: 500 });
     }

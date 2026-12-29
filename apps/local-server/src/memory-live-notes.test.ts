@@ -88,6 +88,20 @@ describe('the memory live notes', () => {
     expect(await service.readFileAt(edited.revision, history.entries[1].path)).toMatchObject({ content: '# A\none\ntwo\nthree\n' });
   });
 
+  it('ends a file’s history at the commit that added it, whatever its path held before', async () => {
+    const { liveNotes } = setup();
+    const service = await liveNotes.service.open(repository);
+    const first = await service.getSnapshot(true);
+    const removed = await service.commitChanges([{ path: 'notes/life/a.md', sha: null }], first.sha, 'remove');
+    const history = async (file: string) => (await (await liveNotes.service.open(repository)).fileHistory(file, 1)).entries.map(entry => [entry.commit, entry.path]);
+    // A file deleted at the head still lists what it was.
+    expect(await history('notes/life/a.md')).toEqual([[removed.revision, 'notes/life/a.md'], [first.sha, 'notes/life/a.md']]);
+    const added = await service.commitChanges([{ path: 'notes/life/a.md', content: '# Soup\nleek\npotato\n' }], removed.revision, 'add');
+    expect(await history('notes/life/a.md')).toEqual([[added.revision, 'notes/life/a.md']]);
+    const moved = await service.commitChanges([{ path: 'notes/life/a.md', sha: null }, { path: 'notes/life/soup.md', content: '# Soup\nleek\npotato\n' }], added.revision, 'move');
+    expect(await history('notes/life/soup.md')).toEqual([[moved.revision, 'notes/life/soup.md'], [added.revision, 'notes/life/a.md']]);
+  });
+
   it('refuses a commit on a head that moved, as a provider does', async () => {
     const { liveNotes } = setup();
     const first = await liveNotes.service.open(repository);

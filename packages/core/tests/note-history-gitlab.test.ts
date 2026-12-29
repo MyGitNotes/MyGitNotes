@@ -106,3 +106,54 @@ it('asks GitLab about a move once per commit, and not at all when a check-in rea
   for (let read = 0; read < 2; read++) expect((await reader().fileHistory('notes/ex/done/a.md', 1, 50)).entries.map(entry => entry.path)).toEqual(['notes/ex/done/a.md', 'notes/ex/done/a.md', 'notes/ex/a.md']);
   expect(diffs).toHaveLength(1);
 });
+
+it('tells an earlier file of the same path from the note itself by what each GitLab commit and its parents hold', async () => {
+  const f = gitlabFixture();
+  const site = 'https://gitlab.example.test/gitlab', id = (name: string) => createHash('sha1').update(name).digest('hex');
+  const commit = (name: string, ...parents: string[]) => ({ id: name === 'head' ? f.head : id(name), parent_ids: parents.map(id), authored_date: '2026-10-07T01:00:00+08:00', author_name: 'Tester', message: `${name}\n` });
+  const listings: Record<string, ReturnType<typeof commit>[]> = {
+    // Added again after an earlier file was removed.
+    'notes/ex/a.md': [commit('edit', 'add'), commit('add', 'between'), commit('remove', 'first'), commit('first')],
+    // One branch removed the note, the other edited it, and the merge kept it.
+    'notes/ex/merged.md': [commit('merge', 'main', 'side'), commit('side', 'base'), commit('main', 'base'), commit('base')],
+  };
+  const without = new Set(['between', 'remove', 'side'].map(id));
+  let graphql: 'ok' | 'down' = 'ok', asked = 0;
+  const request = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input));
+    if (String(input) === `${site}/api/graphql`) {
+      if (graphql === 'down') return new Response('{}', { status: 503 });
+      const { variables } = JSON.parse(String(init?.body));
+      const refs = Object.keys(variables).filter(key => /^r\d+$/.test(key));
+      asked += 1;
+      // GitLab refuses a query about twenty commits as too complex.
+      if (refs.length >= 20) return new Response(JSON.stringify({ errors: [{ message: 'Query has complexity of 202, which exceeds max complexity of 200' }] }));
+      return new Response(JSON.stringify({ data: { project: { repository: Object.fromEntries(refs.map(key => [key.replace('r', 'c'), { nodes: without.has(variables[key]) ? [] : [{ oid: 'e'.repeat(40) }] }])) } } }));
+    }
+    if (url.pathname.endsWith('/repository/commits')) {
+      const all = listings[url.searchParams.get('path')!] ?? [], size = Number(url.searchParams.get('per_page')), page = Number(url.searchParams.get('page'));
+      return new Response(JSON.stringify(all.slice((page - 1) * size, page * size)), { headers: { 'x-next-page': page * size < all.length ? String(page + 1) : '' } });
+    }
+    if (url.pathname.includes('/diff')) return new Response('[]');
+    return f.request(input, init);
+  }) as typeof fetch;
+  // Each read is a reader that remembers nothing of the ones before.
+  const history = async (file: string, page = 1, perPage = 50) => {
+    const { entries, more } = await openRemoteRepository({ type: 'gitlab', url: site, repository: 'group/subgroup/project', branch: 'main' }, 'token', ((input, init) => request(input, init)) as typeof fetch).reader.fileHistory(file, page, perPage);
+    return [entries.map(entry => entry.subject), more];
+  };
+  expect(await history('notes/ex/a.md')).toEqual([['edit', 'add'], false]);
+  // A full page answers `more` without reading on; the page after it finds the end.
+  expect(await history('notes/ex/a.md', 2, 1)).toEqual([['add'], true]);
+  expect(await history('notes/ex/a.md', 3, 1)).toEqual([[], false]);
+  expect(await history('notes/ex/merged.md')).toEqual([['merge', 'side', 'main', 'base'], false]);
+  // A check-in asks for the newest commit alone, which needs no such question.
+  asked = 0;
+  expect(await history('notes/ex/a.md', 1, 1)).toEqual([['edit'], true]);
+  expect(asked).toBe(0);
+  listings['notes/ex/long.md'] = Array.from({ length: 40 }, (_, index) => commit(`long ${index}`, `long ${index + 1}`));
+  expect((await history('notes/ex/long.md'))[0]).toHaveLength(40);
+  // Without an answer the commits stay as GitLab lists them.
+  graphql = 'down';
+  expect(await history('notes/ex/a.md')).toEqual([['edit', 'add', 'remove', 'first'], false]);
+});

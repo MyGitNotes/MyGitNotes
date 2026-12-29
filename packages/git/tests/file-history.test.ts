@@ -48,6 +48,46 @@ it('lists a file’s commits across a rename with its path and object in each, a
   expect(await commitDetails(root, first)).toMatchObject({ paths: ['notes/ex/old.md', 'notes/ex/other.md'] });
 });
 
+it('ends at the commit that added the file, not listing an earlier file of the same path', async () => {
+  // The first plan is deleted, another one takes its path, is renamed, and a third file takes the path again.
+  await runGit(['rm', '-q', 'notes/ex/old.md'], root);
+  await runGit(['commit', '-m', 'Drop the plan'], root);
+  write('notes/ex/old.md', '# Recipes\nsoup\nbread\n');
+  await stageAndCommit(root, ['notes/ex/old.md'], 'Add recipes');
+  write('notes/ex/old.md', '# Recipes\nsoup\nbread\ncake\n');
+  await stageAndCommit(root, ['notes/ex/old.md'], 'Add cake');
+  const subjects = async (file: string, page = 1, perPage = 50) => {
+    const { entries, more } = await fileHistory(root, file, page, perPage);
+    return [entries.map(entry => entry.subject), more];
+  };
+  expect(await subjects('notes/ex/old.md')).toEqual([['Add cake', 'Add recipes'], false]);
+  await runGit(['mv', 'notes/ex/old.md', 'notes/ex/recipes.md'], root);
+  await runGit(['commit', '-m', 'Rename recipes'], root);
+  write('notes/ex/old.md', 'Third.\n');
+  await stageAndCommit(root, ['notes/ex/old.md'], 'Add a third file');
+  expect(await subjects('notes/ex/old.md')).toEqual([['Add a third file'], false]);
+  expect(await subjects('notes/ex/recipes.md')).toEqual([['Rename recipes', 'Add cake', 'Add recipes'], false]);
+  expect(await subjects('notes/ex/recipes.md', 1, 2)).toEqual([['Rename recipes', 'Add cake'], true]);
+  expect(await subjects('notes/ex/recipes.md', 2, 2)).toEqual([['Add recipes'], false]);
+  expect(await subjects('notes/ex/recipes.md', 3, 1)).toEqual([['Add recipes'], false]);
+});
+
+it('keeps the commits of both branches that each made the file before they were merged', async () => {
+  write('notes/ex/todo.md', 'main\n');
+  await stageAndCommit(root, ['notes/ex/todo.md'], 'Todo on main');
+  await runGit(['checkout', '-q', '-b', 'side', 'HEAD~1'], root);
+  write('notes/ex/todo.md', 'side\n');
+  await stageAndCommit(root, ['notes/ex/todo.md'], 'Todo on side');
+  await runGit(['checkout', '-q', 'main'], root);
+  await runGit(['merge', '-q', 'side'], root).catch(() => {});
+  write('notes/ex/todo.md', 'main\nside\n');
+  await runGit(['add', 'notes/ex/todo.md'], root);
+  await runGit(['commit', '-m', 'Merge side'], root);
+  // `git log --follow` lists no merge commit.
+  const { entries } = await fileHistory(root, 'notes/ex/todo.md', 1);
+  expect(entries.map(entry => entry.subject).sort()).toEqual(['Todo on main', 'Todo on side']);
+});
+
 it('shows a notice instead of binary or oversized content', async () => {
   write('notes/ex/big.txt', 'x'.repeat(HISTORY_READ_MAX_BYTES + 1));
   write('notes/ex/bin.md', Buffer.from([1, 0, 2]));

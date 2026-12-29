@@ -13,12 +13,12 @@ const HISTORY_MAX_BYTES = 1024 * 1024;
 /** How many renames or moves a file's history follows back, each costing the provider a few more requests. */
 const MAX_FOLLOWED_RENAMES = 50;
 /** The shape of a remembered history fact; a change of `HistorySpan` or of what a fact means raises it. */
-const HISTORY_FACTS_VERSION = 'v1';
+const HISTORY_FACTS_VERSION = 'v2';
 /** How many history facts a process remembers per backend, the least recently used going first. */
 const HISTORY_MEMO_ENTRIES = 10_000;
 /** History facts this process remembers, by the backend its readers share (see `historyMemoOwner`). */
 const historyMemos = new WeakMap<object, Map<string, string>>();
-/** A path's commits from a head, once listed to the end: how many, the oldest, and that one's first parent ('' for none). */
+/** A file's commits at one path from a head, once listed to the end: how many, the oldest, and that one's first parent ('' for none). */
 interface HistorySpan {
   count: number;
   oldest: string;
@@ -35,6 +35,21 @@ export abstract class HistorySource extends LiveSource {
   /** The object id and size of `file` in `commit`, or null when that commit does not hold it. */
   protected objectAt(_commit: string, _file: string): Promise<{ sha: string; size: number; } | null> {
     throw new SourceError('History is unavailable for this source.', 501);
+  }
+  /**
+   * Which of `commits` hold `file`. The default asks per commit; a provider that charges for each request asks for them
+   * together, and answers undefined where it cannot, which leaves the history as the provider lists it.
+   */
+  protected async heldIn(commits: string[], file: string): Promise<Set<string> | undefined> {
+    const held = new Set<string>();
+    for (let i = 0; i < commits.length; i += 6) {
+      await Promise.all(
+        commits.slice(i, i + 6).map(async commit => {
+          if (await this.objectAt(commit, file)) held.add(commit);
+        }),
+      );
+    }
+    return held;
   }
   /** The author date of `commit` and the paths it changed, renamed paths under their new names; null for an unknown commit. */
   protected commitInfo(_commit: string): Promise<{ date: string; paths: string[]; } | null> {
@@ -168,12 +183,42 @@ export abstract class HistorySource extends LiveSource {
     }
     return undefined;
   }
+  /**
+   * How many of `commits`, a provider's listing of `path` that goes on after `newer`, are of the file itself. A provider
+   * lists by path alone, so before the commit that added the file it may list an earlier file, deleted or moved away since:
+   * a commit without the file, listed just before one that has it from no parent. On another branch such a commit only
+   * lost to the merge, and stays. `newer` is null when the listing starts here, and undefined when it is not known; then
+   * a first commit without the file counts nothing. `sure` is false when the source could not tell.
+   */
+  private async ownCommits(path: string, commits: RemoteCommit[], newer: RemoteCommit | null | undefined): Promise<{ count: number; sure: boolean; }> {
+    const all = { count: commits.length, sure: true };
+    if (!commits.length || newer === null && commits.length === 1) return all;
+    try {
+      const held = await this.heldIn(commits.map(commit => commit.sha), path);
+      if (!held) return { ...all, sure: false };
+      for (const [index, commit] of commits.entries()) {
+        if (held.has(commit.sha)) continue;
+        const adding = index ? commits[index - 1] : newer;
+        if (adding === undefined) return { count: 0, sure: true };
+        if (!adding) continue;
+        const before = adding.parents.length ? await this.heldIn(adding.parents, path) : new Set();
+        if (!before) return { ...all, sure: false };
+        if (!before.size) return { count: index, sure: true };
+      }
+      return all;
+    } catch (error) {
+      // The commits are known; not knowing where the file began only leaves them as the provider lists them.
+      if (error instanceof SourceError) return { ...all, sure: false };
+      throw error;
+    }
+  }
 
   /**
    * One page of the commits that changed `file`, newest first, listed from this reader's snapshot so pages never mix
    * branch states. Renames are followed as `git log --follow` does: once the commits at a path run out, the oldest one
    * that renamed or moved the file there continues the list at its former path, from that commit's parent. Each entry
-   * carries the file's path in that commit.
+   * carries the file's path in that commit. An earlier file at the same path is another file and is not listed, where the
+   * source can tell ({@link heldIn}).
    *
    * How many commits each path holds and where it was renamed from are remembered, since commits never change, so a
    * later page starts at the path that holds it instead of listing every path before it again. A read of one entry (a
@@ -198,7 +243,14 @@ export abstract class HistorySource extends LiveSource {
           listed.length = 0;
           skipped = offset;
         }
-        let next = 1, first = 1, exhausted = false, fetched = 0, oldest: RemoteCommit | undefined;
+        let next = 1, first = 1, exhausted = false, fetched = 0, sure = true, oldest: RemoteCommit | undefined;
+        /** A provider page of this path, up to where the file was added. */
+        const read = async (at: number, newer: RemoteCommit | null | undefined) => {
+          const found = await this.historyPage(path, head, at, perPage);
+          const own = await this.ownCommits(path, found.commits, newer);
+          sure &&= own.sure;
+          return own.count < found.commits.length ? { commits: found.commits.slice(0, own.count), more: false } : found;
+        };
         const take = (found: { commits: RemoteCommit[]; more: boolean; }) => {
           listed.push(...found.commits.map(commit => ({ ...commit, path })));
           fetched += found.commits.length;
@@ -209,7 +261,7 @@ export abstract class HistorySource extends LiveSource {
         // The provider page of this path that holds the page's first commit, when this path holds it at all.
         const jump = Math.floor(Math.max(0, start - offset) / perPage) + 1;
         if (jump > 1 && (!span || span.count > (jump - 1) * perPage)) {
-          const found = await this.historyPage(path, head, jump, perPage);
+          const found = await read(jump, undefined);
           if (found.commits.length) {
             listed.length = 0;
             skipped = offset + (jump - 1) * perPage;
@@ -218,10 +270,10 @@ export abstract class HistorySource extends LiveSource {
             next = jump + 1;
           }
         }
-        while (!exhausted && !more && skipped + listed.length < wanted) take(await this.historyPage(path, head, next++, perPage));
+        while (!exhausted && !more && skipped + listed.length < wanted) take(await read(next++, oldest ?? null));
         if (more || skipped + listed.length >= wanted || !exhausted || !oldest) break;
         span = { count: (first - 1) * perPage + fetched, oldest: oldest.sha, parent: oldest.parents[0] ?? '' };
-        await this.keepHistoryFact(this.historyKey('span', head, path), JSON.stringify(span));
+        if (sure) await this.keepHistoryFact(this.historyKey('span', head, path), JSON.stringify(span));
       }
       if (perPage === 1 && page === 1 && full()) break;
       // The oldest commit at this path added the file there; where it renamed or moved it, the history goes on before it.
