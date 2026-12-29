@@ -19,7 +19,9 @@ import { NoteEditor, type NoteEditorProps } from './NoteEditor.js';
 // The editor, its draft store and the commit hooks together, against a server that stores and stamps notes as the real one does:
 // a person's next commit of a note never conflicts with their own previous one, whatever they typed meanwhile.
 
-vi.mock('./MarkdownEditor.js', () => ({ MarkdownEditor: forwardRef<unknown, { content: string; onChange: (content: string) => void; }>(({ content, onChange }, _ref) => createElement('textarea', { 'aria-label': 'Note content', value: content, onChange: (event: ChangeEvent<HTMLTextAreaElement>) => onChange(event.target.value) })) }));
+/** The editor's own report of an edit, before anything is rendered. */
+let editorChange: (content: string) => void;
+vi.mock('./MarkdownEditor.js', () => ({ MarkdownEditor: forwardRef<unknown, { content: string; onChange: (content: string) => void; }>(({ content, onChange }, _ref) => (editorChange = onChange, createElement('textarea', { 'aria-label': 'Note content', value: content, onChange: (event: ChangeEvent<HTMLTextAreaElement>) => onChange(event.target.value) }))) }));
 
 const PATH = 'notes/a.md', NOTEBOOK = 'notes~a';
 const repository = { id: 'github:me/notes@main', alias: 'notes', type: 'github', repository: 'me/notes', branch: 'main', revision: 'r0', write: true, notebooks: [NOTEBOOK], title: 'notes', defaultNotebook: null, preferences: DEFAULT_WORKSPACE_PREFERENCES, config: null, configRevision: '' } as WorkspaceRepository;
@@ -45,6 +47,8 @@ const hold = (gate: Gate) => {
       await vi.advanceTimersByTimeAsync(0);
     });
 };
+/** Runs once as the head's notes are answered. */
+let atRead: (() => void) | undefined;
 let staleHead: number | undefined, staleList: number | undefined, loseAnswer: boolean, errors: string[];
 
 function stubServer() {
@@ -53,7 +57,15 @@ function stubServer() {
     vi.fn(async (url: string, init?: RequestInit) => {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       if (url === '/api/workspace?fresh=1') return Response.json({ keyedConfig: null, local: false, defaultRepository: repository.id, repositories: [{ ...repository, revision: head() }], coreUpdate: false });
-      if (url === '/api/notes/read-batch') return Response.json({ notes: [committed()] });
+      if (url === '/api/notes/read-batch') {
+        if (!atRead) return Response.json({ notes: [committed()] });
+        // Answered in one task with what happens then, so that nothing is rendered before the commit goes on, as in a browser.
+        await new Promise(resolve => setTimeout(resolve, 5));
+        const notes = [committed()];
+        atRead();
+        atRead = undefined;
+        return { ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }), json: async () => ({ notes }), text: async () => JSON.stringify({ notes }) } as Response;
+      }
       if (url === '/api/notes/commit') {
         const [note] = body.notes;
         if (body.revision !== head()) return Response.json({ error: 'The repository changed.' }, { status: 409 });
@@ -74,7 +86,7 @@ function stubServer() {
 }
 
 /** What the page does besides typing in the editor: the Changes dialog's commit, a draft another browser tab stored, and closing and opening the note. */
-let page: { commitFromChanges: (version?: NewVersionRequest) => Promise<void>; otherTabTypes: (content: string) => void; otherTabCommits: (content: string) => () => void; reopen: () => void; };
+let page: { commitFromChanges: (version?: NewVersionRequest) => Promise<void>; otherTabTypes: (content: string) => void; otherTabStores: (content: string) => void; otherTabCommits: (content: string) => (step?: 'stored' | 'told') => void; reopen: () => void; };
 
 /** What App does around an editor: the draft store, the committed note its queries hold, and the commit from the footer. */
 function Host({ opened }: { opened: NoteItem; }) {
@@ -115,13 +127,19 @@ function Host({ opened }: { opened: NoteItem; }) {
         const base = item(heads[0]!, 'r0');
         setDrafts(updateWorkingNote(store, PATH, { note: { ...base, content }, base }));
       },
+      otherTabStores: content => {
+        const draft = readWorkingNotes(store)[PATH], base = draft?.base ?? committed()!;
+        updateWorkingNote(store, PATH, { note: { ...(draft?.note ?? base), content }, base });
+      },
       otherTabCommits: content => {
-        const base = committed()!, sent = { ...base, content };
-        heads.push(serializeNoteFile(PATH, base.metadata, content, false, new Date(Date.now() + 5000), heads.at(-1)!));
-        const note = { sent, base, stored: committed()!, onto: base.revision! };
-        // Its draft goes from the shared storage, then it tells the other tabs.
-        return () => {
-          setDrafts(clearCommittedNotes(store, { [PATH]: { note: sent, base } }, { [PATH]: note }));
+        page.otherTabStores(content);
+        const entry = readWorkingNotes(store)[PATH], onto = head();
+        heads.push(serializeNoteFile(PATH, entry.note.metadata, content, false, new Date(Date.now() + 5000), heads.at(-1)!));
+        const note = { sent: entry.note, base: entry.base, stored: committed()!, onto };
+        // Its draft goes from the shared storage, then it tells the other tabs; either may reach this one first.
+        return step => {
+          if (step !== 'told') setDrafts(clearCommittedNotes(store, { [PATH]: entry }, { [PATH]: note }));
+          if (step === 'stored') return;
           const channel = new BroadcastChannel('mygitnotes:committed-notes');
           channel.postMessage({ scope: draftScope(repository), notes: [note] });
           channel.close();
@@ -210,6 +228,7 @@ beforeEach(() => {
   gates = {};
   staleHead = staleList = undefined;
   loseAnswer = false;
+  atRead = undefined;
   errors = [];
   stubServer();
 });
@@ -322,7 +341,7 @@ it('commits a line added right after another tab committed the one above it', as
   await open();
   act(() => page.otherTabTypes('# Alpha\nOther tab.'));
   await wait(100);
-  act(page.otherTabCommits('# Alpha\nOther tab.'));
+  act(() => page.otherTabCommits('# Alpha\nOther tab.')());
   await wait(0);
   expect(text()).toBe('# Alpha\nOther tab.\n');
   await type('# Alpha\nOther tab.\nThis tab.\n');
@@ -335,11 +354,62 @@ it('never takes text behind another tab’s commit for an edit that undoes it', 
   await open();
   act(() => page.otherTabTypes('# Alpha\nOther'));
   await wait(100);
-  act(page.otherTabCommits('# Alpha\nOther tab.\n'));
-  await wait(120_000);
-  expect(errors).toEqual([]);
-  expect(committed()!.content).toBe('# Alpha\nOther tab.\n');
-  expect(readWorkingNotes(store)[PATH]?.base?.revision).not.toBe('r1');
+  act(() => page.otherTabCommits('# Alpha\nOther tab.\n')());
+  await wait(0);
+  await type(`${text()}This tab.\n`);
+  await commit();
+  await settled('# Alpha\nOther tab.\nThis tab.\n');
+});
+
+it('goes on from another tab’s commit it hears of after going back to the text from before, more keystrokes ago than it remembers', async () => {
+  await open();
+  for (let length = 1; length <= 12; length++) {
+    act(() => page.otherTabTypes(`# Alpha\n${'abcdefghijkl'.slice(0, length)}`));
+    await wait(0);
+  }
+  const land = page.otherTabCommits('# Alpha\nabcdefghijkl');
+  act(() => land('stored'));
+  await wait(0);
+  act(() => land('told'));
+  await wait(0);
+  expect(text()).toBe('# Alpha\nabcdefghijkl\n');
+  await type('# Alpha\nabcdefghijkl\nMore.\n');
+  await commit();
+  await settled('# Alpha\nabcdefghijkl\nMore.\n');
+});
+
+it('keeps what is typed here while another tab’s commit runs as an edit of that commit', async () => {
+  await open();
+  act(() => page.otherTabTypes('# Alpha\nabc'));
+  await wait(0);
+  const land = page.otherTabCommits('# Alpha\nabc');
+  await type('# Alpha\nabcx');
+  act(() => land('stored'));
+  await wait(0);
+  act(() => land('told'));
+  await type('# Alpha\nabcxy');
+  await commit();
+  await settled('# Alpha\nabcxy\n');
+});
+
+it('catches up with two commits of another tab made while this one slept behind its typing', async () => {
+  await open();
+  act(() => page.otherTabTypes('# Alpha\nabc'));
+  await wait(0);
+  const first = page.otherTabCommits('# Alpha\nabcdef');
+  let second = first;
+  act(() => {
+    // Asleep, this tab renders nothing until both are over.
+    first('stored');
+    second = page.otherTabCommits('# Alpha\nabcdef\nghi');
+    second('stored');
+  });
+  await wait(0);
+  act(() => {
+    first('told');
+    second('told');
+  });
+  await settled('# Alpha\nabcdef\nghi\n');
 });
 
 it('shows a draft another tab made on the head from before the commit, and keeps its text when typing on', async () => {
@@ -428,6 +498,26 @@ it.each([['with', '\n'], ['without', '']])('goes on from a commit whose answer w
   await commit();
   await settled('# Alpha\nFirst.\nSecond.\n');
   expect(heads).toHaveLength(3);
+});
+
+it('never drops another person’s change that came in behind a lost answer, when a key is pressed as the head is read', async () => {
+  await open();
+  await type('# Alpha\n\nTop.\n\nMiddle.\n\nEnd.\n');
+  await commit();
+  await wait(200);
+  await type('# Alpha\n\nTop, mine.\n\nMiddle.\n\nEnd.\n');
+  loseAnswer = true;
+  await commit();
+  await wait(200);
+  heads.push(heads.at(-1)!.replace('End.', 'End, theirs.'));
+  atRead = () => editorChange('# Alpha\n\nTop, mine, more.\n\nMiddle.\n\nEnd.\n');
+  await commit();
+  await wait(200);
+  // Refused as a conflict with the lost commit, but never sent as the whole note on the other person's head.
+  await act(async () => void await page.commitFromChanges().catch(() => {}));
+  await wait(200);
+  expect(committed()!.content).toContain('End, theirs.');
+  expect(text()).toContain('Top, mine, more.');
 });
 
 it('says so when a new version has no change to commit', async () => {

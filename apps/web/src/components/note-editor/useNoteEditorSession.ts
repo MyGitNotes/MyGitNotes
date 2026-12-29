@@ -201,13 +201,24 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     // An editor or dialog elsewhere sent it: this session edits the stored note only when it showed the draft that was sent
     // and still stands on the note that draft changed. One that has read a later head, or holds text it could not save, keeps its own base.
     if (!ownCommit.current && (hasUnsaved() || state.baseNote.revision === stored.revision || base && !(base.content === state.baseNote.content && sameIgnoringTimestamps(base.metadata, state.baseNote.metadata)))) return;
-    // Another tab's commit may land before its last keystrokes show here: any other text would be taken for an edit that undoes them.
-    if (otherTab && !(state.content === sent.content && sameIgnoringTimestamps(state.metadata, sent.metadata))) return;
+    const shows = (draft: NoteDraft) => state.content === draft.content && sameIgnoringTimestamps(state.metadata, draft.metadata);
+    // Another tab's commit may land before its last keystrokes show here, and what is shown then is no edit of the person's that would undo
+    // them. The stored draft tells: with none left, the text here is only behind and gives way to the stored note; one the commit moved to
+    // the stored note, typed here meanwhile, stays as an edit of it. With any other, this session keeps its own base.
+    const draft = otherTab && !shows(sent) && draftScope ? readStoredWorkingNotes(draftScope)[note.path] : undefined;
+    if (draft && (draft.deleted || draft.blocked || draft.base?.revision !== stored.revision || !shows(draft.note))) return;
+    const behind = otherTab && !shows(sent) && !draft;
+    const from = behind ? { ...committed, sent: { ...sent, content: state.content, metadata: state.metadata } } : committed;
     if (state.baseNote.revision && state.baseNote.revision !== stored.revision) passedHeads.current.add(state.baseNote.revision);
     // What is saved is the stored note: anything else shown, an undo of the committed text included, is an edit of it to stage.
     markSaved({ content: stored.content, metadata: stored.metadata });
-    const content = (shown: string) => shown === sent.content ? stored.content : shown;
-    const metadata = (shown: Record<string, unknown>) => onCommitted({ metadata: shown }, committed).metadata;
+    const content = (shown: string) => {
+      if (shown === from.sent.content) return stored.content;
+      // A key pressed in text that is behind, not rendered yet: the edit goes into the stored text.
+      const merged = behind ? mergeNote({ content: state.content, metadata: {} }, { content: shown, metadata: {} }, { content: stored.content, metadata: {} }) : undefined;
+      return merged && !merged.conflict ? merged.draft.content : shown;
+    };
+    const metadata = (shown: Record<string, unknown>) => onCommitted({ metadata: shown }, from).metadata;
     current.current = { ...state, content: content(state.content), metadata: metadata(state.metadata), baseNote: stored };
     setBaseNote(stored);
     // As updates of what is set, so an edit not rendered yet is kept.
