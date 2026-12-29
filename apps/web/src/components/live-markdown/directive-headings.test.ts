@@ -33,6 +33,11 @@ describe('a directive title written as a heading, in the live editor', () => {
     expect(found.map(element => [element.tagName, element.textContent])).toEqual([['H3', 'Utility']]);
   });
 
+  it('is found on its opening line when an unclosed container holds its block', () => {
+    const found = slugs(editor('::::grid\n:::info{title="## Utility"}\nx\n:::\n\n## After'));
+    expect(found.filter(element => element.textContent?.includes(':::info')).map(element => element.className.includes('cm-line'))).toEqual([true]);
+  });
+
   it('is found on its opening line while the block shows its source', () => {
     const found = slugs(editor(note, note.indexOf('Inside')));
     expect(found.map(element => [element.className.includes('cm-line'), element.textContent])).toEqual([[true, ':::sidebar{title="### Utility"}']]);

@@ -72,7 +72,8 @@ export function liveDecorations(state: EditorState, focused: boolean, notePath: 
   // Every block drawn as one widget: nothing inside it is decorated on its own.
   const collapsedBlocks = [...collapsedDirectives, ...collapsedComponents];
   // A block showing its source draws no heading for a title written as one: its opening line carries the slug a `#` link looks for.
-  for (const heading of directiveBlocks.length ? directiveHeadings(docText) : []) {
+  // A block inside an unclosed container is none of `directiveBlocks`, yet its title is a heading.
+  for (const heading of docText.includes(':::') ? directiveHeadings(docText) : []) {
     const line = state.doc.line(heading.start + 1);
     if (!collapsedBlocks.some(block => line.from >= block.from && line.to <= block.to)) marks.push(Decoration.line({ attributes: { 'data-heading-slug': headingSlug(heading.title) } }).range(line.from));
   }
