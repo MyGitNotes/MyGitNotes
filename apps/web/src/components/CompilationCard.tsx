@@ -82,6 +82,8 @@ export function CompilationCard({ item, view, controls, loading = false, ...cont
   /* eslint-disable react/preserve-manual-memoization -- Memoization follows the note, its item and the display the renderer reads. */
   const html = useMemo(() => near ? noteCardHtml(item, note, view, t) : '', [near, item, note, view, t]);
   /* eslint-enable react/preserve-manual-memoization */
+  // A titled block draws the card's title itself, so the card's is left to the keyboard and screen readers.
+  const repeated = Boolean(html && section?.titled);
   const icon = nested ? <NestedDisplayIcon row={nestedCompilation(nested, content.notebooks)?.row} size={16} /> : item.kind === 'note' ? <FileText /> : item.kind === 'folder' ? <Folder /> : item.kind === 'asset' ? <ImageIcon /> : <Youtube />;
   // A folder outside its notebook's root is missing, not queried: it would list nothing, or the whole notebook.
   const outside = outsideNotebook(item, content.notebooks);
@@ -114,7 +116,7 @@ export function CompilationCard({ item, view, controls, loading = false, ...cont
         {controls}
         {icon}
         <Tooltip label={title}>
-          <button type='button' className='screen-card-title' onClick={() => content.onOpen(item, note)}>{title}</button>
+          <button type='button' className={repeated ? 'screen-card-title sr-only focus-visible:not-sr-only' : 'screen-card-title'} onClick={() => content.onOpen(item, note)}>{title}</button>
         </Tooltip>
         {item.kind !== 'note' && (
           <button type='button' className='screen-open ui-icon-button' aria-label={`${t('links.open')}: ${title}`} onClick={() => content.onOpen(item, note)}>

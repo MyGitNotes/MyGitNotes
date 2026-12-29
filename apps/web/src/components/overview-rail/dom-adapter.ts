@@ -202,7 +202,8 @@ export function domRailAdapter(scroller: HTMLElement, { entries }: DomRailOption
       // What a note shows is measured within the innermost entry's section that holds it.
       const unit = open.at(-1)?.section;
       if (element.matches(NOTE_HEADINGS)) {
-        noteHeading({ line: line({ element, unit }), depth: 1, label: labelOf(element) }, Number(headingLevel(element)));
+        // A block's title its section marks as the entry's own is listed once, as the entry.
+        if (!element.matches('[data-entry-title]')) noteHeading({ line: line({ element, unit }), depth: 1, label: labelOf(element) }, Number(headingLevel(element)));
         continue;
       }
       const opaque = OPAQUE.find(([selector]) => element.matches(selector));

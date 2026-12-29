@@ -204,6 +204,9 @@
 .compilation-book-heading { flex: 1; min-width: 0; margin: 0; font-size: 15px; font-weight: 600; }
 .compilation-book-section[data-level='3'] .compilation-book-heading { font-size: 14px; font-weight: 500; }
 .compilation-book-heading:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: 4px; }
+/* A heading whose block prints the same title is not drawn: it sits at the top of its row, where a jump lands, and the row shows its focus. */
+.compilation-book-heading-row > .compilation-book-heading.sr-only { align-self: flex-start; }
+.compilation-book-heading-row:has(> .compilation-book-heading.sr-only:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: -2px; border-radius: 4px; }
 .compilation-book-title { display: block; max-width: 100%; overflow: hidden; font: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .compilation-book-heading-row .ui-icon-button { width: 24px; height: 24px; }
 .compilation-book-content, .compilation-inline-reading { padding: 8px 16px 12px; }

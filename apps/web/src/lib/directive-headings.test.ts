@@ -58,7 +58,7 @@ describe('a directive title written as a heading, in the outline and the lists b
   });
 
   it('is the section a heading anchor shows, with its block whole', () => {
-    expect(noteSection(note, 'Outer')).toEqual({ heading: 'Outer', depth: 2, body: note.slice(note.indexOf('::::definition'), note.indexOf('## End')).trim() });
+    expect(noteSection(note, 'Outer')).toEqual({ heading: 'Outer', depth: 2, titled: true, body: note.slice(note.indexOf('::::definition'), note.indexOf('## End')).trim() });
     // A heading of the same level inside the block does not cut the block open.
     const nested = `${block('info', '{title="### A"}', 'one\n\n### B\n\ntwo')}\n\nafter`;
     expect(noteSection(nested, 'A')?.body).toBe(block('info', '{title="### A"}', 'one\n\n### B\n\ntwo'));

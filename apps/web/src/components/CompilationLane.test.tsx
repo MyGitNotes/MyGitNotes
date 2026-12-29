@@ -454,6 +454,23 @@ it("shows an anchored note card as its heading's section, titled with the headin
   expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ anchor: 'Tuesday' }), expect.objectContaining({ path: 'notes/nb1/weekly.md' }));
 });
 
+it("shows the title of an anchored titled block once on its card: the block's own, the card's kept for keyboard and screen reader", async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ revision: REVISION, notes: [{ id: 'w', path: 'notes/nb1/weekly.md', notebookId: 'nb1', title: 'Weekly', content: ':::sidebar{title="## Utility"}\nDefined here.\n:::', tags: [], metadata: {} }] }), { headers: { 'Content-Type': 'application/json' } })));
+  const onOpen = vi.fn();
+  const items = [{ id: 't1', kind: 'note', notebookId: 'nb1', path: 'notes/nb1/weekly.md', anchor: 'Utility' } as const];
+  render(lane({ row: { ...row, view: 'small', items }, onOpen }), { wrapper });
+  await waitFor(() => expect(screen.getByText('Defined here.')).toBeInTheDocument());
+  const title = card('t1').querySelector('.screen-card-title')!;
+  expect(title).toHaveClass('sr-only', 'focus-visible:not-sr-only');
+  fireEvent.click(title);
+  expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ anchor: 'Utility' }), expect.objectContaining({ path: 'notes/nb1/weekly.md' }));
+  // A thumbnail draws no block, so the card's title is the one drawn.
+  cleanup();
+  render(lane({ row: { ...row, view: 'thumbnail', items } }), { wrapper });
+  await waitFor(() => expect(card('t1').querySelector('.screen-card-title')).toHaveTextContent('Utility'));
+  expect(card('t1').querySelector('.screen-card-title')).not.toHaveClass('sr-only');
+});
+
 it('shows a compilation item as one card naming it, its display and its count, with no editor, and opens it from the card', async () => {
   // Arranged as Focus, which is top-level only: the card names the book it reads as nested.
   const inner = { id: 'inner', path: 'notes/nb1/inner.compilation.yml', notebookId: 'nb1', title: 'Inner', content: 'version: 1\nid: inner\ntitle: Inner\narrangement: focus\nitems:\n  - { id: h, kind: heading, title: Part }\n  - { id: n1, kind: note, path: notes/nb1/a.md }\n  - { id: n2, kind: note, path: notes/nb1/b.md }\n', tags: [], metadata: {} };

@@ -110,6 +110,8 @@ export interface NoteSection {
   /** The heading's label as the note has it now. */
   heading: string;
   depth: number;
+  /** Set when the heading is a directive's title: the body starts with that block, which draws the title itself. */
+  titled?: boolean;
   /** The Markdown from below the heading line to the next heading of the same or a higher level, or the end, without surrounding blank lines. */
   body: string;
 }
@@ -128,7 +130,7 @@ export function noteSection(content: string, anchor: string): NoteSection | null
   const next = outline.slice(index + 1).find(candidate => candidate.depth <= heading.depth);
   const end = next ? next.from : content.length;
   // A block's title heads the block, so the section starts with its opening line and never cuts it open.
-  if (heading.blockEnd !== undefined) return { heading: heading.label, depth: heading.depth, body: content.slice(heading.from, Math.max(end, heading.blockEnd)).trim() };
+  if (heading.blockEnd !== undefined) return { heading: heading.label, depth: heading.depth, titled: true, body: content.slice(heading.from, Math.max(end, heading.blockEnd)).trim() };
   const lines = content.split('\n');
   // An ATX heading is one line; a setext heading is its text line and the underline below it.
   const setext = /^\s{0,3}(=+|-+)\s*$/.test(lines[heading.line] ?? '') && !/^\s{0,3}#{1,6}(\s|$)/.test(lines[heading.line - 1]);

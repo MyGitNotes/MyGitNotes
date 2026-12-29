@@ -58,6 +58,11 @@ it('reads the entries and the notes’ headings in document order, each note’s
   expect(lines.every((line, index) => index === 0 || line > lines[index - 1])).toBe(true);
 });
 
+it('lists no heading a section marks as its own title again under its entry', () => {
+  const html = '<section class="compilation-book-section" data-level="2"><h2 data-book-anchor="t"><span>Utility</span></h2><div class="screen-markdown"><h3 data-entry-title>Utility</h3><h4>Deeper</h4></div></section>';
+  expect(domRailAdapter(mount(html), { entries: '[data-book-anchor]' }).landmarks().headings.map(({ label, depth }) => [label, depth])).toEqual([['Utility', 1], ['Deeper', 2]]);
+});
+
 it('breaks between top-level entries, each break labelled with the entry that ends there, the last one at the end', () => {
   const { breaks, endLabel, headings } = domRailAdapter(mount(), { entries: '[data-book-anchor]' }).landmarks();
   expect(breaks).toHaveLength(1);

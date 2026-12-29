@@ -1477,3 +1477,41 @@ it("mounts a section's and an anchored chapter's component frames only once each
     publishMdxComponents({ on: false, revision: '' });
   }
 });
+
+const titledNote = { ...noteA, id: 'notes/nb1/terms.md', path: 'notes/nb1/terms.md', title: 'Terms', content: '# Terms\n\n:::sidebar{title="## Utility"}\nDefined here.\n\n### Deeper\n:::\n\nAfter the block.\n' };
+const titledRow: CompilationRow = { ...row, items: [{ id: 't1', kind: 'note', notebookId: 'nb1', path: 'notes/nb1/terms.md', anchor: 'Utility' }] };
+
+it("shows the title of an anchored titled block once: the block's own, the section heading kept for the contents and jumps but not drawn", async () => {
+  laneOverride.current = lane([titledNote]);
+  const onOpen = vi.fn();
+  render(book({ row: titledRow, readOnly: true, onOpen }), { wrapper });
+  await waitFor(() => expect(within(chapters()[0]).getByText('Defined here.')).toBeInTheDocument());
+  const section = chapters()[0];
+  const heading = section.querySelector<HTMLElement>('[data-book-anchor]')!;
+  expect(heading).toHaveTextContent('Utility');
+  expect(heading).toHaveClass('sr-only');
+  // No control hides in the heading nobody sees.
+  expect(heading.querySelector('button')).toBeNull();
+  const own = section.querySelector('.compilation-book-content h2.directive-title')!;
+  expect(own).toHaveTextContent('Utility');
+  // The rail lists the entry, not the block's title again under it.
+  expect(own).toHaveAttribute('data-entry-title');
+  expect(section.querySelector('.compilation-book-content h3')).not.toHaveAttribute('data-entry-title');
+  expect(contentsButtons()[0]).toHaveTextContent('Utility');
+  // Reading only, the note still opens at the heading from the row.
+  fireEvent.click(within(section).getByRole('button', { name: 'Open the note: Utility' }));
+  expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ anchor: 'Utility' }), expect.objectContaining({ path: 'notes/nb1/terms.md' }));
+});
+
+it('offers a writable titled section its Edit alone, and leaves an ordinary anchored heading drawn', async () => {
+  laneOverride.current = lane([titledNote]);
+  render(book({ row: titledRow, readOnly: false }), { wrapper });
+  await waitFor(() => expect(within(chapters()[0]).getByRole('button', { name: 'Edit Utility' })).toBeInTheDocument());
+  expect(within(chapters()[0]).queryByRole('button', { name: 'Open the note: Utility' })).not.toBeInTheDocument();
+  cleanup();
+  laneOverride.current = lane([weeklyNote]);
+  render(book({ row: anchoredRow, readOnly: true }), { wrapper });
+  await waitFor(() => expect(within(chapters()[0]).getByText('First meeting.')).toBeInTheDocument());
+  expect(chapters()[0].querySelector('[data-book-anchor]')).not.toHaveClass('sr-only');
+  expect(chapters()[0].querySelector('[data-book-anchor] button')).not.toBeNull();
+});

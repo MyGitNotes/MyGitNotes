@@ -96,20 +96,41 @@ function AnchoredChapter({ chapter, level, page, writable, onOpen }: Pick<BookCh
   const { editorProps } = useNoteEditing();
   const { item, note, section, title, anchor } = chapter;
   const tableLabel = t('preview.scrollableTable');
+  // A titled block draws the section's heading itself; an entry titled with its own words (an outline's) repeats nothing.
+  const repeated = Boolean(section?.titled && !chapter.fixedTitle);
   // The section names the components the whole note imports, so its blocks run as they do in the note.
-  const html = useMemo(() => section && note ? renderNote(withComponentImports(note.content ?? '', section.body, note.path), note.path, tableLabel, youtubeLabels(t), note.notebookId, { noteLang: noteLanguageTag(note.metadata) }) : '', [section, note, tableLabel, t]);
+  const html = useMemo(() => {
+    if (!section || !note) return '';
+    const drawn = renderNote(withComponentImports(note.content ?? '', section.body, note.path), note.path, tableLabel, youtubeLabels(t), note.notebookId, { noteLang: noteLanguageTag(note.metadata) });
+    // The first heading is the block's title, which the overview rail already lists as the entry.
+    return repeated ? drawn.replace(/<h([1-6])(?=[\s>])/, '<h$1 data-entry-title') : drawn;
+  }, [section, note, tableLabel, t, repeated]);
   if (item.kind !== 'note' || !note) return null;
   const Heading = HEADINGS[level];
   const label = t('compilation.editNote', { title });
   const editable = writable && section && !editorProps({ ...note, content: note.content ?? '' }).readOnly;
   return (
     <section className='compilation-book-section' data-level={level} data-kind='note' data-anchored data-page={page || undefined}>
-      <div className='compilation-book-heading-row'>
-        <Heading className='compilation-book-heading' data-book-anchor={anchor} tabIndex={-1}>
-          <Tooltip label={title}>
-            <button type='button' className='compilation-book-title' onClick={() => onOpen(item, note)}>{title}</button>
-          </Tooltip>
+      <div className={repeated ? 'compilation-book-heading-row justify-end' : 'compilation-book-heading-row'}>
+        {/* A repeated title is not drawn: the heading stays for the contents, jumps, the rail and a screen reader. */}
+        <Heading className={repeated ? 'compilation-book-heading sr-only' : 'compilation-book-heading'} data-book-anchor={anchor} tabIndex={-1}>
+          {repeated ? title : (
+            <Tooltip label={title}>
+              <button
+                type='button'
+                className='compilation-book-title'
+                onClick={() => onOpen(item, note)}
+              >
+                {title}
+              </button>
+            </Tooltip>
+          )}
         </Heading>
+        {repeated && !editable && (
+          <button type='button' className='screen-open ui-icon-button' aria-label={`${t('screen.openWholeNote')}: ${title}`} onClick={() => onOpen(item, note)}>
+            <ExternalLink size={13} />
+          </button>
+        )}
         {editable && (
           <Tooltip label={label}>
             <Button size='small' className='compilation-edit-toggle' aria-label={label} onClick={() => onOpen(item, note)}>
