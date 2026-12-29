@@ -58,10 +58,10 @@ function stubServer() {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       if (url === '/api/workspace?fresh=1') return Response.json({ keyedConfig: null, local: false, defaultRepository: repository.id, repositories: [{ ...repository, revision: head() }], coreUpdate: false });
       if (url === '/api/notes/read-batch') {
-        if (!atRead) return Response.json({ notes: [committed()] });
+        if (!atRead) return Response.json({ notes: [committed() ?? []].flat() });
         // Answered in one task with what happens then, so that nothing is rendered before the commit goes on, as in a browser.
         await new Promise(resolve => setTimeout(resolve, 5));
-        const notes = [committed()];
+        const notes = [committed() ?? []].flat();
         atRead();
         atRead = undefined;
         return { ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }), json: async () => ({ notes }), text: async () => JSON.stringify({ notes }) } as Response;
@@ -485,8 +485,8 @@ it('does not go back to the text the page opened on when the listing after a com
   await settled(`${body}\nMore.\n`);
 });
 
-it.each([['with', '\n'], ['without', '']])('goes on from a commit whose answer was lost once it is sent again, %s a final newline', async (_name, end) => {
-  await open();
+it.each([['an existing note with a final newline', true, '\n'], ['an existing note without one', true, ''], ['a new note with a final newline', false, '\n'], ['a new note without one', false, '']] as const)('goes on from a commit whose answer was lost once it is sent again: %s', async (_name, existing, end) => {
+  await open(existing);
   await type(`# Alpha\nFirst.${end}`);
   loseAnswer = true;
   await commit();
@@ -498,6 +498,32 @@ it.each([['with', '\n'], ['without', '']])('goes on from a commit whose answer w
   await commit();
   await settled('# Alpha\nFirst.\nSecond.\n');
   expect(heads).toHaveLength(3);
+});
+
+it('keeps what is typed while a new note’s lost commit is found again, and commits it next', async () => {
+  await open(false);
+  await type('# Alpha\nFirst.');
+  loseAnswer = true;
+  await commit();
+  expect(errors.splice(0)).toEqual(['Failed to fetch']);
+  atRead = () => editorChange('# Alpha\nFirst, and more.');
+  await commit();
+  await wait(200);
+  expect(text()).toBe('# Alpha\nFirst, and more.');
+  await commit();
+  await settled('# Alpha\nFirst, and more.\n');
+  expect(heads).toHaveLength(3);
+});
+
+it('keeps both texts when another person made a note at the new note’s path', async () => {
+  await open(false);
+  await type('# Alpha\nMine.');
+  heads.push('# Theirs\n');
+  await commit();
+  expect(errors).toEqual(['files.moveTaken']);
+  expect(committed()!.content).toBe('# Theirs\n');
+  expect(text()).toBe('# Alpha\nMine.');
+  expect(readWorkingNotes(store)[PATH]).toMatchObject({ base: null, note: { content: '# Alpha\nMine.' } });
 });
 
 it('never drops another person’s change that came in behind a lost answer, when a key is pressed as the head is read', async () => {

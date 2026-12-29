@@ -20,6 +20,18 @@ import { useDemo } from '../lib/demo.js';
 import type { I18nContextValue } from '../lib/i18n/index.js';
 import type { WorkspaceState } from './workspace-state.js';
 
+/** Whether `head` holds what a commit of `entry` stores, but for the timestamps the server stamps: `own` is that note. */
+const holds = (own: NoteItem, head: NoteItem) => own.content === head.content && sameIgnoringTimestamps(own.metadata, head.metadata);
+
+/** Whether the file at a new note's path is that note as its own commit stores it, as when the commit's answer was lost. */
+function holdsNew(entry: WorkingNote, head: NoteItem): boolean {
+  try {
+    return holds(committedNote(entry, head.revision!), head);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The note an editor goes on from once `head` holds all of `entry`: the head, or where it holds another person's change as well, the entry as
  * its own commit stored it, so that the next read or commit merges that change into what was typed since. Nothing when that cannot be told.
@@ -27,7 +39,7 @@ import type { WorkspaceState } from './workspace-state.js';
 function standingOn(entry: WorkingNote, head: NoteItem): NoteItem | undefined {
   try {
     const own = committedNote(entry, head.revision!);
-    return own.content === head.content && sameIgnoringTimestamps(own.metadata, head.metadata) ? head : own;
+    return holds(own, head) ? head : own;
   } catch {
     return undefined;
   }
@@ -140,8 +152,11 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
     const sent: WorkingNotes = {};
     let reviewRequired = false;
     const existingPaths = entries.filter(entry => entry.base).map(entry => entry.note.path);
-    const latestNotes = existingPaths.length ? await readNotes(repository.id, existingPaths, expected) : [];
+    // The server leaves out a path without a file, which a new note's is. A read that fails tells nothing: the commit still refuses a taken path.
+    const newPaths = entries.filter(entry => !entry.base && !entry.blocked).map(entry => entry.note.path);
+    const [latestNotes, takenNotes] = await Promise.all([existingPaths.length ? readNotes(repository.id, existingPaths, expected) : [], newPaths.length ? readNotes(repository.id, newPaths, expected).catch(() => []) : []]);
     const latestByPath = new Map(latestNotes.map(note => [note.path, note]));
+    const takenByPath = new Map(takenNotes.map(note => [note.path, note]));
     // A draft of a note that is live now goes to the live note (collab-first A3.2.3), whose commit the server would refuse
     // as checked out: merged on the text it was made from, and cleared once the merge is stored; a conflict keeps it.
     const isLiveNow = (entry: WorkingNote) => Boolean(repository.live?.kind === 'builtin' && entry.base && !entry.deleted && !entry.blocked && liveEditableKind(entry.note.path) && latestByPath.get(entry.note.path)?.live && !latestByPath.get(entry.note.path)!.live!.pending);
@@ -158,6 +173,16 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
     for (const entry of entries) {
       if (merged.includes(entry)) continue;
       if (entry.blocked) throw new Error(`${entry.note.path}: ${entry.blocked === LIVE_MERGE_CONFLICT ? t('live.mergeConflict') : entry.blocked}`);
+      const taken = entry.base ? undefined : takenByPath.get(entry.note.path);
+      if (taken) {
+        if (!holdsNew(entry, taken)) throw new Error(t('files.moveTaken', { path: entry.note.path }));
+        // The file is this draft's own, from a commit whose answer was lost: cleared as that answer would have, with the open editors going on from it.
+        const landed: CommittedNote = { sent: entry.note, base: null, stored: taken, onto: expected };
+        clearCommittedDrafts(repository, { [entry.note.path]: entry }, { [entry.note.path]: landed });
+        announceCommittedNotes(draftScope(repository), [landed]);
+        settleConversionRecord(repository, ref => Boolean(readWorkingNotes(store)[ref.path]));
+        continue;
+      }
       let prepared = entry;
       if (entry.base) {
         let latest: NoteItem;
