@@ -74,16 +74,24 @@ function cached(source: string, appearance: MermaidAppearance, agent: boolean): 
   return hit;
 }
 
-/**
- * Whether a diagram from an agent names something to load: an image node, an icon of a sequence's participant, or a style's `url()`.
- * Mermaid fetches the image of an image node through the page itself, out of reach of the frame an agent's diagram is laid out in
- * ({@link sealedContainer}), so such a source must never be drawn; the others would only draw badly there. An escape that could spell
- * one, or a directive in the middle of a line, which Mermaid cuts out and so joins what is around it, counts as well.
- */
-export function mermaidLoads(source: string): boolean {
-  if (source.includes('@{') && /img|\\/i.test(source)) return true;
-  return /[^\s][^\n]*%%\{/.test(source) || /^\s*properties\b/im.test(source) || /\b(?:url|src)\(|image-set\(|@import|\\[0-9a-f]/i.test(source);
+/** What Mermaid 12.2.0 read out of a diagram, as far as it can name something to load. */
+interface ReadDiagram {
+  type: string;
+  db: { getData?: () => { nodes: { img?: unknown; shape?: string; }[]; }; getActors?: () => Map<string, { properties?: { icon?: unknown; }; }>; };
 }
+
+const imageNodes = ({ db }: ReadDiagram) => db.getData!().nodes.some(node => Boolean(node.img) || node.shape === 'imageSquare');
+const nothing = () => false;
+/**
+ * Whether a diagram an agent wrote names something to load, by its kind, judged on what Mermaid read and not on the text: its own clean-up
+ * joins what it cuts out of the text, so a search of the text can be got around. An image node is the one thing Mermaid loads through the
+ * page itself, out of reach of the frame an agent's diagram is laid out in ({@link sealedContainer}). A kind that is not here has not been
+ * looked at and is not drawn, so a kind a later Mermaid adds needs a look at what it loads first.
+ */
+const NAMES_A_RESOURCE: Record<string, (diagram: ReadDiagram) => boolean> = { 'flowchart-v2': imageNodes, 'flowchart-elk': imageNodes, swimlane: imageNodes, stateDiagram: imageNodes, classDiagram: imageNodes, er: imageNodes, requirement: imageNodes, mindmap: imageNodes, kanban: imageNodes, sequence: ({ db }) => [...db.getActors!().values()].some(actor => Boolean(actor.properties?.icon)), c4: nothing, gantt: nothing, gitGraph: nothing, journey: nothing, pie: nothing, quadrantChart: nothing, sankey: nothing, timeline: nothing, xychart: nothing };
+
+/** Whether a style in the source names an address. The frame loads none of them, so such a diagram would only be drawn with holes. */
+const STYLE_ADDRESS = /\b(?:url|src)\(|image-set\(|@import/i;
 
 /** Mermaid settings a diagram's own source may not change when an agent wrote it: every one that takes CSS, HTML or a sanitizer. */
 const AGENT_LOCKED = ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges', 'dompurifyConfig', 'htmlLabels', 'flowchart', 'theme', 'themeCSS', 'themeVariables', 'fontFamily', 'altFontFamily'];
@@ -126,7 +134,7 @@ function svgOfFrame(html: string): SVGSVGElement | null {
  * its source says; it is laid out in a frame that cannot either, with its labels as plain text.
  */
 export async function renderAgentMermaid(source: string, appearance: MermaidAppearance): Promise<{ ok: true; url: string; } | { ok: false; message: string; }> {
-  if (mermaidLoads(source)) return { ok: false, message: '' };
+  if (STYLE_ADDRESS.test(source)) return { ok: false, message: '' };
   const result = await renderMermaid(source, appearance, true);
   if (!result.ok) return result;
   const svg = svgOfFrame(result.svg);
@@ -153,6 +161,12 @@ export function renderMermaid(source: string, appearance: MermaidAppearance, age
       await document.fonts?.load(`16px ${fontFamily}`, source);
       const { default: mermaid } = await import('mermaid');
       mermaid.initialize({ startOnLoad: false, securityLevel: agent ? 'sandbox' : 'strict', suppressErrorRendering: true, theme: 'base', look: 'classic', fontFamily, ...(agent ? { secure: AGENT_LOCKED, htmlLabels: false, dompurifyConfig: { ALLOWED_TAGS: ['br', 'b', 'strong', 'i', 'em'], ALLOWED_ATTR: [] } } : {}), flowchart: { wrappingWidth: 400, useMaxWidth: false, ...(agent ? { htmlLabels: false } : {}) }, themeVariables: mermaidThemeVariables(getFamily(appearance.familyId).variants[appearance.mode], fontFamily) });
+      if (agent) {
+        // Parsing first puts the source's own settings in force, so that it is judged as it would be drawn.
+        await mermaid.mermaidAPI.parse(source);
+        const diagram = await mermaid.mermaidAPI.getDiagramFromText(source) as unknown as ReadDiagram;
+        if (NAMES_A_RESOURCE[diagram.type]?.(diagram) !== false) return { ok: false, message: '' };
+      }
       const { svg } = await mermaid.render(id, source, container);
       return { ok: true, svg };
     } catch (error) {
