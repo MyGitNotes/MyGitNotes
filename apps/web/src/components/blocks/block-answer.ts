@@ -1,4 +1,5 @@
 import { type Answer, type BlockSegment, inline, inlinePlain, type InlineToken, INTERACTIVE_KINDS, NOTE_FIELD, type OptionsData, reviewItemName } from 'pi-better-show';
+import { visibleText } from '../../lib/pi-agent/document-feedback.js';
 import type { BlockFields } from './BlockMarkdown.js';
 
 const INTERACTIVE = new Set<string>(INTERACTIVE_KINDS);
@@ -27,12 +28,15 @@ function namesIn(taken: Set<string>): (name: string) => string {
 /** Field names an answer uses for itself: a form's title, the kind older hosts add, and the free comment. */
 const RESERVED = ['form', 'pi-kind', NOTE_FIELD];
 
+const visibleData = (value: unknown): unknown => typeof value === 'string' ? visibleText(value) : Array.isArray(value) ? value.map(visibleData) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, part]) => [key, visibleData(part)])) : value;
+
 /**
- * The block with a name of its own for everything the person can answer, and that name on show. An answer names what it is about, and a
+ * The block without the characters that show nothing, which an answer would take along, with a name of its own for everything the person can answer, and that name on show. An answer names what it is about, and a
  * locked block finds its answers by name, so a repeated one would give Pi and the person the wrong answer. A question or an item goes
  * by the label the person reads, never by the agent's own handle for it, which would put words they did not see under their name.
  */
-export function withOwnNames(segment: BlockSegment): BlockSegment {
+export function withOwnNames(given: BlockSegment): BlockSegment {
+  const segment = isInteractive(given.kind) ? { ...given, data: visibleData(given.data) } as BlockSegment : given;
   switch (segment.kind) {
     case 'form': {
       const next = namesIn(new Set(RESERVED));

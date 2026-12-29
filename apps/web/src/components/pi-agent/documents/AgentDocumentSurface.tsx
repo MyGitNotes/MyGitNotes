@@ -20,7 +20,7 @@ import { CommentComposer } from './CommentComposer.js';
 import { type DocumentBlocks, documentBlocks } from './document-blocks.js';
 import { DocumentPage, type PageReply } from './DocumentPage.js';
 import { localReference, type PageAnswer } from './page-frame.js';
-import { PageLink } from './PageLink.js';
+import { PageLink, SETTLE_MS } from './PageLink.js';
 import './documents.css';
 
 /** How long a selection rests before the button to comment on it shows. */
@@ -193,6 +193,7 @@ interface AskedAnswer {
   answer: Answer;
   text: string;
   reply: (reply: PageReply) => void;
+  since: number;
 }
 
 function Surface({ document: shown, zoomed }: { document: AgentDocument; zoomed: boolean; }) {
@@ -298,11 +299,11 @@ function Surface({ document: shown, zoomed }: { document: AgentDocument; zoomed:
       const text = encodeAnswer({ kind: answer.kind, fields: answer.fields } as Answer);
       if (!text.trim()) return refuse();
       // The text is all the person sees, so it is all that goes: the fields behind it may say more.
-      setAsked({ answer: { kind: answer.kind, fields: [] } as Answer, text, reply });
+      setAsked({ answer: { kind: answer.kind, fields: [] } as Answer, text, reply, since: performance.now() });
     }).catch(refuse);
   };
   const settleAsked = (go: boolean) => {
-    if (!asked) return;
+    if (!asked || (go && performance.now() - asked.since < SETTLE_MS)) return;
     const problem = go ? sendAnswer(shown, `page.${Date.now()}`, asked.answer, asked.text) : 'cancelled';
     if (go && problem) return setReason(explain(problem));
     asked.reply({ accepted: !problem, ...problem ? { reason: problem } : {} });

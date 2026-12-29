@@ -508,13 +508,16 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
       requestStats();
       const waiting = heldMessage.current;
       if (waiting) {
-        const frame = JSON.stringify({ id: crypto.randomUUID(), type: 'prompt', message: waiting.message, ...promptImages(waiting.images) });
+        // Pi may be working already, and refuses a message then unless it says how to go in; an idle Pi takes no notice of it.
+        const id = crypto.randomUUID();
+        const frame = JSON.stringify({ id, type: 'prompt', message: waiting.message, streamingBehavior: 'steer', ...promptImages(waiting.images) });
         // A frame the server would refuse is never sent: the message goes back to the message box with its images instead of being lost.
         if (frameBytes(frame) > MAX_FRAME_BYTES) {
           setError(HELD_TOO_LARGE);
           releaseHeld();
         } else {
           ws.send(frame);
+          sentImages.current.add(id, waiting.message, waiting.images);
           heldMessage.current = null;
           setHeld(null);
         }

@@ -129,7 +129,7 @@ const PLACING = ['position', 'z-index', 'transform', 'translate', 'scale', 'rota
 /**
  * Takes the styles out of a reply that would move an element out of its place, over what the app or a block of Pi's shows. The reply's
  * surface also clips it to its own box (see `NoteHtml`), since a class of the app's that a reply names, or a margin, moves it too.
- * A background without a text colour of its own goes as well: the theme's text may not be readable on it.
+ * A popover, drawn over everything, is left out before this. A background without a text colour of its own goes as well: the theme's text may not be readable on it.
  */
 function keepInPlace(document: Document) {
   for (const { style } of document.body.querySelectorAll<HTMLElement>('[style]')) {
@@ -144,7 +144,7 @@ function keepInPlace(document: Document) {
  * `base` only web links stay. Nothing in it loads from another host until it is clicked.
  */
 export function renderChatMarkdown(text: string, base?: ChatLinkBase, { deferImages = false }: { /** Leaves a workspace image's source in `data-image` for a caller that reads the file itself, as for a document whose images only the bridge can reach. */ deferImages?: boolean; } = {}): string {
-  const parsed = new DOMParser().parseFromString(DOMPurify.sanitize(md.parse(text, { gfm: true }) as string, { FORBID_TAGS: ['style'] }), 'text/html');
+  const parsed = new DOMParser().parseFromString(DOMPurify.sanitize(md.parse(text, { gfm: true }) as string, { FORBID_TAGS: ['style'], FORBID_ATTR: ['popover', 'popovertarget', 'popovertargetaction'] }), 'text/html');
   keepLoadsInWorkspace(parsed);
   for (const image of deferImages ? parsed.querySelectorAll('img[src]') : []) {
     image.setAttribute('data-image', image.getAttribute('src')!);

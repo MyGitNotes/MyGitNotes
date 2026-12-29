@@ -904,7 +904,7 @@ it('keeps the images of a held message and sends them with it once the socket op
     socket.readyState = FakeSocket.OPEN;
     socket.onopen?.();
   });
-  expect(socket.sent.at(-1)).toMatchObject({ type: 'prompt', message: 'first\n\nsecond', images: [png, jpeg] });
+  expect(socket.sent.at(-1)).toMatchObject({ type: 'prompt', message: 'first\n\nsecond', streamingBehavior: 'steer', images: [png, jpeg] });
 });
 
 it('returns the images of a held message to the message box with its text when Pi fails to start', async () => {

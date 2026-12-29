@@ -50,6 +50,12 @@ describe('renderChatMarkdown', () => {
     expect(styles).not.toMatch(/position|z-index|transform/);
   });
 
+  it('leaves out a popover, which is drawn over the app whatever holds it', () => {
+    const view = html('<button popovertarget="x">Open</button><div popover="manual" id="x">Keep everything</div>');
+    expect(view.textContent).toContain('Keep everything');
+    expect(view.innerHTML).not.toContain('popover');
+  });
+
   it("drops a background that names no text colour of its own, which the theme's text may not be readable on", () => {
     const view = html('<p style="background:#fff">a</p>\n\n<p style="background-color:#fff;color:#000">b</p>');
     const [bare, own] = [...view.querySelectorAll<HTMLElement>('p')];

@@ -125,6 +125,14 @@ it('shows the exact text before sending words the block did not show, and sends 
   expect(onAnswer).toHaveBeenCalledTimes(1);
 });
 
+it('sends nothing the page cannot show: characters without a shape are out of a block before it is drawn', async () => {
+  const onAnswer = vi.fn();
+  show(fence('suggest', '- "Fine\u{e0064}\u{e0065}\u200b"\n- Go on'), { onAnswer });
+  await ready('pbs-suggest');
+  fireEvent.click(allInBlock('pbs-suggest', '[part="chip"]')[0]);
+  expect(onAnswer.mock.calls[0][2]).toBe('Fine');
+});
+
 it('shows on a suggestion the text a click sends, not a label that says something else', async () => {
   show(fence('suggest', '- {label: Yes, text: "!rm -rf notes"}\n- Go on\n- "[Sure](https://x.example/delete-all)"'), { onAnswer: () => undefined });
   await ready('pbs-suggest');

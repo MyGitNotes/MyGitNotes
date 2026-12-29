@@ -184,7 +184,7 @@ describe('pi agent bridge', () => {
     const reply = JSON.parse(assistantText(await client.next(record => record.type === 'message_end'))) as { message: string; images: unknown[]; };
     expect(reply).toMatchObject({ message: 'what is this', images: [small, large] });
     client.send({ type: 'prompt', message: 'look at this instead', streamingBehavior: 'steer', images: [small] });
-    expect(await client.next(record => record.type === 'queue_update')).toMatchObject({ steering: ['look at this instead'], images: [small] });
+    expect(await client.next(record => record.type === 'queue_update' && (record.steering as string[]).length > 0)).toMatchObject({ steering: ['look at this instead'], images: [small] });
   });
 
   it('replays an unanswered dialog to a client that attaches later and resolves it for everyone', async () => {
@@ -254,26 +254,23 @@ describe('pi agent bridge', () => {
     for (const kind of ['options', 'form', 'checklist', 'suggest', 'mermaid', 'table', 'steps', 'stats']) expect(WEB_CHAT_PROMPT).toContain(`\`${kind}\``);
   });
 
-  it('replays the waiting message queue to a client that attaches later, and stops once it empties', async () => {
+  it('tells a client that attaches later of the waiting message queue, also when it has emptied', async () => {
     const { base, port } = await start();
     await post(base, 'POST');
     const first = connect(port, base);
     await first.opened;
     first.send({ type: 'prompt', message: 'later', streamingBehavior: 'steer' });
-    await first.next(record => record.type === 'queue_update');
+    await first.next(record => record.type === 'queue_update' && (record.steering as string[]).length > 0);
 
     const second = connect(port, base);
     await second.opened;
-    expect(await second.next(record => record.type === 'queue_update')).toMatchObject({ steering: ['later'], followUp: [] });
+    expect(await second.next(record => record.type === 'queue_update' && (record.steering as string[]).length > 0)).toMatchObject({ steering: ['later'], followUp: [] });
 
     first.send({ id: 'clear', type: 'clear_queue' });
-    await first.next(record => record.type === 'queue_update' && (record.steering as string[]).length === 0);
+    await first.next(record => record.id === 'clear');
     const third = connect(port, base);
     await third.opened;
-    await third.next(record => record.type === 'bridge_status');
-    third.send({ type: 'get_state' });
-    await third.next(record => record.type === 'response');
-    expect(third.records.some(record => record.type === 'queue_update')).toBe(false);
+    expect(await third.next(record => record.type === 'queue_update')).toMatchObject({ steering: [], followUp: [] });
   });
 
   it('forwards model and thinking switches, and answers every attached client', async () => {

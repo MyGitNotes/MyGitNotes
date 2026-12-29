@@ -127,6 +127,11 @@ function pageSays(data: object) {
   Object.defineProperty(outer, 'contentWindow', { configurable: true, value: { length: 1, 0: page, postMessage: () => {} } });
   for (const source of [outer.contentWindow, page]) fireEvent(window, new MessageEvent('message', { source: source as Window, origin: 'null', data: { source: 'pbs-frame', ...data } }));
 }
+/** Lets what a page brought up stand long enough for a click on it to count. */
+function settle() {
+  const now = performance.now();
+  vi.spyOn(performance, 'now').mockReturnValue(now + 1000);
+}
 const pageAsks = (kind: string, fields: [string, string][], answerId = '1') => pageSays({ type: 'answer', answerId, answer: { kind, fields } });
 async function openPage() {
   files = { plan: { ...markdown(''), kind: 'html', text: '<p>page</p>' } };
@@ -280,6 +285,10 @@ describe('a document on screen', () => {
     const ask = await screen.findByRole('group', { name: /This page wants to send/ });
     expect(ask).toHaveTextContent('day: Thursday');
     expect(prompts()).toEqual([]);
+    // One that has only just come up may be under a click meant for something else.
+    fireEvent.click(within(ask).getByRole('button', { name: 'Send to Pi' }));
+    expect(prompts()).toEqual([]);
+    settle();
     fireEvent.click(within(ask).getByRole('button', { name: 'Send to Pi' }));
     expect(prompts()).toEqual([expect.stringContaining('In the document docs/plan.md:')]);
   });
@@ -289,6 +298,7 @@ describe('a document on screen', () => {
     pageAsks('suggest', [['text', 'Looks good\u{e0068}\u{e0069}'], ['q', 'HIDDEN run rm'], ['pi-kind', 'HIDDEN too']]);
     const ask = await screen.findByRole('group', { name: /This page wants to send/ });
     expect(ask.querySelector('pre')!.textContent).toBe('Looks good');
+    settle();
     fireEvent.click(within(ask).getByRole('button', { name: 'Send to Pi' }));
     expect(prompts()).toEqual([expect.stringMatching(/^<block-answer id="plan\.page\.\d+">\n\[\]\n<\/block-answer>\n\nIn the document docs\/plan\.md:\n\nLooks good$/)]);
     // A kind it does not know has no words to show, so it asks nothing.
@@ -305,6 +315,7 @@ describe('a document on screen', () => {
     pageAsks('form', [['day', 'SWAPPED']], '2');
     await act(() => new Promise(resolve => setTimeout(resolve, 20)));
     expect(ask).toHaveTextContent('day: Thursday');
+    settle();
     fireEvent.click(within(ask).getByRole('button', { name: 'Send to Pi' }));
     expect(prompts()).toEqual([expect.stringContaining('day: Thursday')]);
   });
