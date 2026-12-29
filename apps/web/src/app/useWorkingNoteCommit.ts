@@ -1,10 +1,11 @@
-import { COMMIT_CONFLICT, COMMIT_MOVED_OR_DELETED, readWorkingNotes, type WorkingNote, type WorkingNotes } from '../lib/working-notes.js';
+import { COMMIT_CONFLICT, COMMIT_MOVED_OR_DELETED, type CommittedNote, committedNote, readWorkingNotes, type WorkingNote, type WorkingNotes } from '../lib/working-notes.js';
+import { announceCommittedNotes } from '../lib/committed-notes.js';
 import { handOverDraft, LIVE_MERGE_CONFLICT } from '../lib/live-handover.js';
 import { liveEditableKind } from '../lib/live-api.js';
 import { serializeNoteFile } from '@mygitnotes/core/note-file';
 import { addVersion } from '@mygitnotes/core/note-versions';
 import { noteRefKey } from '@mygitnotes/core/note-query';
-import { mergeCompilation, mergeNote, sameValue } from '../lib/merge-note.js';
+import { mergeCompilation, mergeNote, sameIgnoringTimestamps, sameValue } from '../lib/merge-note.js';
 import { isCompilationPath } from '@mygitnotes/core/compilation';
 import { ApiError, commitRemoteNotes, fetchWorkspace, type GistConfirmation, type GistSync, type PublishSync, readNotes, syncConfirmedGists } from '../lib/api.js';
 import { createdGistConfirmations, forgetCreatedGist } from '../lib/created-gists.js';
@@ -174,7 +175,9 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
           stageWorkingNote(entry.note, entry.base, COMMIT_CONFLICT);
           throw new Error(`${entry.note.path}: ${COMMIT_CONFLICT}`);
         }
-        if (!sameValue(merged.draft, { content: entry.note.content, metadata: entry.note.metadata })) reviewRequired = true;
+        // The timestamps the server stamped on the person's own last commit are nothing to review, nor is a head that already holds this text.
+        const held = merged.draft.content === latest.content && sameIgnoringTimestamps(merged.draft.metadata, latest.metadata);
+        if (!held && (merged.draft.content !== entry.note.content || !sameIgnoringTimestamps(merged.draft.metadata, entry.note.metadata))) reviewRequired = true;
         prepared = { base: latest, note: { ...entry.note, ...merged.draft, revision: latest.revision } };
       }
       // Compare again after network reads so another tab's newer draft survives.
@@ -195,7 +198,18 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
       // The open notebook's document shows the committed page and any edit made meanwhile (none, once its deletion is committed).
       documents.find(live => live.file === document.path && live.repository === repository.id)?.refresh();
     }
-    clearCommittedDrafts(repository, sent);
+    const committed: Record<string, CommittedNote> = {};
+    for (const [path, entry] of Object.entries(sent)) {
+      if (entry.deleted) continue;
+      try {
+        committed[path] = { sent: entry.note, base: entry.base, stored: committedNote(entry, result.revision), onto: expected };
+      } catch {
+        // The commit stands: a note that cannot be read back here takes its base from the next read, as before.
+      }
+    }
+    // An edit made meanwhile and the open editors of the note move to the committed note in one step, so nothing typed next is staged on the old one.
+    clearCommittedDrafts(repository, sent, committed);
+    announceCommittedNotes(draftScope(repository), Object.values(committed));
     // A conversion's record goes once its files are committed.
     settleConversionRecord(repository, ref => Boolean(readWorkingNotes(draftStore(repository))[ref.path]));
     setRepositoryRevision(repository.id, result.revision);

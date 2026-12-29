@@ -12,7 +12,7 @@ import { CHANGES_DOCUMENT_CLIENTS, WORKSPACE_DOCUMENT_CLIENTS } from './workspac
 import { AssetItem, FolderItem, GitStatus, NoteItem, WorkspaceConfig } from './types.js';
 import { fetchAssets, fetchFolders, fetchGitStatus, fetchWorkspace, openWorkspaceEvents } from './api.js';
 import { followPage } from './page-events.js';
-import { clearCommittedNotes, discardShownWorkingNote, LIVE_MERGE_CONFLICT, readWorkingNotes, updateWorkingNote, type WorkingNote, type WorkingNotes } from './working-notes.js';
+import { clearCommittedNotes, type CommittedNote, discardShownWorkingNote, LIVE_MERGE_CONFLICT, readWorkingNotes, updateWorkingNote, type WorkingNote, type WorkingNotes } from './working-notes.js';
 import { isNotebookKey, resolveBareId } from './notebook-keys.js';
 import { sameValue } from './merge-note.js';
 import { invalidateNoteQueries, NOTE_QUERY_KEY } from './use-note-queries.js';
@@ -157,9 +157,9 @@ export function useWorkspaceSync(options: UseWorkspaceSyncOptions) {
     setWorkingNotes(previous => ({ ...previous, [repository.id]: entries }));
     return dropped;
   };
-  /** Clears the drafts a commit to `repository` sent, keeping any edit made meanwhile. */
-  const clearCommittedDrafts = (repository: WorkspaceRepository, sent: WorkingNotes) => {
-    const entries = clearCommittedNotes(draftStore(repository), sent);
+  /** Clears the drafts a commit to `repository` sent, keeping any edit made meanwhile, on the note the commit stored. */
+  const clearCommittedDrafts = (repository: WorkspaceRepository, sent: WorkingNotes, committed?: Record<string, CommittedNote>) => {
+    const entries = clearCommittedNotes(draftStore(repository), sent, committed);
     setWorkingNotes(previous => ({ ...previous, [repository.id]: entries }));
   };
 

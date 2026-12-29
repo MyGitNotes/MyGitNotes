@@ -681,3 +681,36 @@ it('says where a note holding typing moved, in one notice whose first action ope
   fireEvent.click(screen.getByRole('button', { name: 'Open new location' }));
   expect(onMoved).toHaveBeenCalledWith('notes/archive/a.md');
 });
+
+it('bases the next edit on its own commit even when the committed note arrives while the commit is still finishing', async () => {
+  let staged: NoteItem | undefined;
+  const onSave = vi.fn(async ({ content, metadata }: { content: string; metadata?: Record<string, unknown>; baseNote?: NoteItem; }) => (staged = { ...note, content, metadata: { ...metadata, updated: `d${onSave.mock.calls.length}` } }));
+  const committed: NoteItem = { ...note, content: '# Alpha\nFirst.\n', metadata: { title: 'Alpha', updated: 'c1' }, revision: 'r1' };
+  let finish = () => {};
+  const onCommitFile = vi.fn(() => new Promise<void>(resolve => (finish = resolve)));
+  const onReadRemote = vi.fn(async () => note);
+  const props = { draftMode: true, onSave, onCommitFile, onReadRemote };
+  const view = render(editor(props));
+  await act(async () => void await vi.advanceTimersByTimeAsync(0));
+  fireEvent.change(screen.getByLabelText('Note content'), { target: { value: '# Alpha\nFirst.\n' } });
+  await act(async () => void await vi.advanceTimersByTimeAsync(800));
+  view.rerender(editor({ ...props, note: staged!, remoteBase: note, isDirty: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Commit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Click again to commit' }));
+  await act(async () => void await vi.advanceTimersByTimeAsync(0));
+  expect(onCommitFile).toHaveBeenCalledTimes(1);
+  // The draft is gone and the lists have read the new head, while the commit still refreshes the workspace.
+  onReadRemote.mockImplementation(async () => committed);
+  view.rerender(editor({ ...props, note: committed, remoteBase: committed }));
+  await act(async () => {
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+
+  fireEvent.change(screen.getByLabelText('Note content'), { target: { value: '# Alpha\nFirst.\nSecond.\n' } });
+  await act(async () => void await vi.advanceTimersByTimeAsync(800));
+  expect(onSave.mock.lastCall![0].baseNote).toMatchObject({ revision: 'r1', content: '# Alpha\nFirst.\n' });
+  // Nor does the next look at the remote take the person's own commit for someone else's change.
+  await act(async () => void await vi.advanceTimersByTimeAsync(60_000));
+  expect(screen.queryByText(/Remote changes merged/i)).toBeNull();
+});
