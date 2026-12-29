@@ -182,7 +182,7 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     setHasUnsavedChanges(false);
     return stored;
   };
-  /** The copy of the person's text this session keeps beside the note, and when it was stored. */
+  /** The copy of the person's text this session keeps beside the note, and when it was stored: null while it is only in memory. */
   const kept = useRef(conflictDraft && { draft: conflictDraft, savedAt: conflictDraftSavedAt });
   const keep = (copy: typeof kept.current) => {
     kept.current = copy;
@@ -195,14 +195,14 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     return copy && { draft: copy, savedAt: copy.savedAt };
   };
   /**
-   * Keeps the text shown as the copy. It is stored unless another tab has stored a newer one there since; then it stays in
-   * memory, where the notice still compares, copies and downloads it.
+   * Keeps the text shown as the copy. It is stored unless the browser cannot, or another tab has stored a newer one there
+   * since; then it stays in memory, where the notice still compares, copies and downloads it.
    */
   const preserveConflict = () => {
     const { content, metadata } = current.current, there = storedCopy();
     const newer = there && there.savedAt !== kept.current?.savedAt && there.draft.content !== content && !hasUnsaved() && there.savedAt > savedAt.current;
-    if (!newer) saveLocalDraft(`${draftScope || branch}:conflict`, note.path, content, metadata);
-    keep({ draft: { content, metadata }, savedAt: storedCopy()?.savedAt ?? null });
+    const stored = !newer && saveLocalDraft(`${draftScope || branch}:conflict`, note.path, content, metadata);
+    keep({ draft: { content, metadata }, savedAt: stored ? storedCopy()?.savedAt ?? null : null });
   };
   /** Stores the text shown as a draft blocked for `reason`; once stored, nothing here is unsaved. */
   const markConflict = (reason: TranslationKey) => {
@@ -217,6 +217,8 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
   };
   const dismissNotice = () => {
     if (remoteNotice) setRemoteNoticeDismissed(true);
+    // A copy that is only in memory goes with its notice, which said so.
+    if (kept.current?.savedAt === null) keep(null);
     if (conflictDraftSavedAt != null) {
       dismissConflictDraftNotice(`${draftScope || branch}:conflict`, note.path, conflictDraftSavedAt);
       setConflictNoticeDismissedAt(conflictDraftSavedAt);
@@ -550,7 +552,7 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     /* eslint-disable react/set-state-in-effect -- The block ends with the draft that set it. */
     setBlocked(false);
     setBlockReason(null);
-    keep(storedCopy());
+    if (!kept.current) keep(storedCopy());
     /* eslint-enable react/set-state-in-effect */
   }, [conflictReason]);
   /* eslint-enable react-hooks/exhaustive-deps */
@@ -963,7 +965,7 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
   const showRemoteNotice = Boolean(remoteNotice) && (blocked || !remoteNoticeDismissed);
   const showConflictDraftNotice = Boolean(conflictDraft) && (blocked || !conflictDraftDismissed);
 
-  return { ready: readyKey === sessionKey, content, setContent, metadata, setMetadata, copyState, copyNote, isSaving, saveError, saveErrorParams, hasUnsavedChanges, baseNote, blocked, blockReason, openMoved, locked, isDirty, editorState, editorStatus, title, recoveredDraft, handleRestoreDraft, handleDiscardDraft, conflictDraft, showRemoteNotice, remoteNotice, showConflictDraftNotice, dismissNotice, refreshRemote, draftText, readRemoteText, downloadConflictDraft, handleExplicitSave, commitNote, restoreNote, pullLatest, close };
+  return { ready: readyKey === sessionKey, content, setContent, metadata, setMetadata, copyState, copyNote, isSaving, saveError, saveErrorParams, hasUnsavedChanges, baseNote, blocked, blockReason, openMoved, locked, isDirty, editorState, editorStatus, title, recoveredDraft, handleRestoreDraft, handleDiscardDraft, conflictDraft, conflictDraftStored: conflictDraftSavedAt !== null, showRemoteNotice, remoteNotice, showConflictDraftNotice, dismissNotice, refreshRemote, draftText, readRemoteText, downloadConflictDraft, handleExplicitSave, commitNote, restoreNote, pullLatest, close };
 }
 
 /** Everything a note editing session exposes to the editor parts that render it. */

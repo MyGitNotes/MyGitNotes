@@ -70,7 +70,7 @@ export function NoteEditorNotices({ session, notePath }: { session: NoteEditorSe
           {blockReason?.kind === 'conflict' && <>{' '}{t('editor.remoteConflictHelp')}</>}
         </KeptDraftNotice>
       )}
-      {!blocked && (session.showRemoteNotice || session.showConflictDraftNotice) && (session.conflictDraft ? <KeptDraftNotice key='kept' path={notePath} mine={session.draftText(session.conflictDraft)} theirs={session.draftText(shown)} actions={<>{download}{dismiss}</>}>{session.showRemoteNotice ? t(session.remoteNotice as TranslationKey) : t('editor.localChangesPreserved')}</KeptDraftNotice> : <EditorNotice actions={dismiss}>{t(session.remoteNotice as TranslationKey)}</EditorNotice>)}
+      {!blocked && (session.showRemoteNotice || session.showConflictDraftNotice) && (session.conflictDraft ? <KeptDraftNotice key='kept' path={notePath} mine={session.draftText(session.conflictDraft)} theirs={session.draftText(shown)} actions={<>{download}{dismiss}</>}>{session.showRemoteNotice ? t(session.remoteNotice as TranslationKey) : t('editor.localChangesPreserved')}{!session.conflictDraftStored && <>{' '}{t('editor.draftNotStored')}</>}</KeptDraftNotice> : <EditorNotice actions={dismiss}>{t(session.remoteNotice as TranslationKey)}</EditorNotice>)}
     </div>
   );
 }

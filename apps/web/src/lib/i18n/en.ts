@@ -1776,6 +1776,7 @@ export const en = {
   'editor.noteMovedTo': 'This note was moved to {path}.',
   'editor.noteDeletedRemotely': 'This note was deleted remotely.',
   'editor.localChangesPreserved': 'Your local changes are preserved.',
+  'editor.draftNotStored': 'This browser could not store it: copy or download it before you leave this note.',
   'editor.dismissNotice': 'Dismiss notice',
   'editor.remoteUnreachable': 'The server could not be reached; the note is read again once the connection is back.',
   'editor.saveUnreachable': 'The server could not be reached, so the note was not saved; save again once you are back online.',

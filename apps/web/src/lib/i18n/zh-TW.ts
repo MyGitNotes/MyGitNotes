@@ -1777,6 +1777,7 @@ export const zhTW: Record<TranslationKey, string> = {
   'editor.noteMovedTo': '這則筆記已搬到 {path}。',
   'editor.noteDeletedRemotely': '這則筆記已在遠端刪除。',
   'editor.localChangesPreserved': '您的本機變更已妥善保留。',
+  'editor.draftNotStored': '這個瀏覽器存不下這份草稿，離開這則筆記前，請先複製或下載。',
   'editor.dismissNotice': '關閉通知',
   'editor.remoteUnreachable': '連不上伺服器；連線恢復後會重新讀取這則筆記。',
   'editor.saveUnreachable': '連不上伺服器，這則筆記沒有儲存；連線恢復後請再儲存一次。',

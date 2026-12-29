@@ -719,6 +719,32 @@ it('does not put the older text of a tab that slept over the copy another tab le
   expect(copy()).toBe(NEWER);
 });
 
+it('keeps the person’s text in the notice after a refresh when the browser cannot store the copy', async () => {
+  const setItem = Storage.prototype.setItem;
+  const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function(this: Storage, key: string, value: string) {
+    if (key.includes(':conflict:')) throw new DOMException('full', 'QuotaExceededError');
+    setItem.call(this, key, value);
+  });
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    await open();
+    await type(OLDER);
+    heads.push(START.replace('# Alpha\n', '# Alpha\nTheirs.\n'));
+    await commit();
+    await refresh();
+    expect(text()).toBe('# Alpha\nTheirs.\n');
+    expect(notice()).toHaveTextContent('This browser could not store it: copy or download it before you leave this note.');
+    expect(actions()).toEqual(['Compare', 'Copy my version', 'Download my draft', 'Dismiss notice']);
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    expect(screen.getByLabelText('Your version against the note').textContent).toMatch(/-Theirs\.[^]*\+Mine\./);
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss notice' }));
+    expect(document.querySelector('.editor-notice')).toBeNull();
+  } finally {
+    full.mockRestore();
+    vi.mocked(console.error).mockRestore();
+  }
+});
+
 it('keeps what is typed while a commit is being refused', async () => {
   await open();
   await type('# Alpha\nMine.');
