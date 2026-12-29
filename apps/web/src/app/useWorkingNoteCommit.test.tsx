@@ -381,7 +381,7 @@ it('merges a compilation draft with the remote by entry, staging the merge for r
   expect(commits.map(commit => commit.notes.map((item: any) => [item.path, item.content]))).toEqual([[[path, yaml('x: 48, y: 80', 'x: 0, y: 400')]]]);
 });
 
-it.each([['Remote changes conflict with this draft. Open the note and Refresh remote version.', 'editor.remoteConflict'], ['editor.remoteConflict', 'editor.remoteConflict'], ['Moved or deleted remotely. Open the note and refresh after it is restored.', 'editor.remoteNoteMovedOrDeleted'], ['live-merge-conflict', 'live.mergeConflict']])('says in the app’s words why a commit refuses a draft blocked as %s', async (blocked, key) => {
+it.each([['Remote changes conflict with this draft. Open the note and Refresh remote version.', 'changes.remoteConflict'], ['editor.remoteConflict', 'changes.remoteConflict'], ['Moved or deleted remotely. Open the note and refresh after it is restored.', 'editor.remoteNoteMovedOrDeleted'], ['live-merge-conflict', 'live.mergeConflict']])('says in the app’s words why a commit refuses a draft blocked as %s', async (blocked, key) => {
   stubServer();
   updateWorkingNote(draftStore(home), base.path, { note: { ...base, content: '# A mine' }, base, blocked });
   const { commitWorkingNotes } = commitHook();
@@ -397,7 +397,7 @@ it('says in the app’s words that a note is gone, that it conflicts, and that t
   updateWorkingNote(draftStore(home), gone.path, { note: { ...gone, content: '# Mine' }, base: gone });
   await expect(commitWorkingNotes([change(gone.path, home)], 'docs: update')).rejects.toThrow(`${gone.path}: editor.remoteNoteMovedOrDeleted {}`);
   updateWorkingNote(draftStore(home), base.path, { note: { ...base, content: '# Mine' }, base: { ...base, content: '# Older' } });
-  await expect(commitWorkingNotes([change(base.path, home)], 'docs: update')).rejects.toThrow(`${base.path}: editor.remoteConflict {}`);
+  await expect(commitWorkingNotes([change(base.path, home)], 'docs: update')).rejects.toThrow(`${base.path}: changes.remoteConflict {}`);
   expect(commits).toEqual([]);
 });
 

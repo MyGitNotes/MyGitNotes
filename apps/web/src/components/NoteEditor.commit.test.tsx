@@ -52,7 +52,7 @@ const hold = (gate: Gate) => {
 };
 /** Runs once as the head's notes are answered. */
 let atRead: (() => void) | undefined;
-let staleHead: number | undefined, staleList: number | undefined, loseAnswer: boolean, failRead: boolean, errors: string[];
+let staleHead: number | undefined, staleList: number | undefined, loseAnswer: boolean, failRead: boolean, readFailure: Error | undefined, errors: string[];
 
 function stubServer() {
   vi.stubGlobal(
@@ -177,6 +177,7 @@ function Host({ opened }: { opened: NoteItem; }) {
       throw error;
     }),
     onReadRemote: draft?.base === null || !listed ? undefined : async () => {
+      if (readFailure) throw readFailure;
       if (staleHead !== undefined) return item(heads[staleHead]!, `r${staleHead}`);
       const latest = committed();
       if (!latest) throw new ApiError('Not found', 404);
@@ -253,6 +254,7 @@ beforeEach(() => {
   gates = {};
   staleHead = staleList = undefined;
   loseAnswer = failRead = false;
+  readFailure = undefined;
   atRead = undefined;
   errors = [];
   stubServer();
@@ -613,7 +615,7 @@ it('still refuses to commit over another person’s change to the same line made
   heads.push(heads.at(-1)!.replace('First.', 'Theirs.'));
   await refreshed();
   await commit();
-  expect(errors.join()).toContain('editor.remoteConflict');
+  expect(errors.join()).toContain('changes.remoteConflict');
   expect(committed()!.content).toBe('# Alpha\nTheirs.\n');
   expect(text()).toBe('# Alpha\nMine.');
   expect(readWorkingNotes(store)[PATH].note.content).toBe('# Alpha\nMine.');
@@ -793,6 +795,18 @@ it('keeps the person’s text in the notice after a refresh when the browser can
     full.mockRestore();
     vi.mocked(console.error).mockRestore();
   }
+});
+
+it.each([['is gone', () => new ApiError('Not found', 404), 'This note was deleted remotely.'], ['moved', () => new ApiError('Not found', 404, undefined, undefined, false, { movedTo: 'notes/b.md' }), 'This note was moved to notes/b.md.'], ['cannot be read', () => new ApiError('GitHub request failed (502).', 502), 'The remote version could not be read. Try comparing again later.'], ['is out of reach', () => new TypeError('Failed to fetch'), 'The server could not be reached, so there is nothing to compare with yet.']])('says in the app’s words when the note to compare with %s', async (_name, failure, words) => {
+  await open();
+  await type('# Alpha\nMine.');
+  heads.push(START.replace('# Alpha\n', '# Alpha\nTheirs.\n'));
+  await commit();
+  readFailure = failure();
+  fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+  await wait(0);
+  expect(notice()).toHaveTextContent(words);
+  expect(notice()).not.toHaveTextContent(readFailure.message);
 });
 
 it('keeps what is typed while a commit is being refused', async () => {

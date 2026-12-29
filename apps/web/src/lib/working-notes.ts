@@ -34,10 +34,10 @@ export const LIVE_MERGE_CONFLICT = 'live-merge-conflict';
 export const COMMIT_MOVED_OR_DELETED = 'Moved or deleted remotely. Open the note and refresh after it is restored.';
 export const COMMIT_CONFLICT = 'Remote changes conflict with this draft. Open the note and Refresh remote version.';
 export const COMMIT_DELETED_CHANGED = 'The note changed remotely after it was deleted here. Restore it from the trash and delete it again.';
-/** The words for a stored draft's `blocked` reason, which is a code, an English sentence or already a translation key. */
+/** The words with which a commit refuses a stored draft for its `blocked` reason, which is a code, an English sentence or already a translation key. */
 export function blockedKey(reason: string): TranslationKey {
   if (reason === LIVE_MERGE_CONFLICT) return 'live.mergeConflict';
-  if (reason === COMMIT_CONFLICT) return 'editor.remoteConflict';
+  if (reason === COMMIT_CONFLICT || reason === 'editor.remoteConflict') return 'changes.remoteConflict';
   if (reason === COMMIT_MOVED_OR_DELETED) return 'editor.remoteNoteMovedOrDeleted';
   if (reason === COMMIT_DELETED_CHANGED) return 'changes.deletedNoteChanged';
   return reason as TranslationKey;
