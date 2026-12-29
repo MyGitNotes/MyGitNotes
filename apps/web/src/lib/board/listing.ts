@@ -1,5 +1,5 @@
 import { COMPILATION_SIZES, nestedDisplay } from '@mygitnotes/core/compilation';
-import type { NoteListItem } from '@mygitnotes/core/note-query';
+import { entryKind, type NoteListItem } from '@mygitnotes/core/note-query';
 import { noteUpdatedTime } from '@mygitnotes/core/note-sort';
 import type { CompilationDisplay, CompilationsShow } from '../routes.js';
 
@@ -52,7 +52,7 @@ function listedDisplay(metadata: Metadata): CompilationDisplay {
 
 /** Every compilation of a notebook that opens, as a tile, newest edit first; named Focuses are the Focus menu's, not the 合輯 page's. */
 export function compilationTiles(entries: readonly NoteListItem[]): CompilationTile[] {
-  const tiles = entries.filter(entry => entry.kind === 'compilation' && !entry.invalid && !isListedNamedFocus(entry.metadata)).map((entry): CompilationTile => {
+  const tiles = entries.filter(entry => entryKind(entry) === 'compilation' && !entry.invalid && !isListedNamedFocus(entry.metadata)).map((entry): CompilationTile => {
     const metadata = entry.metadata;
     const description = typeof metadata.description === 'string' && metadata.description.trim() ? metadata.description : undefined;
     const dynamic = metadata.sourceKind === 'tag' || metadata.sourceKind === 'folder' || metadata.sourceKind === 'filter' ? metadata.sourceKind : undefined;
@@ -77,5 +77,5 @@ export function showsTile(tile: CompilationTile, show: CompilationsShow | null):
 
 /** Every compilation of a notebook by file id and path, and whether the former 白板 page listed it: what a former graph address names (`legacyGraphRoute`). */
 export function compilationIndex(entries: readonly NoteListItem[]): { id?: string; path: string; board: boolean; }[] {
-  return entries.filter(entry => entry.kind === 'compilation' && !entry.invalid).map(entry => ({ ...(typeof entry.metadata.id === 'string' ? { id: entry.metadata.id } : {}), path: entry.path, board: isListedBoard(entry.metadata) }));
+  return entries.filter(entry => entryKind(entry) === 'compilation' && !entry.invalid).map(entry => ({ ...(typeof entry.metadata.id === 'string' ? { id: entry.metadata.id } : {}), path: entry.path, board: isListedBoard(entry.metadata) }));
 }

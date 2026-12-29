@@ -41,7 +41,7 @@ export function useWorkspaceConversion({ notebooks, remote, actions, readNoteFor
     plan: row => {
       const notebook = notebooks.find(candidate => candidate.id === row.notebookId);
       if (!notebook) throw new Error(`Notebook ${row.notebookId} is not configured.`);
-      return planNewCompilation(row, notebook, '', row.name, initialCompilationStatus([...notebooks], notebook.id, facets));
+      return planNewCompilation(row, notebook, '', row.name, initialCompilationStatus([...notebooks], notebook.id, facets), path => remote && readDraft(notebook.id, path) !== undefined);
     },
     discard: async ({ notebookId, path }) => {
       if (remote) return updateDraft(notebookId, path, null);

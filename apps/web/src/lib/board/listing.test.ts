@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compilationFields } from '@mygitnotes/core/compilation';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
+import { listedCompilations } from '../use-named-focus-files.js';
 import { compilationIndex, compilationTiles, isListedBoard, showsTile } from './listing.js';
 
 const items = 'items:\n  - id: h1\n    kind: heading\n    title: 一、問題\n  - id: n1\n    kind: note\n    path: notes/thesis/a.md\n  - id: n2\n    kind: note\n    path: notes/thesis/b.md\n';
@@ -25,6 +26,14 @@ describe('the 合輯 page list', () => {
   const titles = (show: Parameters<typeof showsTile>[1]) => compilationTiles(entries).filter(tile => showsTile(tile, show)).map(tile => tile.title);
   it('lists every compilation that opens, newest edit first', () => {
     expect(titles(null)).toEqual(['只是卡片盒', '第三章', '標籤白板', '曾是白板的書', '曾是白板的卡片盒', '舊關聯圖']);
+  });
+
+  it('lists a compilation this page has not committed yet, whose draft names no kind', () => {
+    const { kind: _kind, ...draft } = entry('plain', '2026-11-26T09:00:00Z');
+    expect(compilationTiles([draft as NoteListItem]).map(tile => tile.title)).toEqual(['只是卡片盒']);
+    expect(compilationIndex([draft as NoteListItem])).toHaveLength(1);
+    const { kind: _focusKind, ...focus } = entry('focus', '2026-11-26T09:00:00Z', 'version: 1\nid: focus\ntitle: 本週\narrangement: focus\nitems:\n  - id: n1\n    kind: note\n    path: notes/thesis/a.md\nfocus:\n  root: { kind: pane, id: p1, tabs: [{ item: n1 }] }\n');
+    expect(listedCompilations([focus as NoteListItem])).toEqual([{ id: 'focus', path: 'notes/thesis/focus.compilation.yml', namedFocus: true }]);
   });
 
   it('keeps for 白板 every compilation arranged as a board or holding board data, as the former 白板 page listed them', () => {

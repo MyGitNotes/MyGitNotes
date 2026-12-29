@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import type { CompilationRow } from '@mygitnotes/core/compilation';
-import type { NoteListItem } from '@mygitnotes/core/note-query';
+import { entryKind, type NoteListItem } from '@mygitnotes/core/note-query';
 import { isListedNamedFocus } from './board/listing.js';
 import { overlayDraftRows } from './draft-overlay.js';
 import { noteDrafts } from './note-templates.js';
@@ -25,7 +25,7 @@ export interface NamedFocusFiles extends CompilationController {
 
 /** The listing of every compilation of a notebook, as `ListedCompilation`s; invalid files are left out, as they are no rows. */
 export function listedCompilations(entries: readonly NoteListItem[]): ListedCompilation[] {
-  return entries.filter(entry => entry.kind === 'compilation' && !entry.invalid).map(entry => ({ ...(typeof entry.metadata.id === 'string' ? { id: entry.metadata.id } : {}), path: entry.path, namedFocus: isListedNamedFocus(entry.metadata) }));
+  return entries.filter(entry => entryKind(entry) === 'compilation' && !entry.invalid).map(entry => ({ ...(typeof entry.metadata.id === 'string' ? { id: entry.metadata.id } : {}), path: entry.path, namedFocus: isListedNamedFocus(entry.metadata) }));
 }
 
 /** The query of every compilation of a notebook, listed without content: what the Focus menu reads its named Focus files from. */

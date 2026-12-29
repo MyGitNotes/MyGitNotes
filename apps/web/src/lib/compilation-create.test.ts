@@ -20,6 +20,12 @@ describe('planNewCompilation', () => {
     expect(parseCompilation(plan.content, [notebook.root])).toMatchObject({ id: 'c1', title: 'Reading list' });
   });
 
+  it('takes no path this page holds an uncommitted compilation at, which the server does not know', async () => {
+    lookup.mockResolvedValue({ notes: [{ path: 'notes/life/reading-list.compilation.yml' }] });
+    const plan = await planNewCompilation(row, notebook, '', row.name, undefined, path => path === 'notes/life/reading-list-2.compilation.yml');
+    expect(plan.path).toBe('notes/life/reading-list-3.compilation.yml');
+  });
+
   it('starts with the initial status, unless the row names one', async () => {
     lookup.mockResolvedValue({ notes: [] });
     const started = await planNewCompilation(row, notebook, '', row.name, 'inbox');

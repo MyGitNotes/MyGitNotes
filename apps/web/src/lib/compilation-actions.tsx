@@ -4,6 +4,8 @@ import type { NoteItem } from './types.js';
 
 /** What the open workspace lets a compilation do to its file; every write goes through the note actions. */
 export interface CompilationActions {
+  /** Whether this page holds an uncommitted draft at a path, which the server does not know: a new file must not take it. */
+  drafted?: (notebookId: string, path: string) => boolean;
   /** Whether the notebook's repository may be written. */
   canWrite: (notebookId: string) => boolean;
   /** Writes a changed compilation: the YAML, with the title, tags and status the listings show. */

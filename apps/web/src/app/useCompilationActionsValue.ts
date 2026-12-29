@@ -3,10 +3,12 @@ import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { fetchGitStatus, saveNote } from '../lib/api.js';
 import type { CompilationActions } from '../lib/compilation-actions.js';
 import type { GitStatus, NoteItem } from '../lib/types.js';
+import type { WorkspaceState } from './workspace-state.js';
 
 interface Params {
   remote: boolean;
   canWriteNotebook: (notebookId: string) => boolean;
+  readDraft: WorkspaceState['readDraft'];
   repositoryId: (notebookId: string) => string | undefined;
   revisionFor: (notebookId: string) => string | undefined;
   save: (params: { path: string; content: string; metadata?: Record<string, unknown>; notebookId: string; }) => Promise<unknown>;
@@ -22,7 +24,7 @@ interface Params {
 }
 
 /** What compilation views may do to the workspace, wired to the same handlers notes use. */
-export function useCompilationActionsValue({ remote, canWriteNotebook, repositoryId, revisionFor, save, remove, stageWorkingNote, invalidateNotes, setGitStatus, createNote, createBoardNote, createCard, newNotesLive, noteStatus }: Params): CompilationActions {
+export function useCompilationActionsValue({ remote, canWriteNotebook, readDraft, repositoryId, revisionFor, save, remove, stageWorkingNote, invalidateNotes, setGitStatus, createNote, createBoardNote, createCard, newNotesLive, noteStatus }: Params): CompilationActions {
   return useMemo(() => ({
     canWrite: canWriteNotebook,
     save: (note, content, metadata) => save({ path: note.path, notebookId: note.notebookId, content, metadata }),
@@ -37,6 +39,7 @@ export function useCompilationActionsValue({ remote, canWriteNotebook, repositor
       setGitStatus((await fetchGitStatus()).status);
       return note;
     },
+    drafted: (notebookId, path) => remote && readDraft(notebookId, path) !== undefined,
     remove,
     repository: repositoryId,
     createNote,
@@ -44,5 +47,5 @@ export function useCompilationActionsValue({ remote, canWriteNotebook, repositor
     createCard,
     newNotesLive,
     noteStatus,
-  }), [remote, canWriteNotebook, repositoryId, revisionFor, save, remove, stageWorkingNote, invalidateNotes, setGitStatus, createNote, createBoardNote, createCard, newNotesLive, noteStatus]);
+  }), [remote, canWriteNotebook, readDraft, repositoryId, revisionFor, save, remove, stageWorkingNote, invalidateNotes, setGitStatus, createNote, createBoardNote, createCard, newNotesLive, noteStatus]);
 }

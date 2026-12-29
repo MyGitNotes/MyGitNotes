@@ -24,6 +24,7 @@ interface Params {
   remote: WorkspaceState['remote'];
   folders: WorkspaceState['folders'];
   canWriteNotebook: WorkspaceState['canWriteNotebook'];
+  readDraft: WorkspaceState['readDraft'];
   repositoryFor: WorkspaceState['repositoryFor'];
   revisionFor: WorkspaceState['revisionFor'];
   stageWorkingNote: WorkspaceState['stageWorkingNote'];
@@ -50,14 +51,14 @@ interface Params {
 }
 
 /** Compilations: their actions, a new one, and a compilation shown in a Focus pane. */
-export function useCompilations({ config, remote, folders, canWriteNotebook, repositoryFor, revisionFor, stageWorkingNote, setGitStatus, setActionError, invalidateNotes, facets, t, selectedNotebookId, folderRoot, setSelectedFolder, handleSaveNote, handleDeleteNote, createNote, handleOpenNote, openInFocus, flushEditors, boardNotes, updateNoteStatus }: Params) {
+export function useCompilations({ config, remote, folders, canWriteNotebook, readDraft, repositoryFor, revisionFor, stageWorkingNote, setGitStatus, setActionError, invalidateNotes, facets, t, selectedNotebookId, folderRoot, setSelectedFolder, handleSaveNote, handleDeleteNote, createNote, handleOpenNote, openInFocus, flushEditors, boardNotes, updateNoteStatus }: Params) {
   const navigate = useNavigate();
-  const compilationActions = useCompilationActionsValue({ remote, canWriteNotebook, repositoryId: notebookId => repositoryFor(notebookId)?.id, revisionFor, save: handleSaveNote, remove: handleDeleteNote, stageWorkingNote, invalidateNotes, setGitStatus, createNote: options => void createNote(options), createBoardNote: boardNotes.createBoardNote, createCard: boardNotes.createCard, newNotesLive: boardNotes.newNotesLive, noteStatus: { statuses: notebookId => configuredNoteStatuses(config?.notebooks.find(notebook => notebook.id === notebookId)), update: updateNoteStatus } });
+  const compilationActions = useCompilationActionsValue({ remote, canWriteNotebook, readDraft, repositoryId: notebookId => repositoryFor(notebookId)?.id, revisionFor, save: handleSaveNote, remove: handleDeleteNote, stageWorkingNote, invalidateNotes, setGitStatus, createNote: options => void createNote(options), createBoardNote: boardNotes.createBoardNote, createCard: boardNotes.createCard, newNotesLive: boardNotes.newNotesLive, noteStatus: { statuses: notebookId => configuredNoteStatuses(config?.notebooks.find(notebook => notebook.id === notebookId)), update: updateNoteStatus } });
   /** Writes a new compilation at the notebook root, the path rule of 新增合輯. */
   const writeCompilation = async (row: CompilationRow) => {
     const notebook = config?.notebooks.find(nb => nb.id === row.notebookId);
     if (!notebook) return undefined;
-    const plan = await planNewCompilation(row, notebook, '', UNTITLED_STEM, initialCompilationStatus(config?.notebooks || [], notebook.id, facets));
+    const plan = await planNewCompilation(row, notebook, '', UNTITLED_STEM, initialCompilationStatus(config?.notebooks || [], notebook.id, facets), path => compilationActions.drafted?.(notebook.id, path) ?? false);
     return compilationActions.create(notebook.id, plan.path, plan.content, plan.metadata);
   };
   const untitled = (name: string, view: CompilationRow['view']): CompilationRow => ({ id: crypto.randomUUID(), name, notebookId: selectedNotebookId, path: '', view, kind: 'custom', items: [] });
