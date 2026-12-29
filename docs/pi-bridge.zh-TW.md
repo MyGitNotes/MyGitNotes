@@ -77,6 +77,17 @@ MYGITNOTES_EXTERNAL_PI_OWNERS=octocat,id:12345
 同時設定配對碼與這兩個變數中的任何一個，會直接報錯。
 自架的頁面還要讓 bridge 允許：啟動時加上 `--origin https://你的部署網址`，也就是大家開啟頁面時用的網址的 origin。
 
+## 閱讀 Pi 給你看的文件
+
+用 `--allow-local-tools` 啟動，並在 Pi 安裝 [pi-better-show][better-show] 套件後，Pi 就能用 `show_doc` 工具給你看文件。
+對話裡會出現文件卡片，點了直接在 MyGitNotes 裡打開，手機上也可以。
+選取文字就能留言；留言會先留在這個瀏覽器，等你一次送給 Pi。
+面板的 **⋯** 選單列出 Pi 在這個工作資料夾給你看過的所有文件，包括以前對話裡的。
+打開時看到的是檔案現在的內容；檔案已經不在的，清單上會寫明。
+
+沒有 pi-better-show，或使用預設工具時，不會有卡片，其他功能照舊。
+pi-better-show 0.13.0 及更早的版本，還會同時在執行 Pi 的電腦上用瀏覽器打開文件。
+
 ## Quick tunnel 的網址會變
 
 Cloudflare quick tunnel 每次啟動 bridge 都會換新網址。
@@ -122,6 +133,13 @@ Bridge 在執行、你的電腦也醒著而且連著網路時，Agent 才能運�
   這時 Pi 以你的身分執行，可以讀檔案、寫檔案、執行指令。
   有三種來源可以左右它：筆記裡寫著要 Agent 照做的文字（別人給你的筆記、或請它讀的網頁）、任何拿到 secret 又連得到 bridge 的人，以及在自架的部署上，每一個列在 `MYGITNOTES_EXTERNAL_PI_OWNERS` 的登入帳號，因為他們用的是同一個 Pi。
   只在你願意承擔這些風險的電腦與帳號下使用，並保管好配對碼。
+- **頁面只能打開 Pi 給你看過的文件。**
+  這只發生在 Pi 有 `show_doc` 的時候，預設的 bridge 不提供這個工具。
+  頁面用 bridge 給的編號指定文件，不能指定路徑；連線與 token 都和對話同一套。
+  能和這個 Pi 對話的人，都能打開它在這個工作資料夾給人看過的每一份文件，包括以前對話裡的。
+  路徑後來改通往另一個檔案、文件超過 2 MB，或圖片等檔案不在文件自己的資料夾裡，bridge 都會拒絕。
+  文件從 bridge 直接傳到瀏覽器，部署不會存下來。
+  Pi 寫的網頁在隔離的框架裡執行，碰不到 MyGitNotes，也不能從網路載入任何東西；它想送給 Pi 的內容，要你按下「送給 Pi」才會送出。
 
 ## 疑難排解
 
@@ -140,5 +158,6 @@ Bridge 在執行、你的電腦也醒著而且連著網路時，Agent 才能運�
 | Agent 原本能用，重新啟動後就不能用了 | Tunnel 的網址或 secret 換了，請貼上最新的配對碼。 |
 
 [pi]: https://github.com/earendil-works/pi
+[better-show]: https://github.com/wayne930242/pi-better-show
 [cloudflared]: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/
 [named-tunnel]: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/get-started/create-remote-tunnel/
