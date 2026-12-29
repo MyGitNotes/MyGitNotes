@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest';
-import { badgePlace, locateQuote, quoteStart, rangeLines } from './anchors.js';
+import { badgePlaces, locateQuote, quoteStart, rangeLines } from './anchors.js';
 
 function draw(html: string) {
   const root = document.createElement('div');
@@ -39,7 +39,7 @@ function badgeOf(html: string, quote: string, gap: number) {
   };
   try {
     const line = rangeLines(locateQuote(root, quote)!, root, root).at(-1)!;
-    return badgePlace(line);
+    return badgePlaces([line])[0];
   } finally {
     proto.getClientRects = before;
   }
@@ -51,4 +51,9 @@ it('stands after the passage where there is room, and off the text that follows 
   expect(badgeOf(row, 'Courage', 12)).toEqual({ left: '56px', top: 126 });
   expect(badgeOf('<p>Three questions a week</p>', 'questions', 0)).toEqual({ left: 'calc(100% - 4px)', top: 110 });
   expect(badgeOf('<p>Three questions</p>', 'questions', 0)).toEqual({ left: 'min(155px, 100% - 4px)', top: 110 });
+});
+
+it('puts a number that would stand on another one below it', () => {
+  const line = (top: number) => ({ left: 0, top, width: 50, height: 20, crowded: 'line' as const });
+  expect(badgePlaces([line(100), line(100), undefined, line(130), line(400)]).map(place => place?.top)).toEqual([110, 141, undefined, 172, 410]);
 });

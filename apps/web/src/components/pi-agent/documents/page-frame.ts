@@ -205,10 +205,10 @@ const attribute = (text: string) => text.replaceAll('&', '&amp;').replaceAll('"'
 /**
  * The document of the outer frame, which holds the page in a frame of its own. A page may always send its own frame to another address,
  * and nothing in the page's own policy stops that; the policy of the document around it does (`frame-src`), before any request leaves.
- * The outer script tells the app of a load the page's hook does not report, which is the browser's notice in place of the page.
+ * The outer script tells the app of a second load, or a first one that the page's hook does not report, which is the browser's notice in place of the page.
  */
 export function framedPage(page: string): string {
-  return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${PAGE_CSP}"><style>html, body { height: 100%; margin: 0; overflow: hidden; } iframe { display: block; width: 100%; height: 100%; border: 0; }</style><script>let loads = 0, reported = 0; addEventListener('message', event => { if (event.source === frames[0] && event.data?.source === 'pbs-frame' && event.data.type === 'loaded') reported++; }); const loaded = () => { const load = ++loads; setTimeout(() => { if (reported < load) parent.postMessage({ source: 'mygitnotes-frame', type: 'left' }, '*'); }, 1000); };</script></head><body><iframe sandbox="${PAGE_SANDBOX}" referrerpolicy="no-referrer" onload="loaded()" srcdoc="${attribute(page)}"></iframe></body></html>`;
+  return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${PAGE_CSP}"><style>html, body { height: 100%; margin: 0; overflow: hidden; } iframe { display: block; width: 100%; height: 100%; border: 0; }</style><script>let loads = 0, reported = 0; addEventListener('message', event => { if (event.source === frames[0] && event.data?.source === 'pbs-frame' && event.data.type === 'loaded') reported++; }); const loaded = () => { const load = ++loads; setTimeout(() => { if (load > 1 || reported < load) parent.postMessage({ source: 'mygitnotes-frame', type: 'left' }, '*'); }, 1000); };</script></head><body><iframe sandbox="${PAGE_SANDBOX}" referrerpolicy="no-referrer" onload="loaded()" srcdoc="${attribute(page)}"></iframe></body></html>`;
 }
 
 /** The page's own window, inside the outer frame's. */
