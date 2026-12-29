@@ -17,7 +17,8 @@ import type { NewVersionRequest } from '../../lib/history-api.js';
 import { externalEditCount, subscribeExternalEdits } from '../../lib/external-note-edits.js';
 import { subscribeCommittedNotes } from '../../lib/committed-notes.js';
 import { isNoteMoving } from '../../lib/moving-notes.js';
-import { COMMIT_CONFLICT, COMMIT_MOVED_OR_DELETED, type CommittedNote, onCommitted, readStoredWorkingNotes } from '../../lib/working-notes.js';
+import { COMMIT_CONFLICT, COMMIT_MOVED_OR_DELETED, type CommittedNote, LIVE_MERGE_CONFLICT, onCommitted, readStoredWorkingNotes } from '../../lib/working-notes.js';
+import { noteFileText } from '../../lib/live-handover.js';
 
 /**
  * Why a session is blocked, which its one notice says: the note lies at `to` now, it was deleted, it is gone and a read
@@ -71,7 +72,7 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
   const [baseNote, setBaseNote] = useState(remoteBase || note);
   const [blocked, setBlocked] = useState(Boolean(conflictReason));
   const [blockReason, setBlockReason] = useState<BlockReason | null>(() => storedBlock(conflictReason));
-  /** Whether the session is blocked by the stored draft it opened on, rather than by what it met itself. */
+  /** Whether the session is blocked by its stored draft, which it opened on or a commit refused, rather than by what it met itself. */
   const storedBlockOpen = useRef(Boolean(conflictReason));
   const [remoteNotice, setRemoteNoticeState] = useState('');
   // A new remote-notice event always starts undismissed; only dismiss() should set this true.
@@ -146,6 +147,15 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     current.current.blocked = true;
     setBlocked(true);
     setBlockReason(reason);
+  };
+  /** A commit, from here or from Changes, refused the stored draft for `reason`: the session is blocked as one opened on that draft is, keeping what it shows. */
+  const blockAsStored = (reason: string) => {
+    if (current.current.blocked) return;
+    if (!readOnly) preserveConflict();
+    const stored = storedBlock(reason)!;
+    block(stored);
+    storedBlockOpen.current = true;
+    if (stored.kind === 'gone') learnWhere();
   };
   const preserveConflict = () => {
     const key = `${draftScope || branch}:conflict`;
@@ -302,20 +312,20 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
   };
   // A stored draft says only that its note was moved or deleted, perhaps long ago: one read says which, or that the note
   // is back where it was, which leaves the draft and the remote to compare.
-  /* eslint-disable react-hooks/exhaustive-deps -- Read once per note the session opens on, as its stored block is. */
-  useEffect(() => {
-    if (!onReadRemote || storedBlock(conflictReason)?.kind !== 'gone') return;
+  const learnWhere = () => {
     let open = true;
     const learnt = (reason: BlockReason) => {
-      if (open) setBlockReason(shown => (shown?.kind === 'gone' ? reason : shown));
+      if (open && mounted.current) setBlockReason(shown => (shown?.kind === 'gone' ? reason : shown));
     };
-    onReadRemote(note.path).then(() => learnt({ kind: 'conflict' }), error => {
+    onReadRemote?.(note.path).then(() => learnt({ kind: 'conflict' }), error => {
       if (error instanceof ApiError && error.status === 404) learnt(error.movedTo ? { kind: 'moved', to: error.movedTo } : { kind: 'deleted' });
     });
     return () => {
       open = false;
     };
-  }, [note.notebookId, note.path]);
+  };
+  /* eslint-disable react-hooks/exhaustive-deps -- Read once per note the session opens on, as its stored block is. */
+  useEffect(() => storedBlock(conflictReason)?.kind === 'gone' ? learnWhere() : undefined, [note.notebookId, note.path]);
   /* eslint-enable react-hooks/exhaustive-deps */
   // Opened where the note lies now (開啟新位置), the session is that note's: the block of its old path stays with the draft kept there.
   const movedTo = blockReason?.kind === 'moved' ? blockReason.to : null;
@@ -383,9 +393,21 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
       if (mounted.current) setIsSaving(false);
     }
   };
+  /** A draft of this note as its file would hold it, to compare and to copy. */
+  const draftText = (draft: NoteDraft): string => {
+    try {
+      return noteFileText({ ...note, content: draft.content, metadata: draft.metadata });
+    } catch {
+      // A compilation that does not open has no stored form but its text.
+      return draft.content;
+    }
+  };
+  const readRemoteText = onReadRemote && (async () => draftText(await onReadRemote(note.path)));
+  /** The text shown while the session is blocked, which nothing changes then, else the draft it kept. */
   const downloadConflictDraft = () => {
-    if (!conflictDraft) return;
-    const url = URL.createObjectURL(new Blob([JSON.stringify(conflictDraft, null, 2)], { type: 'application/json' }));
+    const draft = blocked ? { content, metadata } : conflictDraft;
+    if (!draft) return;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(draft, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
     link.download = `${note.path.split('/').pop()}.draft.json`;
@@ -452,11 +474,13 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Only an outside edit reloads; the note's identity is the session's own reset.
   }, [externalEdits]);
 
-  // The stored draft the session opened blocked on is gone (discarded, here or in Changes): nothing is held for it any
-  // more, so the session takes the note as it is now. Before the adoption below, which a block would skip.
+  // A commit from Changes refused the stored draft: this session is blocked with it. The stored draft it is blocked on is
+  // gone (discarded, here or in Changes): nothing is held for it any more, so the session takes the note as it is now.
+  // Before the adoption below, which a block would skip.
   /* eslint-disable react-hooks/exhaustive-deps -- Only the stored reason going away matters; the session reads its own state through refs. */
   useEffect(() => {
-    if (conflictReason || !storedBlockOpen.current) return;
+    if (conflictReason) return blockAsStored(conflictReason);
+    if (!storedBlockOpen.current) return;
     storedBlockOpen.current = false;
     current.current.blocked = false;
     const key = `${draftScope || branch}:conflict`;
@@ -539,7 +563,8 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
       // Save local draft for crash recovery
       saveLocalDraft(draftScope || branch, note.path, content, metadata);
 
-      if (!autoSave || blocked) return;
+      // Typed while the commit that blocked the stored draft was refused: it joins that draft, which stays blocked. Nothing is typed after.
+      if (!autoSave || blocked && !(draftMode && storedBlockOpen.current)) return;
       const refused = refusedDraft.current;
       if (refused && refused.content === content && sameValue(refused.metadata, metadata)) return;
 
@@ -692,7 +717,10 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
       clearWriteFailure();
       return true;
     } catch (error) {
-      showWriteFailure(error);
+      // A draft the commit refused is stored as blocked, which the one notice says with what can be done.
+      const refused = draftMode && draftScope ? readStoredWorkingNotes(draftScope)[note.path]?.blocked : undefined;
+      if (!refused || refused === LIVE_MERGE_CONFLICT) showWriteFailure(error);
+      else if (mounted.current) blockAsStored(refused);
       if (version) throw error;
       return false;
     } finally {
@@ -871,7 +899,7 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
   const showRemoteNotice = Boolean(remoteNotice) && (blocked || !remoteNoticeDismissed);
   const showConflictDraftNotice = Boolean(conflictDraft) && (blocked || !conflictDraftDismissed);
 
-  return { ready: readyKey === sessionKey, content, setContent, metadata, setMetadata, copyState, copyNote, isSaving, saveError, saveErrorParams, hasUnsavedChanges, baseNote, blocked, blockReason, openMoved, locked, isDirty, editorState, editorStatus, title, recoveredDraft, handleRestoreDraft, handleDiscardDraft, conflictDraft, showRemoteNotice, remoteNotice, showConflictDraftNotice, dismissNotice, refreshRemote, downloadConflictDraft, handleExplicitSave, commitNote, restoreNote, pullLatest, close };
+  return { ready: readyKey === sessionKey, content, setContent, metadata, setMetadata, copyState, copyNote, isSaving, saveError, saveErrorParams, hasUnsavedChanges, baseNote, blocked, blockReason, openMoved, locked, isDirty, editorState, editorStatus, title, recoveredDraft, handleRestoreDraft, handleDiscardDraft, conflictDraft, showRemoteNotice, remoteNotice, showConflictDraftNotice, dismissNotice, refreshRemote, draftText, readRemoteText, downloadConflictDraft, handleExplicitSave, commitNote, restoreNote, pullLatest, close };
 }
 
 /** Everything a note editing session exposes to the editor parts that render it. */

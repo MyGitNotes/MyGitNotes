@@ -157,6 +157,11 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
     const [latestNotes, takenNotes] = await Promise.all([existingPaths.length ? readNotes(repository.id, existingPaths, expected) : [], newPaths.length ? readNotes(repository.id, newPaths, expected).catch(() => []) : []]);
     const latestByPath = new Map(latestNotes.map(note => [note.path, note]));
     const takenByPath = new Map(takenNotes.map(note => [note.path, note]));
+    /** Marks the draft of `entry` as refused, as it is stored now: what was typed while the head was read stays, and a draft discarded meanwhile is not put back. */
+    const blockDraft = (entry: WorkingNote, reason: string) => {
+      const stored = readWorkingNotes(store)[entry.note.path];
+      if (stored && !stored.deleted) stageWorkingNote(stored.note, stored.base, reason);
+    };
     // A draft of a note that is live now goes to the live note (collab-first A3.2.3), whose commit the server would refuse
     // as checked out: merged on the text it was made from, and cleared once the merge is stored; a conflict keeps it.
     const isLiveNow = (entry: WorkingNote) => Boolean(repository.live?.kind === 'builtin' && entry.base && !entry.deleted && !entry.blocked && liveEditableKind(entry.note.path) && latestByPath.get(entry.note.path)?.live && !latestByPath.get(entry.note.path)!.live!.pending);
@@ -164,7 +169,7 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
     for (const entry of merged) {
       const answer = await handOverDraft(entry, { scope: draftScope(repository), notebookRoot: '' });
       if (answer.kind === 'conflict') {
-        stageWorkingNote(entry.note, entry.base, LIVE_MERGE_CONFLICT);
+        blockDraft(entry, LIVE_MERGE_CONFLICT);
         throw new Error(`${entry.note.path}: ${t('live.mergeConflict')}`);
       }
       if (answer.kind === 'failed') throw answer.error;
@@ -191,7 +196,7 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
           if (!latest) throw new ApiError('Note moved or deleted remotely.', 404);
         } catch (error) {
           if (error instanceof ApiError && error.status === 404) {
-            stageWorkingNote(entry.note, entry.base, COMMIT_MOVED_OR_DELETED);
+            blockDraft(entry, COMMIT_MOVED_OR_DELETED);
           }
           throw error;
         }
@@ -210,7 +215,7 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
         // A compilation merges by entry, so moves of cards on neighbouring lines do not conflict.
         const merged = isCompilationPath(entry.note.path) ? mergeCompilation(entry.note.path, entry.base, entry.note, latest) : mergeNote(entry.base, entry.note, latest);
         if (merged.conflict) {
-          stageWorkingNote(entry.note, entry.base, COMMIT_CONFLICT);
+          blockDraft(entry, COMMIT_CONFLICT);
           throw new Error(`${entry.note.path}: ${COMMIT_CONFLICT}`);
         }
         // The timestamps the server stamped on the person's own last commit are nothing to review, nor is a head that already holds this text.

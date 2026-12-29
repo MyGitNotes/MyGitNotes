@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
 import { type ChangeEvent, createElement, forwardRef, useLayoutEffect, useState } from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { flushSync } from 'react-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { parseNoteFile, serializeNoteFile } from '@mygitnotes/core/note-file';
@@ -9,6 +10,7 @@ import { useNoteSaving } from '../app/useNoteSaving.js';
 import { useQuickNoteCommit } from '../app/useQuickNoteCommit.js';
 import { useWorkingNoteCommit } from '../app/useWorkingNoteCommit.js';
 import { sameValue } from '../lib/merge-note.js';
+import { ApiError } from '../lib/api.js';
 import { PanelProvider } from '../lib/panel-context.js';
 import type { NewVersionRequest } from '../lib/history-api.js';
 import type { NoteItem } from '../lib/types.js';
@@ -161,9 +163,17 @@ function Host({ opened }: { opened: NoteItem; }) {
       errors.push((error as Error).message);
       throw error;
     }),
-    onReadRemote: draft?.base === null || !listed ? undefined : async () => staleHead === undefined ? committed()! : item(heads[staleHead]!, `r${staleHead}`),
+    onReadRemote: draft?.base === null || !listed ? undefined : async () => {
+      if (staleHead !== undefined) return item(heads[staleHead]!, `r${staleHead}`);
+      const latest = committed();
+      if (!latest) throw new ApiError('Not found', 404);
+      return latest;
+    },
     onMarkConflict: (reason, note, base) => void stageWorkingNote(note, base, reason),
-    onRestoreFile: async () => null,
+    onRestoreFile: async () => {
+      setDrafts(updateWorkingNote(store, PATH, null));
+      return committed() ?? null;
+    },
     draftMode: true,
     autoSave: true,
     frame: 'pane',
@@ -592,6 +602,66 @@ it('still refuses to commit over another person’s change to the same line made
   expect(committed()!.content).toBe('# Alpha\nTheirs.\n');
   expect(text()).toBe('# Alpha\nMine.');
   expect(readWorkingNotes(store)[PATH].note.content).toBe('# Alpha\nMine.');
+});
+
+const notice = () => {
+  const notices = document.querySelectorAll<HTMLElement>('.editor-notice');
+  expect(notices).toHaveLength(1);
+  return notices[0]!;
+};
+const actions = () => within(notice()).getAllByRole('button').map(button => button.textContent || button.getAttribute('aria-label'));
+
+it.each([['the editor', commit], ['Changes', () => act(() => page.commitFromChanges().catch(() => {}))]])('says at once why a commit from %s was refused, and lets the person compare and keep their text', async (_name, send) => {
+  const writeText = vi.fn(async () => {});
+  vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+  await open();
+  await type('# Alpha\nMine.');
+  heads.push(START.replace('# Alpha\n', '# Alpha\nTheirs.\n'));
+  await send();
+  expect(notice()).toHaveTextContent('Remote changes conflict with your draft.');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(actions()).toEqual(['Compare', 'Copy my version', 'Refresh remote version', 'Download my draft']);
+  fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+  await wait(0);
+  const diff = () => screen.getByLabelText('Your version against the note').textContent;
+  expect(diff()).toMatch(/-Theirs\.[^]*\+Mine\./);
+  fireEvent.click(screen.getByRole('button', { name: 'Copy my version' }));
+  await wait(0);
+  expect(writeText).toHaveBeenCalledWith(expect.stringContaining('# Alpha\nMine.'));
+  // Taking the remote version over keeps the person's own beside it.
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh remote version' }));
+  await wait(0);
+  expect(text()).toBe('# Alpha\nTheirs.\n');
+  expect(actions()).toEqual(['Compare', 'Copy my version', 'Download my draft', 'Dismiss notice']);
+  fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+  expect(diff()).toMatch(/-Theirs\.[^]*\+Mine\./);
+  // The note is edited and committed from there on.
+  await type('# Alpha\nTheirs.\nMine.\n');
+  errors = [];
+  await commit();
+  expect(errors).toEqual([]);
+  expect(committed()!.content).toBe('# Alpha\nTheirs.\nMine.\n');
+});
+
+it('keeps what is typed while a commit is being refused', async () => {
+  await open();
+  await type('# Alpha\nMine.');
+  heads.push(START.replace('# Alpha\n', '# Alpha\nTheirs.\n'));
+  atRead = () => editorChange('# Alpha\nMine, and more.');
+  await commit();
+  await wait(200);
+  expect(text()).toBe('# Alpha\nMine, and more.');
+  expect(readWorkingNotes(store)[PATH]).toMatchObject({ blocked: expect.any(String), note: { content: '# Alpha\nMine, and more.' } });
+});
+
+it('says a note was deleted as soon as its commit is refused for that, offering the draft', async () => {
+  await open();
+  await type('# Alpha\nMine.');
+  heads.push(null);
+  await commit();
+  expect(notice()).toHaveTextContent('This note was deleted remotely.');
+  expect(actions()).toEqual(['Download my draft']);
+  expect(text()).toBe('# Alpha\nMine.');
 });
 
 it('brings another person’s change to other lines in for review instead of dropping it', async () => {

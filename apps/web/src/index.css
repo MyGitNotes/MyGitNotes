@@ -227,6 +227,7 @@ tr:hover .status-cell:not(:disabled) .select-chevron, .status-cell:not(:disabled
 .editor-notice-message { display: flex; align-items: flex-start; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .editor-notice-actions { display: flex; flex-shrink: 0; flex-wrap: wrap; gap: 8px; }
 .editor-notice-actions button { white-space: nowrap; }
+.live-merge-diff { margin: 8px 0 0; white-space: pre-wrap; }
 .editor-notice-error { background: var(--color-danger-soft); color: var(--color-danger); border-color: var(--color-danger); }
 .editor-notice-success { background: var(--color-success-soft); border-color: var(--color-success); }
 .editor-notice-success .editor-notice-message > svg { color: var(--color-success); }
