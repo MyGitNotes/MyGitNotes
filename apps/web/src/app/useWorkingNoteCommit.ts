@@ -148,7 +148,8 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
     if (group.repository.demo) return commitLocally(group, message, version);
     // The demo page says a commit stays in this browser: a repository of the signed-in person's own never gets one sent from it.
     if (inDemo) throw new Error(t('demo.referrer'));
-    const { repository, entries, documents: sentDocuments } = group;
+    const { repository, documents: sentDocuments } = group;
+    let { entries } = group;
     if (!repository.write) throw new Error(t('changes.signInToCommit'));
     const store = draftStore(repository);
     const expected = repository.revision;
@@ -157,9 +158,23 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
     const existingPaths = entries.filter(entry => entry.base).map(entry => entry.note.path);
     // The server leaves out a path without a file, which a new note's is. A read that fails tells nothing: the commit still refuses a taken path.
     const newPaths = entries.filter(entry => !entry.base && !entry.blocked).map(entry => entry.note.path);
-    const [latestNotes, takenNotes] = await Promise.all([existingPaths.length ? readNotes(repository.id, existingPaths, expected) : [], newPaths.length ? readNotes(repository.id, newPaths, expected).catch(() => []) : []]);
+    const [latestNotes, takenNotes] = await Promise.all([existingPaths.length ? readNotes(repository.id, existingPaths, expected) : [], newPaths.length ? readNotes(repository.id, newPaths, expected).catch(() => null) : []]);
     const latestByPath = new Map(latestNotes.map(note => [note.path, note]));
-    const takenByPath = new Map(takenNotes.map(note => [note.path, note]));
+    const takenByPath = new Map(takenNotes?.map(note => [note.path, note]));
+    // A new note typed on after a commit whose answer was lost: the file is that commit's text, so the draft is an edit of it from here on.
+    entries = entries.map(entry => {
+      const { path } = entry.note, taken = entry.base ? undefined : takenByPath.get(path);
+      if (!taken || !entry.sent || holdsNew(entry, taken)) return entry;
+      const sent = { ...entry.note, ...entry.sent };
+      if (!holdsNew({ note: sent, base: null }, taken)) return entry;
+      const landed: CommittedNote = { sent, base: null, stored: taken, onto: expected };
+      clearCommittedDrafts(repository, { [path]: { note: sent, base: null } }, { [path]: landed });
+      announceCommittedNotes(draftScope(repository), [landed]);
+      const rebased = readWorkingNotes(store)[path];
+      if (!rebased?.base) throw new Error(t('changes.draftChanged'));
+      latestByPath.set(path, taken);
+      return rebased;
+    });
     /** Marks the draft of `entry` as refused, as it is stored now: what was typed while the head was read stays, and a draft discarded meanwhile is not put back. */
     const blockDraft = (entry: WorkingNote, reason: string) => {
       const stored = readWorkingNotes(store)[entry.note.path];
@@ -227,7 +242,16 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
       }
       // Compare again after network reads so another tab's newer draft survives.
       if (!sameValue(readWorkingNotes(store)[entry.note.path], entry)) throw new Error(t('changes.draftChanged'));
-      stageWorkingNote(prepared.note, prepared.base);
+      if (prepared.base) stageWorkingNote(prepared.note, prepared.base);
+      else {
+        // Remembered before it is sent. While the head could not be read, an earlier commit's text may still be the one that landed.
+        const sending = !takenNotes && entry.sent || { content: prepared.note.content, metadata: prepared.note.metadata };
+        try {
+          stageWorkingNote(prepared.note, null, undefined, undefined, sending);
+        } catch {
+          // A browser too full to remember it commits all the same.
+        }
+      }
       const persisted = readWorkingNotes(store)[entry.note.path];
       if (persisted) sent[entry.note.path] = persisted;
       // The head holds this text already, such as a commit whose answer was lost: nothing is left to send, and the open editors go on from there.

@@ -12,7 +12,7 @@ import { CHANGES_DOCUMENT_CLIENTS, WORKSPACE_DOCUMENT_CLIENTS } from './workspac
 import { AssetItem, FolderItem, GitStatus, NoteItem, WorkspaceConfig } from './types.js';
 import { fetchAssets, fetchFolders, fetchGitStatus, fetchWorkspace, openWorkspaceEvents } from './api.js';
 import { followPage } from './page-events.js';
-import { clearCommittedNotes, type CommittedNote, discardShownWorkingNote, LIVE_MERGE_CONFLICT, readWorkingNotes, updateWorkingNote, type WorkingNote, type WorkingNotes } from './working-notes.js';
+import { clearCommittedNotes, type CommittedNote, discardShownWorkingNote, LIVE_MERGE_CONFLICT, readWorkingNotes, stagedEntry, updateWorkingNote, type WorkingNote, type WorkingNotes } from './working-notes.js';
 import { isNotebookKey, resolveBareId } from './notebook-keys.js';
 import { sameValue } from './merge-note.js';
 import { invalidateNoteQueries, NOTE_QUERY_KEY } from './use-note-queries.js';
@@ -337,14 +337,14 @@ export function useWorkspaceSync(options: UseWorkspaceSyncOptions) {
   }, [sourceId, selectedNotebookId, config]);
 
   /**
-   * Stages `note` against `base`; with `deleted`, stages the deletion of `base`. A live note's conflict draft is never
+   * Stages `note` against `base`; with `deleted`, stages the deletion of `base`; `sent` is a new note's text as a commit is about to send it. A live note's conflict draft is never
    * written over: the person picks what to keep first (`updateDraft(…, null)` drops it), so this throws instead.
    */
-  const stageWorkingNote = (note: NoteItem, base: NoteItem | null, blocked?: string, deleted?: boolean) => {
+  const stageWorkingNote = (note: NoteItem, base: NoteItem | null, blocked?: string, deleted?: boolean, sent?: WorkingNote['sent']) => {
     note = stagedNoteFields(note);
     const previous = readDraft(note.notebookId, note.path);
     if (previous?.blocked === LIVE_MERGE_CONFLICT && !(blocked === LIVE_MERGE_CONFLICT && sameValue(previous.note, note))) throw new Error(translate.current('live.conflictPending'));
-    const entry: WorkingNote = { note, base, ...(blocked ? { blocked } : {}), ...(deleted && base ? { deleted: true as const } : {}) };
+    const entry = stagedEntry(previous, note, base, { blocked, deleted, sent });
     if (!sameValue(previous, entry)) updateDraft(note.notebookId, note.path, entry);
     onStageNote?.(note);
     return note;

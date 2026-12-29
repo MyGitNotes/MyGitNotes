@@ -13,10 +13,17 @@ export interface WorkingNote {
   note: NoteItem;
   base: NoteItem | null;
   blocked?: string;
+  /** A new note as its last commit sent it. The answer may be lost and the person type on, and a file holding exactly this is then their own. */
+  sent?: Pick<NoteItem, 'content' | 'metadata'>;
   /** The note is deleted: `base` is the committed note it removes, kept for its diff and for the trash's Restore. */
   deleted?: true;
 }
 export type WorkingNotes = Record<string, WorkingNote>;
+
+/** The draft to store for an edit staged over `previous`. A new note may have landed as last sent whatever is typed since, so `sent` stays with it. */
+export function stagedEntry(previous: WorkingNote | undefined, note: NoteItem, base: NoteItem | null, { blocked, deleted, sent = base ? undefined : previous?.sent }: Pick<WorkingNote, 'blocked' | 'sent'> & { deleted?: boolean; } = {}): WorkingNote {
+  return { note, base, ...(blocked ? { blocked } : {}), ...(deleted && base ? { deleted: true as const } : {}), ...(sent ? { sent } : {}) };
+}
 
 /**
  * The `blocked` reason of a draft whose merge into the live note conflicted (collab-first A3.1): it stays until the person

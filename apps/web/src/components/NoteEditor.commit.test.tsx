@@ -14,7 +14,7 @@ import { ApiError } from '../lib/api.js';
 import { PanelProvider } from '../lib/panel-context.js';
 import type { NewVersionRequest } from '../lib/history-api.js';
 import type { NoteItem } from '../lib/types.js';
-import { clearCommittedNotes, readWorkingNotes, updateWorkingNote, type WorkingNotes } from '../lib/working-notes.js';
+import { clearCommittedNotes, readWorkingNotes, stagedEntry, updateWorkingNote, type WorkingNote, type WorkingNotes } from '../lib/working-notes.js';
 import { getLocalDraft, saveLocalDraft } from '../lib/storage.js';
 import { draftScope, draftStore, type WorkspaceRepository } from '../lib/workspace-repositories.js';
 import { NoteEditor, type NoteEditorProps } from './NoteEditor.js';
@@ -52,7 +52,7 @@ const hold = (gate: Gate) => {
 };
 /** Runs once as the head's notes are answered. */
 let atRead: (() => void) | undefined;
-let staleHead: number | undefined, staleList: number | undefined, loseAnswer: boolean, errors: string[];
+let staleHead: number | undefined, staleList: number | undefined, loseAnswer: boolean, failRead: boolean, errors: string[];
 
 function stubServer() {
   vi.stubGlobal(
@@ -61,6 +61,10 @@ function stubServer() {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       if (url === '/api/workspace?fresh=1') return Response.json({ keyedConfig: null, local: false, defaultRepository: repository.id, repositories: [{ ...repository, revision: head() }], coreUpdate: false });
       if (url === '/api/notes/read-batch') {
+        if (failRead) {
+          failRead = false;
+          return Response.json({ error: 'Unavailable.' }, { status: 503 });
+        }
         if (!atRead) return Response.json({ notes: [committed() ?? []].flat() });
         // Answered in one task with what happens then, so that nothing is rendered before the commit goes on, as in a browser.
         await new Promise(resolve => setTimeout(resolve, 5));
@@ -97,9 +101,9 @@ function Host({ opened }: { opened: NoteItem; }) {
   const [drafts, setDrafts] = useState<WorkingNotes>(() => readWorkingNotes(store));
   const [listed, setListed] = useState(committed);
   const [last, setLast] = useState(opened);
-  const stageWorkingNote = (note: NoteItem, base: NoteItem | null, blocked?: string) => {
-    const entry = { note, base, ...(blocked ? { blocked } : {}) };
+  const stageWorkingNote = (note: NoteItem, base: NoteItem | null, blocked?: string, _deleted?: boolean, sent?: WorkingNote['sent']) => {
     const previous = readWorkingNotes(store)[PATH];
+    const entry = stagedEntry(previous, note, base, { blocked, sent });
     if (sameValue(previous, entry)) return note;
     const next = updateWorkingNote(store, PATH, entry);
     // `act` renders again before the save's promise settles, which a browser does not: a draft that stays absent must not render, or the editor saves forever.
@@ -248,7 +252,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   gates = {};
   staleHead = staleList = undefined;
-  loseAnswer = false;
+  loseAnswer = failRead = false;
   atRead = undefined;
   errors = [];
   stubServer();
@@ -613,6 +617,52 @@ it('still refuses to commit over another person’s change to the same line made
   expect(committed()!.content).toBe('# Alpha\nTheirs.\n');
   expect(text()).toBe('# Alpha\nMine.');
   expect(readWorkingNotes(store)[PATH].note.content).toBe('# Alpha\nMine.');
+});
+
+it.each([['once', 1], ['through several commits', 3]])('commits a new note typed on after its first answer was lost, %s', async (_name, times) => {
+  await open(false);
+  await type('# Alpha\nFirst.');
+  loseAnswer = true;
+  await commit();
+  expect(committed()!.content).toBe('# Alpha\nFirst.\n');
+  errors = [];
+  let body = '# Alpha\nFirst.';
+  for (let i = 0; i < times; i++) {
+    body += `\nMore ${i}.`;
+    await type(body);
+    await commit();
+  }
+  await settled(`${body}\n`);
+  expect(heads).toHaveLength(2 + times);
+});
+
+it('still refuses a new note typed on after a lost answer when the file holds another text', async () => {
+  await open(false);
+  await type('# Alpha\nFirst.');
+  loseAnswer = true;
+  await commit();
+  heads.push(heads.at(-1)!.replace('First.', 'Theirs.'));
+  await type('# Alpha\nFirst.\nSecond.');
+  errors = [];
+  await commit();
+  expect(errors).toEqual(['files.moveTaken']);
+  expect(committed()!.content).toBe('# Alpha\nTheirs.\n');
+  expect(readWorkingNotes(store)[PATH]).toMatchObject({ base: null, note: { content: '# Alpha\nFirst.\nSecond.' } });
+});
+
+it('goes on from the text that landed when the head could not be read for a commit in between', async () => {
+  await open(false);
+  await type('# Alpha\nFirst.');
+  loseAnswer = true;
+  await commit();
+  await type('# Alpha\nFirst.\nSecond.');
+  failRead = true;
+  await commit();
+  expect(errors.at(-1)).toContain('A note already exists');
+  await type('# Alpha\nFirst.\nSecond.\nThird.');
+  errors = [];
+  await commit();
+  await settled('# Alpha\nFirst.\nSecond.\nThird.\n');
 });
 
 const notice = () => {
