@@ -1,7 +1,7 @@
 import type { Answer } from 'pi-better-show';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { documentDrafts } from './document-drafts.js';
-import type { DocumentFeedback } from './document-feedback.js';
+import { type DocumentFeedback, sendable } from './document-feedback.js';
 import { usePiAgent } from './session.js';
 import type { TranscriptState } from './transcript.js';
 
@@ -98,6 +98,9 @@ const sameShow = (seen: string | undefined, document: AgentDocument) => {
   return seen !== undefined && show !== undefined && (show.call ? seen.startsWith(`${show.call}:`) : seen === latestShow(document));
 };
 
+/** A lock held while a message is on its way; the browser frees it when the tab that holds it is done or gone. */
+const sendingLock = (message: string) => `mygitnotes.piAgent.sending:${message}`;
+
 /** The documents Pi showed in the session's workspace, the one on screen, and what goes back to Pi about them. */
 export function AgentDocumentsProvider({ children }: { children: ReactNode; }) {
   const agent = usePiAgent();
@@ -134,12 +137,36 @@ export function AgentDocumentsProvider({ children }: { children: ReactNode; }) {
   /** Messages on their way from this page, whose answer is still to come. */
   const inFlight = useRef(new Set<string>());
   const sent = useMemo(() => feedbackIn(transcript), [transcript]);
-  // A draft whose message was on its way as the page closed: the conversation says whether it went.
+  const conversation = useRef<readonly DocumentFeedback[]>();
+  useEffect(() => {
+    conversation.current = connected && historyLoaded ? sent : undefined;
+    return () => {
+      conversation.current = undefined;
+    };
+  }, [connected, historyLoaded, sent]);
+  /** Messages whose tab this page waits for. */
+  const awaited = useRef(new Set<string>());
+  // A draft whose message was on its way as its page closed: the conversation says whether it went.
   useEffect(() => {
     if (!connected || !historyLoaded) return;
+    const went = (message: string) => conversation.current?.some(feedback => feedback.id === message);
     for (const { id } of documents) {
       const waiting = documentDrafts.get(id).sending;
-      if (waiting && !inFlight.current.has(waiting.id)) documentDrafts.settle(id, waiting, sent.some(feedback => feedback.id === waiting.id));
+      if (!waiting || inFlight.current.has(waiting.id)) continue;
+      const settle = () => {
+        const known = went(waiting.id);
+        // Without the conversation there is no telling yet; it is looked at again once it is back.
+        if (known !== undefined) documentDrafts.settle(id, waiting, known);
+      };
+      if (went(waiting.id) || !navigator.locks) settle();
+      else if (!awaited.current.has(waiting.id)) {
+        // Another tab may still be sending it, and unlocking the comments here would let them go twice.
+        awaited.current.add(waiting.id);
+        void navigator.locks.request(sendingLock(waiting.id), () => {
+          awaited.current.delete(waiting.id);
+          if (documentDrafts.latest(id).sending?.id === waiting.id) settle();
+        });
+      }
     }
   }, [connected, historyLoaded, documents, sent]);
 
@@ -165,10 +192,15 @@ export function AgentDocumentsProvider({ children }: { children: ReactNode; }) {
     if (sending || !comments.length && !overall.trim()) return undefined;
     const message = { id: crypto.randomUUID(), comments: comments.map(comment => comment.id), overall: overall.trim() };
     inFlight.current.add(message.id);
+    let done!: () => void;
+    const answered = new Promise<void>(resolve => (done = resolve));
+    // Asked for before the draft says it is sending, so no other tab holds it first.
+    void navigator.locks?.request(sendingLock(message.id), () => answered);
     documentDrafts.update(id, draft => ({ ...draft, sending: message }));
-    const reason = await post({ id: message.id, document: id, title, display, comments: [...comments], overall: message.overall });
+    const reason = await post(sendable({ id: message.id, document: id, title, display, comments: [...comments], overall: message.overall }));
     inFlight.current.delete(message.id);
     documentDrafts.settle(id, message, reason === undefined);
+    done();
     return reason;
   }, [post]);
 

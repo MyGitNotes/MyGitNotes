@@ -1,4 +1,5 @@
 import type { DocumentContent } from '../../../lib/pi-agent/documents.js';
+import { visibleText } from '../../../lib/pi-agent/document-feedback.js';
 import { MAX_QUOTE } from './anchors.js';
 
 /**
@@ -17,14 +18,16 @@ type ReadAsset = (path: string) => Promise<{ mime: string; data: string; }>;
 
 /**
  * What pi-better-show gives a page in its own frame (its `client/frame.ts`): `piBetterShow.send`, forms whose action is
- * `cgi-bin:pi-answer`, and the selected text reported to the page around it, with the same messages.
+ * `cgi-bin:pi-answer`, and the selected text reported to the page around it, with the same messages. A pressed link stays in the
+ * page: one to a place in it scrolls there, which the browser would take for the app's address, and the app is told of any other.
  */
 const HOOK = `(() => {
+  const app = parent.parent;
   const waiting = new Map();
   let count = 0;
   addEventListener('message', event => {
     const data = event.data;
-    if (event.source !== parent || !data || data.source !== 'pbs-host' || data.type !== 'answer-result') return;
+    if (event.source !== app || !data || data.source !== 'pbs-host' || data.type !== 'answer-result') return;
     const resolve = waiting.get(data.answerId);
     waiting.delete(data.answerId);
     if (resolve) resolve({ accepted: data.accepted === true, ...(typeof data.reason === 'string' ? { reason: data.reason } : {}) });
@@ -37,7 +40,7 @@ const HOOK = `(() => {
   const send = input => new Promise(resolve => {
     const answerId = String(++count);
     waiting.set(answerId, resolve);
-    parent.postMessage({ source: 'pbs-frame', type: 'answer', answerId, answer: answerOf(input) }, '*');
+    app.postMessage({ source: 'pbs-frame', type: 'answer', answerId, answer: answerOf(input) }, '*');
   });
   window.piBetterShow = { send };
   document.addEventListener('submit', event => {
@@ -53,7 +56,19 @@ const HOOK = `(() => {
     const text = !selection || selection.isCollapsed || field ? '' : selection.toString().trim().slice(0, ${MAX_QUOTE});
     if (text === reported) return;
     reported = text;
-    parent.postMessage({ source: 'pbs-frame', type: 'selection', text }, '*');
+    app.postMessage({ source: 'pbs-frame', type: 'selection', text }, '*');
+  });
+  addEventListener('click', event => {
+    const link = event.composedPath().find(node => node instanceof Element && node.matches('a[href], area[href]'));
+    if (!link || event.defaultPrevented) return;
+    event.preventDefault();
+    const href = link.getAttribute('href').trim();
+    if (!href.startsWith('#')) return void app.postMessage({ source: 'pbs-frame', type: 'link', href }, '*');
+    let name = href.slice(1);
+    try { name = decodeURIComponent(name); } catch {}
+    const target = document.getElementById(name) || document.getElementsByName(name)[0];
+    if (target) target.scrollIntoView();
+    else if (!name || name === 'top') scrollTo(0, 0);
   });
 })();`;
 
@@ -184,24 +199,48 @@ export function pageDocument({ kind, text = '', script }: Pick<DocumentContent, 
   return Promise.resolve(`<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${PAGE_CSP}"><meta charset="utf-8"><script src="${scriptUrl(HOOK)}"></script></head><body><div id="pbs-root"></div><script src="${scriptUrl(script ?? '')}"></script></body></html>`);
 }
 
+const attribute = (text: string) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+
+/**
+ * The document of the outer frame, which holds the page in a frame of its own. A page may always send its own frame to another address,
+ * and nothing in the page's own policy stops that; the policy of the document around it does (`frame-src`), before any request leaves.
+ * The outer script tells the app of a second load, which is the browser's notice in place of the page.
+ */
+export function framedPage(page: string): string {
+  return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${PAGE_CSP}"><style>html, body { height: 100%; margin: 0; overflow: hidden; } iframe { display: block; width: 100%; height: 100%; border: 0; }</style><script>let loads = 0; const loaded = () => { if (++loads > 1) parent.postMessage({ source: 'mygitnotes-frame', type: 'left' }, '*'); };</script></head><body><iframe sandbox="${PAGE_SANDBOX}" referrerpolicy="no-referrer" onload="loaded()" srcdoc="${attribute(page)}"></iframe></body></html>`;
+}
+
+/** The page's own window, inside the outer frame's. */
+export const pageWindow = (outer: Window | null | undefined): Window | undefined => outer?.length ? outer[0] : undefined;
+
+/** Whether the outer frame says that its page has gone elsewhere. */
+export const pageLeft = (event: Pick<MessageEvent, 'source' | 'data'>, outer: unknown): boolean => {
+  const data = event.data as Record<string, unknown> | null;
+  return Boolean(outer) && event.source === outer && typeof data === 'object' && data?.source === 'mygitnotes-frame' && data.type === 'left';
+};
+
 export interface PageAnswer {
   answerId: string;
   kind: string;
   fields: [string, string][];
 }
 
+/** The kinds pi-better-show puts into words. Another would come out without any, so the person could not see what they send. */
+const ANSWER_KINDS: readonly string[] = ['form', 'review', 'feedback', 'pick', 'suggest', 'checklist'];
 const MAX_FIELDS = 200;
 const MAX_FIELD_LENGTH = 20_000;
+const MAX_LINK = 2048;
 
-/** What a message from the frame says, in the shape the hook sends; anything else is nothing, as the page itself can post what it likes. */
-export function pageMessage(event: Pick<MessageEvent, 'source' | 'origin' | 'data'>, frame: unknown): { selection: string; } | { answer: PageAnswer; } | undefined {
+/** What a message from the page says, in the shape the hook sends; anything else is nothing, as the page itself can post what it likes. */
+export function pageMessage(event: Pick<MessageEvent, 'source' | 'origin' | 'data'>, frame: unknown): { selection: string; } | { link: string; } | { answer: PageAnswer; } | undefined {
   if (!frame || event.source !== frame || event.origin !== 'null') return undefined;
   const data = event.data as Record<string, unknown> | null;
   if (typeof data !== 'object' || data?.source !== 'pbs-frame') return undefined;
-  if (data.type === 'selection') return typeof data.text === 'string' ? { selection: data.text.slice(0, MAX_QUOTE) } : undefined;
+  if (data.type === 'selection') return typeof data.text === 'string' ? { selection: visibleText(data.text.slice(0, MAX_QUOTE)) } : undefined;
+  if (data.type === 'link') return typeof data.href === 'string' && data.href && data.href.length <= MAX_LINK ? { link: visibleText(data.href) } : undefined;
   if (data.type !== 'answer' || typeof data.answerId !== 'string' || typeof data.answer !== 'object' || data.answer === null) return undefined;
   const { kind, fields } = data.answer as { kind?: unknown; fields?: unknown; };
-  if (typeof kind !== 'string' || !Array.isArray(fields) || fields.length > MAX_FIELDS) return undefined;
+  if (typeof kind !== 'string' || !ANSWER_KINDS.includes(kind) || !Array.isArray(fields) || fields.length > MAX_FIELDS) return undefined;
   const sound = fields.every((field): field is [string, string] => Array.isArray(field) && field.length === 2 && field.every(part => typeof part === 'string' && part.length <= MAX_FIELD_LENGTH));
-  return sound ? { answer: { answerId: data.answerId, kind, fields } } : undefined;
+  return sound ? { answer: { answerId: data.answerId, kind, fields: fields.map(([name, value]) => [visibleText(name), visibleText(value)]) } } : undefined;
 }

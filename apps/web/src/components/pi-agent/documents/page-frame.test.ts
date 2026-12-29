@@ -54,3 +54,34 @@ it('hears only its own frame, and only the shapes the hook sends', () => {
   expect(say(answer, frame, 'https://app.example')).toBeUndefined();
   for (const data of [null, 'x', { ...answer, source: 'other' }, { ...answer, answerId: 1 }, { ...answer, answer: { kind: 'form', fields: [['a', 1]] } }, { ...answer, answer: { kind: 'form', fields: 'a' } }]) expect(say(data)).toBeUndefined();
 });
+
+/** Runs the hook of a page in this window, which is its own parent here; answers what it says to the app. */
+async function hooked(body: string) {
+  const page = parse(await pageDocument({ kind: 'html', text: body }, read()));
+  const hook = page.querySelector('script[src^="data:"]')!.getAttribute('src')!;
+  document.body.innerHTML = page.body.innerHTML;
+  const said = vi.spyOn(window, 'postMessage').mockImplementation(() => {});
+  new Function(atob(hook.split(',')[1]))();
+  return () => said.mock.calls.map(([message]) => message as unknown);
+}
+
+it('scrolls to the target of a link inside the page, and hands any other link to the app', async () => {
+  const says = await hooked('<a id="in" href="#costs%20now"><b>Costs</b></a><a id="out" href="https://example.com/a">Out</a><a id="own" href="x.html">Own</a><h2 id="costs now">Costs</h2>');
+  const target = document.getElementById('costs now')!;
+  target.scrollIntoView = vi.fn();
+  const press = (selector: string) => document.querySelector(selector)!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true }));
+  expect(press('#in b')).toBe(false);
+  expect(target.scrollIntoView).toHaveBeenCalledTimes(1);
+  expect(press('#out')).toBe(false);
+  document.querySelector('#own')!.addEventListener('click', event => event.preventDefault());
+  expect(press('#own')).toBe(false);
+  // The page took the last click itself.
+  expect(says()).toEqual([{ source: 'pbs-frame', type: 'link', href: 'https://example.com/a' }]);
+});
+
+it('hears no answer of a kind it does not know', () => {
+  const frame = {};
+  const say = (kind: string) => pageMessage({ source: frame as Window, origin: 'null', data: { source: 'pbs-frame', type: 'answer', answerId: '1', answer: { kind, fields: [['a', 'b']] } } }, frame);
+  expect(['form', 'review', 'feedback', 'pick', 'suggest', 'checklist'].map(kind => say(kind) !== undefined)).toEqual(Array(6).fill(true));
+  expect(['other', '', 'constructor'].map(say)).toEqual([undefined, undefined, undefined]);
+});

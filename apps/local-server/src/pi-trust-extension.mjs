@@ -10,7 +10,7 @@ export const MCP_STATUS_KEY = 'mygitnotes-mcp-servers';
 /** pi-mcp-adapter's versioned status event; its snapshot is sanitized and never connects to a server. */
 const MCP_STATUS_EVENT = 'pi-mcp-adapter/status/v1';
 export const DOCUMENTS_STATUS_KEY = 'mygitnotes-documents';
-/** The command the bridge sends once a page that shows documents is attached (kept equal to DOCUMENTS_VIEWER_COMMAND in pi-session.ts). */
+/** The command the bridge sends once a page that shows documents is attached, and with `absent` once none is (kept equal to DOCUMENTS_VIEWER_COMMAND in pi-session.ts). */
 export const DOCUMENTS_VIEWER_COMMAND = 'mygitnotes-documents-viewer';
 /** pi-better-show's document contract; another version is not read. */
 const DOCUMENTS_VERSION = 2;
@@ -50,7 +50,7 @@ export default function reportProjectTrust(pi) {
     // The reload replaced this runtime, so the new one confirms it; the old context is gone by then.
     if (event?.reason === 'reload') ui.notify('Reloaded extensions, skills, prompt templates, settings and context files.', 'info');
   });
-  pi.registerCommand(DOCUMENTS_VIEWER_COMMAND, { description: 'Used by MyGitNotes: documents open in its page', handler: async () => pi.events.emit(DOCUMENTS_VIEWER_EVENT, { version: DOCUMENTS_VERSION, present: true, images: true }) });
+  pi.registerCommand(DOCUMENTS_VIEWER_COMMAND, { description: 'Used by MyGitNotes: documents open in its page', handler: async args => pi.events.emit(DOCUMENTS_VIEWER_EVENT, { version: DOCUMENTS_VERSION, ...(args?.trim() === 'absent' ? { present: false } : { present: true, images: true }) }) });
   pi.registerCommand('reload', {
     description: 'Reload extensions, skills, prompt templates, settings and context files',
     handler: async (_args, ctx) => {

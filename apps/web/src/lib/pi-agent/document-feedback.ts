@@ -20,6 +20,18 @@ export interface DocumentFeedback {
   overall: string;
 }
 
+/** Characters that show nothing or reorder what is shown, which could carry words to Pi that the person never saw; joiners stay, as some scripts and emoji need them. */
+const UNSEEN = /(?![\n\t\u200c\u200d])[\p{Cc}\p{Cf}]|[\u{e0100}-\u{e01ef}]/gu;
+/** `text` as the person sees it. */
+export const visibleText = (text: string): string => text.replace(UNSEEN, '');
+
+const MAX_TITLE = 120;
+/** The feedback as it may leave: a title the document gave itself is one short line, and neither it nor a quote holds anything unseen. */
+export function sendable(feedback: DocumentFeedback): DocumentFeedback {
+  const title = visibleText(feedback.title).replace(/\s+/g, ' ').trim();
+  return { ...feedback, title: title.length > MAX_TITLE ? `${title.slice(0, MAX_TITLE - 1)}…` : title, comments: feedback.comments.map(comment => ({ ...comment, quote: visibleText(comment.quote) })) };
+}
+
 const OPEN = '<document-feedback>\n';
 const PATTERN = /^<document-feedback>\n(\{.*\})\n<\/document-feedback>\n\n/;
 

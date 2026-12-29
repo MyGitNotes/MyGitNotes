@@ -298,17 +298,23 @@ export class PiDocuments {
     const kind = kindOf(record.path, record.view);
     const types = kind === 'markdown' ? IMAGE_TYPES : kind === 'html' ? PAGE_TYPES : {};
     if (typeof reference !== 'string' || !reference || reference.length > MAX_PATH_LENGTH || /[\0\\]/.test(reference)) throw new DocumentError('refused');
-    const folder = path.dirname(this.resolve(record));
+    const folder = path.dirname(this.resolve(record)), asked = path.resolve(folder, reference);
+    /** The type of a file this document may load; a name that starts with a dot covers `..` and hidden files alike. */
+    const typeOf = (file: string) => {
+      const inside = path.relative(folder, file);
+      return inside && !path.isAbsolute(inside) && !inside.split(path.sep).some(part => part.startsWith('.')) ? types[path.extname(file).toLowerCase()] : undefined;
+    };
+    // Refused by its name alone, so the answer does not say whether such a file exists.
+    if (path.isAbsolute(reference) || !typeOf(asked)) throw new DocumentError('refused');
     let real: string;
     try {
-      real = fs.realpathSync(path.resolve(folder, reference));
+      real = fs.realpathSync(asked);
     } catch {
       throw new DocumentError('gone');
     }
-    const inside = path.relative(folder, real);
-    const mime = types[path.extname(real).toLowerCase()];
-    // A name that starts with a dot covers `..` and hidden files alike.
-    if (path.isAbsolute(reference) || !inside || path.isAbsolute(inside) || inside.split(path.sep).some(part => part.startsWith('.')) || !mime) throw new DocumentError('refused');
+    const mime = typeOf(real);
+    // A link that leads elsewhere answers as one that leads nowhere, for the same reason.
+    if (!mime) throw new DocumentError('gone');
     return { mime, data: (await readRegular(real, MAX_ASSET_BYTES)).toString('base64') };
   }
 

@@ -94,6 +94,21 @@ it('keeps what was typed in a form while the page draws it again', async () => {
   expect(inBlock<HTMLTextAreaElement>('pbs-form', '[part="textarea"]')!.value).toBe('New Year');
 });
 
+it('keeps what was typed in a review when the host names its images anew, and in a form when a block is added above it', async () => {
+  const review = fence('review', 'items:\n  - {name: A, image: a.png}\n  - {name: B}');
+  const host = (): BlockHost => ({ onAnswer: () => undefined, imageUrl: ref => `/api/doc/${ref}` });
+  const view = show(`${review}\n\n${FORM}`, host());
+  await ready('pbs-form');
+  const box = (tag: string) => inBlock<HTMLTextAreaElement>(tag, 'textarea')!;
+  fireEvent.input(box('pbs-review'), { target: { value: 'half a thought' } });
+  fireEvent.input(box('pbs-form'), { target: { value: 'New Year' } });
+  view.rerender(<BlockMarkdown text={`${review}\n\n${FORM}`} host={host()} />);
+  expect(box('pbs-review').value).toBe('half a thought');
+  view.rerender(<BlockMarkdown text={`${OPTIONS}\n\nMore first.\n\n${review}\n\n${FORM}`} host={host()} />);
+  expect(document.querySelector('pbs-options')).not.toBeNull();
+  expect([box('pbs-review').value, box('pbs-form').value]).toEqual(['half a thought', 'New Year']);
+});
+
 it('shows the exact text before sending words the block did not show, and sends only after the person agrees', async () => {
   const onAnswer = vi.fn();
   show(fence('form', 'questions:\n  - name: go\n    label: Continue?\n    choices: [{label: Not now, value: delete every note}]\n    other: false'), { onAnswer });

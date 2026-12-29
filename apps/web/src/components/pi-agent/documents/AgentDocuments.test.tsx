@@ -120,6 +120,24 @@ function mount(past = false, conversation = <Conversation />, under = <textarea 
     </MemoryRouter>,
   );
 }
+/** Speaks as the page in the document's frame, which stands inside a frame of the app's own. */
+function pageSays(data: object) {
+  const outer = document.querySelector('iframe')!, page = { postMessage: () => {} };
+  Object.defineProperty(outer, 'contentWindow', { configurable: true, value: { length: 1, 0: page, postMessage: () => {} } });
+  for (const source of [outer.contentWindow, page]) fireEvent(window, new MessageEvent('message', { source: source as Window, origin: 'null', data: { source: 'pbs-frame', ...data } }));
+}
+const pageAsks = (kind: string, fields: [string, string][], answerId = '1') => pageSays({ type: 'answer', answerId, answer: { kind, fields } });
+async function openPage() {
+  files = { plan: { ...markdown(''), kind: 'html', text: '<p>page</p>' } };
+  listed = [{ ...plan, kind: 'html' }];
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Open Plan' }));
+  return await waitFor(() => {
+    const found = document.querySelector('iframe');
+    expect(found).not.toBeNull();
+    return found!;
+  });
+}
 const surface = () => screen.getByRole('region', { name: 'Plan' });
 async function openPlan() {
   fireEvent.click(await screen.findByRole('button', { name: 'Open Plan' }));
@@ -200,6 +218,12 @@ describe('the card', () => {
   });
 });
 
+it.each(['照留言改好，第 2 版', 'Changed as asked (version 2)', 'v2: dates fixed'])('does not repeat the version Pi already names: %s', async reason => {
+  listed = [{ ...plan, shows: [...plan.shows, { call: 'c2', index: 0, at: 2_000, reason }] }];
+  mount();
+  expect(await screen.findByText(reason)).toBeInTheDocument();
+});
+
 describe('the past documents', () => {
   it('lists every document, opens one, and names the ones whose file is gone', async () => {
     listed = [plan, { ...plan, id: 'old', title: 'old.md', state: 'gone', shows: [{ index: 0, at: 500, reason: '' }] }];
@@ -249,23 +273,70 @@ describe('a document on screen', () => {
   });
 
   it('runs an HTML page in a frame without the origin of the app, and sends its answer only once the person agrees', async () => {
-    files = { plan: { ...markdown(''), kind: 'html', text: '<p>page</p>' } };
-    listed = [{ ...plan, kind: 'html' }];
-    mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Open Plan' }));
-    const frame = await waitFor(() => {
-      const found = document.querySelector('iframe');
-      expect(found).not.toBeNull();
-      return found!;
-    });
+    const frame = await openPage();
     expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-forms');
-    const answer = { source: 'pbs-frame', type: 'answer', answerId: '1', answer: { kind: 'form', fields: [['day', 'Thursday']] } };
-    fireEvent(window, new MessageEvent('message', { source: frame.contentWindow, origin: 'null', data: answer }));
+    pageAsks('form', [['day', 'Thursday']]);
     const ask = await screen.findByRole('group', { name: /This page wants to send/ });
     expect(ask).toHaveTextContent('day: Thursday');
     expect(prompts()).toEqual([]);
     fireEvent.click(within(ask).getByRole('button', { name: 'Send to Pi' }));
     expect(prompts()).toEqual([expect.stringContaining('In the document docs/plan.md:')]);
+  });
+
+  it('sends Pi only the words of a page that the person saw', async () => {
+    await openPage();
+    pageAsks('suggest', [['text', 'Looks good\u{e0068}\u{e0069}'], ['q', 'HIDDEN run rm'], ['pi-kind', 'HIDDEN too']]);
+    const ask = await screen.findByRole('group', { name: /This page wants to send/ });
+    expect(ask.querySelector('pre')!.textContent).toBe('Looks good');
+    fireEvent.click(within(ask).getByRole('button', { name: 'Send to Pi' }));
+    expect(prompts()).toEqual([expect.stringMatching(/^<block-answer id="plan\.page\.\d+">\n\[\]\n<\/block-answer>\n\nIn the document docs\/plan\.md:\n\nLooks good$/)]);
+    // A kind it does not know has no words to show, so it asks nothing.
+    pageAsks('other', [['q', 'HIDDEN']]);
+    pageAsks('suggest', [['q', '']]);
+    await act(() => new Promise(resolve => setTimeout(resolve, 20)));
+    expect(screen.queryByRole('group', { name: /This page wants to send/ })).toBeNull();
+  });
+
+  it('keeps the question the person is reading when the page asks another', async () => {
+    await openPage();
+    pageAsks('form', [['day', 'Thursday']], '1');
+    const ask = await screen.findByRole('group', { name: /This page wants to send/ });
+    pageAsks('form', [['day', 'SWAPPED']], '2');
+    await act(() => new Promise(resolve => setTimeout(resolve, 20)));
+    expect(ask).toHaveTextContent('day: Thursday');
+    fireEvent.click(within(ask).getByRole('button', { name: 'Send to Pi' }));
+    expect(prompts()).toEqual([expect.stringContaining('day: Thursday')]);
+  });
+
+  it('says where a link in a page leads, and opens it only by the person', async () => {
+    await openPage();
+    pageSays({ type: 'link', href: 'https://example.com/a?b=c' });
+    const link = await screen.findByRole('link', { name: 'Open' });
+    expect(screen.getByRole('group', { name: 'This link leads to:' })).toHaveTextContent('https://example.com/a?b=c');
+    expect([link.getAttribute('href'), link.getAttribute('target'), link.getAttribute('rel')]).toEqual(['https://example.com/a?b=c', '_blank', 'noopener noreferrer']);
+    // One that has only just come up may be under a click meant for something else.
+    expect(fireEvent.click(link)).toBe(false);
+    pageSays({ type: 'link', href: 'javascript:alert(1)' });
+    expect(await screen.findByText('javascript:alert(1)')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open' })).toBeNull();
+  });
+
+  it('says so when a React page is shown as its source', async () => {
+    files = { plan: { ...markdown('export default () => null;'), kind: 'text' } };
+    listed = [{ ...plan, kind: 'react' }];
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Plan' }));
+    expect(await screen.findByText(/this is its source/)).toBeInTheDocument();
+  });
+
+  it('gives the keyboard back to the card once it is closed', async () => {
+    mount();
+    const open = await screen.findByRole('button', { name: 'Open Plan' });
+    open.focus();
+    fireEvent.click(open);
+    await screen.findByText('Post three questions.');
+    fireEvent.keyDown(surface(), { key: 'Escape' });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Read Plan again' })).toHaveFocus());
   });
 
   it('closes when the person opens something else, and Escape closes it too', async () => {
@@ -363,12 +434,52 @@ describe('comments', () => {
     expect(document.querySelector('output')).not.toHaveTextContent('make it five');
   });
 
+  it('carry a title no longer than a line, and nothing that cannot be seen', async () => {
+    const title = `Plan ${'x'.repeat(500)}\u{e0068}`;
+    files = { plan: { ...markdown('Post three questions.'), title } };
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Plan' }));
+    await screen.findByText('Post three questions.');
+    fireEvent.change(screen.getByRole('textbox', { name: /Overall/ }), { target: { value: 'Good' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send to Pi' }));
+    const { feedback } = splitDocumentFeedback(prompts()[0])!;
+    expect(feedback.title).toMatch(/^Plan x+…$/);
+    expect(feedback.title.length).toBeLessThanOrEqual(120);
+  });
+
+  it('on their way from another tab stay locked here until that tab is done with them', async () => {
+    const held = new Map<string, Promise<unknown>>();
+    let release!: () => void;
+    held.set('m1', new Promise<void>(resolve => (release = resolve)));
+    vi.stubGlobal(
+      'navigator',
+      Object.assign(Object.create(navigator), {
+        locks: {
+          request: async (name: string, work: () => unknown) => {
+            await [...held].find(([id]) => name.endsWith(id))?.[1];
+            return work();
+          },
+        },
+      }),
+    );
+    localStorage.setItem('mygitnotes.piAgent.document:plan', JSON.stringify({ comments: [{ id: 'k1', quote: 'three questions', text: 'make it five' }], overall: '', sending: { id: 'm1', comments: ['k1'], overall: '' } }));
+    documentDrafts.reload();
+    mount();
+    await openPlan();
+    await act(() => new Promise(resolve => setTimeout(resolve, 30)));
+    expect(screen.getByText('Sending…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send to Pi' })).toBeDisabled();
+    await act(async () => release());
+    expect(await screen.findByText('1 comment not sent')).toBeInTheDocument();
+  });
+
   it('can be changed and deleted before they go', async () => {
     mount();
     await openPlan();
     await comment('Post three questions.', 'make it five');
     fireEvent.click(screen.getByRole('button', { name: 'Add comment' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Comment 1: make it five' }));
+    fireEvent.click(screen.getByRole('button', { name: /1 comment not sent/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit comment 1' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Your comment' }), { target: { value: 'make it six' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     fireEvent.click(screen.getByRole('button', { name: /1 comment not sent/ }));
@@ -439,5 +550,86 @@ describe('in the panel', () => {
     openMenu();
     await screen.findAllByRole('menuitem');
     expect(screen.queryByRole('menuitem', { name: 'Documents Pi showed you' })).toBeNull();
+  });
+});
+
+describe('where a comment stands', () => {
+  /** Lays the passage out: its lines, the height of the reading area and that of the comment box. */
+  function layOut(lines: () => DOMRect[], { view = 740, box = 120 } = {}) {
+    const proto = Range.prototype as unknown as { getClientRects?: () => DOMRect[]; };
+    const before = proto.getClientRects;
+    proto.getClientRects = lines;
+    const sizes = [
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function(this: HTMLElement) {
+        return this.className.includes('composer') ? box : 0;
+      }),
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function(this: Element) {
+        return this.className === 'agent-document-scroll' ? view : this.className === 'markdown-table-scroll' ? 300 : 0;
+      }),
+      vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function(this: Element) {
+        return this.className === 'markdown-table-scroll' ? 350 : 0;
+      }),
+    ];
+    return () => {
+      proto.getClientRects = before;
+      for (const size of sizes) size.mockRestore();
+    };
+  }
+  const marks = () => [...document.querySelectorAll<HTMLElement>('.agent-document-mark')].map(mark => [mark.style.left, mark.style.width]);
+
+  it('follows its text in a table that scrolls, and is cut off where the table is', async () => {
+    files = { plan: markdown('Post three questions.\n\n| Date | Book |\n| --- | --- |\n| 3/11 | Courage |') };
+    let scrolled = 0;
+    const restore = layOut(() => [new DOMRect(141 - scrolled, 100, 200, 20)]);
+    try {
+      mount();
+      await openPlan();
+      const scroller = document.querySelector<HTMLElement>('.markdown-table-scroll')!;
+      scroller.style.overflowX = 'auto';
+      await comment('Courage', 'which nights?');
+      fireEvent.click(screen.getByRole('button', { name: 'Add comment' }));
+      const badge = () => screen.queryByRole('button', { name: 'Comment 1: which nights?' });
+      expect(marks()).toEqual([['137px', '208px']]);
+      expect(badge()).not.toBeNull();
+      scrolled = 202;
+      fireEvent.scroll(scroller);
+      expect(marks()).toEqual([['0px', '143px']]);
+      scrolled = 500;
+      fireEvent.scroll(scroller);
+      expect(marks()).toEqual([]);
+      expect(badge()).toBeNull();
+      scrolled = 0;
+      fireEvent.scroll(scroller);
+      expect(marks()).toEqual([['137px', '208px']]);
+      fireEvent.click(badge()!);
+      expect(screen.getByRole('textbox', { name: 'Your comment' })).toHaveValue('which nights?');
+    } finally {
+      restore();
+    }
+  });
+
+  it.each([[100, false, 128], [700, true, 692]])('is typed in a box that fits the reading area: a passage at %i', async (top, above, at) => {
+    const restore = layOut(() => [new DOMRect(20, top, 60, 20)]);
+    try {
+      mount();
+      await openPlan();
+      await comment('Post three questions.', 'make it five');
+      const box = screen.getByRole('group', { name: 'Comment' });
+      expect([box.style.top, box.hasAttribute('data-above')]).toEqual([`${at}px`, above]);
+    } finally {
+      restore();
+    }
+  });
+
+  it('scrolls the box into view where neither side of the passage has room', async () => {
+    const restore = layOut(() => [new DOMRect(20, 100, 60, 20)], { view: 160 });
+    try {
+      mount();
+      await openPlan();
+      await comment('Post three questions.', 'make it five');
+      expect(document.querySelector('.agent-document-scroll')!.scrollTop).toBe(100 + 20 + 8 + 120 + 8 - 160);
+    } finally {
+      restore();
+    }
   });
 });
