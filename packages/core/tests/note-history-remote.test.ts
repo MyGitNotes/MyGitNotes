@@ -82,30 +82,9 @@ describe('remote note history', { timeout: 20_000 }, () => {
     expect((await instance().fileHistory(file, 1, 50)).entries.map(entry => entry.path)).toEqual(paths);
     expect(commitReads()).toBe(1);
     // A value the store holds without the cache's seal over it is asked of GitHub again.
-    await store.set([[`mgn:history:v2:${JSON.stringify(['github:owner/repo@main', 'renamed', moved, file])}`, JSON.stringify({ value: 'notes/ex/forged.md', seal: 'f'.repeat(64) })]], 60);
+    await store.set([[`mgn:history:v1:${JSON.stringify(['github:owner/repo@main', 'renamed', moved, file])}`, JSON.stringify({ value: 'notes/ex/forged.md', seal: 'f'.repeat(64) })]], 60);
     expect((await instance().fileHistory(file, 1, 50)).entries.map(entry => entry.path)).toEqual(paths);
     expect(commitReads()).toBe(2);
-  });
-
-  it('ends a note’s history at the commit that added it, whatever its path held before, also behind a move', async () => {
-    const f = githubFixture({}, { hexIds: true });
-    const file = 'notes/ex/a.md';
-    const history = async (path: string, page = 1, perPage = 50) => {
-      const { entries, more } = await f.reader().fileHistory(path, page, perPage);
-      return [entries.map(entry => [entry.commit, entry.path]), more];
-    };
-    const start = f.head();
-    await callNoteShell(f.reader(), 'rm', { paths: [file], revision: f.head() }, true);
-    const removed = f.head();
-    // A note deleted at the head still lists what it was.
-    expect(await history(file)).toEqual([[[removed, file], [start, file]], false]);
-    await callNoteShell(f.reader(), 'write', { path: file, content: '# Soup\n', revision: f.head() }, true);
-    const added = f.head();
-    expect(await history(file)).toEqual([[[added, file]], false]);
-    await callNoteShell(f.reader(), 'mv', { source: file, destination: 'notes/ex/work/soup.md', revision: f.head() }, true);
-    const moved = f.head();
-    expect(await history('notes/ex/work/soup.md')).toEqual([[[moved, 'notes/ex/work/soup.md'], [added, file]], false]);
-    expect(await history('notes/ex/work/soup.md', 3, 1)).toEqual([[], false]);
   });
 
   it('records a new version in the same commit as the note, naming the head it was made on', async () => {

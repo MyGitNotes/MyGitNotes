@@ -33,12 +33,10 @@ const LISTING_MAX_BYTES = 64 * 1024 * 1024;
 const ADOPT_WAIT = 4000;
 /** Paths per GraphQL request for their last commits; GitLab's default query complexity takes about twenty. */
 const LAST_COMMIT_BATCH = 20;
-/** Commits per GraphQL request that asks which of them hold a file; twenty exceed the complexity an anonymous query may have. */
-const HELD_BATCH = 15;
-/** GraphQL requests in flight at once for one step. */
-const GRAPH_REQUESTS = 4;
+/** GraphQL requests in flight at once for one dating step. */
+const LAST_COMMIT_REQUESTS = 4;
 
-/** GitLab's GraphQL does not answer a query for this site or project. */
+/** GitLab's GraphQL does not answer the last-commit query for this site or project, so each path is asked over REST. */
 class GraphUnsupported extends Error {}
 
 /** Whether two entries name one object at one path, as one kind and mode. */
@@ -439,7 +437,7 @@ export class GitLabSource extends RemoteSource {
     const batches: string[][] = [];
     for (let i = 0; i < paths.length; i += LAST_COMMIT_BATCH) batches.push(paths.slice(i, i + LAST_COMMIT_BATCH));
     try {
-      for (let i = 0; i < batches.length; i += GRAPH_REQUESTS) await Promise.all(batches.slice(i, i + GRAPH_REQUESTS).map(batch => this.graphLastCommits(head, batch, found)));
+      for (let i = 0; i < batches.length; i += LAST_COMMIT_REQUESTS) await Promise.all(batches.slice(i, i + LAST_COMMIT_REQUESTS).map(batch => this.graphLastCommits(head, batch, found)));
     } catch (error) {
       if (!(error instanceof GraphUnsupported)) throw error;
       for (const [path, commit] of await super.lastCommits(head, paths.filter(path => !found.has(path)))) found.set(path, commit);
@@ -447,36 +445,10 @@ export class GitLabSource extends RemoteSource {
     return found;
   }
   private async graphLastCommits(head: string, paths: string[], found: Map<string, LastCommit | null>) {
-    const repository = await this.graph<{ lastCommit?: { sha?: string; authoredDate?: string; } | null; }>(`, $ref: String!${paths.map((_, i) => `, $p${i}: String!`).join('')}`, paths.map((_, i) => `f${i}: tree(ref: $ref, path: $p${i}) { lastCommit { sha authoredDate } }`).join(' '), { ref: head, ...Object.fromEntries(paths.map((path, i) => [`p${i}`, path])) });
-    paths.forEach((path, i) => {
-      const commit = repository[`f${i}`]?.lastCommit;
-      found.set(path, commit?.sha && commit.authoredDate ? { sha: commit.sha, date: commit.authoredDate } : null);
-    });
-  }
-  /** Fifteen commits per GraphQL request; where GraphQL does not answer, asking for each commit over REST would cost too much. */
-  protected override async heldIn(commits: string[], file: string): Promise<Set<string> | undefined> {
-    const held = new Set<string>(), batches: string[][] = [];
-    for (let i = 0; i < commits.length; i += HELD_BATCH) batches.push(commits.slice(i, i + HELD_BATCH));
-    const ask = async (batch: string[]) => {
-      const repository = await this.graph<{ nodes?: unknown[]; }>(`, $paths: [String!]!${batch.map((_, i) => `, $r${i}: String!`).join('')}`, batch.map((_, i) => `c${i}: blobs(ref: $r${i}, paths: $paths) { nodes { oid } }`).join(' '), { paths: [file], ...Object.fromEntries(batch.map((commit, i) => [`r${i}`, commit])) });
-      batch.forEach((commit, i) => {
-        if (repository[`c${i}`]?.nodes?.length) held.add(commit);
-      });
-    };
-    try {
-      for (let i = 0; i < batches.length; i += GRAPH_REQUESTS) await Promise.all(batches.slice(i, i + GRAPH_REQUESTS).map(ask));
-    } catch (error) {
-      if (error instanceof GraphUnsupported) return undefined;
-      throw error;
-    }
-    return held;
-  }
-  /** The repository `fields` of one GraphQL request, whose variables `declared` names. */
-  private async graph<T>(declared: string, fields: string, variables: Record<string, string | string[]>): Promise<Record<string, T | null>> {
-    const query = `query($project: ID!${declared}) { project(fullPath: $project) { repository { ${fields} } } }`;
+    const query = `query($project: ID!, $ref: String!${paths.map((_, i) => `, $p${i}: String!`).join('')}) { project(fullPath: $project) { repository { ${paths.map((_, i) => `f${i}: tree(ref: $ref, path: $p${i}) { lastCommit { sha authoredDate } }`).join(' ')} } } }`;
     let response: Response;
     try {
-      response = await this.request(`${this.url}/api/graphql`, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20000), headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'User-Agent': 'MyGitNotes', ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}) }, body: JSON.stringify({ query, variables: { project: this.repository, ...variables } }) });
+      response = await this.request(`${this.url}/api/graphql`, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20000), headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'User-Agent': 'MyGitNotes', ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}) }, body: JSON.stringify({ query, variables: { project: this.repository, ref: head, ...Object.fromEntries(paths.map((path, i) => [`p${i}`, path])) } }) });
     } catch {
       throw new SourceError('GitLab GraphQL could not be reached.', 502);
     }
@@ -489,7 +461,7 @@ export class GitLabSource extends RemoteSource {
     // A site without GraphQL answers 404; one that rejects the query, 400.
     if (response.status === 400 || response.status === 404) throw new GraphUnsupported();
     if (!response.ok) throw new SourceError(`GitLab GraphQL request failed (${response.status}).`, 502);
-    let result: { data?: { project?: { repository?: Record<string, T | null> | null; } | null; }; errors?: unknown[]; } | undefined;
+    let result: { data?: { project?: { repository?: Record<string, { lastCommit?: { sha?: string; authoredDate?: string; } | null; } | null> | null; } | null; }; errors?: unknown[]; } | undefined;
     try {
       result = await response.json();
     } catch {
@@ -499,7 +471,10 @@ export class GitLabSource extends RemoteSource {
     const repository = result?.data?.project?.repository;
     // A GraphQL answer with errors or without the project's repository does not support the query here.
     if (result?.errors?.length || !repository) throw new GraphUnsupported();
-    return repository;
+    paths.forEach((path, i) => {
+      const commit = repository[`f${i}`]?.lastCommit;
+      found.set(path, commit?.sha && commit.authoredDate ? { sha: commit.sha, date: commit.authoredDate } : null);
+    });
   }
   /** A commit's renames whose diff is empty, the text unchanged, with its first parent; at most 3,000 changed files are read. */
   protected override async pureRenames(commit: string): Promise<CommitRenames> {

@@ -12,42 +12,27 @@ const OBJECT_ID = /^[a-f0-9]{40}([a-f0-9]{24})?$/;
 export type HistoryContent = { blob: string; content: string; } | { blob: string; notice: 'binary' | 'too-large'; };
 
 /**
- * One page of the commits that changed `file`, newest first, following renames, back to the commit that added it: an
- * earlier file at the same path, deleted or moved away since, is another file. Each entry carries the file's path and
- * object id in that commit.
+ * One page of the commits that changed `file`, newest first, following renames. Each entry carries the file's path
+ * and object id in that commit.
  */
 export async function fileHistory(root: string, file: string, page: number, perPage = 50): Promise<{ entries: HistoryEntry[]; more: boolean; }> {
-  const start = (page - 1) * perPage, wanted = start + perPage + 1;
-  // What lies before an adding commit is left out by naming its parents, so a branch that made the file too is still listed.
-  const before = new Set<string>();
-  for (;;) {
-    const listed = await listCommits(root, file, wanted, [...before]);
-    const added = listed.slice(0, -1).find(({ entry, status }) => status === 'A' && entry.parents.some(parent => !before.has(parent)));
-    if (!added) return { entries: listed.slice(start, start + perPage).map(({ entry }) => entry), more: listed.length >= wanted };
-    for (const parent of added.entry.parents) before.add(parent);
-  }
-}
-
-/** The newest `count` commits that changed `file`, renames followed, with what each did to it; none reachable from `before`. */
-async function listCommits(root: string, file: string, count: number, before: string[]): Promise<{ entry: HistoryEntry; status?: string; }[]> {
-  const { stdout } = await runGit(['--literal-pathspecs', 'log', '--follow', '-M', '-z', '--raw', '--no-abbrev', '--format=%x1e%H%x1f%P%x1f%aI%x1f%an%x1f%B%x1f', `-n${count}`, 'HEAD', ...before.map(commit => `^${commit}`), '--', file], root);
-  const listed: { entry: HistoryEntry; status?: string; }[] = [];
+  const { stdout } = await runGit(['--literal-pathspecs', 'log', '--follow', '-M', '-z', '--raw', '--no-abbrev', '--format=%x1e%H%x1f%P%x1f%aI%x1f%an%x1f%B%x1f', `--skip=${(page - 1) * perPage}`, `-n${perPage + 1}`, '--', file], root);
+  const entries: HistoryEntry[] = [];
   let current = file;
   for (const record of stdout.split('\x1e').slice(1)) {
     const end = record.indexOf('\x1f\0');
     const [commit, parents, date, author, message] = (end < 0 ? record : record.slice(0, end)).split('\x1f');
     const raw = end < 0 ? [] : record.slice(end + 2).replace(/^\n/, '').split('\0');
-    let blob: string | undefined, status: string | undefined;
+    let blob: string | undefined;
     if (raw[0]?.startsWith(':')) {
       const meta = raw[0].split(' ');
       blob = OBJECT_ID.test(meta[3]) && !/^0+$/.test(meta[3]) ? meta[3] : undefined;
-      status = meta[4];
-      current = /^[RC]/.test(status || '') ? raw[2] : raw[1];
+      current = /^[RC]/.test(meta[4] || '') ? raw[2] : raw[1];
     }
     const [subject = '', ...rest] = message.replace(/\n+$/, '').split('\n');
-    listed.push({ entry: { commit, parents: parents ? parents.split(' ') : [], date, author, subject, body: rest.join('\n').trim(), path: current, ...(blob ? { blob } : {}), agent: isAgentEdit(message) }, ...(status ? { status } : {}) });
+    entries.push({ commit, parents: parents ? parents.split(' ') : [], date, author, subject, body: rest.join('\n').trim(), path: current, ...(blob ? { blob } : {}), agent: isAgentEdit(message) });
   }
-  return listed;
+  return { entries: entries.slice(0, perPage), more: entries.length > perPage };
 }
 
 async function catFile(root: string, args: string[]): Promise<Buffer> {

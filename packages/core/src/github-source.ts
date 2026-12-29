@@ -240,13 +240,6 @@ export class GitHubSource extends RemoteSource {
       throw error;
     }
   }
-  /** With a token, fifty commits per GraphQL request; without one each would cost a request of the hourly limit all anonymous readers share. */
-  protected override async heldIn(commits: string[], file: string): Promise<Set<string> | undefined> {
-    if (!this.token) return undefined;
-    const held = new Set<string>();
-    for (let i = 0; i < commits.length; i += 50) for (const commit of await this.client.commitsHolding(commits.slice(i, i + 50), file)) held.add(commit);
-    return held;
-  }
   protected async commitInfo(commit: string): Promise<{ date: string; paths: string[]; } | null> {
     let found: GitHubCommit & { files?: { filename: string; status: string; }[]; };
     try {
