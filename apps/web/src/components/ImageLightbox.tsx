@@ -149,11 +149,14 @@ function ImagePreview({ image, onClose }: { image: ImageSource; onClose: () => v
           <strong>{image.alt || t('lightbox.title')}</strong>
           {ready && <span>{size.width}{' × '}{size.height}</span>}
         </div>
-        <Tooltip label={t('lightbox.original')}>
-          <a href={image.src} target='_blank' rel={newTabRel(image.src)} aria-label={t('lightbox.original')}>
-            <ExternalLink size={18} />
-          </a>
-        </Tooltip>
+        {/* An image that is its own data has no address to open: browsers refuse to go to one. */}
+        {!image.src.startsWith('data:') && (
+          <Tooltip label={t('lightbox.original')}>
+            <a href={image.src} target='_blank' rel={newTabRel(image.src)} aria-label={t('lightbox.original')}>
+              <ExternalLink size={18} />
+            </a>
+          </Tooltip>
+        )}
         <Tooltip label={t('lightbox.close')}>
           <button type='button' autoFocus onClick={onClose} aria-label={t('lightbox.close')}>
             <X size={22} />
@@ -263,7 +266,7 @@ export function ImageLightbox() {
     const open = (event: MouseEvent) => {
       const target = event.target;
       if (!(target instanceof HTMLImageElement)) return;
-      if (!target.closest('.prose-custom, .live-md-rendered, [data-markdown-view], .markdown-preview, .screen-markdown, .note-r2-image')) return;
+      if (!target.closest('.prose-custom, .live-md-rendered, [data-markdown-view], .markdown-preview, .screen-markdown, .note-r2-image, .block-diagram')) return;
       if (target.closest('button.screen-image-button, .note-youtube-poster, .editor-notice, .image-lightbox')) return;
       const src = target.currentSrc || target.src;
       if (!src) return;

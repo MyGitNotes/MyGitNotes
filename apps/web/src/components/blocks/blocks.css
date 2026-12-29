@@ -1,0 +1,49 @@
+/* pi-better-show's blocks inside the app: its tokens are the app's, so both themes follow. The elements draw in shadow roots, reached
+   through their parts; a card or panel has one border on all sides or none. */
+.agent-block { --pbs-bg: var(--color-bg); --pbs-surface: var(--color-surface); --pbs-fg: var(--color-text); --pbs-muted: var(--color-muted); --pbs-line: var(--color-line-strong); --pbs-control: color-mix(in srgb, var(--color-text) 50%, var(--color-bg)); --pbs-accent: var(--color-primary); --pbs-on-accent: var(--color-on-primary); --pbs-note: var(--color-info); --pbs-ok: var(--color-success); --pbs-warn: var(--color-warning); --pbs-risk: var(--color-danger); --pbs-radius: var(--radius-panel); --pbs-font: var(--font-body); --pbs-mono: ui-monospace, monospace; --pbs-font-size: 13px; --pbs-gap: 10px; min-width: 0; max-width: 100%; outline: none; }
+.agent-block > :is(pbs-options, pbs-form, pbs-checklist, pbs-suggest, pbs-review)[inert] { opacity: 0.7; }
+
+/* A narrow panel: the choices first, each with its button on the title's row, and the comment box last. */
+.agent-block pbs-options { display: flex; flex-direction: column; }
+.agent-block pbs-options::part(grid) { order: -1; }
+.agent-block pbs-options::part(status) { order: 2; }
+.agent-block pbs-options::part(option) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; padding: 8px 10px; }
+.agent-block pbs-options::part(title) { grid-column: 1; align-self: center; }
+.agent-block pbs-options::part(actions) { grid-column: 2; grid-row: 1; align-self: start; margin: 0; padding: 0; }
+.agent-block pbs-options::part(body), .agent-block pbs-options::part(pros), .agent-block pbs-options::part(cons) { grid-column: 1 / -1; margin-top: 0; }
+.agent-block pbs-options::part(pick) { min-height: 32px; padding: 4px 10px; border-radius: var(--radius-control); font-size: 12px; }
+.agent-block pbs-options::part(note-field) { flex-basis: 9rem; }
+.agent-block pbs-options::part(send-note) { min-height: 34px; padding: 4px 10px; border-radius: var(--radius-control); font-size: 12px; }
+.agent-block :is(pbs-options, pbs-form, pbs-checklist)::part(note), .agent-block pbs-form::part(textarea) { height: 34px; min-height: 34px; }
+.agent-block pbs-form::part(submit), .agent-block pbs-checklist::part(submit), .agent-block pbs-review::part(submit) { min-height: 32px; border-radius: var(--radius-control); font-size: 12px; }
+.agent-block pbs-form::part(choice) { min-height: 36px; padding: 6px 10px; }
+.agent-block pbs-stats::part(grid) { grid-template-columns: 1fr 1fr; }
+
+/* The picked option says so in place of its button; what was sent stands under the card. */
+.agent-block .pbs-picked { margin-bottom: 0; }
+.agent-block .pbs-picked::part(pick) { padding-inline: 2px; border-color: transparent; background: transparent; color: var(--color-primary); opacity: 1; }
+.agent-block .pbs-picked::part(status), .agent-block .pbs-others::part(status), .agent-block .pbs-others::part(actions) { display: none; }
+.block-sent { display: flex; align-items: center; gap: 5px; min-height: 26px; margin-top: 4px; color: var(--color-muted); font-size: 12px; }
+.block-sent > svg { flex: none; width: 13px; height: 13px; color: var(--color-success); }
+.block-link { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding: 4px 6px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-primary); font-size: 12px; font-weight: 500; cursor: pointer; }
+.block-link:hover { background: color-mix(in srgb, var(--color-text) 6%, transparent); }
+.block-link svg { width: 13px; height: 13px; }
+
+.block-note { margin: 4px 0 0; color: var(--color-muted); font-size: 12px; overflow-wrap: anywhere; }
+.block-note[data-tone='error'] { color: var(--color-danger); }
+.block-confirm { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; padding: 10px; border: 1px solid var(--color-line-strong); border-radius: var(--radius-panel); background: var(--color-bg); font-size: 12px; }
+.block-confirm p { margin: 0; color: var(--color-muted); }
+.block-confirm pre, .block-invalid pre, .block-diagram pre { max-height: 40vh; margin: 0; padding: 8px 10px; overflow: auto; border: 1px solid var(--color-line); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-text); font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.block-confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+
+.block-invalid, .block-diagram { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin: 0; padding: 8px 10px; border: 1px solid var(--color-line-strong); border-radius: var(--radius-panel); background: var(--color-bg); color: var(--color-text); }
+.block-invalid figcaption { color: var(--color-muted); font-size: 12px; overflow-wrap: anywhere; }
+.block-diagram figcaption { display: flex; align-items: center; min-height: 26px; color: var(--color-muted); font-size: 12px; }
+/* The drawing keeps its size, so its words stay readable; a wider one scrolls sideways. */
+.block-diagram-canvas { overflow-x: auto; }
+.block-diagram-canvas img { display: block; max-width: none; height: auto; margin: 0 auto; cursor: zoom-in; }
+.block-diagram summary { color: var(--color-muted); font-size: 12px; cursor: pointer; }
+.block-diagram details[open] summary { margin-bottom: 6px; }
+
+/* A finger needs 44px, and a phone zooms into a field whose text is smaller than 16px. */
+@media (pointer: coarse), (max-width: 767px) { .agent-block pbs-options::part(pick), .agent-block pbs-options::part(send-note), .agent-block :is(pbs-form, pbs-checklist, pbs-review)::part(submit), .agent-block pbs-suggest::part(chip), .agent-block pbs-table::part(sort), .agent-block pbs-review::part(enlarge), .agent-block pbs-review::part(close), .agent-block pbs-review::part(previous), .agent-block pbs-review::part(next), .agent-block pbs-mindmap::part(node), .agent-block pbs-tree::part(expand-all), .agent-block pbs-tree::part(collapse-all) { min-width: 44px; min-height: 44px; } .agent-block pbs-form::part(choice), .agent-block pbs-checklist::part(item), .agent-block pbs-tree::part(node), .agent-block pbs-review::part(pick) { min-height: 44px; align-items: center; } .agent-block :is(pbs-options, pbs-form, pbs-checklist, pbs-review)::part(note), .agent-block pbs-form::part(textarea), .agent-block pbs-form::part(other), .agent-block pbs-table::part(filter), .agent-block pbs-review::part(comment), .agent-block pbs-review::part(lightbox-comment) { min-height: 44px; font-size: 16px; } .agent-block :is(pbs-options, pbs-form, pbs-checklist)::part(note), .agent-block pbs-form::part(textarea) { height: 44px; } .block-link, .block-diagram summary { min-height: 44px; } .block-diagram summary { line-height: 44px; } }
