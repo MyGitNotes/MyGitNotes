@@ -326,7 +326,6 @@ export const AppContent: React.FC = () => {
     notebooks: (config?.notebooks ?? NO_NOTEBOOKS).filter(notebook => sameRepository(notebook.id)),
     actions: focusFileActions,
     discard: ref => updateDraft(ref.notebookId, ref.path, null),
-    hasDraft: ref => Boolean(readDraft(ref.notebookId, ref.path)),
     flushEditors: () => editorRegistry.flushEditors(),
     notesPage: activeTab === 'notes',
     after: async () => {

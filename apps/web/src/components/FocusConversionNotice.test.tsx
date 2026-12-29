@@ -49,10 +49,10 @@ const create = vi.fn(async (..._args: unknown[]) => ({}));
 const discard = vi.fn(async (..._args: unknown[]) => {});
 const reload = vi.fn(async () => {});
 const after = vi.fn(async () => {});
-let listed: NoteListItem[] = [], draftedIds: string[] = [];
+let listed: NoteListItem[] = [], draftedIds: string[] = [], drafted: string[] = [];
 
 function Harness({ page = oldPage, writable = true, remote = false, demo = false }: { page?: FocusPage; writable?: boolean; remote?: boolean; demo?: boolean; }) {
-  const conversion = useOldFocusConversion({ legacy: legacy(page, writable, reload), owner: { ...OWNER, ...(demo ? { demo: true } : {}) }, remote, notebooks, actions: { create: create as never, draftedIds: () => draftedIds }, discard, hasDraft: () => false, listCompilations: async () => listed, flushEditors: async () => true, after });
+  const conversion = useOldFocusConversion({ legacy: legacy(page, writable, reload), owner: { ...OWNER, ...(demo ? { demo: true } : {}) }, remote, notebooks, actions: { create: create as never, draftedIds: () => draftedIds, drafted: (_notebookId, path) => drafted.includes(path) }, discard, listCompilations: async () => listed, flushEditors: async () => true, after });
   return (
     <>
       {conversion.element}
@@ -76,6 +76,7 @@ beforeEach(() => {
   requests = [];
   listed = [];
   draftedIds = [];
+  drafted = [];
   lists.files = [];
   lists.answers.clear();
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -168,14 +169,16 @@ describe('the prompt to convert old named Focuses', () => {
     expect(screen.getByTestId('offer')).toHaveTextContent('none');
   });
 
-  it('online, gives a converted file a fresh id when an uncommitted compilation already has it', async () => {
+  it('online, gives a converted file a fresh id and path when a compilation the listing does not know has them', async () => {
     draftedIds = ['desk'];
+    drafted = ['notes/life/週報.compilation.yml'];
     renderHarness({ remote: true });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'menu convert' }));
     });
     await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
     expect(create.mock.calls.map(call => String(call[2]).match(/^id: (.*)$/m)?.[1])).toEqual(['weekly', 'desk-2']);
+    expect(create.mock.calls.map(call => call[1])).toEqual(['notes/life/週報-2.compilation.yml', 'notes/work/desk.compilation.yml']);
   });
 
   // Review R-C003: Focuses kept only on this device have no file in the repository to delete; a deletion draft could never be committed.
