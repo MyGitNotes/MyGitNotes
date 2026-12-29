@@ -208,6 +208,8 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     const draft = otherTab && !shows(sent) && draftScope ? readStoredWorkingNotes(draftScope)[note.path] : undefined;
     if (draft && (draft.deleted || draft.blocked || draft.base?.revision !== stored.revision || !shows(draft.note))) return;
     const behind = otherTab && !shows(sent) && !draft;
+    // Typing that no save has taken yet, as when the storage is full, is not behind.
+    if (behind && hasUnsaved()) return;
     const from = behind ? { ...committed, sent: { ...sent, content: state.content, metadata: state.metadata } } : committed;
     if (state.baseNote.revision && state.baseNote.revision !== stored.revision) passedHeads.current.add(state.baseNote.revision);
     // What is saved is the stored note: anything else shown, an undo of the committed text included, is an edit of it to stage.
