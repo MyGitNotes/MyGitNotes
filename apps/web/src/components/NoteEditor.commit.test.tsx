@@ -513,11 +513,33 @@ it('never drops another person’s change that came in behind a lost answer, whe
   atRead = () => editorChange('# Alpha\n\nTop, mine, more.\n\nMiddle.\n\nEnd.\n');
   await commit();
   await wait(200);
-  // Refused as a conflict with the lost commit, but never sent as the whole note on the other person's head.
-  await act(async () => void await page.commitFromChanges().catch(() => {}));
+  await wait(61_000);
+  expect(readWorkingNotes(store)[PATH].blocked).toBeUndefined();
+  await commit();
   await wait(200);
-  expect(committed()!.content).toContain('End, theirs.');
-  expect(text()).toContain('Top, mine, more.');
+  if (readWorkingNotes(store)[PATH]) await commit();
+  await wait(200);
+  expect(committed()!.content).toBe('# Alpha\n\nTop, mine, more.\n\nMiddle.\n\nEnd, theirs.\n');
+  expect(text()).toBe(committed()!.content);
+});
+
+it('keeps typing that no storage took when another tab’s commit lands during its own', async () => {
+  await open();
+  await type('# Alpha\nFirst.\n');
+  const answer = hold('commit');
+  await commit();
+  const land = page.otherTabCommits('# Alpha\nOther tab.\n');
+  const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('full', 'QuotaExceededError');
+  });
+  await type('# Alpha\nFirst.\nTyped.\n');
+  full.mockRestore();
+  act(() => land());
+  await wait(0);
+  expect(text()).toContain('Typed.');
+  await answer();
+  await wait(61_000);
+  expect(text()).toContain('Typed.');
 });
 
 it('says so when a new version has no change to commit', async () => {

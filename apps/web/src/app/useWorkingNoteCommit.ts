@@ -20,13 +20,16 @@ import { useDemo } from '../lib/demo.js';
 import type { I18nContextValue } from '../lib/i18n/index.js';
 import type { WorkspaceState } from './workspace-state.js';
 
-/** Whether `head` is `entry` as its commit stores it, with nothing of anyone else's in it. */
-function isStoredAs(entry: WorkingNote, head: NoteItem): boolean {
+/**
+ * The note an editor goes on from once `head` holds all of `entry`: the head, or where it holds another person's change as well, the entry as
+ * its own commit stored it, so that the next read or commit merges that change into what was typed since. Nothing when that cannot be told.
+ */
+function standingOn(entry: WorkingNote, head: NoteItem): NoteItem | undefined {
   try {
-    const stored = committedNote(entry, head.revision ?? '');
-    return stored.content === head.content && sameIgnoringTimestamps(stored.metadata, head.metadata);
+    const own = committedNote(entry, head.revision!);
+    return own.content === head.content && sameIgnoringTimestamps(own.metadata, head.metadata) ? head : own;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -195,9 +198,11 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
       stageWorkingNote(prepared.note, prepared.base);
       const persisted = readWorkingNotes(store)[entry.note.path];
       if (persisted) sent[entry.note.path] = persisted;
-      // The head holds this text already, such as a commit whose answer was lost: nothing is left to send, and the open editors stand on that head
-      // from here. With another person's change in it as well, they take it from their next read, which merges it into what was typed since.
-      else if (prepared.base && isStoredAs(entry, prepared.base)) announceCommittedNotes(draftScope(repository), [{ sent: entry.note, base: entry.base, stored: prepared.base, onto: expected }]);
+      // The head holds this text already, such as a commit whose answer was lost: nothing is left to send, and the open editors go on from there.
+      else if (prepared.base) {
+        const stored = standingOn(entry, prepared.base);
+        if (stored) announceCommittedNotes(draftScope(repository), [{ sent: entry.note, base: entry.base, stored, onto: expected }]);
+      }
     }
     if (reviewRequired) throw new Error(t('changes.reviewRequired'));
     // Without a change of the note there is no commit to number: the person marks the one that holds the text instead.
