@@ -281,10 +281,11 @@ export function serializeDirectiveModel(model: DirectiveModel): string {
     }
     header += `{${attrParts.join(' ')}}`;
   } else {
-    // A title keeps the form it was written in, `title="…"` or `[x]`; a new one takes the form the blog reads.
+    // A title keeps the form it was written in, `title="…"` or `[x]`; a new one takes the form the blog reads, and
+    // a definition's always does.
     // A value holding both kinds of quote leaves the braces' quotes unpaired, so the title then stays out of them.
     const pairs = ![trimmedTitle, ...Object.entries(attrs).flatMap(([k, v]) => k === 'title' ? [] : [v])].some(holdsBothQuotes);
-    const asAttribute = Boolean(trimmedTitle && pairs && (attrs.title !== undefined || !model.labelled && TITLE_ATTRIBUTE_BLOCKS.has(type)));
+    const asAttribute = Boolean(trimmedTitle && pairs && (attrs.title !== undefined || type === 'definition' || !model.labelled && TITLE_ATTRIBUTE_BLOCKS.has(type)));
     if (trimmedTitle && !asAttribute) {
       header += `[${trimmedTitle}]`;
     }

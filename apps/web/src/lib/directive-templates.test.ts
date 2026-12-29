@@ -42,10 +42,11 @@ describe('a title typed in the block editor', () => {
   });
 
   it('stays [x] on a block written that way, whatever else of the block changes', () => {
-    for (const name of ['info', 'sidebar', 'definition']) {
+    for (const name of ['info', 'sidebar']) {
       expect(retitled(`:::${name}[Old]\nbody\n:::`, { body: 'new body' })).toBe(`:::${name}[Old]\nnew body\n:::\n`);
       expect(header(retitled(`:::${name}[Old]\nbody\n:::`, { title: 'Newer' }))).toBe(`:::${name}[Newer]`);
     }
+    expect(header(retitled(':::definition[Old]\nbody\n:::', { body: 'new body' }))).toBe(':::definition{title="Old"}');
   });
 
   it('is written as before for a block whose title the blog does not read', () => {
