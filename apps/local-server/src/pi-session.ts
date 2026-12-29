@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
+import { DocumentError, PiDocuments } from './pi-documents.js';
 
 /** What the panel sees of the bridged Pi process. */
 export interface PiSessionInfo {
@@ -18,6 +19,8 @@ export interface PiSessionInfo {
   mcpServers?: PiMcpServer[];
   /** The session file Pi records this conversation in, once Pi reports it; a later start resumes from it. */
   sessionFile?: string;
+  /** Pi can show documents (`show_doc` of a pi-better-show whose contract this bridge reads), so a page may list and read them over its socket. */
+  documents?: boolean;
   status: 'starting' | 'ready' | 'exited';
   /**
    * Where the web panel opens its WebSocket when the agent runs elsewhere (a hosted sandbox); absent, it uses
@@ -73,6 +76,12 @@ export const TRUST_EXTENSION = fileURLToPath(new URL('./pi-trust-extension.mjs',
 export const TRUST_STATUS_KEY = 'mygitnotes-project-trust';
 /** The status key the same extension relays pi-mcp-adapter's server list under (kept equal to its MCP_STATUS_KEY). */
 export const MCP_STATUS_KEY = 'mygitnotes-mcp-servers';
+/** The status key the same extension relays pi-better-show's documents under, and the command that tells it a page shows them (kept equal to its constants). */
+export const DOCUMENTS_STATUS_KEY = 'mygitnotes-documents';
+export const DOCUMENTS_VIEWER_COMMAND = 'mygitnotes-documents-viewer';
+const VIEWER_REQUEST_ID = 'mygitnotes-bridge-documents-viewer';
+/** What a page asks about documents (see PiDocuments); the bridge answers the asking page alone, and Pi never sees it. */
+const DOCUMENT_COMMANDS = new Set(['document_list', 'document_read', 'document_asset']);
 /** Appended to Pi's system prompt: what the web chat can and cannot do, which Pi cannot tell from RPC mode alone. */
 export const WEB_CHAT_PROMPT = ["You are running inside MyGitNotes' web chat panel, bridged to Pi in RPC mode. The user reads your replies in a browser and types into a chat box.", 'Interactive extension dialogs (ask_user choices, confirmations and text input) work there, and so do slash commands: extension commands, /skill:name and prompt templates, plus /reload, /compact, /name and /new.', 'The user can run a shell command from that chat box by typing `!command` (its output joins your context) or `!!command` (kept out of your context), as in the terminal. A tool that places a command in the editor (such as robot_hand placing `! command` in the prompt) fills that chat box for the user to send.', "A user message that arrives while you are working is the user's own interjection, typed in the same chat box and queued until your current tool calls finish; treat it as coming from the user and act on it.", "A message may begin with an <editor-context> block naming the file open in the user's editor, with the caret or selection; its path is relative to your working directory, or, when the block also has a `notebook` line, to that notebook's repository. The `cursor` or `selection` lines count in that `file`. A `compilation` line names the compilation (a .compilation.yml) the note is read in as a section of a book, or that is itself open as a lane or board: it is only the container. A line number or a request about the text means the `file`, never the compilation, unless the `file` is the compilation itself."].join('\n');
 /** The extension that gives Pi the web agent's note and agent-system tools, answered by the page through `callWebTool`, and loads the session workspace's agent system into its prompt. */
@@ -192,6 +201,9 @@ export class PiSession {
   private prompter: PiSessionListener | undefined;
   private readonly exited: Promise<void>;
   private stderr = '';
+  private readonly documents: PiDocuments;
+  /** A page that shows documents has attached to this session, which Pi is told once for each runtime of its extensions. */
+  private documentsShown = false;
 
   /** Whether a client may run shell commands through `bash`; a session in a hosted sandbox refuses them. */
   private readonly shell: boolean;
@@ -207,6 +219,7 @@ export class PiSession {
   constructor({ cwd, location, resume, command = piCommand(), onExit, webTools, piArgs = [], fixedArgs = [], env: extraEnv = {}, shell = true }: { cwd: string; location: PiLocation; resume?: string; command?: string; onExit?: (session: PiSession) => void; webTools?: { url: string; }; piArgs?: string[]; fixedArgs?: string[]; env?: Record<string, string>; shell?: boolean; }) {
     this.shell = shell;
     this.info = { id: randomUUID(), cwd, location, status: 'starting', startedAt: new Date().toISOString() };
+    this.documents = new PiDocuments(cwd, () => this.info.sessionFile);
     this.webToolToken = webTools ? randomBytes(32).toString('base64url') : undefined;
     const prompt = webTools ? `${WEB_CHAT_PROMPT}\n${WEB_TOOLS_PROMPT}` : WEB_CHAT_PROMPT;
     // No --approve: project trust stays Pi's decision, as it is in the user's terminal.
@@ -307,6 +320,11 @@ export class PiSession {
       if (call) this.settleWebTool(command.id, () => typeof command.error === 'string' ? call.reject(new WebToolError(command.error)) : call.resolve(command.result));
       return undefined;
     }
+    if (isRecord(command) && DOCUMENT_COMMANDS.has(String(command.type))) {
+      if (typeof command.id !== 'string') return 'A document request needs an id.';
+      void this.answerDocuments(command, command.id, from);
+      return undefined;
+    }
     if (!isRecord(command) || typeof command.type !== 'string' || !CLIENT_COMMANDS.has(command.type) || (!this.shell && SHELL_COMMANDS.has(command.type))) return 'Command is not allowed.';
     if (!this.alive) return 'The Pi session has ended.';
     if (command.type === 'extension_ui_response' && typeof command.id === 'string' && this.openDialogs.delete(command.id)) {
@@ -315,6 +333,30 @@ export class PiSession {
     if (PROMPT_COMMANDS.has(command.type) && this.listeners.has(from)) this.prompter = from;
     this.write(command);
     return undefined;
+  }
+
+  /** Answers one page's document request with `document_response`: a `result`, or an `error` naming the problem. */
+  private async answerDocuments(command: Record<string, unknown>, id: string, from: PiSessionListener) {
+    const answer = (body: { result: unknown; } | { error: string; }) => {
+      if (this.listeners.has(from)) from.send(JSON.stringify({ type: 'document_response', id, ...body }));
+    };
+    if (!this.alive) return answer({ error: 'unavailable' });
+    try {
+      if (command.type === 'document_read') return answer({ result: await this.documents.read(command.document, command.rev) });
+      if (command.type === 'document_asset') return answer({ result: await this.documents.asset(command.document, command.path) });
+      if (!this.documents.available) throw new DocumentError('unavailable');
+      if (!this.documentsShown) {
+        this.documentsShown = true;
+        this.tellViewer();
+      }
+      answer({ result: { documents: await this.documents.list() } });
+    } catch (error) {
+      answer({ error: error instanceof DocumentError ? error.problem : 'refused' });
+    }
+  }
+
+  private tellViewer() {
+    this.write({ id: VIEWER_REQUEST_ID, type: 'prompt', message: `/${DOCUMENTS_VIEWER_COMMAND}` });
   }
 
   /** Closes stdin for Pi's orderly shutdown, then escalates to signals if it lingers; `reason` tells clients why. */
@@ -350,6 +392,12 @@ export class PiSession {
       }
       return;
     }
+    if (record.type === 'response' && record.id === VIEWER_REQUEST_ID) return;
+    if (record.type === 'response' && record.command === 'get_commands' && isRecord(record.data) && Array.isArray(record.data.commands)) {
+      // The bridge's own command is not one for the person's menu.
+      this.broadcast(JSON.stringify({ ...record, data: { ...record.data, commands: record.data.commands.filter(entry => !isRecord(entry) || entry.name !== DOCUMENTS_VIEWER_COMMAND) } }));
+      return;
+    }
     if (record.type === 'queue_update') this.queue = (Array.isArray(record.steering) && record.steering.length) || (Array.isArray(record.followUp) && record.followUp.length) ? line : undefined;
     if (record.type === 'response' && record.command === 'new_session' && record.success === true) this.write({ id: STATE_PROBE_ID, type: 'get_state' });
     if (record.type === 'extension_ui_request' && typeof record.id === 'string' && DIALOG_METHODS.has(String(record.method))) {
@@ -368,6 +416,17 @@ export class PiSession {
       this.broadcastStatus();
       return;
     }
+    if (record.type === 'extension_ui_request' && record.method === 'setStatus' && record.statusKey === DOCUMENTS_STATUS_KEY) {
+      const restarted = this.documents.relay(record.statusText);
+      if (Boolean(this.info.documents) !== this.documents.available) {
+        this.info.documents = this.documents.available;
+        this.broadcastStatus();
+      }
+      // A page attached before /reload or a new conversation still shows the documents, which the new runtime has not heard.
+      if (restarted && this.documentsShown && this.documents.available) this.tellViewer();
+      if (this.documents.available) this.broadcast(JSON.stringify({ type: 'documents_changed' }));
+      return;
+    }
     const stateKey = record.type === 'extension_ui_request' ? STATE_KEYS[String(record.method)] : undefined;
     if (stateKey && typeof record[stateKey] === 'string') {
       const key = `${String(record.method)}:${record[stateKey]}`;
@@ -375,7 +434,9 @@ export class PiSession {
       if (record.statusText === undefined && record.widgetLines === undefined) this.uiState.delete(key);
       else this.uiState.set(key, line);
     }
+    const documentsChanged = this.documents.observe(record);
     this.broadcast(line);
+    if (documentsChanged) this.broadcast(JSON.stringify({ type: 'documents_changed' }));
   }
 
   private noteSessionFile(data: unknown) {
