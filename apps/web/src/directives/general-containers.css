@@ -62,12 +62,12 @@
 
 .prose-custom .definition-label { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.78em; font-weight: 600; letter-spacing: 0.08em; color: var(--color-primary); }
 
-/* The conditions of a statement are cited as (i), (ii) in the text. */
-.prose-custom .definition-directive .directive-content ol { list-style: none; padding-left: 2.2rem; }
+/* The conditions of a statement are cited as (i), (ii) in the text. Only its own lists: a figure or block inside keeps its own. */
+.prose-custom .definition-directive > .directive-content > ol { list-style: none; padding-left: 2.2rem; }
 
-.prose-custom .definition-directive .directive-content ol > li { position: relative; }
+.prose-custom .definition-directive > .directive-content > ol > li { position: relative; }
 
-.prose-custom .definition-directive .directive-content ol > li::before { content: '(' counter(list-item, lower-roman) ')'; position: absolute; white-space: nowrap; right: calc(100% + 0.5rem); }
+.prose-custom .definition-directive > .directive-content > ol > li::before { content: '(' counter(list-item, lower-roman) ')'; position: absolute; white-space: nowrap; right: calc(100% + 0.5rem); }
 
 /* --- OPTIONAL: a disclosure whose chevron turns as it opens --- */
 .prose-custom details.optional-directive { padding: 0; overflow: hidden; background: color-mix(in srgb, var(--color-text) 4%, var(--color-surface)); }

@@ -244,6 +244,10 @@ export function parseDirectiveModel(rawText: string): DirectiveModel {
   return { fenceLength, type, title, attrs, body };
 }
 
+const holdsBothQuotes = (value: string) => value.includes('"') && value.includes("'");
+/** A value in the quotes it does not hold itself: neither our parser nor the blog's reads `\"` as an escape. */
+const quoteAttribute = (value: string) => value.includes('"') && !holdsBothQuotes(value) ? `'${value}'` : `"${value.replace(/"/g, '\\"')}"`;
+
 export function serializeDirectiveModel(model: DirectiveModel): string {
   const colons = ':'.repeat(Math.max(3, model.fenceLength || 3));
   const type = (model.type || 'info').toLowerCase();
@@ -258,7 +262,7 @@ export function serializeDirectiveModel(model: DirectiveModel): string {
     if (trimmedTitle) attrs.title = trimmedTitle;
     const attrParts: string[] = [];
     for (const [k, v] of Object.entries(attrs)) {
-      if (v) attrParts.push(`${k}="${v.replace(/"/g, '\\"')}"`);
+      if (v) attrParts.push(`${k}=${quoteAttribute(v)}`);
     }
     header += `{${attrParts.join(' ')}}`;
   } else if (type === 'coc-stat') {
@@ -267,21 +271,22 @@ export function serializeDirectiveModel(model: DirectiveModel): string {
     const attrParts: string[] = [];
     for (const [k, v] of Object.entries(attrs)) {
       if (v !== undefined && v !== '') {
-        attrParts.push(/^[0-9]+$/.test(v) ? `${k}=${v}` : `${k}="${v.replace(/"/g, '\\"')}"`);
+        attrParts.push(/^[0-9]+$/.test(v) ? `${k}=${v}` : `${k}=${quoteAttribute(v)}`);
       }
     }
     header += `{${attrParts.join(' ')}}`;
   } else {
     // A title written as `title="…"` stays one, and a definition's is always one: the blog reads no `[…]` as a title.
-    const quote = !trimmedTitle.includes('"') ? '"' : !trimmedTitle.includes("'") ? "'" : '';
-    const asAttribute = Boolean(trimmedTitle && quote && (type === 'definition' || attrs.title !== undefined));
+    // A value holding both kinds of quote leaves the braces' quotes unpaired, so the title then stays out of them.
+    const pairs = ![trimmedTitle, ...Object.entries(attrs).flatMap(([k, v]) => k === 'title' ? [] : [v])].some(holdsBothQuotes);
+    const asAttribute = Boolean(trimmedTitle && pairs && (type === 'definition' || attrs.title !== undefined));
     if (trimmedTitle && !asAttribute) {
       header += `[${trimmedTitle}]`;
     }
-    const extraAttrs: string[] = asAttribute ? [`title=${quote}${trimmedTitle}${quote}`] : [];
+    const extraAttrs: string[] = asAttribute ? [`title=${quoteAttribute(trimmedTitle)}`] : [];
     for (const [k, v] of Object.entries(attrs)) {
       if (k !== 'title' && v) {
-        extraAttrs.push(`${k}="${v.replace(/"/g, '\\"')}"`);
+        extraAttrs.push(`${k}=${quoteAttribute(v)}`);
       }
     }
     if (extraAttrs.length > 0) {

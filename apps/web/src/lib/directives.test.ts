@@ -648,6 +648,15 @@ describe('directive titles the blog shows', () => {
     expect(parseDirectiveModel(serializeDirectiveModel(named)).title).toBe('a "b"');
   });
 
+  it('keeps a block whose title holds a brace and whose attribute holds a quote', () => {
+    for (const [header, attrs] of [[`:::definition[x_{1}]{label='5" gun'}`, { title: 'x_{1}', label: '5" gun' }], [`:::info{title="A}B" note='5"'}`, { title: 'A}B', note: '5"' }]] as const) {
+      const written = serializeDirectiveModel(parseDirectiveModel(`${header}\nbody\n:::`));
+      expect(parseDirectiveOpen(written.split('\n')[0])?.attrs).toEqual(attrs);
+    }
+    const both = serializeDirectiveModel({ ...parseDirectiveModel(':::definition[x_{1}]\nbody\n:::'), attrs: { label: `5" 'gun'` } });
+    expect(parseDirectiveModel(both.trimEnd())).toMatchObject({ type: 'definition', title: 'x_{1}', body: 'body' });
+  });
+
   it('shows a parallel quote page', () => {
     const html = render('::::parallel-quote{source="Book" page="19"}\n:::original\nText\n:::\n::::');
     expect(html).toContain('<span class="parallel-quote-page" data-label="PAGE">19</span>');
