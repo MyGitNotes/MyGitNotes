@@ -6,12 +6,13 @@ import '@testing-library/jest-dom/vitest';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { documentDrafts } from '../../../lib/pi-agent/document-drafts.js';
-import { splitDocumentFeedback } from '../../../lib/pi-agent/document-feedback.js';
+import { splitDocumentFeedback, withDocumentFeedback } from '../../../lib/pi-agent/document-feedback.js';
 import { type AgentDocument, AgentDocumentsProvider } from '../../../lib/pi-agent/documents.js';
 import { PiAgentProvider, type PiSessionInfo, usePiAgent } from '../../../lib/pi-agent/session.js';
 import type { ToolBlock } from '../../../lib/pi-agent/tools.js';
 import { allInBlock, inBlock, stubBlockDom } from '../../blocks/block-test-dom.js';
 import { BrowseColumns } from '../../BrowseColumns.js';
+import { AgentPanel } from '../AgentPanel.js';
 import { AgentDocumentSurface } from './AgentDocumentSurface.js';
 import { DocumentCards } from './DocumentCards.js';
 import { FeedbackMessage } from './FeedbackMessage.js';
@@ -112,7 +113,7 @@ function mount(past = false, conversation = <Conversation />, under = <textarea 
             <AgentDocumentSurface />
           </div>
           <Elsewhere />
-          <Conversation />
+          {conversation}
           {past && <PastDocuments onClose={() => {}} />}
         </AgentDocumentsProvider>
       </PiAgentProvider>
@@ -393,4 +394,50 @@ it("sends an answer to one of the document's blocks and keeps it answered over a
   files = { plan: markdown(block('Dates changed'), '2') };
   act(() => BridgeSocket.last.receive({ type: 'documents_changed' }));
   await waitFor(() => expect(document.querySelector('.agent-block')).not.toHaveAttribute('data-answered'));
+});
+
+describe('in the panel', () => {
+  const call = { role: 'assistant', content: [{ type: 'text', text: 'Written.' }, { type: 'toolCall', id: 'c1', name: 'show_doc', arguments: { paths: ['docs/plan.md'] } }], timestamp: 1 };
+  const result = { role: 'toolResult', toolCallId: 'c1', toolName: 'show_doc', content: [{ type: 'text', text: 'Opened' }], isError: false };
+  const sent = withDocumentFeedback({ id: 'm1', document: 'plan', title: 'Plan', display: 'docs/plan.md', comments: [{ id: 'k1', quote: 'three questions', text: 'make it five' }], overall: '' });
+  const panel = <AgentPanel dock={{ expanded: false, onClose: () => {} }} />;
+  const openMenu = () => {
+    const more = screen.getByRole('button', { name: 'More' });
+    more.focus();
+    fireEvent.keyDown(more, { key: 'Enter' });
+  };
+
+  it('stands as a card in the conversation, with what the person said of it, and is listed in the menu', async () => {
+    history = [call, result, { role: 'user', content: sent }];
+    mount(false, panel);
+    const log = await screen.findByRole('log');
+    expect(await within(log).findByRole('button', { name: 'Read Plan again' })).toBeInTheDocument();
+    expect(log).toHaveTextContent('You left 1 comment');
+    expect(log).toHaveTextContent(/1 comment on “Plan”\s*three questions\s*make it five/);
+    expect(log).not.toHaveTextContent('document-feedback');
+    openMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Documents Pi showed you' }));
+    const list = await screen.findByRole('region', { name: 'Documents Pi showed you' });
+    fireEvent.click(within(list).getByRole('button', { name: /Plan/ }));
+    expect(await screen.findByText('Post three questions.')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Documents Pi showed you' })).toBeNull();
+    expect(log).toHaveTextContent('Reading');
+  });
+
+  it('names comments still in the queue by their document', async () => {
+    mount(false, panel);
+    await screen.findByRole('log');
+    act(() => BridgeSocket.last.receive({ type: 'queue_update', steering: [sent], followUp: [] }));
+    expect(await screen.findByText('1 comment on “Plan”')).toBeInTheDocument();
+  });
+
+  it('has the tool row and no menu entry where Pi cannot show documents', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ session: { ...session, documents: undefined }, piAvailable: true }))));
+    history = [call, result];
+    mount(false, panel);
+    expect(await within(await screen.findByRole('log')).findByText('show_doc')).toBeInTheDocument();
+    openMenu();
+    await screen.findAllByRole('menuitem');
+    expect(screen.queryByRole('menuitem', { name: 'Documents Pi showed you' })).toBeNull();
+  });
 });
