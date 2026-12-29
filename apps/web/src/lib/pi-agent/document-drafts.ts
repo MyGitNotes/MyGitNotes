@@ -76,6 +76,11 @@ function settle(document: string, message: SendingFeedback, went: boolean) {
 /** Unsent comments on Pi's documents, kept in this browser by document, so closing one, opening a note or a reload loses none. */
 export const documentDrafts = {
   get: read,
+  /** The draft as another tab of the app last left it. */
+  latest(document: string): DocumentDraft {
+    drafts.delete(document);
+    return read(document);
+  },
   update,
   settle,
   /** Puts back what a message carried, as when it was taken out of Pi's queue unsent. */

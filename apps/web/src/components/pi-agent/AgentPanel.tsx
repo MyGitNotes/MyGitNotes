@@ -221,6 +221,14 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
   const documents = useAgentDocuments(), feedbackTitle = useFeedbackTitle();
   /** The documents shown before, listed over the message box where Pi's status opens too, one at a time. */
   const [pastOpen, setPastOpen] = useState(false);
+  /** The document on screen was opened from that list, which is gone by the time the keyboard comes back. */
+  const fromPast = useRef(false);
+  const { opened } = documents;
+  useEffect(() => {
+    if (opened !== null || !fromPast.current) return;
+    fromPast.current = false;
+    if (document.activeElement === document.body) menuButton.current?.focus({ preventScroll: true });
+  }, [opened]);
   const showPast = () => {
     setStatusOpen(false);
     setPastOpen(true);
@@ -495,6 +503,7 @@ function AgentConversation({ dock }: { dock?: AgentDockControls; }) {
         <PastDocuments
           onClose={opened => {
             setPastOpen(false);
+            fromPast.current = opened === true;
             if (!opened) menuButton.current?.focus();
           }}
         />

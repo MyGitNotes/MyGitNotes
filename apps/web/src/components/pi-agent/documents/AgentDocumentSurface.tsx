@@ -1,4 +1,5 @@
 import type { Answer } from 'pi-better-show';
+import { flushSync } from 'react-dom';
 import { ArrowLeft, Check, Copy, MessageSquare, Pencil, Send, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -14,11 +15,12 @@ import { type BlockHost, BlockMarkdown, type ChatLinks } from '../../blocks/Bloc
 import { Button } from '../../Button.js';
 import { Tooltip } from '../../Tooltip.js';
 import { sessionLinks } from '../session-links.js';
-import { type Box, locateQuote, type Passage, rangeBoxes, selectedPassage } from './anchors.js';
+import { badgePlace, type Line, locateQuote, markBox, type Passage, rangeLines, selectedPassage } from './anchors.js';
 import { CommentComposer } from './CommentComposer.js';
 import { type DocumentBlocks, documentBlocks } from './document-blocks.js';
 import { DocumentPage, type PageReply } from './DocumentPage.js';
 import { localReference, type PageAnswer } from './page-frame.js';
+import { PageLink } from './PageLink.js';
 import './documents.css';
 
 /** How long a selection rests before the button to comment on it shows. */
@@ -81,10 +83,13 @@ function useProseImages(root: React.RefObject<HTMLElement>, content: DocumentCon
 interface Mark {
   /** The comment's id, or `writing` for the passage being commented on. */
   id: string;
-  boxes: Box[];
+  /** Tells the passage from the one marked before it under the same id. */
+  passage: string;
+  lines: Line[];
 }
+const passageKey = ({ quote, start }: { quote: string; start?: number; }) => `${start}:${quote}`;
 
-/** Where each comment's passage is on the page, followed as the page is laid out again; one that is not found has no mark. */
+/** Where each comment's passage is on the page, followed as the page is laid out again and as a table or code around it scrolls; one that is not found has no mark. */
 function useMarks(page: React.RefObject<HTMLElement>, root: React.RefObject<HTMLElement>, passages: readonly { id: string; quote: string; start?: number; }[], drawn: unknown): Mark[] {
   const [marks, setMarks] = useState<Mark[]>([]);
   const key = JSON.stringify(passages);
@@ -92,14 +97,22 @@ function useMarks(page: React.RefObject<HTMLElement>, root: React.RefObject<HTML
     const element = root.current, origin = page.current;
     if (!element || !origin) return;
     let frame = 0;
+    let found: { id: string; passage: string; range: Range; }[] = [];
+    const measure = () => setMarks(found.map(({ range, ...mark }) => ({ ...mark, lines: rangeLines(range, element, origin) })));
     const place = () => {
       const wanted = JSON.parse(key) as typeof passages;
-      setMarks(wanted.flatMap(({ id, quote, start }) => {
+      found = wanted.flatMap(({ id, quote, start }) => {
         const range = quote && start !== undefined ? locateQuote(element, quote, start) : undefined;
-        return range ? [{ id, boxes: rangeBoxes(range, origin) }] : [];
-      }));
+        return range ? [{ id, passage: passageKey({ quote, start }), range }] : [];
+      });
+      measure();
     };
     place();
+    // Drawn before the scrolled frame is, or the marks would trail behind their text.
+    const scrolled = () => {
+      if (found.length) flushSync(measure);
+    };
+    element.addEventListener('scroll', scrolled, { capture: true, passive: true });
     const later = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(place);
@@ -110,6 +123,7 @@ function useMarks(page: React.RefObject<HTMLElement>, root: React.RefObject<HTML
     size?.observe(element);
     return () => {
       cancelAnimationFrame(frame);
+      element.removeEventListener('scroll', scrolled, { capture: true });
       mutations.disconnect();
       size?.disconnect();
     };
@@ -127,10 +141,14 @@ function useSelectedPassage(root: React.RefObject<HTMLElement>, page: React.RefO
       clearTimeout(timer);
       timer = setTimeout(() => setPassage(root.current && page.current ? selectedPassage(root.current, page.current) : undefined), SELECTION_REST_MS);
     };
+    // The reading area's own scroll carries the button along; one inside it, as a wide table's, moves the passage away from it.
+    const element = root.current;
     document.addEventListener('selectionchange', changed);
+    element?.addEventListener('scroll', changed, { capture: true, passive: true });
     return () => {
       clearTimeout(timer);
       document.removeEventListener('selectionchange', changed);
+      element?.removeEventListener('scroll', changed, { capture: true });
     };
   }, [root, page, on]);
   return [passage, useCallback(() => setPassage(undefined), [])];
@@ -193,7 +211,7 @@ function Surface({ document: shown, zoomed }: { document: AgentDocument; zoomed:
   const framed = content?.kind === 'html' || content?.kind === 'react';
   const readAsset = useCallback((path: string) => asset(id, path), [asset, id]);
 
-  // The document takes the keyboard's place, and gives it back.
+  // The document takes the keyboard's place, and gives it back; a card's button, gone while its document is open, takes it back itself.
   useEffect(() => {
     const before = document.activeElement;
     surface.current?.focus({ preventScroll: true });
@@ -215,6 +233,9 @@ function Surface({ document: shown, zoomed }: { document: AgentDocument; zoomed:
   const [listOpen, setListOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [asked, setAsked] = useState<AskedAnswer>();
+  const asking = useRef(false);
+  const [link, setLink] = useState<{ href: string; serial: number; }>();
+  const pressLink = useCallback((href: string) => setLink(before => ({ href, serial: (before?.serial ?? 0) + 1 })), []);
 
   const change = (next: (draft: ReturnType<typeof documentDrafts.get>) => ReturnType<typeof documentDrafts.get>) => documentDrafts.update(id, next);
   /** The draft with the comment being typed among the comments; an empty one is dropped. */
@@ -266,27 +287,33 @@ function Surface({ document: shown, zoomed }: { document: AgentDocument; zoomed:
   const host = useMemo<BlockHost>(() => ({ deferImages: true, imageUrl, onAnswer, answers: Object.fromEntries((blocks?.keys ?? []).flatMap((key, index) => answers[documentAnswerId(id, key)] ? [[index, answers[documentAnswerId(id, key)]]] : [])) }), [imageUrl, onAnswer, blocks, answers, id]);
 
   const askToSend = (answer: PageAnswer, reply: (reply: PageReply) => void) => {
+    // The question the person is reading stays as it is, so a click meant for it sends nothing else.
+    if (asking.current) return reply({ accepted: false, reason: 'busy' });
+    asking.current = true;
+    const refuse = () => {
+      asking.current = false;
+      reply({ accepted: false, reason: 'refused' });
+    };
     void import('pi-better-show').then(({ encodeAnswer }) => {
-      const given = { kind: answer.kind, fields: answer.fields } as Answer;
-      const text = encodeAnswer(given);
-      // A page that asks again replaces what it asked before.
-      setAsked(before => {
-        before?.reply({ accepted: false, reason: 'replaced' });
-        return { answer: given, text, reply };
-      });
-    }).catch(() => reply({ accepted: false, reason: 'refused' }));
+      const text = encodeAnswer({ kind: answer.kind, fields: answer.fields } as Answer);
+      if (!text.trim()) return refuse();
+      // The text is all the person sees, so it is all that goes: the fields behind it may say more.
+      setAsked({ answer: { kind: answer.kind, fields: [] } as Answer, text, reply });
+    }).catch(refuse);
   };
   const settleAsked = (go: boolean) => {
     if (!asked) return;
     const problem = go ? sendAnswer(shown, `page.${Date.now()}`, asked.answer, asked.text) : 'cancelled';
     if (go && problem) return setReason(explain(problem));
     asked.reply({ accepted: !problem, ...problem ? { reason: problem } : {} });
+    asking.current = false;
     setAsked(undefined);
   };
 
-  const docked = framed || phone || content?.kind === 'image' || !marks.some(mark => mark.id === 'writing' && mark.boxes.length);
-  const composerAt = marks.find(mark => mark.id === 'writing')?.boxes;
-  const composer = writing && <CommentComposer writing={writing} docked={docked} style={!docked && composerAt ? { top: composerAt.at(-1)!.top + composerAt.at(-1)!.height + 8, left: `max(0px, min(${Math.min(...composerAt.map(box => box.left))}px, 100% - 380px))` } : undefined} onChange={text => change(current => current.writing ? { ...current, writing: { ...current.writing, text } } : current)} onCancel={() => change(current => ({ ...current, writing: undefined }))} onAdd={() => change(added)} />;
+  const written = framed || phone || !writing ? undefined : marks.find(mark => mark.id === 'writing' && mark.passage === passageKey(writing))?.lines;
+  const composerAt = written?.length ? { left: Math.min(...written.map(line => line.left)), top: written[0].top, bottom: written.at(-1)!.top + written.at(-1)!.height } : undefined;
+  const docked = !composerAt;
+  const composer = writing && <CommentComposer writing={writing} at={composerAt} onChange={text => change(current => current.writing ? { ...current, writing: { ...current.writing, text } } : current)} onCancel={() => change(current => ({ ...current, writing: undefined }))} onAdd={() => change(added)} />;
   const count = comments.length;
   const busy = Boolean(sending);
   const overall = <input className='agent-document-overall' value={draft.overall} disabled={busy} placeholder={t('agentDocument.overall')} aria-label={t('agentDocument.overall')} onChange={event => change(current => ({ ...current, overall: event.target.value }))} />;
@@ -324,37 +351,44 @@ function Surface({ document: shown, zoomed }: { document: AgentDocument; zoomed:
       </header>
       {problem && <p className='agent-document-problem' role='alert'>{t(PROBLEMS[problem])}{content && ` ${t('agentDocument.lastRead')}`}</p>}
       {!content && !problem && <p className='agent-document-problem' role='status'>{t('agentDocument.loading')}</p>}
-      {content && framed ? <DocumentPage content={content} asset={readAsset} onSelect={setFramePassage} onAnswer={askToSend} /> : (
+      {content?.kind === 'text' && shown.kind === 'react' && <p className='agent-document-problem' role='status'>{t('agentDocument.sourceOnly')}</p>}
+      {content && framed ? <DocumentPage content={content} asset={readAsset} onSelect={setFramePassage} onLink={pressLink} onAnswer={askToSend} /> : (
         <div className='agent-document-scroll'>
           {content && (
             <div ref={page} className='agent-document-page' data-kind={content.kind}>
               <div ref={body} className='agent-document-body'>{content.kind === 'markdown' && <BlockMarkdown text={content.text ?? ''} links={links} host={host} />}{content.kind === 'text' && <pre>{content.text}</pre>}{content.kind === 'image' && <img src={`data:${content.mime};base64,${content.data}`} alt={content.title} />}</div>
-              {marks.map(({ id: mark, boxes }) => {
-                const number = comments.findIndex(comment => comment.id === mark) + 1, last = boxes.at(-1);
-                return (
-                  <div key={mark}>
-                    {boxes.map((box, index) => <span key={index} className='agent-document-mark' data-writing={mark === 'writing' || undefined} style={{ left: box.left - 4, top: box.top - 2, width: box.width + 8, height: box.height + 4 }} />)}
-                    {number > 0 && (
-                      <button
-                        type='button'
-                        className='agent-document-badge'
-                        style={last && { left: last.left + last.width + 5, top: last.top + last.height / 2 }}
-                        disabled={busy}
-                        aria-label={t('agentDocument.commentNumber', { number, text: comments[number - 1].text })}
-                        onClick={() => write(comments[number - 1])}
-                      >
-                        {number}
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
+              <div className='agent-document-marks'>
+                {marks.map(({ id: mark, lines }) => {
+                  const number = comments.findIndex(comment => comment.id === mark) + 1, last = lines.at(-1), place = last && badgePlace(last);
+                  return (
+                    <div key={mark}>
+                      {lines.map((line, index) => {
+                        const box = markBox(line);
+                        return box && <span key={index} className='agent-document-mark' data-writing={mark === 'writing' || undefined} style={box} />;
+                      })}
+                      {number > 0 && place && (
+                        <button
+                          type='button'
+                          className='agent-document-badge'
+                          style={place}
+                          disabled={busy}
+                          aria-label={t('agentDocument.commentNumber', { number, text: comments[number - 1].text })}
+                          onClick={() => write(comments[number - 1])}
+                        >
+                          {number}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
               {!docked && composer}
               {passage?.at && !phone && !busy && (
                 <Button
                   size='small'
                   className='agent-document-pick'
-                  style={{ left: Math.max(0, passage.at.left), top: passage.at.bottom + 6 }}
+                  data-above={passage.at.above || undefined}
+                  style={{ left: `max(0px, min(${passage.at.left}px, 100% - 110px))`, top: passage.at.above ? passage.at.top - 6 : passage.at.bottom + 6 }}
                   onPointerDown={event => event.preventDefault()}
                   onClick={() => write({ quote: passage.quote, start: passage.start, text: '' })}
                 >
@@ -377,6 +411,7 @@ function Surface({ document: shown, zoomed }: { document: AgentDocument; zoomed:
           </div>
         </div>
       )}
+      {link && <PageLink key={link.serial} href={link.href} onClose={() => setLink(undefined)} />}
       {listOpen && (
         <div className='agent-document-list' role='group' aria-label={t('agentDocument.comments')}>
           <ol>
@@ -395,7 +430,12 @@ function Surface({ document: shown, zoomed }: { document: AgentDocument; zoomed:
                 >
                   <Pencil aria-hidden='true' />
                 </Button>
-                <Button size='icon' disabled={busy} aria-label={t('agentDocument.deleteComment', { number: index + 1 })} onClick={() => remove(comment.id)}>
+                <Button
+                  size='icon'
+                  disabled={busy}
+                  aria-label={t('agentDocument.deleteComment', { number: index + 1 })}
+                  onClick={() => remove(comment.id)}
+                >
                   <Trash2 aria-hidden='true' />
                 </Button>
               </li>

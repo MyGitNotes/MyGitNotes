@@ -1,5 +1,5 @@
 import { FileText, Image, PanelsTopLeft } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { useTranslation } from '../../../lib/i18n/index.js';
 import { type AgentDocument, type DocumentKind, useAgentDocuments } from '../../../lib/pi-agent/documents.js';
 import type { ToolBlock } from '../../../lib/pi-agent/tools.js';
@@ -23,15 +23,26 @@ export function commentsAfter(transcript: TranscriptState, document: AgentDocume
   return count;
 }
 
+/** Pi often says itself which version it shows, and may count from another one than the times it was shown here. */
+const NAMES_VERSION = /第\s*[\d一二三四五六七八九十]+\s*版|\b(?:version|revision|rev\.?|v)\s*\d/i;
+
 function DocumentCard({ document, call, transcript }: { document: AgentDocument; call: string; transcript: TranscriptState; }) {
   const { t } = useTranslation();
   const { opened, open, seen } = useAgentDocuments();
   const at = document.shows.findIndex(show => show.call === call), show = document.shows[at];
   const reading = opened === document.id, latest = at === document.shows.length - 1;
   const comments = commentsAfter(transcript, document, call);
-  const version = at > 0 ? t('agentDocument.version', { number: at + 1 }) : '';
+  const version = at > 0 && !NAMES_VERSION.test(show.reason) ? t('agentDocument.version', { number: at + 1 }) : '';
   const about = document.state !== 'ok' ? t(document.state === 'gone' ? 'agentDocument.gone' : 'agentDocument.moved') : comments ? t(comments === 1 ? 'agentDocument.youCommentedOne' : 'agentDocument.youCommented', { count: comments }) : [show.reason, version].filter(Boolean).join(t('agentDocument.separator'));
   const fresh = latest && !seen(document) && !comments;
+  const button = useRef<HTMLButtonElement>(null);
+  /** This card opened the document, so the keyboard comes back to it. */
+  const opener = useRef(false);
+  useEffect(() => {
+    if (reading || !opener.current) return;
+    opener.current = false;
+    if (opened === null && globalThis.document.activeElement === globalThis.document.body) button.current?.focus({ preventScroll: true });
+  }, [reading, opened]);
   return (
     <div className='agent-document-card' data-reading={reading || undefined}>
       <DocumentIcon kind={document.kind} />
@@ -39,7 +50,19 @@ function DocumentCard({ document, call, transcript }: { document: AgentDocument;
         <p>{document.title}</p>
         {about && <p>{about}</p>}
       </div>
-      {reading ? <span className='agent-document-reading'>{t('agentDocument.reading')}</span> : document.state === 'ok' && <Button variant={fresh ? 'primary' : 'default'} aria-label={t(fresh ? 'agentDocument.openNamed' : 'agentDocument.openAgainNamed', { title: document.title })} onClick={() => open(document.id)}>{t(fresh ? 'agentDocument.open' : 'agentDocument.openAgain')}</Button>}
+      {reading ? <span className='agent-document-reading'>{t('agentDocument.reading')}</span> : document.state === 'ok' && (
+        <Button
+          ref={button}
+          variant={fresh ? 'primary' : 'default'}
+          aria-label={t(fresh ? 'agentDocument.openNamed' : 'agentDocument.openAgainNamed', { title: document.title })}
+          onClick={() => {
+            opener.current = true;
+            open(document.id);
+          }}
+        >
+          {t(fresh ? 'agentDocument.open' : 'agentDocument.openAgain')}
+        </Button>
+      )}
     </div>
   );
 }
