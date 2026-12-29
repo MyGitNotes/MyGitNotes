@@ -2751,6 +2751,7 @@ export const en = {
   'history.newVersion': 'Add version number',
   'history.commitVersion': 'Commit as a new version',
   'history.markVersion': 'Give this change a version number',
+  'history.versionAlreadyCommitted': "This note's text is already committed, so there is no new change to number. Mark that commit as a version in the history below.",
   'history.editTitle': 'Edit version',
   'history.editVersion': 'Edit {version}',
   'history.deleteVersion': 'Delete {version}',

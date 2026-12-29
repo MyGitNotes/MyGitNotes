@@ -95,6 +95,8 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
   const lastSaved = useRef<{ content: string; metadata: Record<string, unknown>; } | null>(null);
   // The states this session has held as saved, newest last: a `note` prop that only echoes one of them is not news.
   const savedStates = useRef<{ content: string; metadata: Record<string, unknown>; }[]>([]);
+  // Whether a commit ran when the `note` prop was last looked at.
+  const wasCommitting = useRef(false);
   // The note being adopted until the state has caught up with it, so the save effect does not take the state it replaces for an edit.
   const adopting = useRef<{ content: string; metadata: Record<string, unknown>; } | null>(null);
   /**
@@ -456,6 +458,10 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
   // session's note now: the editor shows it, and no later save writes the older text back over it.
   /* eslint-disable react-hooks/exhaustive-deps -- Only a change of the incoming note matters; the session reads its own state through refs. */
   useEffect(() => {
+    // Looked at again as a commit ends, for a draft that came in while it ran; a listing that came in by then may be older than the commit.
+    const commitEnded = !committing && wasCommitting.current;
+    wasCommitting.current = committing;
+    if (commitEnded && !propIsDirty) return;
     const saved = lastSaved.current;
     if (readOnly || !saved || sameIgnoringTimestamps(note.metadata || {}, saved.metadata) && note.content === saved.content) return;
     if (savedStates.current.some(state => state.content === note.content && sameIgnoringTimestamps(state.metadata, note.metadata || {}))) return;
