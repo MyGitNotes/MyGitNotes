@@ -1,5 +1,5 @@
 import { headingSlug } from './workspace-links.js';
-import { fencedCodeLines, leafBookPage } from './directives.js';
+import { directiveHeadings, fencedCodeLines, leafBookPage } from './directives.js';
 export interface TextMatch {
   from: number;
   to: number;
@@ -10,6 +10,8 @@ export interface OutlineHeading {
   label: string;
   line: number;
   from: number;
+  /** Set for a heading that is a directive's title: where the block's closing line ends. */
+  blockEnd?: number;
 }
 
 export function findOutlineIndexForLine(outline: OutlineHeading[], line: number): number {
@@ -44,11 +46,17 @@ function headingLabel(source: string) {
 export function parseMarkdownOutline(content: string): OutlineHeading[] {
   const headings: OutlineHeading[] = [];
   const lines = content.split('\n');
+  // A directive title written as a heading stands on the block's opening line, which is no Markdown heading line.
+  const titled = new Map(directiveHeadings(content).map(heading => [heading.start, heading]));
+  /** The titled blocks still open, by the line that closes each. */
+  const closing = new Map<number, OutlineHeading>();
   let offset = 0;
   let fence: string | null = null;
 
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index];
+    const closed = closing.get(index);
+    if (closed) closed.blockEnd = offset + line.length;
     const fenceMatch = line.match(/^\s*(`{3,}|~{3,})/);
     if (fenceMatch) {
       const marker = fenceMatch[1][0];
@@ -58,7 +66,15 @@ export function parseMarkdownOutline(content: string): OutlineHeading[] {
       continue;
     }
 
-    if (!fence) {
+    const directive = titled.get(index);
+    if (directive) {
+      const label = headingLabel(directive.title);
+      if (label) {
+        const heading: OutlineHeading = { depth: directive.depth, label, line: index + 1, from: offset };
+        headings.push(heading);
+        closing.set(directive.end, heading);
+      }
+    } else if (!fence) {
       const atx = line.match(/^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/);
       if (atx) {
         const label = headingLabel(atx[2]);
@@ -101,7 +117,7 @@ export interface NoteSection {
 /**
  * The section of `content` a heading anchor names: the first heading whose slug matches the anchor's, as a `#heading`
  * link matches, so the heading text and its slug both work. Deeper sub-headings stay in the section; headings in fenced
- * code never match. `null` when no heading matches.
+ * code never match. A directive's title heads the section its whole block begins. `null` when no heading matches.
  */
 export function noteSection(content: string, anchor: string): NoteSection | null {
   const slug = headingSlug(anchor);
@@ -110,11 +126,14 @@ export function noteSection(content: string, anchor: string): NoteSection | null
   if (index < 0) return null;
   const heading = outline[index];
   const next = outline.slice(index + 1).find(candidate => candidate.depth <= heading.depth);
+  const end = next ? next.from : content.length;
+  // A block's title heads the block, so the section starts with its opening line and never cuts it open.
+  if (heading.blockEnd !== undefined) return { heading: heading.label, depth: heading.depth, body: content.slice(heading.from, Math.max(end, heading.blockEnd)).trim() };
   const lines = content.split('\n');
   // An ATX heading is one line; a setext heading is its text line and the underline below it.
   const setext = /^\s{0,3}(=+|-+)\s*$/.test(lines[heading.line] ?? '') && !/^\s{0,3}#{1,6}(\s|$)/.test(lines[heading.line - 1]);
   const start = lines.slice(0, heading.line + (setext ? 1 : 0)).reduce((offset, line) => offset + line.length + 1, 0);
-  return { heading: heading.label, depth: heading.depth, body: content.slice(Math.min(start, content.length), next ? next.from : content.length).trim() };
+  return { heading: heading.label, depth: heading.depth, body: content.slice(Math.min(start, content.length), end).trim() };
 }
 
 /**

@@ -438,21 +438,25 @@ export function transformInlineDirectives(line: string): string {
 /**
  * Renders a single container directive into semantic HTML.
  */
-export function renderContainerDirective(name: string, label: string | undefined, attrs: Record<string, string>, bodyMarkdown: string, renderMarkdown: (md: string) => string, strings: Record<TranslationKey, string> = pageStrings()): string {
+export function renderContainerDirective(name: string, label: string | undefined, attrs: Record<string, string>, bodyMarkdown: string, renderMarkdown: (md: string) => string, renderInline: (md: string) => string, strings: Record<TranslationKey, string> = pageStrings()): string {
   const normName = name.toLowerCase();
+  const headed = directiveTitleHeading(name, label, attrs);
+  // A title written as a heading is one, with its inline Markdown and math; any other title is a label, printed as written.
+  const heading = headed && ((className: string) => `<h${headed.depth}${className && ` class="${className}"`}>${renderInline(transformInlineDirectives(headed.title))}</h${headed.depth}>`);
+  const titleElement = (className: string, text: string) => heading ? heading(className) : `<p class="${className}">${escapeHtml(text)}</p>`;
 
   if (normName === 'info') {
     const title = parseDirectiveTitle(attrs, label, strings['directive.info.defaultTitle']);
     const bodyHtml = renderMarkdown(bodyMarkdown);
     const titleClass = title.isDefault ? 'directive-title-default' : 'directive-title-custom';
-    return `<div class="custom-directive info-directive" data-type="info" aria-label="${escapeHtml(title.label)}"><p class="directive-title ${titleClass}">${escapeHtml(title.label)}</p><div class="directive-body directive-content">${bodyHtml}</div></div>`;
+    return `<div class="custom-directive info-directive" data-type="info" aria-label="${escapeHtml(title.label)}">${titleElement(`directive-title ${titleClass}`, title.label)}<div class="directive-body directive-content">${bodyHtml}</div></div>`;
   }
 
   if (normName === 'sidebar') {
     const title = parseDirectiveTitle(attrs, label, strings['directive.sidebar.defaultTitle']);
     const bodyHtml = renderMarkdown(bodyMarkdown);
     const titleClass = title.isDefault ? 'directive-title-default' : 'directive-title-custom';
-    return `<div class="custom-directive sidebar-directive" data-type="sidebar" aria-label="${escapeHtml(title.label)}"><p class="directive-title ${titleClass}">${escapeHtml(title.label)}</p><div class="directive-body directive-content">${bodyHtml}</div></div>`;
+    return `<div class="custom-directive sidebar-directive" data-type="sidebar" aria-label="${escapeHtml(title.label)}">${titleElement(`directive-title ${titleClass}`, title.label)}<div class="directive-body directive-content">${bodyHtml}</div></div>`;
   }
 
   // Notes show an optional block open, so its text reads in place; a reader folds it by its summary. The blog renders its own, closed.
@@ -460,14 +464,14 @@ export function renderContainerDirective(name: string, label: string | undefined
     const title = parseDirectiveTitle(attrs, label, strings['directive.optional.defaultTitle']);
     const bodyHtml = renderMarkdown(bodyMarkdown);
     const titleClass = title.isDefault ? 'directive-title-default' : 'directive-title-custom';
-    return `<details class="custom-directive optional-directive" data-type="optional" open aria-label="${escapeHtml(title.label)}"><summary class="optional-summary ${titleClass}">${escapeHtml(title.label)}</summary><div class="directive-body directive-content">${bodyHtml}</div></details>`;
+    return `<details class="custom-directive optional-directive" data-type="optional" open aria-label="${escapeHtml(title.label)}"><summary class="optional-summary ${titleClass}">${heading ? heading('') : escapeHtml(title.label)}</summary><div class="directive-body directive-content">${bodyHtml}</div></details>`;
   }
 
   if (normName === 'comment') {
     const title = parseDirectiveTitle(attrs, label, strings['directive.comment.defaultTitle']);
     const bodyHtml = renderMarkdown(bodyMarkdown);
     const titleClass = title.isDefault ? 'directive-title-default' : 'directive-title-custom';
-    return `<aside class="comment-directive" data-type="comment" aria-label="${escapeHtml(title.label)}"><p class="comment-title ${titleClass}">${escapeHtml(title.label)}</p><div class="directive-body directive-content">${bodyHtml}</div></aside>`;
+    return `<aside class="comment-directive" data-type="comment" aria-label="${escapeHtml(title.label)}">${titleElement(`comment-title ${titleClass}`, title.label)}<div class="directive-body directive-content">${bodyHtml}</div></aside>`;
   }
 
   // Outside a slide note a build has nothing to reveal step by step: its content reads as written.
@@ -546,8 +550,10 @@ export function renderContainerDirective(name: string, label: string | undefined
   if (normName === 'definition') {
     const statement = attrs.label?.trim() ?? '';
     const title = parseDirectiveTitle(attrs, label, statement ? '' : normName.toUpperCase()).label;
-    const head = [statement && `<span class="definition-label">${escapeHtml(statement)}</span>`, title && `<span class="definition-title">${escapeHtml(title)}</span>`].filter(Boolean).join(' ');
-    return `<div class="custom-directive definition-directive" data-type="definition" aria-label="${escapeHtml([statement, title].filter(Boolean).join(' '))}"><p class="definition-head">${head}</p><div class="directive-body directive-content">${renderMarkdown(bodyMarkdown)}</div></div>`;
+    const head = [statement && `<span class="definition-label">${escapeHtml(statement)}</span>`, heading ? heading('definition-title') : title && `<span class="definition-title">${escapeHtml(title)}</span>`].filter(Boolean).join(' ');
+    // A heading is no content of a paragraph.
+    const headTag = heading ? 'div' : 'p';
+    return `<div class="custom-directive definition-directive" data-type="definition" aria-label="${escapeHtml([statement, title].filter(Boolean).join(' '))}"><${headTag} class="definition-head">${head}</${headTag}><div class="directive-body directive-content">${renderMarkdown(bodyMarkdown)}</div></div>`;
   }
 
   if (normName === 'parallel-quote') {
@@ -584,7 +590,7 @@ export function renderContainerDirective(name: string, label: string | undefined
   // Fallback generic container directive
   const title = parseDirectiveTitle(attrs, label, normName.toUpperCase());
   const bodyHtml = renderMarkdown(bodyMarkdown);
-  return `<div class="custom-directive generic-directive" data-type="${escapeHtml(normName)}"><p class="directive-title directive-title-custom">${escapeHtml(title.label)}</p><div class="directive-body directive-content">${bodyHtml}</div></div>`;
+  return `<div class="custom-directive generic-directive" data-type="${escapeHtml(normName)}">${titleElement('directive-title directive-title-custom', title.label)}<div class="directive-body directive-content">${bodyHtml}</div></div>`;
 }
 
 interface DirectiveStackItem {
@@ -606,13 +612,12 @@ export interface SlideDirectiveOptions {
 }
 
 /**
- * The directive blocks at the top level of a note as {@link transformDirectives} reads them: the 0-based line each opens on and the
- * line that closes it. A block is drawn whole, so split view marks no source line inside one; a container left open is no block.
+ * The container directive blocks {@link transformDirectives} draws, nested ones too, as they close: the 0-based line each opens on and
+ * the one that closes it, and whether another container holds it. A block is drawn whole, and a container left open is no block.
  */
-export function directiveBlockSpans(content: string, slides = false): { start: number; end: number; }[] {
-  const lines = content.split('\n');
-  const spans: { start: number; end: number; }[] = [];
-  const stack: { fenceLength: number; index: number; }[] = [];
+function closedContainers(lines: readonly string[], slides: boolean): { start: number; end: number; nested: boolean; open: NonNullable<ReturnType<typeof parseDirectiveOpen>>; }[] {
+  const blocks: ReturnType<typeof closedContainers> = [];
+  const stack: { open: NonNullable<ReturnType<typeof parseDirectiveOpen>>; index: number; }[] = [];
   const inCode = fencedCodeLines();
   const indentedCode = indentedCodeLines();
   for (let i = 0; i < lines.length; i++) {
@@ -626,22 +631,52 @@ export function directiveBlockSpans(content: string, slides = false): { start: n
     if (open && (isInfographicKind(open.name) || isArgumentMapName(open.name) || isAnnotateName(open.name))) {
       const end = infographicEnd(lines, i, open.fenceLength);
       if (end !== undefined) {
-        if (stack.length === 0) spans.push({ start: i, end });
+        blocks.push({ start: i, end, nested: stack.length > 0, open });
         i = end;
         continue;
       }
     }
     if (open && slides && ((isSlideDirective(open.name) && !isSlideContainer(open.name)) || open.name === 'en')) continue;
     if (open) {
-      stack.push({ fenceLength: open.fenceLength, index: i });
+      stack.push({ open, index: i });
       continue;
     }
-    if (stack.length > 0 && matchDirectiveClose(line, stack[stack.length - 1].fenceLength)) {
+    if (stack.length > 0 && matchDirectiveClose(line, stack[stack.length - 1].open.fenceLength)) {
       const item = stack.pop()!;
-      if (stack.length === 0) spans.push({ start: item.index, end: i });
+      blocks.push({ start: item.index, end: i, nested: stack.length > 0, open: item.open });
     }
   }
-  return spans;
+  return blocks;
+}
+
+/**
+ * The directive blocks at the top level of a note as {@link transformDirectives} reads them: the 0-based line each opens on and the
+ * line that closes it. A block is drawn whole, so split view marks no source line inside one.
+ */
+export function directiveBlockSpans(content: string, slides = false): { start: number; end: number; }[] {
+  return closedContainers(content.split('\n'), slides).filter(block => !block.nested).map(({ start, end }) => ({ start, end }));
+}
+
+// The blocks that draw no title of their own, or print it as written, `#` marks and all.
+const UNHEADED_DIRECTIVES: ReadonlySet<string> = new Set(['grid', 'cell', 'flow', 'step', 'coc-stat', 'handout', 'parallel-quote', 'original', 'translation', 'github-repo', 'x-post', 'reddit-post', 'embed-card']);
+
+/**
+ * The heading a container directive's title is when it is written as one (`title="### Utility"`), in the blocks that draw their title
+ * through {@link parseDirectiveTitle}; undefined for any other block and for a title without `#` marks, which is a label.
+ */
+function directiveTitleHeading(name: string, label: string | undefined, attrs: Record<string, string>): { depth: number; title: string; } | undefined {
+  const normName = name.toLowerCase();
+  if (UNHEADED_DIRECTIVES.has(normName) || isSlideDirective(normName) || isInfographicKind(name) || isArgumentMapName(name) || isAnnotateName(name)) return undefined;
+  const title = parseDirectiveTitle(attrs, label, '');
+  return title.depth ? { depth: title.depth, title: title.label } : undefined;
+}
+
+/** The directive titles of a note that are headings, in document order, each with the 0-based lines its block opens and closes on. */
+export function directiveHeadings(content: string): { start: number; end: number; depth: number; title: string; }[] {
+  return closedContainers(content.split('\n'), false).flatMap(({ start, end, open }) => {
+    const heading = directiveTitleHeading(open.name, open.label, open.attrs);
+    return heading ? [{ start, end, ...heading }] : [];
+  }).sort((a, b) => a.start - b.start);
 }
 
 /** The line where the figure block (an infographic or an argument map) opened at `start` closes, tracking the containers nested in it; undefined when it never does. */
@@ -774,7 +809,7 @@ export function transformDirectives(content: string, renderMarkdown: (md: string
         const within = slides && { rendering: slides.rendering, lineOf: () => slides.lineOf(item.index) };
         const transformedInner = transformDirectives(innerBody, renderMarkdown, renderInline, language, balance, within, noteLang);
         // A label (`:::summary[…]`) is the container's first paragraph, as remark-directive reads it.
-        const renderedHtml = slides && isSlideContainer(item.name) ? slideDirective(slides, item.name, 'container', item.rawAttrs, lines.slice(item.index, i + 1).join('\n'), item.index, renderMarkdown(item.label ? `${item.label}\n\n${transformedInner}` : transformedInner)) : renderContainerDirective(item.name, item.label, item.attrs, transformedInner, renderMarkdown, strings);
+        const renderedHtml = slides && isSlideContainer(item.name) ? slideDirective(slides, item.name, 'container', item.rawAttrs, lines.slice(item.index, i + 1).join('\n'), item.index, renderMarkdown(item.label ? `${item.label}\n\n${transformedInner}` : transformedInner)) : renderContainerDirective(item.name, item.label, item.attrs, transformedInner, renderMarkdown, md => balance(renderInline(md)), strings);
 
         if (stack.length > 0) {
           stack[stack.length - 1].lines.push(renderedHtml);

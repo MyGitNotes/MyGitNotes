@@ -32,6 +32,9 @@
 /* A callout's title and text follow the page too. */
 .ct-app .ct-stage [data-ct-page] :is(.custom-directive, .comment-directive) :is(.directive-title, .comment-title, .optional-summary, .directive-body) { font-size: 1em; }
 
+/* A summary's or a definition's title written as a heading takes the size of the line it stands in, not the page's heading size. */
+.ct-app .ct-stage [data-ct-page] :is(.optional-summary, .definition-head) > :is(h1, h2, h3, h4, h5, h6) { margin: 0; font: inherit; }
+
 .ct-app .ct-stage [data-ct-page] > :last-child { margin-bottom: 0; }
 
 /* The speaker notes in the panel and in the notes view are the note's own HTML. */

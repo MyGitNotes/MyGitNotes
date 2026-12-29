@@ -53,6 +53,11 @@
 
 .prose-custom :is(.directive-title, .comment-title).directive-title-default { font-size: 0.82rem; }
 
+/* A title written as a heading (`title="### …"`) is that heading element, and looks as the block's title does. */
+.prose-custom :is(.directive-title, .comment-title):is(h1, h2) { border: 0; padding: 0; }
+
+.prose-custom :is(.optional-summary, .definition-head) > :is(h1, h2, h3, h4, h5, h6) { margin: 0; padding: 0; border: 0; font: inherit; color: inherit; }
+
 .prose-custom :is(.custom-directive, .comment-directive) > .directive-body { padding: 0; }
 
 /* --- DEFINITION: a statement set apart from the running text; its label reads as a kicker before the title --- */

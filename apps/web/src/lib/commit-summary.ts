@@ -1,3 +1,4 @@
+import { directiveHeadings } from './directives.js';
 import type { TranslationKey } from './i18n/index.js';
 import type { NoteItem } from './types.js';
 
@@ -32,8 +33,11 @@ const TASK = /^\s*[-*+]\s+\[([ xX])\]\s+(.+?)\s*$/;
 function headings(content: string): string[] {
   let fenced = false;
   const found: string[] = [];
-  for (const line of content.split('\n')) {
-    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+  const titled = new Map(directiveHeadings(content).map(heading => [heading.start, heading.title]));
+  for (const [index, line] of content.split('\n').entries()) {
+    const title = titled.get(index);
+    if (title !== undefined) found.push(title);
+    else if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
     else if (!fenced) {
       const match = HEADING.exec(line);
       if (match) found.push(match[1]);

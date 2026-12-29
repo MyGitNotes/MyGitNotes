@@ -29,7 +29,7 @@ import { blockLabelText, headingLabelText, type SlideLabelWording } from '../../
 import { addInlineIcons } from './inline-icons.js';
 import { addInlineQrCodes, leafQrCode, QrCodeWidget } from './qrcode-widgets.js';
 import { bookPageWidget } from './book-page-widgets.js';
-import { leafBookPage } from '../../lib/directives.js';
+import { directiveHeadings, leafBookPage } from '../../lib/directives.js';
 import { LiveMarkdownComponent, noteComponentImports } from '../LiveMarkdownComponent.js';
 import { componentBlocks } from '../../lib/mdx-components/blocks.js';
 import { componentImports } from '../../lib/mdx-components/imports.js';
@@ -71,6 +71,11 @@ export function liveDecorations(state: EditorState, focused: boolean, notePath: 
   const collapsedDirectives = directiveBlocks.filter(b => !active(b.from, b.to) && !collapsedComponents.some(span => b.from >= span.from && b.to <= span.to));
   // Every block drawn as one widget: nothing inside it is decorated on its own.
   const collapsedBlocks = [...collapsedDirectives, ...collapsedComponents];
+  // A block showing its source draws no heading for a title written as one: its opening line carries the slug a `#` link looks for.
+  for (const heading of directiveBlocks.length ? directiveHeadings(docText) : []) {
+    const line = state.doc.line(heading.start + 1);
+    if (!collapsedBlocks.some(block => line.from >= block.from && line.to <= block.to)) marks.push(Decoration.line({ attributes: { 'data-heading-slug': headingSlug(heading.title) } }).range(line.from));
+  }
   const slideStructure = editorSlideStructure(state, directiveBlocks);
   const wording: SlideLabelWording = (key, params) => t(key, params);
   const blockLabel = (block: number | undefined) => block === undefined ? '' : blockLabelText(block, wording);

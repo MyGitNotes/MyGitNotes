@@ -636,8 +636,9 @@ describe('directive titles the blog shows', () => {
   });
 
   it('shows a definition label and title together in the head', () => {
-    const html = render(':::definition{label="定義 1" title="### 樣本"}\nbody\n:::');
+    const html = render(':::definition{label="定義 1" title="樣本"}\nbody\n:::');
     expect(html).toContain('<p class="definition-head"><span class="definition-label">定義 1</span> <span class="definition-title">樣本</span></p>');
+    expect(render(':::definition{label="定義 1" title="### 樣本"}\nbody\n:::')).toMatch(/<div class="definition-head"><span class="definition-label">定義 1<\/span> <h3 class="definition-title">.*樣本.*<\/h3><\/div>/);
   });
 
   it('keeps a definition title as an attribute when the live editor writes the block', () => {
