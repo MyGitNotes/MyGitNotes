@@ -10,6 +10,7 @@ import { useQuickNoteCommit } from '../app/useQuickNoteCommit.js';
 import { useWorkingNoteCommit } from '../app/useWorkingNoteCommit.js';
 import { sameValue } from '../lib/merge-note.js';
 import { PanelProvider } from '../lib/panel-context.js';
+import type { NewVersionRequest } from '../lib/history-api.js';
 import type { NoteItem } from '../lib/types.js';
 import { clearCommittedNotes, readWorkingNotes, updateWorkingNote, type WorkingNotes } from '../lib/working-notes.js';
 import { draftScope, draftStore, type WorkspaceRepository } from '../lib/workspace-repositories.js';
@@ -44,7 +45,7 @@ const hold = (gate: Gate) => {
       await vi.advanceTimersByTimeAsync(0);
     });
 };
-let staleHead: number | undefined, errors: string[];
+let staleHead: number | undefined, staleList: number | undefined, loseAnswer: boolean, errors: string[];
 
 function stubServer() {
   vi.stubGlobal(
@@ -61,6 +62,10 @@ function stubServer() {
         heads.push(serializeNoteFile(PATH, note.metadata, note.content, Boolean(note.createOnly), new Date(Date.now() + 5000), heads.at(-1) ?? undefined));
         const revision = head();
         await gates.commit;
+        if (loseAnswer) {
+          loseAnswer = false;
+          throw new TypeError('Failed to fetch');
+        }
         return Response.json({ revision, commit: { commitHash: revision } });
       }
       throw new Error(`Unexpected request ${url}`);
@@ -69,7 +74,7 @@ function stubServer() {
 }
 
 /** What the page does besides typing in the editor: the Changes dialog's commit, a draft another browser tab stored, and closing and opening the note. */
-let page: { commitFromChanges: () => Promise<void>; otherTabTypes: (content: string) => void; reopen: () => void; };
+let page: { commitFromChanges: (version?: NewVersionRequest) => Promise<void>; otherTabTypes: (content: string) => void; otherTabCommits: (content: string) => () => void; reopen: () => void; };
 
 /** What App does around an editor: the draft store, the committed note its queries hold, and the commit from the footer. */
 function Host({ opened }: { opened: NoteItem; }) {
@@ -92,7 +97,7 @@ function Host({ opened }: { opened: NoteItem; }) {
   // The committed note is read again as the head moves, and once more by the footer's commit at its end.
   const refreshListed = async () => {
     await gates.refresh;
-    setListed(committed());
+    setListed(staleList === undefined ? committed() : item(heads[staleList]!, `r${staleList}`));
   };
   const refreshWorkspace = async () => {
     await refreshListed();
@@ -105,10 +110,22 @@ function Host({ opened }: { opened: NoteItem; }) {
   const draft = drafts[PATH];
   useLayoutEffect(() => {
     page = {
-      commitFromChanges: () => commitWorkingNotes([{ path: PATH, repository: repository.id }], 'message'),
+      commitFromChanges: version => commitWorkingNotes([{ path: PATH, repository: repository.id }], 'message', version),
       otherTabTypes: content => {
         const base = item(heads[0]!, 'r0');
         setDrafts(updateWorkingNote(store, PATH, { note: { ...base, content }, base }));
+      },
+      otherTabCommits: content => {
+        const base = committed()!, sent = { ...base, content };
+        heads.push(serializeNoteFile(PATH, base.metadata, content, false, new Date(Date.now() + 5000), heads.at(-1)!));
+        const note = { sent, base, stored: committed()!, onto: base.revision! };
+        // Its draft goes from the shared storage, then it tells the other tabs.
+        return () => {
+          setDrafts(clearCommittedNotes(store, { [PATH]: { note: sent, base } }, { [PATH]: note }));
+          const channel = new BroadcastChannel('mygitnotes:committed-notes');
+          channel.postMessage({ scope: draftScope(repository), notes: [note] });
+          channel.close();
+        };
       },
       reopen: () => {
         flushSync(() => setShown(false));
@@ -171,11 +188,28 @@ const settled = async (body: string) => {
   expect(screen.queryByText(/remote changes/i)).toBeNull();
 };
 
+/** Delivers at once: the tests hold the clock a real channel would answer on. */
+class Channel {
+  static open = new Set<Channel>();
+  onmessage?: (event: { data: unknown; }) => void;
+  constructor(readonly name: string) {
+    Channel.open.add(this);
+  }
+  postMessage(data: unknown) {
+    for (const other of Channel.open) if (other !== this && other.name === this.name) other.onmessage?.({ data: structuredClone(data) });
+  }
+  close() {
+    Channel.open.delete(this);
+  }
+}
+
 beforeEach(() => {
+  vi.stubGlobal('BroadcastChannel', Channel);
   localStorage.clear();
   vi.useFakeTimers();
   gates = {};
-  staleHead = undefined;
+  staleHead = staleList = undefined;
+  loseAnswer = false;
   errors = [];
   stubServer();
 });
@@ -284,6 +318,30 @@ it('keeps an edit not rendered yet when the commit lands', async () => {
   await settled('# Alpha\nFirst, and more.\n');
 });
 
+it('commits a line added right after another tab committed the one above it', async () => {
+  await open();
+  act(() => page.otherTabTypes('# Alpha\nOther tab.'));
+  await wait(100);
+  act(page.otherTabCommits('# Alpha\nOther tab.'));
+  await wait(0);
+  expect(text()).toBe('# Alpha\nOther tab.\n');
+  await type('# Alpha\nOther tab.\nThis tab.\n');
+  await commit();
+  await settled('# Alpha\nOther tab.\nThis tab.\n');
+  expect(heads).toHaveLength(3);
+});
+
+it('never takes text behind another tab’s commit for an edit that undoes it', async () => {
+  await open();
+  act(() => page.otherTabTypes('# Alpha\nOther'));
+  await wait(100);
+  act(page.otherTabCommits('# Alpha\nOther tab.\n'));
+  await wait(120_000);
+  expect(errors).toEqual([]);
+  expect(committed()!.content).toBe('# Alpha\nOther tab.\n');
+  expect(readWorkingNotes(store)[PATH]?.base?.revision).not.toBe('r1');
+});
+
 it('shows a draft another tab made on the head from before the commit, and keeps its text when typing on', async () => {
   await open();
   await type('# Alpha\nFirst.\n');
@@ -340,6 +398,47 @@ it('does not put the text from before the commit back when a server still answer
   staleHead = undefined;
   await commit();
   await settled('# Alpha\nFirst.\nSecond.\n');
+});
+
+it('does not go back to the text the page opened on when the listing after a commit is that old', async () => {
+  await open();
+  heads.push(heads[0]);
+  await wait(61_000);
+  let body = '# Alpha\n';
+  for (let count = 0; count < 12; count++) await type(body += 'x');
+  staleList = 0;
+  await commit();
+  expect(text()).toBe(`${body}\n`);
+  await type(`${body}\nMore.\n`);
+  staleList = undefined;
+  await commit();
+  await settled(`${body}\nMore.\n`);
+});
+
+it.each([['with', '\n'], ['without', '']])('goes on from a commit whose answer was lost once it is sent again, %s a final newline', async (_name, end) => {
+  await open();
+  await type(`# Alpha\nFirst.${end}`);
+  loseAnswer = true;
+  await commit();
+  expect(errors.splice(0)).toEqual(['Failed to fetch']);
+  const refreshed = hold('refresh');
+  await commit();
+  await type(`# Alpha\nFirst.\nSecond.${end}`);
+  await refreshed();
+  await commit();
+  await settled('# Alpha\nFirst.\nSecond.\n');
+  expect(heads).toHaveLength(3);
+});
+
+it('says so when a new version has no change to commit', async () => {
+  await open();
+  await type('# Alpha\nFirst.');
+  loseAnswer = true;
+  await commit();
+  let refused: Error | undefined;
+  await act(async () => void await page.commitFromChanges({ path: PATH, name: 'v1', note: '', today: '2026-12-29' }).catch(error => (refused = error)));
+  expect(refused?.message).toBe('history.versionAlreadyCommitted');
+  expect(heads).toHaveLength(2);
 });
 
 it('still refuses to commit over another person’s change to the same line made after the first commit', async () => {

@@ -185,8 +185,12 @@ export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote,
       stageWorkingNote(prepared.note, prepared.base);
       const persisted = readWorkingNotes(store)[entry.note.path];
       if (persisted) sent[entry.note.path] = persisted;
+      // The head holds this text already, such as a commit whose answer was lost: nothing is left to send, and the open editors stand on that head from here.
+      else if (prepared.base) announceCommittedNotes(draftScope(repository), [{ sent: entry.note, base: entry.base, stored: prepared.base, onto: expected }]);
     }
     if (reviewRequired) throw new Error(t('changes.reviewRequired'));
+    // Without a change of the note there is no commit to number: the person marks the one that holds the text instead.
+    if (version && !sent[version.path]) throw new Error(t('history.versionAlreadyCommitted'));
     if (!Object.keys(sent).length && !sentDocuments.length) return { gists: [], published: [] };
     // A Gist this browser created for a note is confirmed by the commit itself; the server asks about any other.
     const created = createdGistConfirmations(repository.id, Object.values(sent).filter(entry => !entry.deleted).map(entry => entry.note));

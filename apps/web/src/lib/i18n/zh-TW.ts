@@ -2903,6 +2903,7 @@ export const zhTW: Record<TranslationKey, string> = {
   'history.newVersion': '貼版號',
   'history.commitVersion': '提交並進版',
   'history.markVersion': '幫這次修改貼版號',
+  'history.versionAlreadyCommitted': '這篇筆記的內容已經提交過，沒有新的修改可以標成版本。請在下方的歷史紀錄裡，把那次提交標成版本。',
   'history.editTitle': '編輯版本',
   'history.editVersion': '編輯 {version}',
   'history.deleteVersion': '刪除 {version}',

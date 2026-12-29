@@ -95,6 +95,8 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
   const lastSaved = useRef<{ content: string; metadata: Record<string, unknown>; } | null>(null);
   // The states this session has held as saved, newest last: a `note` prop that only echoes one of them is not news.
   const savedStates = useRef<{ content: string; metadata: Record<string, unknown>; }[]>([]);
+  // Whether a commit ran when the `note` prop was last looked at.
+  const wasCommitting = useRef(false);
   // The note being adopted until the state has caught up with it, so the save effect does not take the state it replaces for an edit.
   const adopting = useRef<{ content: string; metadata: Record<string, unknown>; } | null>(null);
   /**
@@ -188,17 +190,19 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     return { ...result.draft, revision: latest.revision };
   };
   /**
-   * A commit of this note from this page landed: the note as stored is what this session edits now, so the next draft is an
+   * A commit of this note from this browser landed: the note as stored is what this session edits now, so the next draft is an
    * edit of it and not a conflict with it. Text typed since the commit was sent stays as typed. Runs in one step with the
    * clearing of the committed draft, before any later keystroke is staged.
    */
-  const adoptCommitted = (committed: CommittedNote) => {
+  const adoptCommitted = (committed: CommittedNote, otherTab: boolean) => {
     const state = current.current, { sent, base, stored } = committed;
     if (!mounted.current || readOnly || state.blocked || note.path !== sent.path) return;
     if (committed.onto !== stored.revision) passedHeads.current.add(committed.onto);
     // An editor or dialog elsewhere sent it: this session edits the stored note only when it showed the draft that was sent
     // and still stands on the note that draft changed. One that has read a later head, or holds text it could not save, keeps its own base.
     if (!ownCommit.current && (hasUnsaved() || state.baseNote.revision === stored.revision || base && !(base.content === state.baseNote.content && sameIgnoringTimestamps(base.metadata, state.baseNote.metadata)))) return;
+    // Another tab's commit may land before its last keystrokes show here: any other text would be taken for an edit that undoes them.
+    if (otherTab && !(state.content === sent.content && sameIgnoringTimestamps(state.metadata, sent.metadata))) return;
     if (state.baseNote.revision && state.baseNote.revision !== stored.revision) passedHeads.current.add(state.baseNote.revision);
     // What is saved is the stored note: anything else shown, an undo of the committed text included, is an edit of it to stage.
     markSaved({ content: stored.content, metadata: stored.metadata });
@@ -214,7 +218,7 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
   useLayoutEffect(() => {
     adoptCommittedRef.current = adoptCommitted;
   });
-  useLayoutEffect(() => draftMode && draftScope ? subscribeCommittedNotes((scope, notes) => scope === draftScope && notes.forEach(committed => adoptCommittedRef.current(committed))) : undefined, [draftMode, draftScope]);
+  useLayoutEffect(() => draftMode && draftScope ? subscribeCommittedNotes((scope, notes, otherTab) => scope === draftScope && notes.forEach(committed => adoptCommittedRef.current(committed, otherTab))) : undefined, [draftMode, draftScope]);
   /** `during` says what failed: a read of the note, a save of it, or another call. */
   const handleRemoteFailure = (error: unknown, during: 'read' | 'save' | 'other') => {
     if (!mounted.current) return;
@@ -456,6 +460,10 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
   // session's note now: the editor shows it, and no later save writes the older text back over it.
   /* eslint-disable react-hooks/exhaustive-deps -- Only a change of the incoming note matters; the session reads its own state through refs. */
   useEffect(() => {
+    // Looked at again as a commit ends, for a draft that came in while it ran; a listing that came in by then may be older than the commit.
+    const commitEnded = !committing && wasCommitting.current;
+    wasCommitting.current = committing;
+    if (commitEnded && !propIsDirty) return;
     const saved = lastSaved.current;
     if (readOnly || !saved || sameIgnoringTimestamps(note.metadata || {}, saved.metadata) && note.content === saved.content) return;
     if (savedStates.current.some(state => state.content === note.content && sameIgnoringTimestamps(state.metadata, note.metadata || {}))) return;
