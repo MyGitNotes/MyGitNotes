@@ -102,23 +102,38 @@ it('toggles the same dock from the end of the editor toolbar, with aria-expanded
   expect(screen.getByRole('region', { name: 'Pi agent' })).toBeTruthy();
 });
 
-it('opens the Agents page from the dock header, unless navigation is closed, in the gated dock too', () => {
+/** The Agents page is in the dock header's 「⋯」 menu. */
+async function agentsItem() {
+  screen.getByRole('button', { name: 'More' }).focus();
+  await act(async () => {
+    fireEvent.keyDown(screen.getByRole('button', { name: 'More' }), { key: 'Enter' });
+  });
+  return screen.getByRole('menuitem', { name: 'Manage agent workspaces' });
+}
+async function openAgentsPage() {
+  const item = await agentsItem();
+  await act(async () => {
+    fireEvent.click(item);
+  });
+}
+
+it('opens the Agents page from the dock menu, unless navigation is closed', async () => {
   const onOpenAgents = vi.fn();
   assistantDock.open();
   const view = render(withAgent(createElement(AssistantDock, { onOpenAgents })));
-  fireEvent.click(screen.getByRole('button', { name: 'Agent workspaces' }));
+  await openAgentsPage();
   expect(onOpenAgents).toHaveBeenCalledTimes(1);
   expect(assistantDock.get().open).toBe(true);
   view.rerender(withAgent(createElement(AssistantDock, { onOpenAgents, agentsDisabled: true })));
-  expect(screen.getByRole('button', { name: 'Agent workspaces' })).toHaveProperty('disabled', true);
+  expect((await agentsItem()).hasAttribute('data-disabled')).toBe(true);
 });
 
-it('closes the phone sheet after opening the Agents page, which it would cover', () => {
+it('closes the phone sheet after opening the Agents page, which it would cover', async () => {
   phone = true;
   const onOpenAgents = vi.fn();
   assistantDock.open();
   render(withAgent(createElement(AssistantDock, { onOpenAgents })));
-  fireEvent.click(screen.getByRole('button', { name: 'Agent workspaces' }));
+  await openAgentsPage();
   expect(onOpenAgents).toHaveBeenCalledTimes(1);
   expect(assistantDock.get().open).toBe(false);
 });

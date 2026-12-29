@@ -1,61 +1,109 @@
 .pi-agent-panel { display: flex; flex: 1; min-height: 0; flex-direction: column; font-size: 12px; }
 .pi-agent-gate { padding: 12px; color: var(--color-muted); line-height: 1.5; }
-.pi-agent-header { display: flex; flex: none; align-items: center; gap: 2px; min-height: 36px; padding: 0 6px 0 10px; border-bottom: 1px solid var(--color-line); }
-/* A dot coloured by the session's status; its label is the tooltip and the accessible name. */
-.pi-agent-status { flex: none; width: 8px; height: 8px; margin-right: 6px; border-radius: 999px; background: var(--color-muted); opacity: 0.55; }
+/* The dock lies on the surface colour, so every card in it (the message box, a tool's output, Pi's status) uses the page's own, lighter one. */
+.pi-agent-header { display: flex; flex: none; align-items: center; gap: 2px; min-height: 48px; padding: 0 6px 0 12px; border-bottom: 1px solid var(--color-line); }
+/* A dot coloured by how Pi stands, on the name's line; its label is the tooltip and the accessible name. */
+.pi-agent-status { flex: none; align-self: flex-start; width: 8px; height: 8px; margin: 11px 8px 0 0; border-radius: 999px; background: var(--color-muted); opacity: 0.55; }
 .pi-agent-status[data-status='ready'] { background: var(--color-success); opacity: 1; }
-.pi-agent-status[data-status='starting'] { background: var(--color-warning); opacity: 1; }
+.pi-agent-status[data-status='starting'], .pi-agent-status[data-status='asking'] { background: var(--color-warning); opacity: 1; }
 .pi-agent-status[data-status='exited'] { background: var(--color-danger); opacity: 1; }
-.pi-agent-cwd { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 2px; min-width: 0; padding: 2px 4px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-muted); font-size: 12px; cursor: pointer; }
+.pi-agent-status[data-status='working'] { background: var(--color-primary); box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 3px color-mix(in srgb, var(--color-primary) 50%, transparent); opacity: 1; }
+/* The conversation's name over its workspace, each cut short on its own line. */
+.pi-agent-heading { display: flex; flex: 1; flex-direction: column; align-items: flex-start; min-width: 0; padding: 4px 0; }
+.pi-agent-session-name { max-width: 100%; margin: 0; overflow: hidden; color: var(--color-text); font-size: 13px; font-weight: 600; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.pi-agent-cwd { position: relative; display: inline-flex; align-items: center; gap: 2px; min-width: 0; min-height: 0; max-width: 100%; margin-left: -3px; padding: 1px 3px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-muted); font-size: 11px; line-height: 16px; cursor: pointer; }
 .pi-agent-cwd > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pi-agent-cwd svg { flex: none; width: 12px; height: 12px; }
-.pi-agent-cwd:hover, .pi-agent-cwd[aria-expanded='true'] { background: var(--color-sidebar); color: var(--color-text); }
+.pi-agent-cwd:hover, .pi-agent-cwd[aria-expanded='true'] { background: color-mix(in srgb, var(--color-text) 6%, transparent); color: var(--color-text); }
 .pi-agent-header .ui-icon-button { width: 28px; height: 28px; padding: 5px; }
 .pi-agent-header .ui-icon-button svg { width: 15px; height: 15px; }
-/* The conversation's name trails the folder in the header's free space; empty, it still pushes the buttons to the end. */
-.pi-agent-session-name { flex: 0 1 auto; min-width: 0; margin-right: auto; overflow: hidden; color: var(--color-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.pi-agent-transcript { flex: 1; min-height: 0; padding: 10px; overflow-y: auto; }
-.pi-agent-transcript-content { display: flex; flex-direction: column; gap: 10px; }
-.pi-agent-empty, .pi-agent-hint { color: var(--color-muted); line-height: 1.5; }
+.pi-agent-more[data-state='open'] { background: var(--color-primary-soft); color: var(--color-primary); }
+.pi-agent-menu { width: min(244px, calc(100vw - 16px)); }
+.focus-menu.pi-agent-menu [role='menuitem'] { gap: 11px; padding: 6px 10px; font-size: 13px; }
+.focus-menu.pi-agent-menu [role='menuitem'] > svg { width: 15px; height: 15px; color: var(--color-muted); }
+.focus-menu.pi-agent-menu .focus-menu-danger > svg { color: inherit; }
+.pi-agent-menu small { display: block; overflow: hidden; color: var(--color-muted); font-size: 11px; text-overflow: ellipsis; }
+.pi-agent-menu small[data-tone='warning'] { color: var(--color-warning); }
+.pi-agent-transcript-frame { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.pi-agent-transcript { flex: 1; min-height: 0; padding: 12px; overflow-y: auto; outline: none; }
+.pi-agent-transcript:focus-visible { box-shadow: inset 0 0 0 2px var(--color-primary); }
+.pi-agent-transcript-content { display: flex; flex-direction: column; gap: 12px; min-height: 100%; }
+/* Over the end of the conversation, only while the reader is further up. */
+.pi-agent-latest { position: absolute; right: 12px; bottom: 6px; z-index: 1; display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 14px 0 11px; border: 1px solid var(--color-line-strong); border-radius: 999px; background: var(--color-bg); box-shadow: var(--shadow-md); color: var(--color-primary); font-size: 12px; font-weight: 500; cursor: pointer; }
+.pi-agent-latest svg { width: 14px; height: 14px; }
+.pi-agent-hint { color: var(--color-muted); line-height: 1.5; }
 .pi-agent-message { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.pi-agent-message[data-role='assistant'] { gap: 8px; }
 /* Your messages sit in a lightly tinted bubble at the end side; Pi's replies are unboxed prose. */
 .pi-agent-message[data-role='user'] { align-self: flex-end; max-width: 92%; padding: 7px 10px; border-radius: var(--radius-panel); background: color-mix(in srgb, var(--color-primary) 12%, transparent); }
 .pi-agent-text { margin: 0; color: var(--color-text); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-.pi-agent-focus-chip { align-self: flex-start; max-width: 100%; overflow: hidden; padding: 1px 6px; border-radius: var(--radius-control); background: var(--color-sidebar); color: var(--color-muted); font: 11px ui-monospace, monospace; text-overflow: ellipsis; white-space: nowrap; }
+.pi-agent-focus-chip { align-self: flex-start; max-width: 100%; overflow: hidden; padding: 1px 6px; border-radius: var(--radius-control); background: var(--color-bg); color: var(--color-muted); font: 11px ui-monospace, monospace; text-overflow: ellipsis; white-space: nowrap; }
+/* Under a reply: copies it as Markdown. */
+.pi-agent-copy { display: inline-flex; align-items: center; align-self: flex-start; gap: 5px; min-width: 0; min-height: 26px; margin: -4px 0 0 -4px; padding: 0 6px 0 4px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-muted); font-size: 11.5px; cursor: pointer; }
+.pi-agent-copy:hover { background: color-mix(in srgb, var(--color-text) 6%, transparent); color: var(--color-text); }
+.pi-agent-copy svg { width: 13px; height: 13px; }
+/* A quiet action in the primary colour, beside what it acts on. */
+.pi-agent-link { flex: none; min-height: 24px; padding: 0 6px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-primary); font-size: 12px; font-weight: 500; cursor: pointer; }
+.pi-agent-link:hover:not(:disabled) { background: color-mix(in srgb, var(--color-text) 6%, transparent); }
+.pi-agent-link:disabled { opacity: 0.4; cursor: not-allowed; }
 .pi-agent-thinking summary, .pi-agent-tool summary { cursor: pointer; color: var(--color-muted); }
 .pi-agent-thinking summary { font-size: 11px; }
 .pi-agent-thinking .pi-agent-text { margin-top: 4px; color: var(--color-muted); font-size: 12px; }
-.pi-agent-tool { border: 1px solid var(--color-line); border-radius: var(--radius-control); background: var(--color-surface); }
-.pi-agent-tool summary { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 5px 8px; list-style: none; }
+.pi-agent-tool summary { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 24px; padding: 2px 6px; border-radius: var(--radius-control); list-style: none; }
+.pi-agent-tool summary:hover { background: color-mix(in srgb, var(--color-text) 5%, transparent); }
+.pi-agent-tool .pi-agent-pre { margin: 4px 0; }
 .pi-agent-tool summary::-webkit-details-marker { display: none; }
 .pi-agent-tool summary svg { flex: none; width: 13px; height: 13px; }
-.pi-agent-tool-name { flex: none; color: var(--color-text); font-weight: 600; }
+.pi-agent-tool-name { flex: none; max-width: 60%; overflow: hidden; color: var(--color-text); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .pi-agent-tool-args { flex: 1; min-width: 0; overflow: hidden; font: 11px ui-monospace, monospace; text-overflow: ellipsis; white-space: nowrap; }
-.pi-agent-tool[data-state='running'] .pi-agent-tool-state, .pi-agent-tool[data-state='pending'] .pi-agent-tool-state, .pi-agent-tool-group[data-state='running'] > summary .pi-agent-tool-state, .pi-agent-working svg { animation: pi-agent-spin 1s linear infinite; }
+.pi-agent-tool[data-state='running'] .pi-agent-tool-state, .pi-agent-tool[data-state='pending'] .pi-agent-tool-state, .pi-agent-tool-group[data-state='running'] > summary .pi-agent-tool-state, .pi-agent-activity:not([data-kind='asking']) > svg { animation: pi-agent-spin 1s linear infinite; }
 .pi-agent-tool[data-state='done'] .pi-agent-tool-state, .pi-agent-tool-group[data-state='done'] > summary .pi-agent-tool-state { color: var(--color-success); }
 .pi-agent-tool[data-state='error'] .pi-agent-tool-state, .pi-agent-tool-group[data-state='error'] > summary .pi-agent-tool-state { color: var(--color-danger); }
 /* Consecutive tool calls fold into one summary row that opens onto the calls; an icon and colour carry the state, not a border. */
-.pi-agent-tool-group > summary { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 6px; border-radius: var(--radius-control); color: var(--color-muted); cursor: pointer; list-style: none; }
+.pi-agent-tool-group > summary { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 26px; padding: 3px 4px; border-radius: var(--radius-control); color: var(--color-muted); cursor: pointer; list-style: none; }
 .pi-agent-tool-group > summary::-webkit-details-marker { display: none; }
 .pi-agent-tool-group > summary:hover { background: color-mix(in srgb, var(--color-text) 5%, transparent); }
 .pi-agent-tool-group > summary svg { flex: none; width: 13px; height: 13px; }
+.pi-agent-tool-group > summary .pi-agent-tool-state { width: 14px; height: 14px; }
+:is(.pi-agent-tool, .pi-agent-tool-group)[data-state='running'] > summary .pi-agent-tool-state { color: var(--color-primary); }
 .pi-agent-tool-group-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pi-agent-tool-group-chevron { transition: transform 150ms ease; }
 .pi-agent-tool-group[open] > summary .pi-agent-tool-group-chevron { transform: rotate(90deg); }
 .pi-agent-tool-group[data-state='error'] > summary { background: var(--color-danger-soft); color: var(--color-danger); }
-.pi-agent-tool-group-body { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; padding-left: 14px; }
-.pi-agent-pre { max-height: 240px; margin: 0; padding: 6px 8px; overflow: auto; border-top: 1px solid var(--color-line); background: var(--color-code-bg); color: var(--color-text); font: 11px/1.45 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-.pi-agent-idle .pi-agent-pre { border: 1px solid var(--color-line); border-radius: var(--radius-control); }
+.pi-agent-tool-group-body { display: flex; flex-direction: column; padding-left: 18px; }
+.pi-agent-tool-group-body .pi-agent-thinking { padding: 2px 6px; }
+.pi-agent-pre { max-height: 240px; margin: 0; padding: 6px 8px; overflow: auto; border: 1px solid var(--color-line); border-radius: var(--radius-control); background: var(--color-bg); color: var(--color-text); font: 11px/1.45 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pi-agent-notice { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: var(--color-muted); font-size: 11px; line-height: 1.5; opacity: 0.85; }
 .pi-agent-notice svg { flex: none; width: 13px; height: 13px; margin-top: 2px; }
 .pi-agent-notice[data-level='warning'] svg { color: var(--color-warning); }
 .pi-agent-notice[data-level='error'], .pi-agent-error { color: var(--color-danger); }
 .pi-agent-error { margin: 0; padding: 6px 10px; overflow-wrap: anywhere; }
-.pi-agent-working { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--color-muted); }
-.pi-agent-working svg { width: 13px; height: 13px; }
+/* What Pi is doing now, right above the message box, with Stop. */
+.pi-agent-activity { display: flex; flex: none; align-items: center; gap: 6px; min-height: 32px; padding: 2px 10px 0 14px; color: var(--color-text); font-size: 12px; }
+.pi-agent-activity > svg { flex: none; width: 14px; height: 14px; color: var(--color-primary); }
+.pi-agent-activity > [role='status'] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pi-agent-activity-time { flex: none; margin-left: 4px; color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.pi-agent-activity .ui-button { --button-bg: var(--color-bg); flex: none; min-height: 26px; margin-left: auto; padding-inline: 9px; font-size: 12px; }
+/* Pi is not running: a start in the middle of the panel. */
+.pi-agent-rest { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: safe center; gap: 8px; min-height: 0; padding: 24px 16px 20%; overflow-y: auto; text-align: center; }
+.pi-agent-rest-mark { display: grid; flex: none; place-items: center; width: 48px; height: 48px; margin-bottom: 8px; border-radius: var(--radius-panel); background: var(--color-primary-soft); color: var(--color-primary); }
+.pi-agent-rest-mark svg { width: 24px; height: 24px; }
+.pi-agent-rest h3 { margin: 0; color: var(--color-text); font-size: 15px; font-weight: 600; }
+.pi-agent-rest p { max-width: 34em; margin: 0; color: var(--color-muted); font-size: 13px; line-height: 1.5; }
+.pi-agent-rest .pi-agent-pre { flex: none; max-width: 100%; text-align: left; }
+.pi-agent-rest .ui-button { min-width: 120px; min-height: 36px; margin-top: 8px; font-size: 13px; }
+.pi-agent-rest .ui-button svg { width: 14px; height: 14px; }
+.pi-agent-rest .pi-agent-link { min-height: 32px; padding-inline: 12px; }
+/* A new conversation: three ways to begin, just above the message box they fill. */
+.pi-agent-starters { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
+.pi-agent-starters h3 { margin: 0 4px; color: var(--color-text); font-size: 14px; font-weight: 600; }
+.pi-agent-starters p { margin: -4px 4px 4px; color: var(--color-muted); line-height: 1.5; }
+.pi-agent-starters button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--color-line); border-radius: 8px; background: var(--color-bg); color: var(--color-text); font-size: 13px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.pi-agent-starters button:hover { border-color: var(--color-line-strong); background: color-mix(in srgb, var(--color-text) 3%, var(--color-bg)); }
+.pi-agent-starters button svg { flex: none; width: 15px; height: 15px; color: var(--color-primary); }
 .pi-agent-idle { display: flex; flex: none; flex-direction: column; align-items: flex-start; gap: 8px; padding: 10px; border-bottom: 1px solid var(--color-line); }
 .pi-agent-idle p { margin: 0; color: var(--color-muted); }
-.pi-agent-dialog, .pi-agent-switch { display: flex; flex: none; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--color-line); border-radius: var(--radius-panel); background: color-mix(in srgb, var(--color-text) 3%, transparent); }
+.pi-agent-dialog, .pi-agent-switch { display: flex; flex: none; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--color-line); border-radius: var(--radius-panel); background: var(--color-bg); }
 .pi-agent-switch { margin: 8px 8px 0; }
 .pi-agent-dialog header { display: flex; align-items: flex-start; gap: 6px; }
 /* Beside the heading's first line, however many lines a long question takes. */
@@ -71,20 +119,21 @@
 .pi-agent-switch label.pi-agent-check { flex-direction: row; }
 /* The message box is a raised card: the context chip, the queue, the text, then one row of controls. */
 .pi-agent-composer { display: flex; flex: none; flex-direction: column; padding: 8px; }
-.pi-agent-composer-card { display: flex; min-width: 0; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--color-line); border-radius: var(--radius-panel); background: var(--color-surface); box-shadow: var(--shadow-md); }
+.pi-agent-composer-card { display: flex; min-width: 0; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--color-line-strong); border-radius: var(--radius-panel); background: var(--color-bg); box-shadow: var(--shadow-md); }
 .pi-agent-composer-card:focus-within { border-color: color-mix(in srgb, var(--color-primary) 55%, var(--color-line)); }
 /* The text grows with what is typed, from two rows to two fifths of the panel (the panel sets the height). */
 .pi-agent-composer textarea { display: block; width: 100%; min-height: 2.9em; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--color-text); font: inherit; font-size: 13px; line-height: 1.5; outline: none; resize: none; overflow-y: auto; box-shadow: none; }
 .pi-agent-composer textarea::placeholder { color: var(--color-muted); }
 .pi-agent-composer .ui-button svg { width: 14px; height: 14px; }
 @keyframes pi-agent-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .pi-agent-tool .pi-agent-tool-state, .pi-agent-tool-group .pi-agent-tool-state, .pi-agent-working svg { animation: none; } .pi-agent-tool-group-chevron { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .pi-agent-tool .pi-agent-tool-state, .pi-agent-tool-group .pi-agent-tool-state, .pi-agent-activity:not([data-kind='asking']) > svg { animation: none; } .pi-agent-tool-group-chevron { transition: none; } }
 .pi-agent-context { display: flex; align-items: center; gap: 6px; min-width: 0; }
 /* Pi's status buttons close the top row, at its end whether or not a file chip leads it. */
 .pi-agent-context .pi-agent-indicators { margin-left: auto; }
 .pi-agent-context .ui-icon-button { width: 26px; height: 26px; padding: 5px; }
 /* The target the next message names; it opens a menu of Line, Path only and None. */
-.pi-agent-context-chip { display: inline-flex; align-items: center; gap: 4px; min-width: 0; min-height: 26px; max-width: 100%; padding: 2px 6px; border: 1px solid var(--color-line); border-radius: var(--radius-control); background: var(--color-sidebar); color: var(--color-muted); font: 11px ui-monospace, monospace; cursor: pointer; }
+.pi-agent-context-chip { display: inline-flex; align-items: center; gap: 4px; min-width: 0; min-height: 26px; max-width: 100%; padding: 2px 6px; border: 1px solid var(--color-line); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-muted); font: 11px ui-monospace, monospace; cursor: pointer; }
+.pi-agent-context-chip, .pi-agent-usage { position: relative; }
 .pi-agent-context-chip:hover, .pi-agent-context-chip[data-state='open'] { color: var(--color-text); }
 .pi-agent-context-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pi-agent-context-chip svg { flex: none; width: 12px; height: 12px; }
@@ -92,9 +141,9 @@
 .pi-agent-context-check svg { width: 14px; height: 14px; }
 .pi-agent-scope-label { padding: 4px 8px; font-size: 11px; color: var(--color-muted); }
 .folder-picker-notebook { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--color-muted); }
-/* Pi's trust decision, MCP servers and extension status, each in an icon button's box, with the context usage. */
+/* How full the context is, and a warning only when something needs a look. */
 .pi-agent-indicators { display: flex; flex: none; align-items: center; gap: 2px; }
-/* The bottom row: the model and thinking selects, then Stop and Send. */
+/* The bottom row: attachments, the model and thinking selects, then Send. */
 .pi-agent-composer-bar { flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 2px; }
 .pi-agent-composer-bar > .ui-button { flex: none; }
 .pi-agent-model-row { display: flex; flex: 1 1 0; min-width: 0; justify-content: flex-start; gap: 0; margin-left: -6px; }
@@ -111,9 +160,12 @@
 .prose-custom.pi-agent-markdown > :last-child { margin-bottom: 0; }
 .prose-custom.pi-agent-markdown :is(p, ul, ol, pre, blockquote, .markdown-table-scroll) { margin-bottom: 0.6em; line-height: 1.55; }
 .prose-custom.pi-agent-markdown :is(h1, h2, h3, h4, h5, h6) { margin: 0.8em 0 0.4em; padding: 0; border: 0; font-size: 1.05em; font-weight: 600; }
-.prose-custom.pi-agent-markdown pre { max-width: 100%; overflow-x: auto; font-size: 12px; }
+/* Code stands out by a lighter ground and a line on all sides, a quote by its ground alone. */
+.prose-custom.pi-agent-markdown pre { max-width: 100%; padding: 10px 12px; overflow-x: auto; border: 1px solid var(--color-line-strong); background-color: var(--color-bg); font-size: 12px; }
+.pi-agent-panel .prose-custom.pi-agent-markdown blockquote { margin: 0 0 0.6em; padding: 0.4rem 0.75rem; border: 0; border-radius: var(--radius-control); background-color: color-mix(in srgb, var(--color-text) 6%, transparent); color: var(--color-text); }
+[data-theme='eink'] .pi-agent-panel .prose-custom.pi-agent-markdown blockquote { border: 1px solid var(--color-text); }
 /* Inline code in a reply keeps the text colour on the code background, not the primary colour the notes use. */
-.prose-custom.pi-agent-markdown code:not(pre code) { color: var(--color-text); }
+.prose-custom.pi-agent-markdown code:not(pre code) { background-color: color-mix(in srgb, var(--color-text) 8%, transparent); color: var(--color-text); }
 /* The agent workspaces the switch dialog offers, one row each, the current one marked. */
 .pi-agent-workspace-list { display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
 .pi-agent-workspace-group { padding: 6px 2px 2px; font-size: 11px; color: var(--color-muted); }
@@ -123,37 +175,54 @@
 .pi-agent-workspace-option:hover:not(:disabled) { background: var(--color-sidebar); }
 .pi-agent-workspace-option[aria-pressed='true'] { border-color: var(--color-primary); background: var(--color-primary-soft); }
 
-/* The send row's info toggles open a drawer between the message box and the send row; it stays until closed. */
-.pi-agent-info-toggle svg { width: 15px; height: 15px; }
-.pi-agent-info-toggle[aria-pressed='true'] { background: var(--color-primary-soft); color: var(--color-primary); }
-.pi-agent-info-toggle[data-trusted='false'] { color: var(--color-warning); }
-.pi-agent-info-drawer { display: flex; flex-direction: column; max-height: 200px; border: 1px solid var(--color-line); border-radius: var(--radius-panel); background: var(--color-sidebar); }
-.pi-agent-info-drawer > header { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 4px 2px 10px; border-bottom: 1px solid var(--color-line); }
-.pi-agent-info-drawer h3 { margin: 0; color: var(--color-text); font-size: 12px; font-weight: 600; }
-.pi-agent-info-drawer .ui-icon-button svg { width: 14px; height: 14px; }
-.pi-agent-info-body { display: flex; flex-direction: column; gap: 6px; overflow: auto; padding: 8px 10px; color: var(--color-muted); font-size: 12px; }
+/* Pi's status: a card above the message box, which stays until closed. */
+.pi-agent-info { display: flex; flex: 0 1 auto; flex-direction: column; min-height: 120px; max-height: 60%; margin: 8px 8px 0; border: 1px solid var(--color-line-strong); border-radius: var(--radius-panel); background: var(--color-bg); box-shadow: var(--shadow-md); outline: none; }
+.pi-agent-info:focus-visible { border-color: var(--color-primary); }
+.pi-agent-info > header { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 6px; min-height: 40px; padding: 0 6px 0 12px; border-bottom: 1px solid var(--color-line); }
+.pi-agent-info h3 { margin: 0; color: var(--color-text); font-size: 14px; font-weight: 600; }
+.pi-agent-info-body { display: flex; flex-direction: column; gap: 6px; overflow: auto; padding: 12px; color: var(--color-text); font-size: 13px; }
+.pi-agent-info-body h4 { margin: 8px 0 0; color: var(--color-muted); font-size: 11.5px; font-weight: 600; }
+.pi-agent-info-body h4:first-child { margin-top: 0; }
 .pi-agent-info-body p { margin: 0; }
-.pi-agent-info-body h4 { margin: 2px 0 0; color: var(--color-muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
-.pi-agent-info-body ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.pi-agent-info-row { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
-.pi-agent-info-name { min-width: 0; overflow: hidden; color: var(--color-text); text-overflow: ellipsis; white-space: nowrap; }
-.pi-agent-info-text { display: -webkit-box; flex: 1 1 auto; min-width: 0; overflow: hidden; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.pi-agent-info-text[aria-expanded='true'] { display: block; }
-.pi-agent-info-widget { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-.pi-agent-info-widget pre { margin: 0; font: 11px ui-monospace, monospace; white-space: pre-wrap; }
+.pi-agent-info-body ul { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pi-agent-info-body li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.pi-agent-info-body li small { flex-basis: 100%; color: var(--color-muted); font-size: 11px; overflow-wrap: anywhere; }
+.pi-agent-info-name { flex: 1; min-width: 6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pi-agent-info-count { color: var(--color-muted); font-size: 11.5px; }
+.pi-agent-info-usage { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
+.pi-agent-info-bar { flex-basis: 100%; height: 6px; overflow: hidden; border-radius: 3px; background: color-mix(in srgb, var(--color-text) 14%, transparent); }
+.pi-agent-info-bar > span { display: block; height: 100%; background: var(--color-primary); }
+.pi-agent-info-usage[data-tone='warning'] .pi-agent-info-bar > span { background: var(--color-warning); }
+.pi-agent-info-trust summary { display: flex; align-items: center; gap: 7px; min-height: 24px; list-style: none; cursor: pointer; }
+.pi-agent-info-trust summary::-webkit-details-marker { display: none; }
+.pi-agent-info-trust summary svg { flex: none; width: 15px; height: 15px; color: var(--color-warning); }
+.pi-agent-info-trust[data-trusted='true'] summary svg { color: var(--color-success); }
+.pi-agent-info-trust p { padding-left: 22px; color: var(--color-muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.pi-agent-info-text { display: -webkit-box; flex: 0 1 auto; min-width: 0; min-height: 0; max-width: 65%; overflow: hidden; padding: 2px 9px; border: 0; border-radius: 10px; background: var(--color-surface); color: var(--color-muted); font: inherit; font-size: 11px; text-align: left; overflow-wrap: anywhere; cursor: pointer; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.pi-agent-info-text[aria-expanded='true'] { display: block; max-width: 100%; }
+.pi-agent-info-widget { display: flex; flex-direction: column; gap: 4px; }
+.pi-agent-info-widget .pi-agent-info-name { flex: none; }
+.pi-agent-info-widget pre { margin: 0; color: var(--color-muted); font: 11px ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pi-agent-badge { flex: none; padding: 1px 6px; border-radius: 999px; background: var(--color-surface); color: var(--color-muted); font-size: 10.5px; font-weight: 600; white-space: nowrap; }
 .pi-agent-badge[data-tone='ok'] { background: var(--color-success-soft); color: var(--color-success); }
 .pi-agent-badge[data-tone='warning'] { background: color-mix(in srgb, var(--color-warning) 15%, transparent); color: var(--color-warning); }
 
-/* Messages Pi has queued, above the context row, so a message sent mid-run visibly waits instead of vanishing. */
-.pi-agent-queue { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.pi-agent-queue li { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 8px; border: 1px dashed var(--color-line); border-radius: var(--radius-panel); color: var(--color-muted); font-size: 12px; }
+/* Messages Pi has queued, so a message sent mid-run visibly waits instead of vanishing, with the way to take them back. */
+.pi-agent-queue { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 28px; padding: 3px 5px; border-radius: var(--radius-control); background: var(--color-surface); }
+.pi-agent-queue ul { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; max-height: 96px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.pi-agent-queue li { display: flex; flex: none; align-items: center; gap: 6px; min-width: 0; color: var(--color-muted); font-size: 12px; }
+.pi-agent-queue .pi-agent-badge { background: var(--color-bg); }
 .pi-agent-queue-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* A sent message's chips: the skill it ran and the file it named. */
 .pi-agent-chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .pi-agent-chips .pi-agent-focus-chip[data-kind='skill'] { color: var(--color-primary); }
-.pi-agent-usage { margin-left: 4px; font-variant-numeric: tabular-nums; cursor: default; }
+.pi-agent-usage { display: inline-flex; flex: none; align-items: center; gap: 6px; min-width: 0; min-height: 26px; padding: 0 5px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-muted); font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums; cursor: pointer; }
+.pi-agent-usage:hover, .pi-agent-usage[aria-expanded='true'] { background: color-mix(in srgb, var(--color-text) 6%, transparent); color: var(--color-text); }
+.pi-agent-usage svg { width: 14px; height: 14px; fill: none; stroke: var(--color-line-strong); stroke-width: 2.5; }
+.pi-agent-usage circle + circle { stroke: var(--color-primary); }
+.pi-agent-usage[data-tone='warning'], .pi-agent-context .pi-agent-attention { color: var(--color-warning); }
+.pi-agent-usage[data-tone='warning'] circle + circle { stroke: var(--color-warning); }
 
 /* Images and files waiting to go with the next message: thumbnails or file names with a remove button, and why a file was left out. */
 .pi-agent-attachments { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -179,3 +248,6 @@
 .pi-agent-command-name { flex: none; max-width: 60%; overflow: hidden; color: var(--color-text); font: 600 12px ui-monospace, monospace; text-overflow: ellipsis; white-space: nowrap; }
 .pi-agent-command-usage { color: var(--color-muted); font-weight: 400; }
 .pi-agent-command-description { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--color-muted); text-overflow: ellipsis; white-space: nowrap; }
+
+/* A phone: 44px for a finger, and 16px in the message box, which keeps the browser from zooming into it. These follow the panel's own sizes above, which would otherwise outrank the app's phone rules. */
+@media (max-width: 767px) { .pi-agent-header { min-height: 56px; padding: 0 4px 0 12px; gap: 0; } .pi-agent-header .ui-icon-button, .pi-agent-info > header .ui-icon-button { width: 44px; height: 44px; } .pi-agent-header .ui-icon-button svg { width: 18px; height: 18px; } .pi-agent-status { margin-top: 14px; } .pi-agent-session-name { font-size: 15px; line-height: 20px; } .pi-agent-cwd { min-width: 0; min-height: 0; font-size: 12px; } /* These stay small to look at; the finger may miss them by a little. */ .pi-agent-cwd::after, .pi-agent-context-chip::after, .pi-agent-usage::after { content: ''; position: absolute; } .pi-agent-cwd::after { inset: -14px 0 -12px; } .pi-agent-context-chip, .pi-agent-usage, .pi-agent-context .ui-icon-button { min-height: 32px; } .pi-agent-context-chip::after, .pi-agent-usage::after { inset: -6px 0; } .pi-agent-context .ui-icon-button { width: 44px; height: 32px; min-height: 44px; margin: -6px 0; } .focus-menu.pi-agent-menu [role='menuitem'] { min-height: 44px; } .pi-agent-text, .prose-custom.pi-agent-markdown { font-size: 15px; } .pi-agent-copy, .pi-agent-latest, .pi-agent-link, .pi-agent-rest .pi-agent-link, .pi-agent-rest .ui-button, .pi-agent-starters button, .pi-agent-activity, .pi-agent-activity .ui-button, .pi-agent-info-text, .pi-agent-info-trust summary, .pi-agent-thinking summary, .pi-agent-tool summary, .pi-agent-tool-group > summary { min-height: 44px; } .pi-agent-thinking summary { line-height: 44px; } .pi-agent-composer textarea { font-size: 16px; } .pi-agent-composer-bar > .ui-button, .pi-agent-composer-bar > .ui-icon-button, .pi-agent-model-row .select-trigger { min-height: 44px; } .pi-agent-composer-bar > .ui-icon-button { width: 44px; } .pi-agent-model-row .select-trigger { font-size: 13px; } .pi-agent-attachments li { width: 64px; height: 64px; } .pi-agent-attachments button { top: 0; right: 0; width: 44px; height: 44px; background: transparent; } .pi-agent-attachments button svg { width: 18px; height: 18px; padding: 2px; border-radius: 50%; background: var(--color-surface); } .pi-agent-attachment-file { padding-right: 46px; } .pi-agent-dialog :is(input, textarea) { font-size: 16px; } }

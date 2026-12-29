@@ -233,7 +233,7 @@ They remain a file-move blocker until explicitly discarded.
 
 With [Pi](https://github.com/earendil-works/pi) installed, local mode adds the assistant dock: a column below the header, between the page (the Notes page with its Focus, the Compilations page or Settings) and the right panel, so the order is Focus, Agent, document panel, right rail. A zoomed note or compilation has no right panel, so the dock is at the window's right edge beside it.
 The agent button in the header and the one at the end of the zoom editor's actions open and close it; they are hidden when `pi` (or the command in `MYGITNOTES_PI_COMMAND`) is not found, and the header then offers the Agents page button in their place.
-While the dock is offered, the Agents page opens from the dock's header.
+While the dock is offered, the Agents page opens from the *More* menu in the dock's header, which also holds Pi's status, the workspace switch and *End conversation*.
 `Cmd+'` on macOS (``Ctrl+` `` elsewhere) from outside the dock opens it, focuses the message box and starts Pi if none runs; from the message box it returns to the editor the agent names, or closes the dock when no note is open.
 
 - The dock is 380px wide by default. Drag its left edge, or focus the edge and press the arrow keys, to resize it between 320px and half the window; Expand switches to half the window, at most 760px.
@@ -254,12 +254,15 @@ While the dock is offered, the Agents page opens from the dock's header.
   It is removed only when the message is sent (or you empty the box yourself), never when a send is refused or the dock closes; a full or blocked browser storage just means the draft is not kept. A message held while Pi starts keeps its stored draft until it is written to the socket. Signing out removes every saved draft.
   Attached images are not saved, since a few of them would fill the browser's storage quota; they wait only while the dock stays open, and a reload asks you to attach them again.
 - Switch the model and thinking level from the selects in the message box's bottom row.
-  Replies render as Markdown, links to notes open in the app, nothing in a reply loads from another host until clicked (an image from elsewhere shows as a link to it, so text an agent read cannot leave through an image address; workspace images still show, and a mermaid diagram in a reply stays its source as a code block, since drawing it would load the images it names), and questions Pi's extensions ask appear as cards in the conversation.
-  Consecutive tool calls fold into one row (*Ran 2 tools: bash, read*) that opens onto the calls; it stays open while a tool runs or after one failed.
+  Replies render as Markdown, links to notes open in the app, nothing in a reply loads from another host until clicked (an image from elsewhere shows as a link to it, so text an agent read cannot leave through an image address; workspace images still show), and questions Pi's extensions ask appear as cards in the conversation.
+  Tool calls that follow each other fold into one row (*Read 2 files, ran 1 command*) that opens onto the calls; it stays open while Pi is at it or after a call failed. *Copy* under a reply copies its Markdown.
+- Pi can ask and show things with [pi-better-show](https://www.npmjs.com/package/pi-better-show) blocks in its replies: options, forms, checklists, reviews and suggestions to answer in the conversation, and tables, numbers, steps, charts and mermaid diagrams to read.
+  An answer goes to Pi as a plain message only when you click, and stays under the block after a reload. If the block's own wording differs from what Pi would get, the exact text is shown first for you to confirm. A mermaid diagram is drawn as an image; one whose source could load something from elsewhere stays its source.
+- While Pi works, a row above the message box says what it is doing and for how long, with *Stop* beside it. Messages sent meanwhile wait in the message box; *Take back to edit* puts all of them back without stopping Pi.
 - When Pi changes a file on disk, the open editor updates at once.
   Unsaved edits are merged first; if they cannot be merged, the editor blocks and keeps your draft.
 - Pi decides from `~/.pi/agent/trust.json` whether to load project settings.
-  Buttons in the message box's top row, beside the context chip, open its trust decision, MCP servers and extension status.
+  *Pi status*, in the *More* menu and behind the context usage in the message box, shows the usage, the trust decision, MCP servers and extension status. A warning appears beside the usage only when something needs a look, such as an MCP server that needs sign-in.
 
 Pi runs as your local user and can run any command, so the agent accepts only local connections; through `pnpm dev:remote` it admits only the Tailscale login that owns this machine.
 See the [security model](docs/agent/security/index.md).
