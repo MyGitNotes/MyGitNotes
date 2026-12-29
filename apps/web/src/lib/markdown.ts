@@ -129,9 +129,13 @@ const PLACING = ['position', 'z-index', 'transform', 'translate', 'scale', 'rota
 /**
  * Takes the styles out of a reply that would move an element out of its place, over what the app or a block of Pi's shows. The reply's
  * surface also clips it to its own box (see `NoteHtml`), since a class of the app's that a reply names, or a margin, moves it too.
+ * A background without a text colour of its own goes as well: the theme's text may not be readable on it.
  */
 function keepInPlace(document: Document) {
-  for (const { style } of document.body.querySelectorAll<HTMLElement>('[style]')) for (const name of PLACING) style.removeProperty(name);
+  for (const { style } of document.body.querySelectorAll<HTMLElement>('[style]')) {
+    for (const name of PLACING) style.removeProperty(name);
+    if (!style.color) { for (const name of [...style].filter(name => name.startsWith('background'))) style.removeProperty(name); }
+  }
 }
 
 /**

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest';
-import { localReference, PAGE_SANDBOX, pageDocument, pageMessage } from './page-frame.js';
+import { framedPage, localReference, PAGE_SANDBOX, pageDocument, pageMessage } from './page-frame.js';
 
 const encoded = (text: string) => btoa(text);
 const folder: Record<string, { mime: string; data: string; }> = { 'img/a.png': { mime: 'image/png', data: encoded('png') }, 'css/style.css': { mime: 'text/css', data: encoded('@import "more.css" print; p { background: url(../img/a.png) } i::after { content: "</style><script>1</script>" }') }, 'css/more.css': { mime: 'text/css', data: encoded('b { color: red }') }, 'app.js': { mime: 'text/javascript', data: encoded('run()') } };
@@ -77,6 +77,27 @@ it('scrolls to the target of a link inside the page, and hands any other link to
   expect(press('#own')).toBe(false);
   // The page took the last click itself.
   expect(says()).toEqual([{ source: 'pbs-frame', type: 'link', href: 'https://example.com/a' }]);
+});
+
+it('tells the app of a load the page did not report, as when a script sends it away before it has loaded', () => {
+  vi.useFakeTimers();
+  try {
+    const script = parse(framedPage('<p>x</p>')).querySelector('script')!.textContent!;
+    const parent = { postMessage: vi.fn() }, page = {};
+    let hear: (event: object) => void = () => {};
+    const loaded = new Function('parent', 'frames', 'addEventListener', `${script}; return loaded;`)(parent, [page], (_: string, listener: typeof hear) => hear = listener) as () => void;
+    const report = (source: object) => hear({ source, data: { source: 'pbs-frame', type: 'loaded' } });
+    loaded();
+    report(page);
+    vi.runAllTimers();
+    expect(parent.postMessage).not.toHaveBeenCalled();
+    report({});
+    loaded();
+    vi.runAllTimers();
+    expect(parent.postMessage).toHaveBeenCalledWith({ source: 'mygitnotes-frame', type: 'left' }, '*');
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('hears no answer of a kind it does not know', () => {

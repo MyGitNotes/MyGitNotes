@@ -50,6 +50,13 @@ describe('renderChatMarkdown', () => {
     expect(styles).not.toMatch(/position|z-index|transform/);
   });
 
+  it("drops a background that names no text colour of its own, which the theme's text may not be readable on", () => {
+    const view = html('<p style="background:#fff">a</p>\n\n<p style="background-color:#fff;color:#000">b</p>');
+    const [bare, own] = [...view.querySelectorAll<HTMLElement>('p')];
+    expect(bare.style.backgroundColor).toBe('');
+    expect(own.style.backgroundColor).not.toBe('');
+  });
+
   it('turns an image from another host into a link to it, so the reply loads nothing until clicked', () => {
     const view = html('![chart](https://e.invalid/p.png?d=SECRET) ![bare](//e.invalid/q.png) <img src="/\\e.invalid/r.png">');
     expect(view.querySelector('img')).toBeNull();

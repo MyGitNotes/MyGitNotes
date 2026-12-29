@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest';
-import { locateQuote, quoteStart } from './anchors.js';
+import { badgePlace, locateQuote, quoteStart, rangeLines } from './anchors.js';
 
 function draw(html: string) {
   const root = document.createElement('div');
@@ -24,4 +24,31 @@ it('takes the occurrence nearest to where the comment was made', () => {
 it('says so when the document no longer holds the quote', () => {
   expect(locateQuote(draw('<p>changed</p>'), 'gone')).toBeUndefined();
   expect(locateQuote(draw('<p>changed</p>'), ' ')).toBeUndefined();
+});
+
+/** Lays text out on one line, 10px a character, with `gap` before each new element's text. */
+function badgeOf(html: string, quote: string, gap: number) {
+  const root = draw(html);
+  const proto = Range.prototype as unknown as { getClientRects?: () => DOMRect[]; };
+  const before = proto.getClientRects;
+  proto.getClientRects = function(this: Range) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let left = 0;
+    for (let node = walker.nextNode() as Text; node && node !== this.startContainer; node = walker.nextNode() as Text) left += node.data.length * 10 + gap;
+    return [new DOMRect(left + this.startOffset * 10, 100, (this.endOffset - this.startOffset) * 10, 20)];
+  };
+  try {
+    const line = rangeLines(locateQuote(root, quote)!, root, root).at(-1)!;
+    return badgePlace(line);
+  } finally {
+    proto.getClientRects = before;
+  }
+}
+
+it('stands after the passage where there is room, and off the text that follows where there is none', () => {
+  const row = '<table><tr><td>Courage</td><td>Bo</td></tr></table>';
+  expect(badgeOf(row, 'Courage', 40)).toEqual({ left: 'min(75px, 100% - 4px)', top: 110 });
+  expect(badgeOf(row, 'Courage', 12)).toEqual({ left: '56px', top: 126 });
+  expect(badgeOf('<p>Three questions a week</p>', 'questions', 0)).toEqual({ left: 'calc(100% - 4px)', top: 110 });
+  expect(badgeOf('<p>Three questions</p>', 'questions', 0)).toEqual({ left: 'min(155px, 100% - 4px)', top: 110 });
 });

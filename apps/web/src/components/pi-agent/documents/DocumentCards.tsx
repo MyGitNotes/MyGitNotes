@@ -26,6 +26,9 @@ export function commentsAfter(transcript: TranscriptState, document: AgentDocume
 /** Pi often says itself which version it shows, and may count from another one than the times it was shown here. */
 const NAMES_VERSION = /第\s*[\d一二三四五六七八九十]+\s*版|\b(?:version|revision|rev\.?|v)\s*\d/i;
 
+/** The card whose button opened the document, so the keyboard comes back to it; kept out of the card, which is drawn anew when the window turns into a phone's. */
+let opener: string | undefined;
+
 function DocumentCard({ document, call, transcript }: { document: AgentDocument; call: string; transcript: TranscriptState; }) {
   const { t } = useTranslation();
   const { opened, open, seen } = useAgentDocuments();
@@ -36,13 +39,12 @@ function DocumentCard({ document, call, transcript }: { document: AgentDocument;
   const about = document.state !== 'ok' ? t(document.state === 'gone' ? 'agentDocument.gone' : 'agentDocument.moved') : comments ? t(comments === 1 ? 'agentDocument.youCommentedOne' : 'agentDocument.youCommented', { count: comments }) : [show.reason, version].filter(Boolean).join(t('agentDocument.separator'));
   const fresh = latest && !seen(document) && !comments;
   const button = useRef<HTMLButtonElement>(null);
-  /** This card opened the document, so the keyboard comes back to it. */
-  const opener = useRef(false);
+  const card = `${call} ${document.id}`;
   useEffect(() => {
-    if (reading || !opener.current) return;
-    opener.current = false;
+    if (reading || opener !== card || opened === document.id) return;
+    opener = undefined;
     if (opened === null && globalThis.document.activeElement === globalThis.document.body) button.current?.focus({ preventScroll: true });
-  }, [reading, opened]);
+  }, [reading, opened, card, document.id]);
   return (
     <div className='agent-document-card' data-reading={reading || undefined}>
       <DocumentIcon kind={document.kind} />
@@ -56,7 +58,7 @@ function DocumentCard({ document, call, transcript }: { document: AgentDocument;
           variant={fresh ? 'primary' : 'default'}
           aria-label={t(fresh ? 'agentDocument.openNamed' : 'agentDocument.openAgainNamed', { title: document.title })}
           onClick={() => {
-            opener.current = true;
+            opener = card;
             open(document.id);
           }}
         >

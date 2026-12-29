@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
+import { useState } from 'react';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { documentDrafts } from '../../../lib/pi-agent/document-drafts.js';
@@ -335,6 +336,24 @@ describe('a document on screen', () => {
     open.focus();
     fireEvent.click(open);
     await screen.findByText('Post three questions.');
+    fireEvent.keyDown(surface(), { key: 'Escape' });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Read Plan again' })).toHaveFocus());
+  });
+
+  it("gives it back to the card also when the conversation was drawn anew meanwhile, as when the window turns into a phone's", async () => {
+    function Redrawn() {
+      const [size, setSize] = useState(0);
+      return (
+        <>
+          <button type='button' onClick={() => setSize(1)}>resize</button>
+          <Conversation key={size} />
+        </>
+      );
+    }
+    mount(false, <Redrawn />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Plan' }));
+    await screen.findByText('Post three questions.');
+    fireEvent.click(screen.getByRole('button', { name: 'resize' }));
     fireEvent.keyDown(surface(), { key: 'Escape' });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Read Plan again' })).toHaveFocus());
   });

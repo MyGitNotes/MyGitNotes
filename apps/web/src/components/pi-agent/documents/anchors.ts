@@ -68,6 +68,8 @@ export interface Box {
 /** One line of a passage; `clip` is what the scrollers around it, as a wide table's, leave in view. */
 export interface Line extends Box {
   clip?: Box;
+  /** On a passage's last line: other text follows so close that a comment's number after it would cover that; in the next cell of a table, or on the line. */
+  crowded?: 'cell' | 'line';
 }
 
 function overlap(a: Box, b: Box | undefined): Box | undefined {
@@ -90,6 +92,32 @@ function clipOf(node: Node, root: Element, base: DOMRect): Box | undefined {
   return clip;
 }
 
+/** The first character that follows `range` in `root`, blanks aside. */
+function following(range: Range, root: Element): Range | undefined {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  walker.currentNode = range.endContainer;
+  let node = range.endContainer.nodeType === Node.TEXT_NODE ? range.endContainer as Text : walker.nextNode() as Text | null;
+  for (let from = node === range.endContainer ? range.endOffset : 0; node; node = walker.nextNode() as Text | null, from = 0) {
+    const at = node.data.slice(from).search(/\S/);
+    if (at < 0) continue;
+    const next = document.createRange();
+    next.setStart(node, from + at);
+    next.setEnd(node, from + at + 1);
+    return next;
+  }
+  return undefined;
+}
+
+/** Notes on the last of `lines` whether its end has no room for a comment's number. */
+function withCrowd(lines: Line[], range: Range, root: Element, base: DOMRect): Line[] {
+  const last = lines.at(-1), next = last && following(range, root), rect = next?.getClientRects?.()[0];
+  if (!last || !next || !rect) return lines;
+  const gap = rect.left - base.left - last.left - last.width, middle = rect.top - base.top + rect.height / 2;
+  if (gap < -1 || gap > BADGE_GAP + BADGE || middle < last.top || middle > last.top + last.height) return lines;
+  const cell = next.startContainer.parentElement?.closest('td, th');
+  return [...lines.slice(0, -1), { ...last, crowded: cell && !cell.contains(range.endContainer) ? 'cell' : 'line' }];
+}
+
 /** The lines `range` covers in `root`, in the coordinates of `origin`'s box: one per line of its text, none where nothing is laid out. */
 export function rangeLines(range: Range, root: Element, origin: Element): Line[] {
   const base = origin.getBoundingClientRect();
@@ -106,7 +134,7 @@ export function rangeLines(range: Range, root: Element, origin: Element): Line[]
   const ancestor = range.commonAncestorContainer;
   if (ancestor.nodeType === Node.TEXT_NODE) {
     add(range, ancestor);
-    return lines;
+    return withCrowd(lines, range, root, base);
   }
   const walker = document.createTreeWalker(ancestor, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
@@ -116,19 +144,24 @@ export function rangeLines(range: Range, root: Element, origin: Element): Line[]
     part.setEnd(node, node === range.endContainer ? range.endOffset : node.data.length);
     add(part, node);
   }
-  return lines;
+  return withCrowd(lines, range, root, base);
 }
 
 /** The highlight behind a line, a little wider than its text; nothing while the line is scrolled out of view. */
 export const markBox = ({ left, top, width, height, clip }: Line): Box | undefined => overlap({ left: left - 4, top: top - 2, width: width + 8, height: height + 4 }, clip);
 
-/** The size of a comment's number, and how far it may stand out of the text's column. */
-const BADGE = 18, BADGE_OUT = 8;
-/** Where a comment's number stands, after its last line; nothing while that end is scrolled out of view. */
-export function badgePlace({ left, top, width, height, clip }: Line): { left: string; top: number; } | undefined {
+/** The size of a comment's number, its distance from the text, and how far it may stand out of the text's column. */
+const BADGE = 18, BADGE_GAP = 5, BADGE_OUT = 14;
+/**
+ * Where a comment's number stands: after its last line, or where other text follows at once, in the margin beside the line, and in a
+ * table under the end of the line. Nothing while that end is scrolled out of view.
+ */
+export function badgePlace({ left, top, width, height, clip, crowded }: Line): { left: string; top: number; } | undefined {
   const end = left + width, middle = top + height / 2;
   if (clip && (end < clip.left || end > clip.left + clip.width + 1 || middle < clip.top || middle > clip.top + clip.height)) return undefined;
-  const at = clip ? Math.min(end + 5, clip.left + clip.width - BADGE + BADGE_OUT) : end + 5;
+  if (crowded === 'cell') return { left: `${end - BADGE + 4}px`, top: top + height + 6 };
+  if (crowded) return { left: clip ? `${clip.left + clip.width - BADGE + BADGE_OUT}px` : `calc(100% - ${BADGE - BADGE_OUT}px)`, top: middle };
+  const at = clip ? Math.min(end + BADGE_GAP, clip.left + clip.width - BADGE + BADGE_OUT) : end + BADGE_GAP;
   return { left: `min(${at}px, 100% - ${BADGE - BADGE_OUT}px)`, top: middle };
 }
 
