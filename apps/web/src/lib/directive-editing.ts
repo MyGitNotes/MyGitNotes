@@ -272,10 +272,13 @@ export function serializeDirectiveModel(model: DirectiveModel): string {
     }
     header += `{${attrParts.join(' ')}}`;
   } else {
-    if (trimmedTitle) {
+    // A title written as `title="…"` stays one, and a definition's is always one: the blog reads no `[…]` as a title.
+    const quote = !trimmedTitle.includes('"') ? '"' : !trimmedTitle.includes("'") ? "'" : '';
+    const asAttribute = Boolean(trimmedTitle && quote && (type === 'definition' || attrs.title !== undefined));
+    if (trimmedTitle && !asAttribute) {
       header += `[${trimmedTitle}]`;
     }
-    const extraAttrs: string[] = [];
+    const extraAttrs: string[] = asAttribute ? [`title=${quote}${trimmedTitle}${quote}`] : [];
     for (const [k, v] of Object.entries(attrs)) {
       if (k !== 'title' && v) {
         extraAttrs.push(`${k}="${v.replace(/"/g, '\\"')}"`);

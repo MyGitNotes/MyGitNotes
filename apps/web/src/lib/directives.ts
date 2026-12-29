@@ -542,13 +542,22 @@ export function renderContainerDirective(name: string, label: string | undefined
     return `<section class="handout-block handout-variant-${escapeHtml(variant)}" id="${escapeHtml(id)}" data-type="handout" data-variant="${escapeHtml(variant)}" aria-label="${escapeHtml(fill(strings['directive.handout.ariaLabel'], { id, title }))}">${keeperNote}<article class="handout-document"><header class="handout-document-header"><div class="handout-reference"><span class="handout-code">${escapeHtml(id)}</span><span class="handout-variant-label">${escapeHtml(variantLabel)}</span></div><h4 class="handout-title">${escapeHtml(title)}</h4></header><div class="handout-body directive-content">${bodyHtml}</div></article></section>`;
   }
 
+  // A statement block (definition, proposition, theorem): the label names and numbers it, the title is optional. Either shows alone.
+  if (normName === 'definition') {
+    const statement = attrs.label?.trim() ?? '';
+    const title = parseDirectiveTitle(attrs, label, statement ? '' : normName.toUpperCase()).label;
+    const head = [statement && `<span class="definition-label">${escapeHtml(statement)}</span>`, title && `<span class="definition-title">${escapeHtml(title)}</span>`].filter(Boolean).join(' ');
+    return `<div class="custom-directive definition-directive" data-type="definition" aria-label="${escapeHtml([statement, title].filter(Boolean).join(' '))}"><p class="definition-head">${head}</p><div class="directive-body directive-content">${renderMarkdown(bodyMarkdown)}</div></div>`;
+  }
+
   if (normName === 'parallel-quote') {
     const cite = attrs.cite || '';
     const author = attrs.author || '';
     const source = attrs.source || '';
+    const page = attrs.page || '';
     const bodyHtml = renderMarkdown(bodyMarkdown);
 
-    const attribution = cite || author || source ? `<footer class="parallel-quote-attribution">${author ? `<span data-label="AUTHOR">${escapeHtml(author)}</span>` : ''}${source ? `<cite class="parallel-quote-source" data-label="SOURCE">${escapeHtml(source)}</cite>` : ''}${cite ? `<span class="parallel-quote-bibliography" data-label="CITATION">${escapeHtml(cite)}</span>` : ''}</footer>` : '';
+    const attribution = cite || author || source || page ? `<footer class="parallel-quote-attribution">${author ? `<span data-label="AUTHOR">${escapeHtml(author)}</span>` : ''}${source ? `<cite class="parallel-quote-source" data-label="SOURCE">${escapeHtml(source)}</cite>` : ''}${page ? `<span class="parallel-quote-page" data-label="PAGE">${escapeHtml(page)}</span>` : ''}${cite ? `<span class="parallel-quote-bibliography" data-label="CITATION">${escapeHtml(cite)}</span>` : ''}</footer>` : '';
 
     return `<blockquote class="parallel-quote">${bodyHtml}${attribution}</blockquote>`;
   }

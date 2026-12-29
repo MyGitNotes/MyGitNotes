@@ -55,6 +55,20 @@
 
 .prose-custom :is(.custom-directive, .comment-directive) > .directive-body { padding: 0; }
 
+/* --- DEFINITION: a statement set apart from the running text; its label reads as a kicker before the title --- */
+.prose-custom .definition-directive { --directive-accent: var(--color-primary); background: var(--directive-card-bg); }
+
+.prose-custom .definition-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.65rem; margin: 0 0 0.45rem; line-height: 1.5; font-weight: 700; }
+
+.prose-custom .definition-label { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.78em; font-weight: 600; letter-spacing: 0.08em; color: var(--color-primary); }
+
+/* The conditions of a statement are cited as (i), (ii) in the text. */
+.prose-custom .definition-directive .directive-content ol { list-style: none; padding-left: 2.2rem; }
+
+.prose-custom .definition-directive .directive-content ol > li { position: relative; }
+
+.prose-custom .definition-directive .directive-content ol > li::before { content: '(' counter(list-item, lower-roman) ')'; position: absolute; white-space: nowrap; right: calc(100% + 0.5rem); }
+
 /* --- OPTIONAL: a disclosure whose chevron turns as it opens --- */
 .prose-custom details.optional-directive { padding: 0; overflow: hidden; background: color-mix(in srgb, var(--color-text) 4%, var(--color-surface)); }
 

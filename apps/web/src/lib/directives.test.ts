@@ -626,3 +626,30 @@ describe('the ::page book folio', () => {
     expect(transformDirectives('```\n::page{n="4"}\n```', render)).toBe('```\n::page{n="4"}\n```');
   });
 });
+
+describe('directive titles the blog shows', () => {
+  const render = (source: string) => transformDirectives(source, md => `<p>${md.trim()}</p>`);
+  const text = (source: string) => render(source).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
+  it('shows a definition label alone', () => {
+    expect(text(':::definition{label="定義 1"}\nbody\n:::')).toBe('定義 1 body');
+  });
+
+  it('shows a definition label and title together in the head', () => {
+    const html = render(':::definition{label="定義 1" title="### 樣本"}\nbody\n:::');
+    expect(html).toContain('<p class="definition-head"><span class="definition-label">定義 1</span> <span class="definition-title">樣本</span></p>');
+  });
+
+  it('keeps a definition title as an attribute when the live editor writes the block', () => {
+    for (const header of [':::definition{label="定義 1" title="樣本"}', ':::info{title="樣本"}']) {
+      expect(serializeDirectiveModel(parseDirectiveModel(`${header}\nbody\n:::`)).split('\n')[0]).toContain('title="樣本"');
+    }
+    const named = { ...parseDirectiveModel(':::definition{label="定義 1"}\nbody\n:::'), title: 'a "b"' };
+    expect(parseDirectiveModel(serializeDirectiveModel(named)).title).toBe('a "b"');
+  });
+
+  it('shows a parallel quote page', () => {
+    const html = render('::::parallel-quote{source="Book" page="19"}\n:::original\nText\n:::\n::::');
+    expect(html).toContain('<span class="parallel-quote-page" data-label="PAGE">19</span>');
+  });
+});
