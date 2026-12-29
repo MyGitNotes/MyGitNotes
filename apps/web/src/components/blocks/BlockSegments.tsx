@@ -26,13 +26,14 @@ function withHostImages(segment: BlockSegment, imageUrl: BlockHost['imageUrl']):
   return { ...segment, data: { ...segment.data, items } };
 }
 
-/** One `pbs-*` element, given its data and answer as properties. New data clears what the person typed, so it is set only when it changes. */
+/** One `pbs-*` element, given its data and answer as properties. New data clears what the person typed, so it is set only when its content changes. */
 function Element({ kind, data, answered, off, className, onAnswer }: { kind: BlockSegment['kind']; data: unknown; answered?: BlockFields; /** It cannot be used now. */ off?: boolean; className?: string; onAnswer?: (answer: Answer) => void; }) {
   const element = useRef<PbsElement>(null);
   const { language } = useTranslation();
+  const dataKey = useMemo(() => JSON.stringify(data), [data]);
   useLayoutEffect(() => {
-    element.current!.data = data;
-  }, [data]);
+    element.current!.data = JSON.parse(dataKey) as unknown;
+  }, [dataKey]);
   const answeredKey = answered && JSON.stringify(answered);
   useLayoutEffect(() => {
     element.current!.answered = answeredKey === undefined ? undefined : JSON.parse(answeredKey) as BlockFields;
@@ -175,16 +176,28 @@ function InvalidBlock({ segment }: { segment: InvalidSegment; }) {
   );
 }
 
+/** Names each segment for React: a block by its content, so one added above it does not redraw it and lose what was typed; prose by its place. */
+function segmentKeys(segments: ReturnType<typeof parse>): string[] {
+  const seen = new Map<string, number>();
+  return segments.map((segment, index) => {
+    if (segment.type !== 'block') return `${index}`;
+    const content = `${segment.kind}:${JSON.stringify(segment.data)}`, copies = seen.get(content) ?? 0;
+    seen.set(content, copies + 1);
+    return `${content}:${copies}`;
+  });
+}
+
 /** Agent-written text split into prose and blocks, each drawn; the lazy half of `BlockMarkdown`. */
 export default function BlockSegments({ text, links, host, streaming, proseClassName }: BlockMarkdownProps) {
   const segments = useMemo(() => parse(text), [text]);
+  const keys = useMemo(() => segmentKeys(segments), [segments]);
   return (
     <>
       {segments.map((segment, index) => {
         const unfinished = streaming && index === segments.length - 1 && segment.type !== 'markdown' && !isClosed(segment.raw);
-        if (segment.type === 'markdown') return <AgentProse key={index} text={segment.text} links={links} deferImages={host?.deferImages} className={proseClassName} />;
-        if (unfinished) return <AgentProse key={index} text={segment.raw} links={links} deferImages={host?.deferImages} className={proseClassName} />;
-        return segment.type === 'invalid' ? <InvalidBlock key={index} segment={segment} /> : <Block key={index} segment={segment} host={host} />;
+        if (segment.type === 'markdown') return <AgentProse key={keys[index]} text={segment.text} links={links} deferImages={host?.deferImages} className={proseClassName} />;
+        if (unfinished) return <AgentProse key={`text:${index}`} text={segment.raw} links={links} deferImages={host?.deferImages} className={proseClassName} />;
+        return segment.type === 'invalid' ? <InvalidBlock key={keys[index]} segment={segment} /> : <Block key={keys[index]} segment={segment} host={host} />;
       })}
     </>
   );
