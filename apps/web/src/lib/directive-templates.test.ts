@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { localizedDirectiveSnippet } from './directive-editing.js';
+import { type DirectiveModel, localizedDirectiveSnippet, parseDirectiveModel, serializeDirectiveModel } from './directive-editing.js';
 import { en, type TranslationKey } from './i18n/en.js';
 import { renderNote } from './markdown.js';
 
@@ -21,5 +21,34 @@ describe('directive insert templates', () => {
 
   it('leave a title written as [label] working', () => {
     expect(rendered(':::sidebar[Old form]\nx\n:::').querySelector('p.directive-title')?.textContent).toBe('Old form');
+  });
+});
+
+const retitled = (source: string, changes: Partial<DirectiveModel>) => serializeDirectiveModel({ ...parseDirectiveModel(source), ...changes });
+const header = (written: string) => written.split('\n')[0];
+
+describe('a title typed in the block editor', () => {
+  it('is written as title="…" on a block that had none, for every block whose title the blog reads from there', () => {
+    for (const name of ['info', 'sidebar', 'optional', 'comment', 'definition']) expect(header(retitled(`:::${name}\nbody\n:::`, { title: '### Utility' }))).toBe(`:::${name}{title="### Utility"}`);
+    expect(header(retitled(':::embed-card{url="https://a.b"}\nbody\n:::', { title: 'Card' }))).toBe(':::embed-card{title="Card" url="https://a.b"}');
+    expect(header(retitled(':::definition{label="Def 1"}\nbody\n:::', { title: 'Term' }))).toBe(':::definition{title="Term" label="Def 1"}');
+    expect(header(retitled(':::info[]\nbody\n:::', { title: 'New' }))).toBe(':::info{title="New"}');
+  });
+
+  it('keeps its quotation marks', () => {
+    const written = retitled(':::sidebar\nbody\n:::', { title: 'a "b" c' });
+    expect(header(written)).toBe(':::sidebar{title=\'a "b" c\'}');
+    expect(parseDirectiveModel(written.trimEnd()).title).toBe('a "b" c');
+  });
+
+  it('stays [x] on a block written that way, whatever else of the block changes', () => {
+    for (const name of ['info', 'sidebar', 'definition']) {
+      expect(retitled(`:::${name}[Old]\nbody\n:::`, { body: 'new body' })).toBe(`:::${name}[Old]\nnew body\n:::\n`);
+      expect(header(retitled(`:::${name}[Old]\nbody\n:::`, { title: 'Newer' }))).toBe(`:::${name}[Newer]`);
+    }
+  });
+
+  it('is written as before for a block whose title the blog does not read', () => {
+    for (const name of ['aside', 'github-repo', 'grid']) expect(header(retitled(`:::${name}\nbody\n:::`, { title: 'T' }))).toBe(`:::${name}[T]`);
   });
 });

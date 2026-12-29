@@ -199,7 +199,7 @@ describe('LiveMarkdownDirective widget', () => {
     titleInput.value = '新標題';
     titleInput.dispatchEvent(new Event('blur'));
 
-    expect(mockView.dispatch).toHaveBeenCalledWith(expect.objectContaining({ changes: expect.objectContaining({ from: 0, to: text.length, insert: expect.stringContaining(':::info[新標題]') }), userEvent: 'input.directive' }));
+    expect(mockView.dispatch).toHaveBeenCalledWith(expect.objectContaining({ changes: expect.objectContaining({ from: 0, to: text.length, insert: expect.stringContaining(':::info{title="新標題"}') }), userEvent: 'input.directive' }));
   });
 
   it('switches to inline edit form when clicking edit button', () => {

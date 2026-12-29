@@ -210,6 +210,8 @@ export interface DirectiveModel {
   title: string;
   attrs: Record<string, string>;
   body: string;
+  /** The title came as `[x]`, which writing the block keeps: an edit elsewhere does not rewrite the person's source. */
+  labelled?: boolean;
 }
 
 export function parseDirectiveModel(rawText: string): DirectiveModel {
@@ -241,12 +243,15 @@ export function parseDirectiveModel(rawText: string): DirectiveModel {
 
   const title = attrs.title || label || attrs.name || '';
 
-  return { fenceLength, type, title, attrs, body };
+  return { fenceLength, type, title, attrs, body, ...(label && attrs.title === undefined ? { labelled: true } : {}) };
 }
 
 const holdsBothQuotes = (value: string) => value.includes('"') && value.includes("'");
 /** A value in the quotes it does not hold itself: neither our parser nor the blog's reads `\"` as an escape. */
 const quoteAttribute = (value: string) => value.includes('"') && !holdsBothQuotes(value) ? `'${value}'` : `"${value.replace(/"/g, '\\"')}"`;
+
+// The blocks whose title the blog reads from `title="…"` alone (a handout, written apart, is one too): it shows no `[…]` title.
+const TITLE_ATTRIBUTE_BLOCKS: ReadonlySet<string> = new Set(['info', 'sidebar', 'optional', 'comment', 'definition', 'embed-card']);
 
 export function serializeDirectiveModel(model: DirectiveModel): string {
   const colons = ':'.repeat(Math.max(3, model.fenceLength || 3));
@@ -276,10 +281,10 @@ export function serializeDirectiveModel(model: DirectiveModel): string {
     }
     header += `{${attrParts.join(' ')}}`;
   } else {
-    // A title written as `title="…"` stays one, and a definition's is always one: the blog reads no `[…]` as a title.
+    // A title keeps the form it was written in, `title="…"` or `[x]`; a new one takes the form the blog reads.
     // A value holding both kinds of quote leaves the braces' quotes unpaired, so the title then stays out of them.
     const pairs = ![trimmedTitle, ...Object.entries(attrs).flatMap(([k, v]) => k === 'title' ? [] : [v])].some(holdsBothQuotes);
-    const asAttribute = Boolean(trimmedTitle && pairs && (type === 'definition' || attrs.title !== undefined));
+    const asAttribute = Boolean(trimmedTitle && pairs && (attrs.title !== undefined || !model.labelled && TITLE_ATTRIBUTE_BLOCKS.has(type)));
     if (trimmedTitle && !asAttribute) {
       header += `[${trimmedTitle}]`;
     }

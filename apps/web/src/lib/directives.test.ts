@@ -650,7 +650,7 @@ describe('directive titles the blog shows', () => {
   });
 
   it('keeps a block whose title holds a brace and whose attribute holds a quote', () => {
-    for (const [header, attrs] of [[`:::definition[x_{1}]{label='5" gun'}`, { title: 'x_{1}', label: '5" gun' }], [`:::info{title="A}B" note='5"'}`, { title: 'A}B', note: '5"' }]] as const) {
+    for (const [header, attrs] of [[`:::definition{title="x_{1}" label='5" gun'}`, { title: 'x_{1}', label: '5" gun' }], [`:::info{title="A}B" note='5"'}`, { title: 'A}B', note: '5"' }]] as const) {
       const written = serializeDirectiveModel(parseDirectiveModel(`${header}\nbody\n:::`));
       expect(parseDirectiveOpen(written.split('\n')[0])?.attrs).toEqual(attrs);
     }
