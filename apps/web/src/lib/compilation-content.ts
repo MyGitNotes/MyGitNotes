@@ -6,6 +6,7 @@ import type { AssetItem, FolderItem, NotebookConfig } from './types.js';
 import { sortNotes } from './note-sort.js';
 import { noteFolderGrouping } from './note-groups.js';
 import { type NoteSection, noteSection } from './note-navigation.js';
+import { fencedCodeLines, parseDirectiveOpen } from './directives.js';
 
 /** A heading-anchored note item as the whole note: what Open the note opens. */
 export const wholeNoteItem = (item: Extract<CompilationItem, { kind: 'note'; }>): CompilationItem => ({ id: item.id, kind: 'note', notebookId: item.notebookId, path: item.path });
@@ -120,8 +121,14 @@ function dynamicMembers(row: Extract<CompilationRow, { kind: 'dynamic'; }>, note
   return [...selectedNotes.sort((a, b) => a.title.localeCompare(b.title)).map(note => ({ id: `dynamic:${row.id}:${note.path}`, kind: 'note' as const, notebookId: note.notebookId, path: note.path })), ...selectedAssets.sort((a, b) => a.name.localeCompare(b.name)).map(asset => ({ id: `dynamic:${row.id}:${asset.path}`, kind: 'asset' as const, notebookId: asset.notebookId, path: asset.path }))];
 }
 
+/** `content` without the fence lines of its containers: they say how a block is drawn, not what it says. Code keeps its lines. */
+function withoutFences(content: string): string {
+  const inCode = fencedCodeLines();
+  return content.split('\n').flatMap(line => inCode(line) || !line.includes(':::') ? [line] : parseDirectiveOpen(line) ? [] : [line.replace(/(?<!:):{3,}\s*$/, '')]).join('\n');
+}
+
 export function noteSummary(content: string): string {
-  return content.replace(/^#{1,6}\s+.*$/gm, '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[`*_>#]/g, '').replace(/\s+/g, ' ').trim().slice(0, 180);
+  return withoutFences(content).replace(/^#{1,6}\s+.*$/gm, '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[`*_>#]/g, '').replace(/\s+/g, ' ').trim().slice(0, 180);
 }
 
 /**

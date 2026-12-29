@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
+import { noteSummary } from './compilation-content.js';
 import { renderNote } from './markdown.js';
 import { noteSection } from './note-navigation.js';
 
@@ -65,5 +66,14 @@ describe('an ordinary heading inside a block', () => {
     const note = lines('## A', 'a', '', ':::info', 'lead', '### X', 'xx', '## Y', 'yy', ':::', '', 'after');
     expect(noteSection(note, 'A')!.body).toBe(lines('a', '', ':::info', 'lead', '### X', 'xx'));
     expect(noteSection(note, 'Y')!.body).toBe(lines('yy', ':::', '', 'after'));
+  });
+});
+
+describe('the words a thumbnail card shows of a section', () => {
+  it('leaves the fence lines of containers out', () => {
+    expect(noteSummary(noteSection(titled('Utility', 'Defined here.'), 'Utility')!.body)).toBe('Defined here.');
+    expect(noteSummary(lines('::::grid{cols="2"}', ':::cell', 'Left.', ':::', '> :::info', '> Quoted.', '> :::', 'last words ::::'))).toBe('Left. Quoted. last words');
+    // Code shows as written.
+    expect(noteSummary(lines('```', ':::info', '```'))).toContain(':::info');
   });
 });
