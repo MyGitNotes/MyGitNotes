@@ -1,5 +1,9 @@
+import { hasBlocks } from './has-blocks.js';
 import type { ToolBlock } from './tools.js';
+import type { BlockAnswer } from './block-answers.js';
 import type { AssistantBlock, TranscriptEntry, TranscriptState } from './transcript.js';
+
+export type Notice = Extract<TranscriptEntry, { kind: 'notice'; }>;
 
 /** One stretch of what Pi did or said, in the order it did. */
 export type TurnPart =
@@ -9,7 +13,9 @@ export type TurnPart =
   | { type: 'tools'; key: string; steps: Extract<AssistantBlock, { type: 'toolCall' | 'thinking'; }>[]; }
   /** A `show_doc` call, which stands on its own. */
   | { type: 'document'; key: string; block: ToolBlock; }
-  | { type: 'error'; key: string; text: string; };
+  | { type: 'error'; key: string; text: string; }
+  /** A notice that came between two replies. */
+  | { type: 'notice'; key: string; entry: Notice; };
 
 /** Pi's replies between two messages of the person, which read as one. */
 export interface Turn {
@@ -24,12 +30,16 @@ export type ConversationItem = Exclude<TranscriptEntry, { kind: 'assistant'; }> 
 
 export const SHOWN_DOCUMENT_TOOL = 'show_doc';
 
-type Reply = { key: number; blocks: AssistantBlock[]; error?: string; stamp?: number; streaming?: boolean; };
+type Reply = { kind: 'assistant'; key: number; blocks: AssistantBlock[]; error?: string; stamp?: number; streaming?: boolean; };
 
-function turnOf(replies: readonly Reply[]): Turn {
+function turnOf(replies: readonly (Reply | Notice)[]): Turn {
   const parts: TurnPart[] = [];
   const texts: string[] = [];
   for (const reply of replies) {
+    if (reply.kind === 'notice') {
+      parts.push({ type: 'notice', key: `${reply.key}`, entry: reply });
+      continue;
+    }
     let text = 0;
     // A streaming reply can skip an index until its block starts.
     reply.blocks.forEach((block, index) => {
@@ -54,28 +64,46 @@ function turnOf(replies: readonly Reply[]): Turn {
 
 /**
  * The conversation as the panel lays it out: the person's messages, notices and shell runs, with the replies between them joined into
- * turns. An answer to a block is left out while that block's reply is there to show it.
+ * turns. A notice between two replies stands in their turn rather than splitting it: a rebuilt conversation has no notices, and what is on
+ * screen must stay in place over that. An answer to a block is left out while that block's reply is there to show it.
  */
 export function conversationItems(transcript: TranscriptState): ConversationItem[] {
   const items: ConversationItem[] = [];
-  let replies: Reply[] = [];
+  let replies: (Reply | Notice)[] = [];
+  /** Notices after the last reply, which belong to its turn once another reply follows. */
+  let notices: Notice[] = [];
+  const add = (reply: Reply) => {
+    replies.push(...notices, reply);
+    notices = [];
+  };
   const flush = () => {
     if (replies.length) items.push(turnOf(replies));
+    items.push(...notices);
     replies = [];
+    notices = [];
   };
-  const stamps = new Set<string>();
+  const texts = new Map<string, string>();
+  /** Whether the block `answer` names is there to show it: a message that only looks like an answer is shown as what the person wrote. */
+  const isShown = ({ id }: BlockAnswer) => {
+    const [stamp, text, block] = id.split('.');
+    return hasBlocks(texts.get(`${stamp}.${text}`) ?? '', Number(block) + 1);
+  };
   for (const entry of transcript.entries) {
     if (entry.kind === 'assistant') {
-      replies.push(entry);
-      if (entry.stamp !== undefined) stamps.add(String(entry.stamp));
+      add(entry);
+      entry.blocks.filter(block => block.type === 'text').forEach((block, index) => texts.set(`${entry.stamp}.${index}`, block.text));
+      continue;
+    }
+    if (entry.kind === 'notice' && replies.length) {
+      notices.push(entry);
       continue;
     }
     flush();
-    if (entry.kind === 'user' && entry.answer && stamps.has(entry.answer.id.split('.')[0])) continue;
+    if (entry.kind === 'user' && entry.answer && isShown(entry.answer)) continue;
     items.push(entry);
   }
   // The finished reply takes this key, so what is on screen stays in place as the reply ends.
-  if (transcript.streaming) replies.push({ key: transcript.nextKey, blocks: transcript.streaming, streaming: true });
+  if (transcript.streaming) add({ kind: 'assistant', key: transcript.nextKey, blocks: transcript.streaming, streaming: true });
   flush();
   return items;
 }

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { mermaidLoads, renderAgentMermaid, renderMermaid } from './mermaid.js';
+import { renderAgentMermaid, renderMermaid } from './mermaid.js';
 
-const mermaid = vi.hoisted(() => ({ initialize: vi.fn(), render: vi.fn() }));
+const mermaid = vi.hoisted(() => ({ initialize: vi.fn(), render: vi.fn(), mermaidAPI: { parse: vi.fn(), getDiagramFromText: async () => ({ type: 'flowchart-v2', db: { getData: () => ({ nodes: [] }) } }) } }));
 vi.mock('mermaid', () => ({ default: mermaid }));
 
 const appearance = { familyId: 'flexoki', mode: 'light' } as const;
@@ -51,26 +51,9 @@ describe('a diagram an agent wrote', () => {
     expect(mermaid.render.mock.calls[0][2]).toBeUndefined();
   });
 
-  it.each([
-    'flowchart TD\n  A@{ img: "https://evil.example/a.png", label: "x" }',
-    'flowchart TD\n  A@{ "\\x69mg": "https://evil.example/a.png" }',
-    // What closes the braces for a simple search is only a label here.
-    'flowchart TD\n  A@{ label: "}", img: "https://evil.example/a.png" }',
-    // Mermaid cuts a directive out of a line, which joins what is around it.
-    'flowchart TD\n  A@{ i%%{x}%%mg: "https://evil.example/a.png" }',
-    'flowchart TD\n  A@%%{x}%%{ i: 1 }',
-    'sequenceDiagram\n  participant A\n  properties A: {"icon": "https://evil.example/a.png"}',
-    'flowchart TD\n  A\n  style A fill:url(https://evil.example/a.svg)',
-    'flowchart TD\n  A\n  classDef x background:\\75rl(//evil.example)',
-    '%%{init: {"themeCSS": "@import \'https://evil.example/a.css\'"}}%%\nflowchart TD\n  A',
-    'flowchart TD\n  A\n  style A background:image-set("https://evil.example/a.png" 1x)',
-  ])('is not drawn when it could load something: %s', async source => {
-    expect(mermaidLoads(source)).toBe(true);
+  // What it may load through the page is judged on the parsed diagram, with the real Mermaid, in mermaid-agent-loads.test.ts.
+  it.each(['flowchart TD\n  A\n  style A fill:url(https://evil.example/a.svg)', '%%{init: {"themeCSS": "@import \'https://evil.example/a.css\'"}}%%\nflowchart TD\n  A', 'flowchart TD\n  A\n  style A background:image-set("https://evil.example/a.png" 1x)'])('is not drawn when a style names an address: %s', async source => {
     expect((await renderAgentMermaid(source, appearance)).ok).toBe(false);
     expect(mermaid.render).not.toHaveBeenCalled();
-  });
-
-  it.each(['flowchart TD\n  A[Read the URL (once)] -->|yes| B["Line one<br/>line two"]\n  B --> C@{ shape: rounded, label: "Docker" }', 'sequenceDiagram\n  A->>B: GET https://example.com/a\\n200', '%%{init: {"look": "classic"}}%%\nflowchart TD\n  A --> B'])('is drawn when it only holds words: %s', source => {
-    expect(mermaidLoads(source)).toBe(false);
   });
 });

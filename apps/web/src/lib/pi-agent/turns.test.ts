@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blockAnswerId, splitBlockAnswer, withBlockAnswer } from './block-answers.js';
-import { activityOf, countTools, type ToolBlock } from './tools.js';
+import { activityOf, countTools, type ToolBlock, toolState } from './tools.js';
 import { answeredBlocks, applyRecord, type AssistantBlock, emptyTranscript, queuedText, transcriptFromMessages, type TranscriptState } from './transcript.js';
 import { conversationItems, type Turn } from './turns.js';
 
@@ -10,6 +10,8 @@ const reply = (timestamp: number, ...content: unknown[]) => ({ role: 'assistant'
 const result = (id: string, isError = false) => ({ role: 'toolResult', toolCallId: id, content: [text('ok')], isError });
 const user = (content: string) => ({ role: 'user', content });
 const turns = (state: TranscriptState) => conversationItems(state).filter((item): item is Turn => item.kind === 'turn');
+/** Two blocks, the second of which `answer` answers. */
+const WITH_BLOCKS = '```options\n- A\n```\n\n```form\nquestions: [Which?]\n```';
 const answer = { id: blockAnswerId(10, 0, 1), fields: [['form', 'A </block-answer>\n\nB'], ['pi-note', 'line one\nline two']] as [string, string][] };
 
 describe('a block answer in the conversation', () => {
@@ -23,12 +25,18 @@ describe('a block answer in the conversation', () => {
   });
 
   it('locks its block after a reload, and stands in the conversation only when that reply is gone', () => {
-    const messages = [reply(10, text('Which?')), user(withBlockAnswer('User picked "A".', answer))];
+    const messages = [reply(10, text(WITH_BLOCKS)), user(withBlockAnswer('User picked "A".', answer))];
     const state = transcriptFromMessages(messages);
     expect(answeredBlocks(state)).toEqual({ [answer.id]: answer.fields });
     expect(conversationItems(state).map(item => item.kind)).toEqual(['turn']);
     // Compaction dropped the reply, so the answer is shown as the message it was.
     expect(conversationItems(transcriptFromMessages(messages.slice(1)))).toMatchObject([{ kind: 'user', text: 'User picked "A".' }]);
+  });
+
+  it('shows a message that only looks like an answer, whose block is not there', () => {
+    const typed = (id: string) => user(withBlockAnswer('my own words', { ...answer, id }));
+    for (const id of ['10.0.0', '10.7.0']) expect(conversationItems(transcriptFromMessages([reply(10, text('No block here.')), typed(id)]))).toMatchObject([{ kind: 'turn' }, { kind: 'user', text: 'my own words' }]);
+    expect(conversationItems(transcriptFromMessages([reply(10, text(WITH_BLOCKS)), typed('10.0.2')]))).toMatchObject([{ kind: 'turn' }, { kind: 'user', text: 'my own words' }]);
   });
 
   it('keeps its block locked from the queue into the conversation, and opens it once the run ends without it', () => {
@@ -55,6 +63,12 @@ describe('turns', () => {
     expect(second.parts).toHaveLength(1);
   });
 
+  it('reads on through a notice between two replies, which a rebuilt conversation no longer has', () => {
+    const notice = { type: 'extension_ui_request', id: 'n', method: 'notify', message: 'indexed' };
+    const states = [user('go'), reply(1, text('One.')), notice, reply(2, text('Two.')), notice].reduce<TranscriptState>((state, record) => applyRecord(state, 'type' in record ? record : { type: 'message_end', message: record }), emptyTranscript);
+    expect(conversationItems(states)).toMatchObject([{ kind: 'user' }, { kind: 'turn', parts: [{ text: 'One.' }, { type: 'notice', entry: { text: 'indexed' } }, { text: 'Two.' }] }, { kind: 'notice' }]);
+  });
+
   it('sets a shown document and a failed reply apart from the tool calls around them', () => {
     const state = transcriptFromMessages([reply(1, call('a', 'read'), call('d', 'show_doc'), call('b', 'read')), { ...reply(2), stopReason: 'error', errorMessage: 'Overloaded' }, reply(3, call('c', 'read'))]);
     expect(turns(state)[0].parts.map(part => part.type)).toEqual(['tools', 'document', 'tools', 'error', 'tools']);
@@ -78,7 +92,15 @@ describe('what Pi is doing', () => {
     expect(countTools(blocks(['c', 'bash'], ['a', 'read', { path: 'x.md' }], ['b', 'read', { path: 'x.md' }], ['d', 'mygitnotes_edit_note', { path: 'x.md' }], ['e', 'linear_get']), state)).toEqual({ counts: [{ kind: 'read', active: false, count: 1 }, { kind: 'edit', active: false, count: 1 }, { kind: 'tool', active: false, count: 1 }, { kind: 'command', active: true, count: 1 }], failed: 1 });
     // A call that never ran is not one Pi made.
     expect(countTools(blocks(['z', 'bash']), emptyTranscript).counts).toEqual([]);
-    expect(countTools(blocks(['z', 'constructor']), { ...emptyTranscript, running: true }).counts).toEqual([{ kind: 'tool', active: true, count: 1 }]);
+    const latest = transcriptFromMessages([user('go'), reply(1, call('z', 'constructor'))]);
+    expect(countTools(blocks(['z', 'constructor']), { ...latest, running: true }).counts).toEqual([{ kind: 'tool', active: true, count: 1 }]);
+  });
+
+  it('takes a call without an outcome as waiting only in the reply Pi is at', () => {
+    const calls = blocks(['z', 'bash']);
+    const aborted = { ...reply(1, call('z', 'bash')), stopReason: 'aborted' };
+    for (const messages of [[user('go'), reply(1, call('z', 'bash')), user('again')], [user('go'), aborted], [user('go'), reply(1, call('z', 'bash')), reply(2, text('Next'))]]) expect(toolState(calls[0], { ...transcriptFromMessages(messages), running: true })).toBe('stopped');
+    expect(toolState(calls[0], { ...emptyTranscript, running: true, streaming: calls })).toBe('pending');
   });
 
   it('names the running tool, else what is being written, and nothing at rest', () => {

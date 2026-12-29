@@ -10,9 +10,22 @@ export const TOOL_KINDS: readonly ToolKind[] = ['read', 'search', 'edit', 'comma
 const KINDS: Record<string, ToolKind> = { read: 'read', mygitnotes_read_note: 'read', mygitnotes_read_agent_file: 'read', grep: 'search', find: 'search', ls: 'search', mygitnotes_list_changes: 'search', mygitnotes_list_templates: 'search', edit: 'edit', write: 'edit', mygitnotes_write_note: 'edit', mygitnotes_edit_note: 'edit', mygitnotes_delete_note: 'edit', bash: 'command' };
 export const toolKind = (name: string): ToolKind => Object.hasOwn(KINDS, name) ? KINDS[name] : 'tool';
 
+/** Whether Pi may still run a call: it runs those of the reply it is at, never those of a reply that was stopped or that something follows. */
+function awaitsCall(transcript: TranscriptState, id: string): boolean {
+  if (!transcript.running) return false;
+  const holds = (blocks: readonly AssistantBlock[]) => blocks.some(block => block?.type === 'toolCall' && block.id === id);
+  if (transcript.streaming) return holds(transcript.streaming);
+  for (let index = transcript.entries.length - 1; index >= 0; index--) {
+    const entry = transcript.entries[index];
+    if (entry.kind === 'assistant') return entry.error === undefined && holds(entry.blocks);
+    if (entry.kind === 'user') return false;
+  }
+  return false;
+}
+
 export function toolState(block: ToolBlock, transcript: TranscriptState): ToolState {
   const outcome = transcript.tools[block.id];
-  if (!outcome) return transcript.running ? 'pending' : 'stopped';
+  if (!outcome) return awaitsCall(transcript, block.id) ? 'pending' : 'stopped';
   return outcome.running ? 'running' : outcome.isError ? 'error' : 'done';
 }
 

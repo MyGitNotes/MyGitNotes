@@ -1,4 +1,4 @@
-import { hasBlocks } from '../../blocks/has-blocks.js';
+import { hasBlocks } from '../../../lib/pi-agent/has-blocks.js';
 import { localReference } from './page-frame.js';
 
 /** What a Markdown document's blocks need before they are drawn, so nothing typed into one is reset by an image that arrives later. */

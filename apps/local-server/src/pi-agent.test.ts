@@ -251,6 +251,7 @@ describe('pi agent bridge', () => {
     expect(WEB_CHAT_PROMPT).toContain('`!command`');
     expect(WEB_CHAT_PROMPT).toContain('robot_hand');
     expect(WEB_CHAT_PROMPT).toContain('interjection');
+    for (const kind of ['options', 'form', 'checklist', 'suggest', 'mermaid', 'table', 'steps', 'stats']) expect(WEB_CHAT_PROMPT).toContain(`\`${kind}\``);
   });
 
   it('replays the waiting message queue to a client that attaches later, and stops once it empties', async () => {

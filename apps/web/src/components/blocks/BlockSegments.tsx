@@ -5,7 +5,7 @@ import { memo, type RefObject, useLayoutEffect, useMemo, useRef, useState } from
 import { Button } from '../Button.js';
 import { useTranslation } from '../../lib/i18n/index.js';
 import { BlockDiagram } from './BlockDiagram.js';
-import { carriesHiddenWords, elementData, isClosed, isInteractive, splitOptions } from './block-answer.js';
+import { carriesHiddenWords, elementData, isClosed, isInteractive, splitOptions, withOwnNames } from './block-answer.js';
 import { AgentProse, type BlockFields, type BlockHost, type BlockMarkdownProps } from './BlockMarkdown.js';
 import './blocks.css';
 
@@ -84,8 +84,9 @@ function PickedOption({ segment, answered }: { segment: Extract<BlockSegment, { 
 const Block = memo(function Block({ segment: given, host }: { segment: BlockSegment; host?: BlockHost; }) {
   const { t } = useTranslation();
   // The text is parsed again whenever it grows; the same block keeps its first parse, as new data would clear what the person typed.
-  const [segment, setSegment] = useState(given);
-  if (segment.raw !== given.raw || segment.index !== given.index) setSegment(given);
+  const [kept, setKept] = useState(given);
+  if (kept.raw !== given.raw || kept.index !== given.index) setKept(given);
+  const segment = useMemo(() => withOwnNames(kept), [kept]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   /** The answer the person is reading before it goes, with the exact text. */
@@ -93,7 +94,7 @@ const Block = memo(function Block({ segment: given, host }: { segment: BlockSegm
   const sending = useRef(false);
   const wrap = useRef<HTMLDivElement>(null);
   const data = useMemo(() => elementData(withHostImages(segment, host?.imageUrl)), [segment, host?.imageUrl]);
-  const interactive = isInteractive(segment);
+  const interactive = isInteractive(segment.kind);
   const answered = interactive ? host?.answers?.[segment.index] : undefined;
   const locked = answered !== undefined;
   // Locking replaces the control that was pressed, so the keyboard's place moves to the block instead of the page's start.
@@ -194,7 +195,8 @@ export default function BlockSegments({ text, links, host, streaming, proseClass
   return (
     <>
       {segments.map((segment, index) => {
-        const unfinished = streaming && index === segments.length - 1 && segment.type !== 'markdown' && !isClosed(segment.raw);
+        // Cut short, as when Pi is stopped, a block may offer an answer Pi had not finished writing.
+        const unfinished = index === segments.length - 1 && segment.type !== 'markdown' && (streaming || isInteractive(segment.kind)) && !isClosed(segment.raw);
         if (segment.type === 'markdown') return <AgentProse key={keys[index]} text={segment.text} links={links} deferImages={host?.deferImages} className={proseClassName} />;
         if (unfinished) return <AgentProse key={`text:${index}`} text={segment.raw} links={links} deferImages={host?.deferImages} className={proseClassName} />;
         return segment.type === 'invalid' ? <InvalidBlock key={keys[index]} segment={segment} /> : <Block key={keys[index]} segment={segment} host={host} />;

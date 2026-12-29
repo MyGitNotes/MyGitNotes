@@ -5,7 +5,7 @@ import { Tooltip } from '../Tooltip.js';
 import { copyToClipboard } from '../../lib/clipboard.js';
 import { type BlockAnswer, blockAnswerId } from '../../lib/pi-agent/block-answers.js';
 import { answeredBlocks, focusLabel, type ShellEntry, type TranscriptEntry, type TranscriptState } from '../../lib/pi-agent/transcript.js';
-import { conversationItems, type Turn, type TurnPart } from '../../lib/pi-agent/turns.js';
+import { conversationItems, type Notice, type Turn, type TurnPart } from '../../lib/pi-agent/turns.js';
 import { useTranslation } from '../../lib/i18n/index.js';
 import { AgentShownDocument } from './AgentShownDocument.js';
 import { FeedbackMessage } from './documents/FeedbackMessage.js';
@@ -71,6 +71,19 @@ function CopyReply({ markdown }: { markdown: string; }) {
   );
 }
 
+const NOTICE_ICONS = { info: Info, warning: AlertTriangle, error: CircleX };
+
+function NoticeLine({ entry }: { entry: Notice; }) {
+  const { t } = useTranslation();
+  const Icon = NOTICE_ICONS[entry.level];
+  return (
+    <p className='pi-agent-notice' data-level={entry.level}>
+      <Icon aria-hidden='true' />
+      {entry.text === 'compacted' ? t('piAgent.compacted') : entry.text}
+    </p>
+  );
+}
+
 function Reply({ turn, live, transcript, answers, links, onAnswer }: { turn: Turn; /** Pi is still at it. */ live: boolean; transcript: TranscriptState; answers: Record<string, BlockFields>; links?: ChatLinks; onAnswer?: AnswerBlock; }) {
   return (
     <div className='pi-agent-message' data-role='assistant' data-streaming={live || undefined}>
@@ -86,6 +99,8 @@ function Reply({ turn, live, transcript, answers, links, onAnswer }: { turn: Tur
             return <AgentShownDocument key={part.key} block={part.block} transcript={transcript} />;
           case 'error':
             return <p key={part.key} role='alert' className='pi-agent-error'>{part.text}</p>;
+          case 'notice':
+            return <NoticeLine key={part.key} entry={part.entry} />;
         }
       })}
       {turn.markdown && !live && <CopyReply markdown={turn.markdown} />}
@@ -121,7 +136,6 @@ function UserMessage({ entry }: { entry: Extract<TranscriptEntry, { kind: 'user'
   );
 }
 
-const NOTICE_ICONS = { info: Info, warning: AlertTriangle, error: CircleX };
 /** How near the bottom still counts as at it, so a fraction of a pixel never stops the list following. */
 const PIN_SLACK_PX = 24;
 
@@ -174,13 +188,7 @@ export function AgentTranscript({ transcript, links, onAnswer, empty, children }
             if (item.kind === 'turn') return <Reply key={item.key} turn={item} live={transcript.running && index === items.length - 1} transcript={transcript} answers={answers} links={links} onAnswer={onAnswer} />;
             if (item.kind === 'user') return <UserMessage key={item.key} entry={item} />;
             if (item.kind === 'shell') return <ShellRun key={item.key} entry={item} />;
-            const Icon = NOTICE_ICONS[item.level];
-            return (
-              <p key={item.key} className='pi-agent-notice' data-level={item.level}>
-                <Icon aria-hidden='true' />
-                {item.text === 'compacted' ? t('piAgent.compacted') : item.text}
-              </p>
-            );
+            return <NoticeLine key={item.key} entry={item} />;
           })}
           {children}
         </div>

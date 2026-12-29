@@ -28,9 +28,12 @@ const ARROW_WIDGETS = '[role="tablist"],[role="tab"],[role="radiogroup"],[role="
 /** The book's own body and frame: whether they could scroll sideways is not a reason to keep the arrows from the page. */
 const BOOK_FRAME = '.compilation-book,.compilation-book-view';
 
+/** What `element` lies in, out of the shadow root it is in as well. */
+const around = (element: Element): Element | null => element.parentElement ?? (element.parentNode instanceof ShadowRoot ? element.parentNode.host : null);
+
 /** Whether `target` or something around it, up to the book, scrolls sideways: a wide table or code block, which a key or a drag belongs to. */
 export function insideSidewaysScroll(target: Element): boolean {
-  for (let element: Element | null = target; element && !element.matches(BOOK_FRAME); element = element.parentElement) {
+  for (let element: Element | null = target; element && !element.matches(BOOK_FRAME); element = around(element)) {
     if (element instanceof HTMLElement && element.scrollWidth > element.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(element).overflowX)) return true;
   }
   return false;

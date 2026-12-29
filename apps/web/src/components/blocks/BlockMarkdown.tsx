@@ -2,7 +2,7 @@ import type { Answer } from 'pi-better-show';
 import { Component, lazy, type ReactNode, Suspense, useMemo } from 'react';
 import { NoteHtml } from '../NoteHtml.js';
 import { type ChatLinkBase, renderChatMarkdown } from '../../lib/markdown.js';
-import { hasBlocks } from './has-blocks.js';
+import { hasBlocks } from '../../lib/pi-agent/has-blocks.js';
 
 /** Where links in agent-written text resolve: the session's notebook, which scopes them to its repository, and its folder. */
 export interface ChatLinks {
@@ -36,7 +36,7 @@ export interface BlockMarkdownProps {
   text: string;
   links?: ChatLinks;
   host?: BlockHost;
-  /** The text is still arriving, so a block without its closing fence is shown as text until it closes. */
+  /** The text is still arriving, so its last block is shown as text until it has its closing fence. One to answer always needs that fence. */
   streaming?: boolean;
   /** Added to every stretch of prose. */
   proseClassName?: string;
