@@ -9,7 +9,9 @@ import { frameBytes, imagesWithinLimits, MAX_FRAME_BYTES, type PiImage } from '.
 import type { CaretStore } from './caret-store.js';
 import { type ScopedNote, scopedNoteKey, type WriteScope } from './write-scope.js';
 import { commandsFromResponse, commandWithFocus, isSkillCommand, parseComposerInput, type PiCommand } from './commands.js';
-import { type AgentDialog, type AgentFocus, applyRecord, type AttachedFile, emptyTranscript, queuedText, startShell, takeFiles, transcriptFromMessages, type TranscriptState, withFiles, withFocus } from './transcript.js';
+import { type BlockAnswer, withBlockAnswer } from './block-answers.js';
+import { activityOf } from './tools.js';
+import { type AgentDialog, type AgentFocus, applyRecord, type AttachedFile, emptyTranscript, queuedText, reopenAnswers, startAnswer, startShell, takeFiles, transcriptFromMessages, type TranscriptState, withFiles, withFocus } from './transcript.js';
 
 /** Where Pi runs: an agent workspace, a folder of one repository (`folder` empty for its root). */
 export interface PiLocation {
@@ -151,20 +153,16 @@ export interface PiContextUsage {
   percent: number | null;
 }
 
-/** Queued messages taken back: their texts as typed, joined, and the files they carried, which return to the message box. */
-export interface TakenBack {
-  text: string;
-  files: AttachedFile[];
-}
-
-/** Text an extension placed in the message box (`set_editor_text`); `serial` tells a repeat of the same text apart. */
+/** Text for the message box: an extension's (`set_editor_text`), or a message that comes back unsent. `serial` tells a repeat of the same text apart. */
 export interface PiEditorText {
   text: string;
   serial: number;
-  /** The images that went with a held message, which return to the message box with its text. */
+  /** The images that went with a held or queued message, which return to the message box with its text. */
   images?: PiImage[];
-  /** The files that went with a held message, which return with it too. */
+  /** The files that went with a held or queued message, which return with it too. */
   files?: AttachedFile[];
+  /** Goes above what the message box holds instead of replacing it, as messages taken back out of the queue do. */
+  above?: boolean;
 }
 
 function contextUsageOf(data: unknown): PiContextUsage | undefined {
@@ -227,8 +225,14 @@ export interface PiAgentValue {
   editorText: PiEditorText | null;
   /** Marks `text` as placed in the message box, so a panel opened later does not place it again. */
   takeEditorText: (text: PiEditorText) => void;
-  /** Stops the run after taking back the messages still queued, as Esc does in Pi's terminal; resolves with their text and files. */
-  abort: () => Promise<TakenBack>;
+  /** Stops the run after taking back the messages still queued, as Esc does in Pi's terminal; they return through `editorText`. */
+  abort: () => void;
+  /** Takes back every message still queued, for the person to change, while the run goes on; they return through `editorText`, so none is lost when the panel closes meanwhile. */
+  takeBack: () => void;
+  /** Sends an answer to a block of a reply, `text` being what Pi reads. Returns why it could not go, or nothing once it is on the socket. */
+  answerBlock: (answer: BlockAnswer, text: string) => 'offline' | 'too-large' | undefined;
+  /** When Pi's present activity (see `activityOf`) began, as this page saw it. */
+  activitySince?: number;
   answer: (dialog: AgentDialog, answer: DialogAnswer) => void;
   newConversation: () => void;
   end: () => Promise<void>;
@@ -274,6 +278,9 @@ function remember(key: string, value: string | null) {
     else localStorage.setItem(key, value);
   } catch { /* Not remembering only costs the next start its default. */ }
 }
+
+/** Whether starting Pi picks up an earlier conversation. */
+export const resumesConversation = (): boolean => savedSessionFile() !== undefined;
 
 function savedSessionFile(): string | undefined {
   try {
@@ -368,6 +375,12 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
       setError((reason as Error).message);
     }
   }, []);
+  const activity = activityOf(transcript)?.key;
+  const [activityStart, setActivityStart] = useState<{ key: string; at: number; }>();
+  useEffect(() => {
+    if (activity !== undefined) setActivityStart({ key: activity, at: Date.now() });
+  }, [activity]);
+  const activitySince = activityStart !== undefined && activityStart.key === activity ? activityStart.at : undefined;
   const [editorText, setEditorText] = useState<PiEditorText | null>(null);
   /** What `held` names, with the prompt it becomes and the images and files that go with it, kept in a ref for the socket that sends it. */
   const heldMessage = useRef<{ text: string; message: string; images: PiImage[]; files: AttachedFile[]; } | null>(null);
@@ -397,8 +410,24 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
   }, []);
   const editable = keptNotes(kept, session?.id ?? null);
   const pending = useRef(new Map<string, 'messages' | 'state'>());
-  /** `clear_queue` requests waiting for the queued text they take back. */
-  const takenBack = useRef(new Map<string, (taken: TakenBack) => void>());
+  /** `clear_queue` requests whose answer brings the queued messages back. */
+  const takingBack = useRef(new Set<string>());
+  /** The queue as Pi last told it, for when the socket drops before that answer. */
+  const queuedMessages = useRef<string[]>([]);
+  /** The images of messages sent while Pi worked, by the message, since a message taken back out of the queue comes without them. */
+  const steeredImages = useRef(new Map<string, PiImage[]>());
+
+  /** Puts messages that left the queue unsent above what the message box holds, whole: text, files and images. */
+  const putBack = useCallback((messages: string[]) => {
+    if (!messages.length) return;
+    const images = messages.flatMap(message => steeredImages.current.get(message) ?? []);
+    const files = messages.flatMap(message => takeFiles(message).files);
+    for (const message of messages) steeredImages.current.delete(message);
+    const text = messages.map(queuedText).filter(Boolean).join('\n\n');
+    setTranscript(current => reopenAnswers(current, messages));
+    // Text still waiting for a closed panel is kept, below these.
+    setEditorText(waiting => ({ text: [text, waiting?.text].filter(Boolean).join('\n\n'), serial: (waiting?.serial ?? 0) + 1, above: true, ...images.length || waiting?.images ? { images: [...images, ...waiting?.images ?? []] } : {}, ...files.length || waiting?.files ? { files: [...files, ...waiting?.files ?? []] } : {} }));
+  }, []);
 
   const disconnect = useCallback(() => {
     const current = socket.current;
@@ -493,12 +522,16 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
       }
       // A finished run or compaction changes how full the context is.
       if (record.type === 'agent_settled' || record.type === 'compaction_end') requestStats();
-      const restore = typeof record.id === 'string' && record.type === 'response' ? takenBack.current.get(record.id) : undefined;
-      if (restore) {
-        takenBack.current.delete(record.id as string);
+      // Nothing is queued any more once the run is over.
+      if (record.type === 'agent_settled') steeredImages.current.clear();
+      // While messages are being taken back, the queue already reads empty; what it held is kept until they are here.
+      if (record.type === 'queue_update' && !takingBack.current.size) queuedMessages.current = [record.steering, record.followUp].flatMap(messages => Array.isArray(messages) ? messages.map(String) : []);
+      if (record.type === 'response' && typeof record.id === 'string' && takingBack.current.delete(record.id)) {
+        // Refused, the queue still holds the messages.
+        if (record.success === true) queuedMessages.current = [];
+        else setError(String(record.error ?? 'Pi rejected clear_queue.'));
         const data = (record.data ?? {}) as { steering?: unknown[]; followUp?: unknown[]; };
-        const messages = [...data.steering ?? [], ...data.followUp ?? []].map(String);
-        restore({ text: messages.map(queuedText).join('\n\n'), files: messages.flatMap(message => takeFiles(message).files) });
+        putBack([...data.steering ?? [], ...data.followUp ?? []].map(String));
         return;
       }
       const request = typeof record.id === 'string' && record.type === 'response' ? pending.current.get(record.id) : undefined;
@@ -523,6 +556,9 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
       if (socket.current !== ws) return;
       socket.current = null;
       setConnected(false);
+      // Whether Pi cleared the queue is unknown now; a message shown twice can be deleted, a lost one cannot be typed again.
+      if (takingBack.current.size) putBack(queuedMessages.current);
+      takingBack.current.clear();
       // The process may still run (a dev-server restart dropped the socket); reattach while it does.
       setTimeout(() => {
         sessionRequest('GET').then(({ session: info }) => {
@@ -533,7 +569,7 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
         }).catch((reason: Error) => setError(reason.message));
       }, RECONNECT_MS);
     };
-  }, [releaseHeld, setEditable]);
+  }, [releaseHeld, setEditable, putBack]);
 
   const attach = useCallback((info: PiSessionInfo | null) => {
     if (info?.id !== sessionId.current) {
@@ -625,6 +661,10 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
     setError('Pi is not connected.');
     return false;
   }, []);
+  const takeBack = useCallback(() => {
+    const id = crypto.randomUUID();
+    if (command({ id, type: 'clear_queue' })) takingBack.current.add(id);
+  }, [command]);
   // Stable, since the panel asks again each time its menu opens rather than on every transcript change.
   const loadCommands = useCallback(() => command({ type: 'get_commands' }), [command]);
 
@@ -675,6 +715,11 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
       }
       // A message sent while Pi works steers the current run, as Enter does in Pi's terminal.
       const steer = transcript.running ? { streamingBehavior: 'steer' } : {};
+      const prompt = (message: string) => {
+        const sent = command({ type: 'prompt', message, ...promptImages(images), ...steer });
+        if (sent && transcript.running && images.length) steeredImages.current.set(message, [...images]);
+        return sent;
+      };
       switch (input.kind) {
         case 'shell': {
           if (socket.current?.readyState !== WebSocket.OPEN) {
@@ -691,9 +736,9 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
           if (input.args) return command({ type: 'set_session_name', name: input.args });
           return false;
         case 'command':
-          return command({ type: 'prompt', message: commandWithFocus(input.text, focus, files), ...promptImages(images), ...steer });
+          return prompt(commandWithFocus(input.text, focus, files));
         case 'message':
-          return command({ type: 'prompt', message: withFocus(withFiles(input.text, files), focus), ...promptImages(images), ...steer });
+          return prompt(withFocus(withFiles(input.text, files), focus));
       }
     },
     held,
@@ -703,18 +748,22 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
     editorText,
     takeEditorText,
     abort: () => {
-      const ws = socket.current;
-      if (ws?.readyState !== WebSocket.OPEN) {
-        command({ type: 'abort' });
-        return Promise.resolve({ text: '', files: [] });
-      }
       // Queued messages would otherwise run on their own once the run stops; they go back to the message box instead.
-      const id = crypto.randomUUID();
-      const taken = new Promise<TakenBack>(resolve => takenBack.current.set(id, resolve));
-      ws.send(JSON.stringify({ id, type: 'clear_queue' }));
+      takeBack();
       command({ type: 'abort' });
-      return taken;
     },
+    takeBack,
+    answerBlock: (answer, text) => {
+      const ws = socket.current;
+      if (ws?.readyState !== WebSocket.OPEN) return 'offline';
+      const id = crypto.randomUUID();
+      const frame = JSON.stringify({ id, type: 'prompt', message: withBlockAnswer(text, answer), ...(transcript.running ? { streamingBehavior: 'steer' } : {}) });
+      if (frameBytes(frame) > MAX_FRAME_BYTES) return 'too-large';
+      ws.send(frame);
+      setTranscript(current => startAnswer(current, answer, id));
+      return undefined;
+    },
+    activitySince,
     answer: (dialog, answer) => {
       command({ type: 'extension_ui_response', ...answer, id: dialog.id });
       setTranscript(current => ({ ...current, dialogs: current.dialogs.filter(open => open.id !== dialog.id) }));
@@ -765,7 +814,7 @@ export function PiAgentProvider({ enabled, defaultRepository, notebooks, reposit
     editable,
     setEditable,
     locate,
-  }), [editable, setEditable, enabled, piAvailable, probed, noteTools, locate, session, target, notebooks, repositories, defaultRepository, workspaces, loadWorkspaces, connected, historyLoaded, transcript, error, starting, ready, wake, held, modelState, commands, contextUsage, editorText, takeEditorText, loadCommands, start, command, attach]);
+  }), [editable, setEditable, enabled, piAvailable, probed, noteTools, locate, session, target, notebooks, repositories, defaultRepository, workspaces, loadWorkspaces, connected, historyLoaded, transcript, error, starting, ready, wake, held, modelState, commands, contextUsage, editorText, takeEditorText, loadCommands, start, command, takeBack, activitySince, attach]);
 
   return (
     <PiAgentTargetContext.Provider value={registerTarget}>
