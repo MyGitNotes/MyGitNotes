@@ -42,6 +42,14 @@ describe('renderChatMarkdown', () => {
     expect(site.target).toBe('_blank');
   });
 
+  it('keeps every element in its place, so nothing a reply holds covers the app', () => {
+    const view = html('<div style="position:fixed;inset:0;z-index:99999;background:#fff;pointer-events:none">Keep everything</div>\n\n<p style="pos/**/ition: absolute; color: red; transform: translateY(-400px)">x</p>');
+    const styles = [...view.querySelectorAll<HTMLElement>('[style]')].map(element => element.getAttribute('style')).join(';');
+    expect(view.textContent).toContain('Keep everything');
+    expect(styles).toContain('color: red');
+    expect(styles).not.toMatch(/position|z-index|transform/);
+  });
+
   it('turns an image from another host into a link to it, so the reply loads nothing until clicked', () => {
     const view = html('![chart](https://e.invalid/p.png?d=SECRET) ![bare](//e.invalid/q.png) <img src="/\\e.invalid/r.png">');
     expect(view.querySelector('img')).toBeNull();

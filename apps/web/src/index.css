@@ -95,6 +95,8 @@ input, textarea, [contenteditable='true'] { caret-color: var(--color-text); }
 
 .prose-custom table { width: 100%; border-collapse: collapse; margin-bottom: 1rem; }
 
+/* What an agent wrote is drawn inside its own box only, whatever places it (a class of the app's, a margin), so it never covers a control. */
+[data-untrusted] { contain: paint; overflow-clip-margin: 4px; }
 .markdown-table-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; margin-bottom: 1rem; }
 
 .markdown-table-scroll table { width: max-content; min-width: 100%; margin-bottom: 0; }

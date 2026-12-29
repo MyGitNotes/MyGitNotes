@@ -124,6 +124,16 @@ function keepLoadsInWorkspace(document: Document) {
   }
 }
 
+const PLACING = ['position', 'z-index', 'transform', 'translate', 'scale', 'rotate', 'offset'];
+
+/**
+ * Takes the styles out of a reply that would move an element out of its place, over what the app or a block of Pi's shows. The reply's
+ * surface also clips it to its own box (see `NoteHtml`), since a class of the app's that a reply names, or a margin, moves it too.
+ */
+function keepInPlace(document: Document) {
+  for (const { style } of document.body.querySelectorAll<HTMLElement>('[style]')) for (const name of PLACING) style.removeProperty(name);
+}
+
 /**
  * HTML for a chat reply, in the notes' Markdown dialect (CJK emphasis, math; a mermaid diagram stays its source). Links are workspace
  * links, so the surrounding WorkspaceLinks opens a note in the app and a web page in a new tab; without a
@@ -132,6 +142,7 @@ function keepLoadsInWorkspace(document: Document) {
 export function renderChatMarkdown(text: string, base?: ChatLinkBase): string {
   const parsed = new DOMParser().parseFromString(DOMPurify.sanitize(md.parse(text, { gfm: true }) as string, { FORBID_TAGS: ['style'] }), 'text/html');
   keepLoadsInWorkspace(parsed);
+  keepInPlace(parsed);
   const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
   // A file standing in the folder, since relative hrefs resolve from their source file's folder.
   const sourcePath = base ? `${base.folder}/.pi-agent` : '';

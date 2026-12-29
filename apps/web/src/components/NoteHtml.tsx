@@ -14,7 +14,7 @@ const UNDRAWN = { current: null };
 /**
  * Mounts `renderNote` HTML and draws its mermaid diagrams and QR codes and turns its PDF annotation figures into page viewers;
  * `notebookId` names the note's notebook for its links. `untrusted` HTML (a chat reply) gets none of them, since they load
- * what the HTML names and a class written in it could ask for them. With `components`, where the deployment runs them, a
+ * what the HTML names and a class written in it could ask for them, and nothing in it is drawn outside its own box, whatever it asks for. With `components`, where the deployment runs them, a
  * `.mdx` note's component blocks run in their frames; only the read surfaces ask (the read view, Split preview, a book's sections and
  * chapters), so every other surface (cards, lanes, the rail, thumbnails) shows their chips.
  */
@@ -34,5 +34,5 @@ export function NoteHtml({ html, className, notebookId, untrusted = false, compo
       if (surface.current) hydratePendingIcons(surface.current);
     }, () => undefined);
   }, [html]);
-  return <div ref={surface} className={className} data-markdown-view data-source-notebook={notebookId} dangerouslySetInnerHTML={{ __html: html }} />;
+  return <div ref={surface} className={className} data-markdown-view data-untrusted={untrusted || undefined} data-source-notebook={notebookId} dangerouslySetInnerHTML={{ __html: html }} />;
 }
