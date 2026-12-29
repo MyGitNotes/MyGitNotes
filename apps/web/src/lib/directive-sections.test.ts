@@ -76,6 +76,7 @@ describe('the words a thumbnail card shows of a section', () => {
     expect(noteSummary(lines('::::grid{cols="2"}', ':::cell', 'Left.', ':::', '> :::info', '> Quoted.', '> :::', 'last words ::::'))).toBe('Left. Quoted. last words');
     // Code shows as written.
     expect(noteSummary(lines('```', ':::info', '```'))).toContain(':::info');
+    expect(noteSummary(lines('x', '', '    :::info', '    code', '    :::', '', 'y'))).toBe('x :::info code ::: y');
   });
 });
 

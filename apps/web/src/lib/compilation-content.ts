@@ -6,7 +6,7 @@ import type { AssetItem, FolderItem, NotebookConfig } from './types.js';
 import { sortNotes } from './note-sort.js';
 import { noteFolderGrouping } from './note-groups.js';
 import { type NoteSection, noteSection } from './note-navigation.js';
-import { fencedCodeLines, parseDirectiveOpen } from './directives.js';
+import { fencedCodeLines, indentedCodeLines, parseDirectiveOpen } from './directives.js';
 
 /** A heading-anchored note item as the whole note: what Open the note opens. */
 export const wholeNoteItem = (item: Extract<CompilationItem, { kind: 'note'; }>): CompilationItem => ({ id: item.id, kind: 'note', notebookId: item.notebookId, path: item.path });
@@ -123,7 +123,12 @@ function dynamicMembers(row: Extract<CompilationRow, { kind: 'dynamic'; }>, note
 
 /** `content` without the fence lines of its containers: they say how a block is drawn, not what it says. Code keeps its lines. */
 function withoutFences(content: string): string {
-  const inCode = fencedCodeLines();
+  const inFence = fencedCodeLines(), indented = indentedCodeLines();
+  const inCode = (line: string) => {
+    if (!inFence(line)) return indented.line(line);
+    indented.interrupt();
+    return true;
+  };
   return content.split('\n').flatMap(line => inCode(line) || !line.includes(':::') ? [line] : parseDirectiveOpen(line) ? [] : [line.replace(/(?<!:):{3,}\s*$/, '')]).join('\n');
 }
 
