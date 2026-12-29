@@ -442,6 +442,8 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
   // A commit made outside this session (the Changes dialog) leaves the committed note holding the text the session holds: that note
   // is its base now. Left on the note the session opened on, a later restore of an older text would be merged with the commit,
   // which in the demo, where the head never moves, brought an earlier commit's lines back into the restored text.
+  // The session's own commit brings that note while it still runs (it refreshes the workspace last), so its end looks again: without
+  // it the session kept its old base, and the person's next commit was refused as a conflict with their own.
   /* eslint-disable react-hooks/exhaustive-deps -- Only a change of the committed note matters; the session reads its own state through refs. */
   useEffect(() => {
     const state = current.current;
@@ -457,7 +459,7 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     setBaseNote(remoteBase);
     setMetadata(metadata);
     /* eslint-enable react/set-state-in-effect */
-  }, [remoteBase]);
+  }, [remoteBase, committing]);
   /* eslint-enable react-hooks/exhaustive-deps */
 
   // Debounced auto-save directly to disk on edit
