@@ -5,11 +5,13 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { flushSync } from 'react-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { parseNoteFile, serializeNoteFile } from '@mygitnotes/core/note-file';
+import { noteRefKey } from '@mygitnotes/core/note-query';
 import { DEFAULT_WORKSPACE_PREFERENCES } from '@mygitnotes/core/workspace-preferences';
 import { useNoteSaving } from '../app/useNoteSaving.js';
 import { useQuickNoteCommit } from '../app/useQuickNoteCommit.js';
 import { useWorkingNoteCommit } from '../app/useWorkingNoteCommit.js';
-import { sameValue } from '../lib/merge-note.js';
+import { noteExternalEdit } from '../lib/external-note-edits.js';
+import { mergeNote, sameIgnoringTimestamps, sameValue } from '../lib/merge-note.js';
 import { ApiError } from '../lib/api.js';
 import { PanelProvider } from '../lib/panel-context.js';
 import type { NewVersionRequest } from '../lib/history-api.js';
@@ -985,6 +987,142 @@ it.each([['nothing', ''], ['more', '# Alpha\nMore.']])('takes in a new note whos
     expect(readWorkingNotes(store)[PATH].base).toMatchObject({ revision: 'r1' });
     await commit();
     await settled(`${typed}\n`);
+  } finally {
+    repository.revision = 'r0';
+  }
+});
+
+/** An edition's route that merges as Pro's does: a text the head has gone on from is refused, to be confirmed again or settled. `from` is the first head with the note. */
+const mergingRoute = (from = 0): SendNote & { sent: Parameters<SendNote>[0][]; } => {
+  const sent: Parameters<SendNote>[0][] = [];
+  const same = (a: Pick<NoteItem, 'content' | 'metadata'>, b: Pick<NoteItem, 'content' | 'metadata'>) => a.content.trim() === b.content.trim() && sameIgnoringTimestamps(a.metadata, b.metadata);
+  return Object.assign(async (note: Parameters<SendNote>[0]) => {
+    sent.push(note);
+    const at = Number(note.revision.slice(1)), git = committed(), base = at < from || heads[at] == null ? null : item(heads[at]!, note.revision);
+    if (git && same(git, note)) return { revision: head() };
+    if (git && !base) throw new Error('conflict');
+    if (git && base && !same(base, git)) {
+      const both = mergeNote(base, note, git);
+      if (both.conflict) throw new Error('conflict');
+      if (!same(both.draft, note)) throw new Error('reconfirm');
+    }
+    heads.push(serializeNoteFile(PATH, note.metadata, note.content, !git, new Date(Date.now() + 5000), heads.at(-1) ?? undefined));
+    return { revision: head() };
+  }, { sent });
+};
+const THREE = START.replace('# Alpha\n', '# Alpha\n\nOne.\n\nTwo.\n\nThree.\n'), THEIRS = THREE.replace('Three.', 'Three, theirs.');
+const AGENT = '# Alpha\n\nOne, by the agent.\n\nTwo.\n\nThree.\n';
+const show = async (opened: NoteItem) => {
+  render(createElement(WebFeaturesProvider, { features: [pages] }, createElement(Located, null, createElement(PanelProvider, null, createElement(Host, { opened })))));
+  await wait(0);
+  await openInfo();
+};
+/** The editor has read somebody else's change, while the page's own lists are still at the head it was opened on. */
+const readTheirs = async () => {
+  heads = [THREE];
+  await show(committed()!);
+  staleList = 0;
+  heads.push(THEIRS);
+  await wait(61_000);
+  expect(text()).toContain('Three, theirs.');
+};
+const stageOnOpened = (content: string, blocked?: string) => {
+  const base = item(THREE, 'r0');
+  updateWorkingNote(store, PATH, { note: { ...base, content }, base, ...(blocked ? { blocked } : {}) });
+};
+const agentEdits = async () => {
+  stageOnOpened(AGENT);
+  // As a browser renders it: the editor hears of the edit, then the page of the draft.
+  await act(async () => noteExternalEdit(noteRefKey({ notebookId: NOTEBOOK, path: PATH })));
+  await act(async () => page.showStored());
+  await wait(500);
+};
+
+it('asks again rather than drop another person’s change when the agent edited the note as the page had listed it', async () => {
+  await readTheirs();
+  await agentEdits();
+  expect(await press(mergingRoute())).toEqual({ error: 'reconfirm' });
+  expect(committed()!.content).toContain('Three, theirs.');
+});
+
+it('asks again when the press itself edits the frontmatter after the agent', async () => {
+  await readTheirs();
+  await agentEdits();
+  await act(async () => flushSync(() => slot!.setMetadata({ ...slot!.metadata, publish: 'alpha' })));
+  expect(await press(mergingRoute())).toEqual({ error: 'reconfirm' });
+  expect(committed()!.content).toContain('Three, theirs.');
+});
+
+it('keeps another person’s change when the agent’s edit is typed on and committed by the app', async () => {
+  await readTheirs();
+  await agentEdits();
+  await type(text().replace('Two.', 'Two, mine.'));
+  await commit();
+  await wait(61_000);
+  expect(text()).toContain('Three, theirs.');
+  expect(committed()!.content).toContain('Three, theirs.');
+});
+
+it.each([['a draft', undefined], ['a refused draft', 'editor.remoteConflict']])('sends %s of another tab, not shown here yet, on the commit it was made from', async (_name, blocked) => {
+  await readTheirs();
+  stageOnOpened(AGENT, blocked);
+  const route = mergingRoute();
+  expect(await press(route)).toEqual({ error: 'reconfirm' });
+  expect(route.sent[0].revision).toBe('r0');
+  expect(committed()!.content).toContain('Three, theirs.');
+});
+
+it('sends an edit made elsewhere twice, around another person’s change, on the commit it was made from', async () => {
+  heads = [THREE];
+  await show(committed()!);
+  staleList = 0;
+  const there = async (content: string | null) => {
+    if (content === null) updateWorkingNote(store, PATH, null);
+    else stageOnOpened(content);
+    act(() => page.showStored());
+    await wait(500);
+  };
+  await there(AGENT);
+  await there(null);
+  heads.push(THEIRS);
+  await wait(61_000);
+  await there(AGENT);
+  expect(await press(mergingRoute())).toEqual({ error: 'reconfirm' });
+  expect(committed()!.content).toContain('Three, theirs.');
+});
+
+it('never puts a new note over one that somebody made at its path before the page was loaded', async () => {
+  heads = [null, THREE.replace('One.', 'Somebody else’s.')];
+  const mine = item(THREE, 'r0');
+  updateWorkingNote(store, PATH, { note: mine, base: null });
+  repository.revision = 'r1';
+  try {
+    await show(mine);
+    const route = mergingRoute(1);
+    expect(await press(route)).toEqual({ error: 'conflict' });
+    expect(route.sent[0].revision).toBe('r0');
+    expect(heads).toHaveLength(2);
+    expect(slot!.refresh).toBeUndefined();
+  } finally {
+    repository.revision = 'r0';
+  }
+});
+
+it('takes in what somebody changed after a request that is found landed once it is sent again', async () => {
+  heads = [null];
+  const mine = item(THREE, 'r0');
+  updateWorkingNote(store, PATH, { note: mine, base: null });
+  heads.push(serializeNoteFile(PATH, mine.metadata, mine.content, true, new Date()), THEIRS);
+  repository.revision = 'r2';
+  try {
+    await show(mine);
+    expect(await press(async () => ({ revision: 'r1', sent: { content: mine.content, metadata: mine.metadata, revision: 'r0' } }))).toEqual({ landed: true });
+    await wait(130_000);
+    expect(text()).toContain('Three, theirs.');
+    await type(text().replace('One.', 'One, mine.'));
+    expect(await press(mergingRoute(1))).toEqual({ landed: true });
+    expect(committed()!.content).toContain('One, mine.');
+    expect(committed()!.content).toContain('Three, theirs.');
   } finally {
     repository.revision = 'r0';
   }

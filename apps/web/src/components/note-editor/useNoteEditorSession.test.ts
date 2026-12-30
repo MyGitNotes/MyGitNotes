@@ -179,6 +179,18 @@ describe('useNoteEditorSession and a note the remote says moved', () => {
   });
 });
 
+describe('useNoteEditorSession on a note the page follows to where it was moved', () => {
+  it('reads it there at once rather than a minute after its last read, so that a commit right after the move stands on the move', async () => {
+    const at = (path: string, revision: string) => ({ ...note('Idea'), path, revision });
+    const onReadRemote = vi.fn(async (path: string) => at(path, path === 'notes/idea.md' ? 'r0' : 'r1'));
+    const hook = renderHook(({ current }: { current: NoteItem; }) => useNoteEditorSession({ readOnly: false, autoSave: true, draftMode: true, propIsDirty: false, branch: 'main', draftScope: 'repo', onSave: vi.fn(), onReadRemote, onRestoreFile: vi.fn(), onCommitFile: undefined, remoteBase: undefined, conflictReason: undefined, onMarkConflict: undefined, note: current }), { initialProps: { current: at('notes/idea.md', 'r0') } });
+    await vi.waitFor(() => expect(onReadRemote).toHaveBeenCalledOnce());
+    hook.rerender({ current: at('notes/moved.md', 'r0') });
+    await vi.waitFor(() => expect(hook.result.current.baseNote.revision).toBe('r1'));
+    expect(onReadRemote).toHaveBeenLastCalledWith('notes/moved.md');
+  });
+});
+
 describe('useNoteEditorSession and a note the remote says moved, holding text of its own', () => {
   it('keeps a read-only session holding text that differs from its base where it is, as a conflict, instead of following without it (review3 F001)', async () => {
     const onMarkConflict = vi.fn(), onMoved = vi.fn();
