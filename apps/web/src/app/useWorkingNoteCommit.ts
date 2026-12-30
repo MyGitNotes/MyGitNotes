@@ -100,7 +100,7 @@ interface CommitGroup {
 export function useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote, clearCommittedDrafts, setRepositoryRevision, setActionError, confirmGists }: Params) {
   const inDemo = useDemo() !== null;
   /** Why the draft of `entry` is not committed, in the person's language. */
-  const refusal = (entry: WorkingNote, blocked: string) => new Error(`${entry.note.path}: ${t(blockedKey(blocked))}`);
+  const refusal = (entry: WorkingNote, blocked: string) => new Error(`${entry.note.path}: ${t(blockedKey(blocked, entry.note.path))}`);
   /**
    * Demo mode: records the selected drafts as one commit in this browser. Nothing is sent to the server; the commit joins
    * the repository's history in the version panel and is cleared with the rest of the visitor's demo data after 24 hours.

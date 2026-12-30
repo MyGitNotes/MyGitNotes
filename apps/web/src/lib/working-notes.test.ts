@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearCommittedNotes, deletionEntry, readStoredWorkingNotes, readWorkingNotes, updateWorkingNote, workingDiff, workingNotesKey } from './working-notes.js';
+import { blockedKey, clearCommittedNotes, deletionEntry, readStoredWorkingNotes, readWorkingNotes, updateWorkingNote, workingDiff, workingNotesKey } from './working-notes.js';
 import type { NoteItem } from './types.js';
 import { serializeNoteFile } from '@mygitnotes/core/note-file';
 
@@ -105,4 +105,9 @@ describe('deletions', () => {
     expect(diff).toContain('-# A');
     expect(diff).not.toContain('+# A');
   });
+});
+
+it('sends a refused note to its comparison and a refused compilation, which has none, back to the remote version', () => {
+  expect(blockedKey('editor.remoteConflict', 'notes/a.md')).toBe('changes.remoteConflict');
+  expect(blockedKey('editor.remoteConflict', 'notes/a.compilation.yml')).toBe('changes.compilationConflict');
 });

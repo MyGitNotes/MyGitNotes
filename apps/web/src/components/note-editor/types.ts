@@ -44,8 +44,8 @@ export interface NoteEditorSharedProps {
    * still to (§20.4 of the built-in editor spec). The host takes every view of the note there; the editor keeps nothing.
    */
   onMoved?: (path: string) => void;
-  /** `beforeDrop` runs in one step with dropping a stored draft, so what another tab wrote to it meanwhile can still be kept. */
-  onRestoreFile: (path: string, beforeDrop?: () => void) => Promise<NoteItem | null>;
+  /** `beforeDrop` runs in one step with dropping a stored draft, so what another tab wrote to it meanwhile can still be kept; false leaves the draft, and answers null. */
+  onRestoreFile: (path: string, beforeDrop?: () => boolean) => Promise<NoteItem | null>;
   /** Commits one note's saved file alone, from the footer or with a new version; absent when the note's repository is read-only. */
   onCommitFile?: (path: string, version?: NewVersionRequest) => Promise<void>;
   /** Reads the note's uncommitted changes as a unified diff, for the footer's line counts. */

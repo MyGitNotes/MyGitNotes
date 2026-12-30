@@ -767,8 +767,9 @@ it('does not put the older text of a tab that slept over the copy another tab le
   act(() => void window.dispatchEvent(new Event('online')));
   await wait(100);
   expect(copy()).toBe(NEWER);
-  await refresh();
-  expect(copy()).toBe(NEWER);
+  // Its text is only behind: the note as it is now is shown, with the newer copy beside it.
+  expect(text()).toBe('# Alpha\nTheirs.\n');
+  expect(actions()).toEqual(['Compare', 'Copy my version', 'Download my draft', 'Dismiss notice']);
 });
 
 it('keeps the person’s text in the notice after a refresh when the browser cannot store the copy', async () => {
