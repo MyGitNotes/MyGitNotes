@@ -151,7 +151,9 @@ it('fills a template that is still a working change of this page here, without a
   expect(staged.content).toMatch(/^# Untitled\n\n\d{4}-\d{2}-\d{2} \d{2}:\d{2} \{\{book\}\}\n$/);
   // The template block and the template file's own timestamps stay behind; a declared default is not applied here. In the
   // note `template` is the id of the template it came from.
-  expect(staged.metadata).toEqual({ id: 'untitled', kind: 'reading', author: '{{author}}', title: 'Untitled', template: 'reading', tags: [], status: 'inbox' });
+  // Made now, not when the template was: a draft says so from the start, which tells it from a later note at its path.
+  expect(staged.metadata).toEqual({ id: 'untitled', kind: 'reading', author: '{{author}}', title: 'Untitled', template: 'reading', tags: [], status: 'inbox', created: expect.any(String) });
+  expect(Date.parse(staged.metadata.created as string)).toBeGreaterThan(Date.now() - 60_000);
 });
 
 /* Collab-first (docs/specs/2026-11-16-collab-first-self-host A3.2): offline, a note of a live repository is a browser draft, handed to the live editor once online. */
