@@ -1,0 +1,35 @@
+name: Publish mygitnotes-pi-bridge
+# A tag `pi-bridge-v<version>` on a commit of core publishes apps/pi-bridge to npm. npm trusts this file of this
+# repository (npm trust list mygitnotes-pi-bridge), so no token is kept anywhere; renaming the file breaks that.
+on:
+  push:
+    tags: ['pi-bridge-v*']
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: publish-pi-bridge
+  cancel-in-progress: false
+jobs:
+  publish:
+    # Workspaces that track Core carry this file too; only the product repository publishes.
+    if: github.repository == 'MyGitNotes/MyGitNotes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Tag matches the package version and lies on core
+        run: |
+          test "pi-bridge-v$(node -p 'require("./apps/pi-bridge/package.json").version')" = "$GITHUB_REF_NAME"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/core
+      - uses: ./.github/actions/install-dependencies
+        with:
+          node-version: '24'
+      - run: pnpm --filter './packages/*' build
+      - run: pnpm --dir apps/pi-bridge typecheck
+      - run: pnpm vitest run apps/local-server/src/pi- apps/local-server/tests/pi-
+      # npm runs `prepack`, which builds the bundle.
+      - run: npm publish --access public --registry https://registry.npmjs.org
+        working-directory: apps/pi-bridge

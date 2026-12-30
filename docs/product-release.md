@@ -17,3 +17,14 @@ The workflow also runs on pushed `v*` tags. `pnpm build` rejects tags whose vers
 ## Verification
 
 Run `pnpm build`, `pnpm lint`, `pnpm format:check`, and `pnpm test`. Check Settings from the built app. `GITHUB_REF_TYPE=tag GITHUB_REF_NAME=v9.9.9 pnpm build` must fail unless the root version is exactly `9.9.9`.
+
+## The Pi bridge package
+
+`mygitnotes-pi-bridge` (`apps/pi-bridge`) has a version of its own and is published to npm by the **Publish mygitnotes-pi-bridge** workflow. Raise `version` in `apps/pi-bridge/package.json`, push it to `core`, then tag that commit:
+
+```bash
+git tag pi-bridge-v0.3.0
+git push origin pi-bridge-v0.3.0
+```
+
+The workflow refuses a tag that differs from the package version or whose commit is not on `core`, runs the bridge's tests and publishes. npm trusts `publish-pi-bridge.yml` of `MyGitNotes/MyGitNotes` as a publisher, so no npm token is stored; `npm trust list mygitnotes-pi-bridge` shows the setting. A published version cannot be replaced.
