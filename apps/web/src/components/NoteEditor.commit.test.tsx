@@ -954,3 +954,38 @@ it('takes in an earlier request that landed after all, keeping the text typed si
   expect(text()).toBe('# Alpha\nFirst, then this.');
   expect(readWorkingNotes(store)[PATH].base).toMatchObject({ content: '# Alpha\nFirst.\n', revision: 'r1' });
 });
+
+it('sends an edition the commit the editor has read, for a draft that a move carried along with the one before it', async () => {
+  // r0 holds the note at its old path and r1 the move, which leaves the draft at the new path on r0.
+  heads = [START, START];
+  const base = item(START, 'r0');
+  updateWorkingNote(store, PATH, { note: { ...base, content: '# Alpha\n\nMine.\n' }, base });
+  render(createElement(WebFeaturesProvider, { features: [pages] }, createElement(Located, null, createElement(PanelProvider, null, createElement(Host, { opened: readWorkingNotes(store)[PATH].note })))));
+  await wait(61_000);
+  await openInfo();
+  const route = editionRoute();
+  expect(await press(route)).toEqual({ landed: true });
+  expect(route.sent).toMatchObject([{ content: '# Alpha\n\nMine.\n', revision: 'r1' }]);
+  await settled('# Alpha\n\nMine.\n');
+});
+
+it.each([['nothing', ''], ['more', '# Alpha\nMore.']])('takes in a new note whose request landed before the workspace was read again, with %s typed since', async (_name, typed) => {
+  await open(false);
+  const { note } = readWorkingNotes(store)[PATH];
+  heads.push(serializeNoteFile(PATH, note.metadata, note.content, true, new Date()));
+  repository.revision = 'r1';
+  try {
+    act(() => page.reopen());
+    await wait(100);
+    await openInfo();
+    if (typed) await type(typed);
+    expect(await press(async () => ({ revision: 'r1', sent: { content: note.content, metadata: note.metadata, revision: 'r0' } }))).toEqual({ landed: true });
+    await wait(60_000);
+    if (!typed) return expect(readWorkingNotes(store)).toEqual({});
+    expect(readWorkingNotes(store)[PATH].base).toMatchObject({ revision: 'r1' });
+    await commit();
+    await settled(`${typed}\n`);
+  } finally {
+    repository.revision = 'r0';
+  }
+});

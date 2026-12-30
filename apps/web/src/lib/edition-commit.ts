@@ -47,17 +47,18 @@ function storedText(entry: WorkingNote, revision: string): NoteItem | null {
 
 /**
  * Has the edition commit the note's stored draft, or the note as shown without one, and takes the commit in as the app takes its own: the draft goes, what
- * was typed meanwhile becomes an edit of the committed text, and every open editor goes on from there. A commit that stands on another one than the draft
+ * was typed meanwhile becomes an edit of the committed text, and every open editor goes on from there. A commit that stands on another one than the edit
  * is left to the next read, which merges it. Answers whether anything was committed.
  */
 export async function commitThroughEdition({ repository, clearCommittedDrafts, setRepositoryRevision }: Host, { note: shown, base: shownBase, send }: CommitThrough): Promise<boolean> {
   const { path } = shown, draft = readWorkingNotes(draftStore(repository))[path];
-  const { note, base } = draft ?? { note: shown, base: shownBase };
+  // The stored draft may name an older base than the editor has read, such as the commit before a move; its text already holds what came since.
+  const note = draft?.note ?? shown, base = draft?.base === null ? null : shownBase;
   const revision = base?.revision ?? repository.revision;
   const answer = await send({ content: note.content, metadata: note.metadata, revision });
   if (!answer) return false;
   const sent = answer.sent ? { ...note, content: answer.sent.content, metadata: answer.sent.metadata } : note;
-  const stored = !answer.sent || answer.sent.revision === revision ? storedText({ note: sent, base }, answer.revision) : null;
+  const stored = !base || !answer.sent || answer.sent.revision === revision ? storedText({ note: sent, base }, answer.revision) : null;
   if (stored) {
     const landed: CommittedNote = { sent, base, stored, onto: revision };
     clearCommittedDrafts(repository, { [path]: { note: sent, base } }, { [path]: landed });
