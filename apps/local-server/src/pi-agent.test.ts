@@ -267,7 +267,9 @@ describe('pi agent bridge', () => {
     expect(await second.next(record => record.type === 'queue_update' && (record.steering as string[]).length > 0)).toMatchObject({ steering: ['later'], followUp: [] });
 
     first.send({ id: 'clear', type: 'clear_queue' });
-    await first.next(record => record.id === 'clear');
+    const cleared = await first.next(record => record.id === 'clear');
+    // Pi says the queue is empty after it answers the command.
+    await first.next(record => record.type === 'queue_update' && first.records.indexOf(record) > first.records.indexOf(cleared));
     const third = connect(port, base);
     await third.opened;
     expect(await third.next(record => record.type === 'queue_update')).toMatchObject({ steering: [], followUp: [] });
