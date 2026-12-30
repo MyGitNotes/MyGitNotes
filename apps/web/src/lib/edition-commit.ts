@@ -31,6 +31,13 @@ export interface CommitThrough {
   send: SendNote;
 }
 
+/** A press sent nothing: another tab changed the note, and its text was not on this screen. The editor shows it now, so the person can look and press again. */
+export class NewerTextError extends Error {
+  constructor() {
+    super('Another tab changed this note.');
+  }
+}
+
 interface Host {
   repository: WorkspaceRepository;
   clearCommittedDrafts: (repository: WorkspaceRepository, sent: WorkingNotes, committed: Record<string, CommittedNote>) => void;
@@ -55,10 +62,12 @@ function holds(note: NoteItem, base: NoteItem, read: NoteItem): boolean {
 /**
  * Has the edition commit the note's stored draft, or the note as shown without one, and takes the commit in as the app takes its own: the draft goes, what
  * was typed meanwhile becomes an edit of the committed text, and every open editor goes on from there. A commit that stands on another one than the edit
- * is left to the next read, which merges it. Answers whether anything was committed.
+ * is left to the next read, which merges it. Answers whether anything was committed. Only the text shown goes out: a stored draft that differs from it, or
+ * says the note is deleted, is another tab's, and throws a {@link NewerTextError}.
  */
 export async function commitThroughEdition({ repository, clearCommittedDrafts, setRepositoryRevision }: Host, { note: shown, base: shownBase, send }: CommitThrough): Promise<boolean> {
   const { path } = shown, draft = readWorkingNotes(draftStore(repository))[path];
+  if (draft && (draft.deleted || draft.note.content !== shown.content || !sameIgnoringTimestamps(draft.note.metadata, shown.metadata))) throw new NewerTextError();
   // The stored draft may name an older base than the editor has read, such as the commit before a move, with a text that holds what came since. One stored
   // by an agent or another tab may lack that, and sent on what the editor has read it would undo it unasked.
   const note = draft?.note ?? shown, base = !draft ? shownBase : draft.base && holds(note, draft.base, shownBase) ? shownBase : draft.base;
