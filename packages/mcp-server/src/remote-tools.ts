@@ -303,6 +303,8 @@ async function runRemoteTool(reader: RemoteSource, name: string, args: Record<st
       return { assets: [...(await reader.assets(args.notebookId as string | undefined)).map((asset) => ({ storage: 'git', ...asset })), ...await listR2Assets(assets, ids) || []] };
     }
     case 'add_asset': {
+      // A bucket checks no person's right, so it is asked before the object is touched, as `/api/r2` does.
+      await reader.assertWritable();
       const config = await reader.config();
       const nb = config.notebooks.find((n) => n.id === args.notebookId) || config.notebooks[0];
       // SAFETY: the tool schema requires filename and base64Content; uploadR2Asset reads only those fields.
@@ -314,6 +316,7 @@ async function runRemoteTool(reader: RemoteSource, name: string, args: Record<st
       return { ...res, storage: 'git', filename: path.posix.basename(dest), path: dest, reference: markdownRel, markdownRef: `![${path.posix.basename(dest)}](${markdownRel})` };
     }
     case 'delete_asset': {
+      await reader.assertWritable();
       const config = await reader.config();
       const removed = await deleteR2Asset(assets, String(args.path), config.notebooks.map((n) => n.id), async () => new Map((await reader.markdownNotes()).map((note) => [note.path, note.content])), args.force === true);
       if (removed) return removed;

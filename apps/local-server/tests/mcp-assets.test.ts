@@ -71,15 +71,15 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-/** A hosted deployment of owner/private whose agent grant may write, over a stand-in GitHub and bucket. */
-async function startHosted(assetStorage?: AssetStorage, notes: Record<string, string> = {}) {
+/** A hosted deployment of owner/private whose agent grant may write, by a person who may commit unless `push` is false, over a stand-in GitHub and bucket. */
+async function startHosted(assetStorage?: AssetStorage, notes: Record<string, string> = {}, push = true) {
   bucket = await startBucket();
   const files: Record<string, string> = { 'notes/.github-notes.yaml': MANIFEST, 'notes/ex/rules.md': NOTE, ...notes };
   const nativeFetch = globalThis.fetch;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
     if (!String(url).startsWith('https://api.github.com/repos/owner/private')) return nativeFetch(url, init);
     const endpoint = String(url).replace('https://api.github.com/repos/owner/private', '');
-    const value = endpoint === '' ? { private: true, permissions: { push: true } } : endpoint.startsWith('/commits/') ? { sha: 'head', commit: { tree: { sha: 'tree' } } } : endpoint.startsWith('/git/trees/') ? { truncated: false, tree: Object.keys(files).map(file => ({ path: file, sha: file, type: 'blob', mode: '100644' })) } : endpoint.startsWith('/git/blobs/') ? { encoding: 'base64', content: Buffer.from(files[decodeURIComponent(endpoint.slice('/git/blobs/'.length))] || '').toString('base64') } : {};
+    const value = endpoint === '' ? { private: true, permissions: { push } } : endpoint.startsWith('/commits/') ? { sha: 'head', commit: { tree: { sha: 'tree' } } } : endpoint.startsWith('/git/trees/') ? { truncated: false, tree: Object.keys(files).map(file => ({ path: file, sha: file, type: 'blob', mode: '100644' })) } : endpoint.startsWith('/git/blobs/') ? { encoding: 'base64', content: Buffer.from(files[decodeURIComponent(endpoint.slice('/git/blobs/'.length))] || '').toString('base64') } : {};
     return new Response(JSON.stringify(value), { status: 200 });
   });
   const env = { SESSION_SECRET: 's'.repeat(64), UPSTASH_REDIS_REST_URL: '', VERCEL: '', GITHUB_NOTES_SOURCE: 'github', GITHUB_NOTES_REPOSITORY: 'owner/private', GITHUB_NOTES_BRANCH: 'main', MYGITNOTES_R2_ACCOUNT_ID: 'acc', MYGITNOTES_R2_ACCESS_KEY_ID: 'AK', MYGITNOTES_R2_SECRET_ACCESS_KEY: 'r2-secret', MYGITNOTES_R2_BUCKET: 'private-assets', MYGITNOTES_R2_ENDPOINT: bucket.endpoint };
@@ -149,6 +149,19 @@ describe('MCP asset tools through an asset storage', () => {
     expect(list.result.assets.every((asset: { storage: string; }) => asset.storage === 'git')).toBe(true);
     expect(await callTool('delete_asset', { path: 'r2:ex/unscoped.pdf' })).toMatchObject({ isError: true, result: { error: 'R2 storage is not configured.' } });
     expect(bucket.objects.has('ex/unscoped.pdf')).toBe(true);
+  });
+
+  it('uploads and deletes nothing for a write grant whose person may only read the repository', async () => {
+    const tenant = tenantStorage();
+    await startHosted(tenant.storage, {}, false);
+    const before = [...bucket.objects.keys()].sort();
+    const refusal = { isError: true, result: { error: 'Write access on the main workspace branch is required.' } };
+    expect(await callTool('add_asset', { notebookId: 'ex', filename: 'new.pdf', base64Content: file('new') })).toMatchObject(refusal);
+    // `docs/a.pdf` is linked by no note, and `force` passes over the notes that link `keep.pdf`: only the right is left to refuse them.
+    expect(await callTool('delete_asset', { path: 'r2:r/42/ex/docs/a.pdf' })).toMatchObject(refusal);
+    expect(await callTool('delete_asset', { path: 'r2:r/42/ex/keep.pdf', force: true })).toMatchObject(refusal);
+    expect([...bucket.objects.keys()].sort()).toEqual(before);
+    expect([tenant.reserved, tenant.recorded]).toEqual([[], []]);
   });
 
   it('takes the bucket from the environment by default, as the community edition does', async () => {

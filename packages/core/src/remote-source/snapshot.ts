@@ -126,6 +126,10 @@ export abstract class SnapshotSource {
   canWrite(snapshot: RemoteSnapshot) {
     return Boolean(this.mayWrite() && snapshot.info.permissions?.push && this.branch === 'main');
   }
+  /** Refuses a write that makes no commit, so that neither GitHub nor GitLab checks it, such as one into the asset bucket, unless `canWrite` allows it now. */
+  async assertWritable(): Promise<void> {
+    if (!this.canWrite(await this.writerSnapshot())) throw new SourceError('Write access on the main workspace branch is required.', 403);
+  }
   /** Read immutable blobs from the exact snapshot used for planning or resolution. */
   async readSnapshotFile(snapshot: RemoteSnapshot, file: string): Promise<Buffer> {
     if (file.startsWith('/') || file.includes('\\') || file.split('/').some(p => p === '..' || p === '.' || !p) || file.includes('\0')) throw new SourceError('Invalid repository path.');

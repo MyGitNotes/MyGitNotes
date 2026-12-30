@@ -119,7 +119,7 @@ describe('add_asset with R2 storage configured', () => {
   });
 
   it('uploads a hosted asset to the bucket without touching the remote repository', async () => {
-    const reader = { config: async () => ({ notebooks: [{ id: 'example', root: 'notes/example' }] }), mutateAsset: () => expect.unreachable('a configured bucket must not commit the binary') } as unknown as RemoteSource;
+    const reader = { assertWritable: async () => {}, config: async () => ({ notebooks: [{ id: 'example', root: 'notes/example' }] }), mutateAsset: () => expect.unreachable('a configured bucket must not commit the binary') } as unknown as RemoteSource;
     const result = await callRemoteTool(reader, 'add_asset', { ...upload, filename: 'scan.pdf' }, true);
 
     expect(result).toMatchObject({ storage: 'r2', key: 'example/images/scan.pdf', reference: 'r2:example/images/scan.pdf', markdownRef: '![scan.pdf](r2:example/images/scan.pdf)' });
@@ -201,7 +201,7 @@ describe('managing R2 assets over MCP', () => {
   it('lists and deletes bucket objects for a hosted workspace', async () => {
     await handleAddAsset({ repoRoot: repo }, upload);
     const notes = [{ path: 'notes/example/welcome.md', content: 'nothing linked' }];
-    const reader = { config: async () => ({ notebooks: [{ id: 'example', root: 'notes/example' }] }), assets: async () => [], markdownNotes: async () => notes, mutateAsset: () => expect.unreachable('a bucket object must not be deleted through a commit') } as unknown as RemoteSource;
+    const reader = { assertWritable: async () => {}, config: async () => ({ notebooks: [{ id: 'example', root: 'notes/example' }] }), assets: async () => [], markdownNotes: async () => notes, mutateAsset: () => expect.unreachable('a bucket object must not be deleted through a commit') } as unknown as RemoteSource;
 
     expect(await callRemoteTool(reader, 'list_assets', { notebookId: 'example' }, false)).toMatchObject({ assets: [{ storage: 'r2', key: 'example/images/photo.png' }] });
     expect(await callRemoteTool(reader, 'delete_asset', { path: 'r2:example/images/photo.png' }, true)).toMatchObject({ success: true, storage: 'r2' });
@@ -221,7 +221,7 @@ describe('R2 asset tools in a storage scope', () => {
       recorded.push([key, delta]);
     },
   };
-  const reader = (notes: { path: string; content: string; }[] = []) => ({ config: async () => ({ notebooks: [{ id: 'example', root: 'notes/example' }] }), assets: async () => [], markdownNotes: async () => notes, mutateAsset: () => expect.unreachable('a bucket object must not be committed or deleted through Git') }) as unknown as RemoteSource;
+  const reader = (notes: { path: string; content: string; }[] = []) => ({ assertWritable: async () => {}, config: async () => ({ notebooks: [{ id: 'example', root: 'notes/example' }] }), assets: async () => [], markdownNotes: async () => notes, mutateAsset: () => expect.unreachable('a bucket object must not be committed or deleted through Git') }) as unknown as RemoteSource;
   beforeEach(() => {
     reserved.length = 0;
     recorded.length = 0;
