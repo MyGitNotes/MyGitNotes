@@ -95,7 +95,9 @@ export function useNoteMove({ config, remote, canWriteNotebook, readDraft, updat
     if (plan.kind !== 'none' && readDraft(note.notebookId, destination)) throw taken();
     if (plan.kind === 'draft' && (await queryClient.fetchQuery(noteLookupOptions(queryScope, [{ notebookId: note.notebookId, path: destination }], false))).notes.length > 0) throw taken();
     if (plan.kind === 'draft') {
-      stageWorkingNote(withTitle({ ...plan.draft.note, path: destination }), null);
+      // Its new path was free at the commit just read; at the one the note was made on, another note may have lain there.
+      const revision = queryScope.revisions[queryScope.repositories[note.notebookId]] ?? plan.draft.note.revision;
+      stageWorkingNote(withTitle({ ...plan.draft.note, path: destination, ...(revision ? { revision } : {}) }), null);
       updateDraft(note.notebookId, note.path, null);
       forgetDrafts?.(note.notebookId, note.path, destination);
       // A named Focus's tab of the draft follows it, as a file move relocates the tabs of a committed note; this browser's

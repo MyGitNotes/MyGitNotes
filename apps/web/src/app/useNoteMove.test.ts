@@ -41,7 +41,7 @@ function setup({ draft, focusTabs = [] as string[], remote = true, retargets }: 
     }),
     focus: focus as never,
     queryClient: new QueryClient(),
-    queryScope: {} as never,
+    queryScope: { revisions: { repo: 'head-now' }, repositories: { nb: 'repo' } } as never,
     flushEditors: vi.fn(async () => true),
     beforeFileChange: vi.fn(async (_scope?: unknown) => {}),
     setNotebookRevision: vi.fn((notebookId: string, revision: string) => {
@@ -75,6 +75,12 @@ beforeEach(() => {
 });
 
 describe('useNoteMove', () => {
+  it('has a new note stand on the commit its new path was free at, not the one it was made on', async () => {
+    const { drafts, move } = setup({ draft: { note: { ...note, revision: 'head-then' }, base: null } });
+    await move('work');
+    expect(drafts.get('notes/work/idea.md')!.note.revision).toBe('head-now');
+  });
+
   it('re-keys a never-committed remote draft, with its Focus tab, instead of moving a file', async () => {
     const { params, drafts, focus, move } = setup({ draft: { note, base: null }, focusTabs: ['notes/idea.md', 'notes/other.md'] });
     await move('work');
