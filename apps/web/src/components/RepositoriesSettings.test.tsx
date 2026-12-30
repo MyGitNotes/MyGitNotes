@@ -259,6 +259,31 @@ describe('a list an account keeps', () => {
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     });
 
+    it('leaves open the add dialog opened after the one whose addition finishes', async () => {
+      open();
+      listing(['octo/scraps']);
+      const finish: (() => void)[] = [];
+      const Slow = ({ onAdded }: RepositoryAddOptionProps) => createElement('button', { type: 'button', onClick: () => finish.push(onAdded) }, 'Import slowly');
+      const onMembershipChanged = vi.fn(async () => {});
+      show({ repositories, onMembershipChanged }, [{ id: 'edition', repositoryAdd: { options: Slow } }]);
+      await screen.findByText('NOTES');
+      const reopen = async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Add repository' }));
+        const dialog = within(await screen.findByRole('dialog'));
+        fireEvent.click(await dialog.findByRole('button', { name: 'Import slowly' }));
+        return dialog;
+      };
+      fireEvent.click((await reopen()).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await reopen();
+      finish[0]();
+      await waitFor(() => expect(onMembershipChanged).toHaveBeenCalledTimes(1));
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      finish[1]();
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(onMembershipChanged).toHaveBeenCalledTimes(2);
+    });
+
     it('shows the option and the notice and no picker for a person with no credential on the platform', async () => {
       open();
       const fetch = vi.spyOn(globalThis, 'fetch');

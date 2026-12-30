@@ -5,7 +5,6 @@ import { useLiveEditLink } from '../../app/live-edit-link.js';
 import { type TranslationKey, useTranslation } from '../../lib/i18n/index.js';
 import { isNetworkFailure } from '../../lib/api.js';
 import { onReachable, RETRY_FIRST_MS, retryOnTimer } from '../../lib/live-reachability.js';
-import { createUnifiedDiff } from '../../lib/unified-diff.js';
 import { noteFileText } from '../../lib/live-handover.js';
 import { checkInLive, checkOutLive, forgetCheckedIn, isNotLive, keepsDirectEditor, type LiveCheckInAnswer, type LiveCheckoutView, type LiveFileActions, type LiveNoteEditing, markCheckedIn, markRefusal, recentCheckIn, recentRefusal, requestLiveEdit, takeLiveEditRequest } from '../../lib/live-api.js';
 import type { LiveTheme } from '../../lib/live-message.js';
@@ -13,6 +12,7 @@ import { getFamily, getThemeView, resolveMode, subscribeThemeChoice } from '../.
 import type { NoteItem } from '../../lib/types.js';
 import { EditorNotice } from '../EditorNotice.js';
 import { Button } from '../Button.js';
+import { KeptDraftNotice } from '../KeptDraftNotice.js';
 import { LoadingStatus } from '../LoadingStatus.js';
 import { LiveStaleDraftNotice } from './LiveStaleDraftNotice.js';
 
@@ -305,30 +305,8 @@ export function useLiveEdit({ note, live, frame, sectionFocused, refetch, hasDra
     latest.current.live?.onRefetch();
     latest.current.live?.onDiscarded?.();
   };
-  const [comparing, setComparing] = useState(false);
-  const [copiedMine, setCopiedMine] = useState(false);
   const mergeConflict = live?.mergeConflict;
-  const mergeNotice = mergeConflict && (
-    <EditorNotice
-      actions={
-        <>
-          <Button
-            size='small'
-            aria-expanded={comparing}
-            onClick={() => setComparing(value => !value)}
-          >
-            {t(comparing ? 'live.hideCompare' : 'live.compare')}
-          </Button>
-          <Button size='small' onClick={() => void navigator.clipboard.writeText(mergeConflict.mine).then(() => setCopiedMine(true))}>{t(copiedMine ? 'live.copied' : 'live.copyMine')}</Button>
-          <Button size='small' variant='danger' onClick={mergeConflict.discard}>{t('live.discardMine')}</Button>
-        </>
-      }
-    >
-      {t('live.mergeConflict')}
-      {offline && <>{' '}{t('live.conflictBlocksOffline')}</>}
-      {comparing && <pre className='live-merge-diff' aria-label={t('live.mergeDiff')}>{createUnifiedDiff(note.path, note.path, noteFileText(note), mergeConflict.mine)}</pre>}
-    </EditorNotice>
-  );
+  const mergeNotice = mergeConflict && <KeptDraftNotice path={note.path} mine={mergeConflict.mine} theirs={noteFileText(note)} actions={<Button size='small' variant='danger' onClick={mergeConflict.discard}>{t('live.discardMine')}</Button>}>{t('live.mergeConflict')}{offline && <>{' '}{t('live.conflictBlocksOffline')}</>}</KeptDraftNotice>;
   // A draft this browser kept from before the live editor held the note: said once beside the live editor, which shows the
   // note's text; one that holds nothing of the person's own is dropped instead.
   const staleDraft = live?.staleDraft;

@@ -10,6 +10,8 @@ export interface NoteLocation {
   notebook: string;
   /** The platform repository, or the worktree path of a local repository. */
   repository: string;
+  /** What the Info tab calls the repository ({@link repositoryName}). */
+  repositoryName: string;
   /** The id of the repository that serves the note, which keys what this browser keeps of it. */
   repositoryId: string;
   branch: string;
@@ -38,10 +40,13 @@ export function readOnlyReason(repository: { unavailable?: unknown; branch: stri
   return 'no-push';
 }
 
+/** What the app calls a repository: its alias for an edition's, whose platform name is only an id, else its platform name or the worktree path of a local one. */
+export const repositoryName = (repository: Pick<RepositoryStatus, 'id' | 'alias' | 'type' | 'repository'>): string => repository.type === 'edition' ? repository.alias : platformName(repository);
+const platformName = ({ id, repository }: Pick<RepositoryStatus, 'id' | 'repository'>): string => repository ?? (id.startsWith('local:') ? id.slice('local:'.length) : id);
+
 /** Where a note of the notebook titled `notebook` lives, given the repository that serves the notebook. */
-export function noteLocation(notebook: string, repository: Pick<RepositoryStatus, 'id' | 'type' | 'repository' | 'branch' | 'write' | 'demo' | 'unavailable'> | undefined, path: string): NoteLocation {
-  const name = repository?.repository ?? (repository?.id.startsWith('local:') ? repository.id.slice('local:'.length) : repository?.id ?? '');
+export function noteLocation(notebook: string, repository: Pick<RepositoryStatus, 'id' | 'alias' | 'type' | 'repository' | 'branch' | 'write' | 'demo' | 'unavailable'> | undefined, path: string): NoteLocation {
   const readOnly = readOnlyReason(repository);
   const publishable = Boolean(repository) && !readOnly && !repository?.demo;
-  return { notebook, repository: name, repositoryId: repository?.id ?? '', branch: repository?.branch ?? '', path, readOnly, gists: publishable && repository?.type === 'github', publishable };
+  return { notebook, repository: repository ? platformName(repository) : '', repositoryName: repository ? repositoryName(repository) : '', repositoryId: repository?.id ?? '', branch: repository?.branch ?? '', path, readOnly, gists: publishable && repository?.type === 'github', publishable };
 }

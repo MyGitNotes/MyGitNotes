@@ -1,4 +1,6 @@
+import type { TranslationKey } from './i18n/index.js';
 import type { NoteItem } from './types.js';
+import { isCompilationPath } from '@mygitnotes/core/compilation';
 import { sameIgnoringTimestamps, sameValue } from './merge-note.js';
 import { stagedNoteFields } from './staged-note.js';
 import { parseNoteFile, serializeNoteFile } from '@mygitnotes/core/note-file';
@@ -12,19 +14,35 @@ export interface WorkingNote {
   note: NoteItem;
   base: NoteItem | null;
   blocked?: string;
+  /** A new note as its last commit sent it. The answer may be lost and the person type on, and a file holding exactly this is then their own. */
+  sent?: Pick<NoteItem, 'content' | 'metadata'>;
   /** The note is deleted: `base` is the committed note it removes, kept for its diff and for the trash's Restore. */
   deleted?: true;
 }
 export type WorkingNotes = Record<string, WorkingNote>;
+
+/** The draft to store for an edit staged over `previous`. A new note may have landed as last sent whatever is typed since, so `sent` stays with it. */
+export function stagedEntry(previous: WorkingNote | undefined, note: NoteItem, base: NoteItem | null, { blocked, deleted, sent = base ? undefined : previous?.sent }: Pick<WorkingNote, 'blocked' | 'sent'> & { deleted?: boolean; } = {}): WorkingNote {
+  return { note, base, ...(blocked ? { blocked } : {}), ...(deleted && base ? { deleted: true as const } : {}), ...(sent ? { sent } : {}) };
+}
 
 /**
  * The `blocked` reason of a draft whose merge into the live note conflicted (collab-first A3.1): it stays until the person
  * picks what to keep, and nothing is staged over it meanwhile (cf16-F002).
  */
 export const LIVE_MERGE_CONFLICT = 'live-merge-conflict';
-/** The `blocked` reasons a commit from Changes stages, in its own words: the note is gone from where it was, or the remote conflicts. */
+/** The `blocked` reasons a commit from Changes stages: the note is gone from where it was, the remote conflicts, or the note deleted here changed since. Stored drafts keep these words; {@link blockedKey} says them to the person. */
 export const COMMIT_MOVED_OR_DELETED = 'Moved or deleted remotely. Open the note and refresh after it is restored.';
 export const COMMIT_CONFLICT = 'Remote changes conflict with this draft. Open the note and Refresh remote version.';
+export const COMMIT_DELETED_CHANGED = 'The note changed remotely after it was deleted here. Restore it from the trash and delete it again.';
+/** The words with which a commit refuses the stored draft at `path` for its `blocked` reason, which is a code, an English sentence or already a translation key. */
+export function blockedKey(reason: string, path = ''): TranslationKey {
+  if (reason === LIVE_MERGE_CONFLICT) return 'live.mergeConflict';
+  if (reason === COMMIT_CONFLICT || reason === 'editor.remoteConflict') return isCompilationPath(path) ? 'changes.compilationConflict' : 'changes.remoteConflict';
+  if (reason === COMMIT_MOVED_OR_DELETED) return 'editor.remoteNoteMovedOrDeleted';
+  if (reason === COMMIT_DELETED_CHANGED) return 'changes.deletedNoteChanged';
+  return reason as TranslationKey;
+}
 const prefix = 'gh_notes_working:';
 export const workingNotesKey = (scope: string) => prefix + scope;
 

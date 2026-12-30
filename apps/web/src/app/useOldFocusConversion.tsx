@@ -17,12 +17,10 @@ interface Params {
   remote: boolean;
   /** The notebooks of that repository, by key. */
   notebooks: readonly { id: string; root: string; }[];
-  /** Drafts a new file online. */
-  actions: Pick<CompilationActions, 'create'>;
+  /** Drafts a new file online, and knows the paths and ids of the files the listing does not have yet. */
+  actions: Pick<CompilationActions, 'create' | 'drafted' | 'draftedIds'>;
   /** Drops a draft the conversion staged online. */
   discard: (ref: NoteRef) => Promise<void> | void;
-  /** Whether this browser holds a draft at `ref`. */
-  hasDraft: (ref: NoteRef) => boolean;
   /** Every compilation of the workspace as listed; the workspace's listing by default. */
   listCompilations?: () => Promise<NoteListItem[]>;
   flushEditors: () => Promise<boolean>;
@@ -38,7 +36,7 @@ interface Params {
  * converted where it is made), asked once per device on the first load of the Notes page, and run in one click: through
  * the local server in a worktree, as drafts and a draft deletion online.
  */
-export function useOldFocusConversion({ legacy, owner, remote, notebooks, actions, discard, hasDraft, listCompilations = listWorkspaceCompilations, flushEditors, after, notesPage = true }: Params) {
+export function useOldFocusConversion({ legacy, owner, remote, notebooks, actions, discard, listCompilations = listWorkspaceCompilations, flushEditors, after, notesPage = true }: Params) {
   const [state, setState] = useState<Exclude<FocusConversionState, { kind: 'ask'; }> | null>(null);
   // The repository this page load asks about; a later load does not ask again.
   const [asking, setAsking] = useState<string | null>(null);
@@ -63,7 +61,7 @@ export function useOldFocusConversion({ legacy, owner, remote, notebooks, action
     if (!owner || !offered || state?.kind === 'running' || !await flushEditors()) return;
     setState({ kind: 'running' });
     try {
-      const files = remote ? await convertHosted({ repository: owner, page: legacy.page, notebooks, listCompilations, hasDraft, create: actions.create, discard }) : await convertLocally(owner.id);
+      const files = remote ? await convertHosted({ repository: owner, page: legacy.page, notebooks, listCompilations, drafted: ({ notebookId, path }) => actions.drafted?.(notebookId, path) ?? false, draftedIds: () => notebooks[0] ? actions.draftedIds?.(notebooks[0].id) ?? [] : [], create: actions.create, discard }) : await convertLocally(owner.id);
       setAsking(null);
       await legacy.reload();
       await after();

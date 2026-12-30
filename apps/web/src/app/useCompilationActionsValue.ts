@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { fetchGitStatus, saveNote } from '../lib/api.js';
 import type { CompilationActions } from '../lib/compilation-actions.js';
+import { localCommittedNotes } from '../lib/local-commits.js';
 import type { GitStatus, NoteItem } from '../lib/types.js';
 import type { WorkspaceState } from './workspace-state.js';
 
@@ -39,8 +40,8 @@ export function useCompilationActionsValue({ remote, canWriteNotebook, draftsFor
       setGitStatus((await fetchGitStatus()).status);
       return note;
     },
-    drafted: (notebookId, path) => remote && draftsFor(notebookId)[path] !== undefined,
-    draftedIds: notebookId => remote ? Object.values(draftsFor(notebookId)).flatMap(({ note }) => typeof note.metadata?.id === 'string' ? [note.metadata.id] : []) : [],
+    drafted: (notebookId, path) => remote && (draftsFor(notebookId)[path] !== undefined || localCommittedNotes(notebookId).some(note => note.path === path)),
+    draftedIds: notebookId => remote ? [...Object.values(draftsFor(notebookId)).map(({ note }) => note), ...localCommittedNotes(notebookId)].flatMap(note => typeof note.metadata?.id === 'string' ? [note.metadata.id] : []) : [],
     remove,
     repository: repositoryId,
     createNote,

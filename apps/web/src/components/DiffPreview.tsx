@@ -2,6 +2,7 @@ import { FileDiff } from 'lucide-react';
 import { useTranslation } from '../lib/i18n/index.js';
 import { parseDiffPreview } from '../lib/diff-preview.js';
 import type { FileChange } from '../lib/types.js';
+import { blockedKey } from '../lib/working-notes.js';
 import { EditorNotice } from './EditorNotice.js';
 import { LoadingStatus } from './LoadingStatus.js';
 import { DiffStats } from './DiffStats.js';
@@ -24,7 +25,7 @@ export function DiffPreview({ diff, file, loading = false, error = '', title, em
           <>
             <EditorNotice>
               <strong>{t(`changes.reason.${reason}`)}</strong>
-              <p>{t(`changes.help.${reason}`)}</p>
+              <p>{t(file.blocked ? blockedKey(file.blocked, file.path) : `changes.help.${reason}`)}</p>
             </EditorNotice>
             {/* Discarding is the only way out of this state, so show what it would throw away. */}
             {diff && !preview.notice && code}

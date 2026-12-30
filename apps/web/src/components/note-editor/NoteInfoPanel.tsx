@@ -25,7 +25,7 @@ export function NoteInfoPanel({ note, ...gist }: { note: NoteRef; } & GistProps)
   const location = useNoteLocation(note);
   const publishRows = useNotePublish();
   if (!location) return null;
-  const rows: [string, string][] = [[t('editor.infoNotebook'), location.notebook], [t('editor.infoRepository'), location.repository], [t('editor.infoBranch'), location.branch], [t('editor.infoPath'), location.path]];
+  const rows: [string, string][] = [[t('editor.infoNotebook'), location.notebook], [t('editor.infoRepository'), location.repositoryName], [t('editor.infoBranch'), location.branch], [t('editor.infoPath'), location.path]];
   return (
     <section className='note-info-panel' aria-label={t('editor.info')}>
       <dl>

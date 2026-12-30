@@ -1,5 +1,5 @@
 import { Tooltip } from './Tooltip.js';
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowDown, ArrowUp, Eye, EyeOff, FolderGit2, Plus, Star, Trash2 } from 'lucide-react';
 import { useTranslation } from '../lib/i18n/index.js';
 import { addMember, fetchMembers, type MembersAnswer, MembershipApiError, removeMember, reorderMembers, setDefaultMember, setMemberHidden, type WorkspaceMemberStatus } from '../lib/members-api.js';
@@ -43,7 +43,10 @@ export function RepositoriesSettings({ repositories, onMembershipChanged, onOpen
   const [folder, setFolder] = useState<string>();
   const [drafts, setDrafts] = useState<{ repository: DraftRepository; action: 'hide' | 'remove'; drafts: RepositoryDraft[]; }>();
   const [confirm, setConfirm] = useState<{ member: WorkspaceMemberStatus; action: 'hide' | 'remove'; change: (revision: string) => Promise<unknown>; }>();
-  const [adding, setAdding] = useState(false);
+  // The add dialog, by which opening it is: an addition that finishes later closes only the one it was made in.
+  const [adding, setAdding] = useState<number>();
+  const openings = useRef(0);
+  const closeAdding = (opening: number) => setAdding(current => current === opening ? undefined : current);
   // A change the limit refused reads as part of the limit line, not as an error.
   const [limitRefusal, setLimitRefusal] = useState('');
   const notices = useRepositoryNotices();
@@ -104,9 +107,9 @@ export function RepositoriesSettings({ repositories, onMembershipChanged, onOpen
     if (notices.length) return setConfirm({ member, action, change });
     void run(change);
   };
-  /** Adding from the picker changed the list: reload it and the workspace, and close the picker. */
-  const added = async () => {
-    setAdding(false);
+  /** Adding from the picker changed the list: reload it and the workspace, and close the picker it was added in. */
+  const added = async (opening: number) => {
+    closeAdding(opening);
     await Promise.all([load(), onMembershipChanged()]);
   };
   const add = async () => {
@@ -234,7 +237,7 @@ export function RepositoriesSettings({ repositories, onMembershipChanged, onOpen
       {changeable && answer.adds === 'repository' && (
         <div>
           <Tooltip label={fullReason}>
-            <Button variant='primary' disabled={busy || full} onClick={() => setAdding(true)}>
+            <Button variant='primary' disabled={busy || full} onClick={() => setAdding(++openings.current)}>
               <Plus className='w-3.5 h-3.5' />
               <span>{t('repositories.add')}</span>
             </Button>
@@ -274,15 +277,15 @@ export function RepositoriesSettings({ repositories, onMembershipChanged, onOpen
           <span>{error}</span>
         </p>
       )}
-      {adding && (
-        <WorkspaceDialog title={t('repositories.addTitle')} onClose={() => setAdding(false)}>
+      {adding !== undefined && (
+        <WorkspaceDialog key={adding} title={t('repositories.addTitle')} onClose={() => closeAdding(adding)}>
           <p className='text-sm text-muted'>{t(editionLeads ? 'repositories.addDescriptionEdition' : 'repositories.addDescription')}</p>
           <RepositoryAddFlow
             members={answer}
-            onAdded={added}
+            onAdded={() => added(adding)}
             onStale={load}
             onShow={async id => {
-              if (await run(revision => setMemberHidden(id, false, revision))) setAdding(false);
+              if (await run(revision => setMemberHidden(id, false, revision))) closeAdding(adding);
             }}
           />
         </WorkspaceDialog>

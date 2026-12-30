@@ -8,13 +8,16 @@ function makeDraftKey(branch: string, notePath: string): string {
   return `${DRAFT_PREFIX}:${branch}:${notePath}`;
 }
 
-export function saveLocalDraft(branch: string, notePath: string, content: string, metadata: Record<string, unknown>): void {
+/** Answers whether the browser stored it. */
+export function saveLocalDraft(branch: string, notePath: string, content: string, metadata: Record<string, unknown>): boolean {
   try {
-    if (!noteDemoWrite(branch)) return;
+    if (!noteDemoWrite(branch)) return false;
     const draft: LocalDraft = { path: notePath, content, metadata, savedAt: Date.now() };
     localStorage.setItem(makeDraftKey(branch, notePath), JSON.stringify(draft));
+    return true;
   } catch (err) {
     console.error('Failed to save local draft:', err);
+    return false;
   }
 }
 

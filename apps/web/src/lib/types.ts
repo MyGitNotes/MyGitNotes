@@ -58,6 +58,8 @@ export interface FileChange {
   revision: string;
   available?: boolean;
   unavailableReason?: 'conflict' | 'protected' | 'unsupported';
+  /** Why a draft of this browser is held back (`WorkingNote.blocked`); a conflict in a local repository has none. */
+  blocked?: string;
   /** An untracked workspace dotfile that can be reviewed but not committed in bulk from the header. */
   manualCommitOnly?: true;
 }

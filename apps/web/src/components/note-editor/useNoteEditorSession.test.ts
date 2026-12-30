@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../lib/api.js';
 import type { FlushOutcome } from '../../lib/note-editing.js';
 import type { NoteItem } from '../../lib/types.js';
+import { workingNotesKey } from '../../lib/working-notes.js';
 import { useNoteEditorSession, type UseNoteEditorSessionParams } from './useNoteEditorSession.js';
 
 const registry = vi.hoisted(() => ({ flushes: [] as (() => Promise<FlushOutcome>)[] }));
@@ -70,7 +71,12 @@ describe('useNoteEditorSession after the committed note moved under a clean sess
 
   /** A draft-mode session whose reads answer `latest` (a demo reads the notes committed in this browser). */
   function open() {
-    const onSave = vi.fn(async (params: { path: string; content: string; metadata?: Record<string, unknown>; }) => ({ ...server, content: params.content, metadata: params.metadata ?? server.metadata }));
+    // A save stages the draft in this browser's storage, as the app's does.
+    const onSave = vi.fn(async (params: { path: string; content: string; metadata?: Record<string, unknown>; }) => {
+      const saved = { ...server, content: params.content, metadata: params.metadata ?? server.metadata };
+      localStorage.setItem(workingNotesKey('repo'), JSON.stringify({ [server.path]: { note: saved, base: server } }));
+      return saved;
+    });
     const latest = { current: server };
     const onReadRemote = vi.fn(async () => latest.current);
     const base = { readOnly: false, autoSave: true, draftMode: true, propIsDirty: false, branch: 'main', draftScope: 'repo', onSave: onSave as unknown as UseNoteEditorSessionParams['onSave'], onReadRemote, onRestoreFile: vi.fn(), onCommitFile: undefined, conflictReason: undefined, onMarkConflict: undefined } satisfies Omit<UseNoteEditorSessionParams, 'note' | 'remoteBase'>;
@@ -84,6 +90,7 @@ describe('useNoteEditorSession after the committed note moved under a clean sess
     await vi.waitFor(() => expect(hook.result.current.hasUnsavedChanges).toBe(false));
     // The text was committed elsewhere (the Changes dialog): the committed note is now what the session holds.
     latest.current = committed;
+    localStorage.removeItem(workingNotesKey('repo'));
     hook.rerender({ current: committed, remoteBase: committed });
     expect(hook.result.current.baseNote.content).toBe(committed.content);
     // Restoring an earlier version puts the older text back; a read of the committed note must not undo that.

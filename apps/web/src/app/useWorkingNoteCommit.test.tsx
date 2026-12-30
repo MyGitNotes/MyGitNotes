@@ -9,7 +9,9 @@ import { draftStore, repositoryOf, type WorkspaceRepository } from '../lib/works
 import type { FileChange, NoteItem } from '../lib/types.js';
 import { documentDraftKey } from '../lib/use-workspace-document.js';
 import { focusDocumentClient } from '../lib/use-focus-page.js';
-import { focusDeletionClient } from '../lib/old-focus-conversion.js';
+import { conversionRecordKey, focusDeletionClient } from '../lib/old-focus-conversion.js';
+import { noteFromRaw } from '../lib/local-commits.js';
+import { listedCompilationMetadata } from '../lib/staged-note.js';
 import { DEFAULT_WORKSPACE_PREFERENCES } from '@mygitnotes/core/workspace-preferences';
 import { rememberCreatedGist } from '../lib/created-gists.js';
 
@@ -35,7 +37,7 @@ function stubServer(failFor?: string) {
     vi.fn(async (url: string, init?: RequestInit) => {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       if (url === '/api/workspace?fresh=1') return new Response(JSON.stringify({ keyedConfig: null, local: false, defaultRepository: home.id, repositories: repositories.map(repository => ({ ...repository, revision: heads.get(repository.id) ?? repository.revision })), coreUpdate: false }));
-      if (url === '/api/notes/read-batch') return new Response(JSON.stringify({ notes: body.paths.map((path: string) => served.get(path) ?? { ...base, path }) }));
+      if (url === '/api/notes/read-batch') return new Response(JSON.stringify({ notes: body.paths.flatMap((path: string) => served.get(path) ?? (path === base.path && body.repository === home.id ? base : [])) }));
       if (url === '/api/notes/commit') {
         commits.push(body);
         if (body.repository === failFor) return new Response(JSON.stringify({ error: 'The repository changed.', staleRepositories: [failFor] }), { status: 409 });
@@ -101,11 +103,34 @@ it('refuses a repository the requester may not write', async () => {
   repositories[1] = { ...other, write: false };
   try {
     const { commitWorkingNotes } = commitHook();
-    await expect(commitWorkingNotes([change('trpg/b.md', other)], 'docs: update')).rejects.toThrow(/write access/);
+    await expect(commitWorkingNotes([change('trpg/b.md', other)], 'docs: update')).rejects.toThrow('changes.signInToCommit');
     expect(commits).toEqual([]);
   } finally {
     repositories[1] = other;
   }
+});
+
+it('refuses a new note whose path holds another person’s text, keeping both', async () => {
+  stubServer();
+  served.set('trpg/b.md', note('trpg/b.md', 'campaign~trpg', '# Theirs\n', other.revision));
+  const { commitWorkingNotes, clearCommittedDrafts } = commitHook();
+  await expect(commitWorkingNotes([change('trpg/b.md', other)], 'docs: update')).rejects.toThrow('files.moveTaken {"path":"trpg/b.md"}');
+  expect(commits).toEqual([]);
+  expect(clearCommittedDrafts).not.toHaveBeenCalled();
+  expect(readWorkingNotes(draftStore(other))['trpg/b.md']).toMatchObject({ base: null, note: { content: '# B' } });
+});
+
+it('takes a new compilation whose commit’s answer was lost as committed, sends the other drafts, and settles the conversion that made it', async () => {
+  stubServer();
+  const path = 'trpg/desk.compilation.yml', content = 'version: 1\nid: desk\ntitle: Desk\narrangement: panes\nitems: []\n';
+  updateWorkingNote(draftStore(other), path, { note: { ...note(path, 'campaign~trpg', content, other.revision), metadata: listedCompilationMetadata(path, content, { title: 'Desk', tags: [] }) }, base: null });
+  served.set(path, noteFromRaw(content, path, 'campaign~trpg', other.revision));
+  localStorage.setItem(conversionRecordKey(other.id), JSON.stringify({ group: [{ notebookId: 'campaign~trpg', path }] }));
+  const { commitWorkingNotes } = commitHook(undefined, { clear: true });
+  await commitWorkingNotes([change(path, other), change('trpg/b.md', other)], 'docs: convert');
+  expect(commits.map(commit => commit.notes.map((item: any) => item.path))).toEqual([['trpg/b.md']]);
+  expect(readWorkingNotes(draftStore(other))).toEqual({});
+  expect(localStorage.getItem(conversionRecordKey(other.id))).toBeNull();
 });
 
 it('commits equal paths of two repositories to their own repositories', async () => {
@@ -156,7 +181,7 @@ it('blocks a deletion of a note that changed remotely since, keeping it in the t
   stubServer();
   updateWorkingNote(draftStore(home), base.path, deletionEntry({ ...base, content: '# Older A' }));
   const { commitWorkingNotes } = commitHook();
-  await expect(commitWorkingNotes([change(base.path, home)], 'docs: remove a')).rejects.toThrow(/changed remotely after it was deleted/);
+  await expect(commitWorkingNotes([change(base.path, home)], 'docs: remove a')).rejects.toThrow(`${base.path}: changes.deletedNoteChanged {}`);
   expect(commits).toEqual([]);
   expect(readWorkingNotes(draftStore(home))[base.path]).toMatchObject({ deleted: true, blocked: expect.stringContaining('Restore it from the trash') });
 });
@@ -354,4 +379,37 @@ it('merges a compilation draft with the remote by entry, staging the merge for r
   expect(readWorkingNotes(draftStore(home))[path]).toMatchObject({ note: { content: yaml('x: 48, y: 80', 'x: 0, y: 400') }, base: { content: yaml('x: 0, y: 0', 'x: 0, y: 400') } });
   await commitWorkingNotes([change(path, home)], 'board: move');
   expect(commits.map(commit => commit.notes.map((item: any) => [item.path, item.content]))).toEqual([[[path, yaml('x: 48, y: 80', 'x: 0, y: 400')]]]);
+});
+
+it.each([['Remote changes conflict with this draft. Open the note and Refresh remote version.', 'changes.remoteConflict'], ['editor.remoteConflict', 'changes.remoteConflict'], ['Moved or deleted remotely. Open the note and refresh after it is restored.', 'editor.remoteNoteMovedOrDeleted'], ['live-merge-conflict', 'live.mergeConflict']])('says in the app’s words why a commit refuses a draft blocked as %s', async (blocked, key) => {
+  stubServer();
+  updateWorkingNote(draftStore(home), base.path, { note: { ...base, content: '# A mine' }, base, blocked });
+  const { commitWorkingNotes } = commitHook();
+  await expect(commitWorkingNotes([change(base.path, home)], 'docs: update')).rejects.toThrow(`${base.path}: ${key} {}`);
+});
+
+it('says in the app’s words that a note is gone, that it conflicts, and that the selected files changed', async () => {
+  stubServer();
+  const { commitWorkingNotes } = commitHook();
+  await expect(commitWorkingNotes([change('notes/life/none.md', home)], 'docs: update')).rejects.toThrow('changes.selectionChanged {}');
+  await expect(commitWorkingNotes([change('.mygitnotes-bookmarks.yaml', home)], 'docs: update')).rejects.toThrow('changes.legacyBookmarks {}');
+  const gone = { ...base, id: 'gone', path: 'notes/life/gone.md' };
+  updateWorkingNote(draftStore(home), gone.path, { note: { ...gone, content: '# Mine' }, base: gone });
+  await expect(commitWorkingNotes([change(gone.path, home)], 'docs: update')).rejects.toThrow(`${gone.path}: editor.remoteNoteMovedOrDeleted {}`);
+  updateWorkingNote(draftStore(home), base.path, { note: { ...base, content: '# Mine' }, base: { ...base, content: '# Older' } });
+  await expect(commitWorkingNotes([change(base.path, home)], 'docs: update')).rejects.toThrow(`${base.path}: changes.remoteConflict {}`);
+  expect(commits).toEqual([]);
+});
+
+it('names a hosted repository by its alias when a commit stops after it', async () => {
+  stubServer(other.id);
+  repositories[0] = { ...home, type: 'edition', repository: '1' };
+  try {
+    updateWorkingNote(draftStore(repositories[0]), base.path, { note: { ...base, content: '# Mine' }, base });
+    updateWorkingNote(draftStore(other), 'trpg/b.md', { note: note('trpg/b.md', 'campaign~trpg', '# B', other.revision), base: null });
+    const { commitWorkingNotes } = commitHook();
+    await expect(commitWorkingNotes([change(base.path, home), change('trpg/b.md', other)], 'docs: update')).rejects.toThrow(`"repositories":"${home.alias}"`);
+  } finally {
+    repositories[0] = home;
+  }
 });
