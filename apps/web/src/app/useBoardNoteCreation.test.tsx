@@ -72,6 +72,8 @@ it('in a hosted workspace stages a new browser draft, and rolls back by dropping
   const { note, rollback } = await result.current.createBoardNote({ notebookId: 'b' });
   expect(api.saveNote).not.toHaveBeenCalled();
   expect(input.stageWorkingNote).toHaveBeenCalledWith(expect.objectContaining({ path: 'notes/b/untitled.md', notebookId: 'b', status: 'seed' }), null);
+  // Says when it was made, which tells it from the next card at this path.
+  expect(note.metadata.created).toEqual(expect.any(String));
   expect(input.kept.store.has(`b:${note.path}`)).toBe(true);
   await rollback();
   // Never in Git, so nothing is deleted there: the draft is simply gone.

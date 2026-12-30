@@ -6,6 +6,7 @@ import React from 'react';
 import { fetchGitStatus, readNote, restoreNote, saveNote } from '../lib/api.js';
 import { useQueryClient } from '@tanstack/react-query';
 import { noteLookupOptions, useNoteQueryScope } from '../lib/use-note-queries.js';
+import { draftedNow } from '../lib/new-note.js';
 import { noteStatusChange } from '../lib/note-mutations.js';
 import type { NoteItem } from '../lib/types.js';
 import type { I18nContextValue } from '../lib/i18n/index.js';
@@ -102,7 +103,7 @@ export function useNoteRestoration({ remote, readDraft, updateDraft, setEditingN
     if (!note) {
       const metadata = { title: t('folder.index'), tags: [] };
       const content = `# ${t('folder.index')}\n\n`;
-      note = remote ? stageWorkingNote({ id: path, path, notebookId: notebook.id, title: metadata.title, content, metadata, tags: [], revision: folderRevision || revisionFor(notebook.id) }, null) : (await saveNote({ path, notebookId: notebook.id, content, metadata, createOnly: true, noCommit: true })).note;
+      note = remote ? stageWorkingNote({ id: path, path, notebookId: notebook.id, title: metadata.title, content, metadata: draftedNow(metadata), tags: [], revision: folderRevision || revisionFor(notebook.id) }, null) : (await saveNote({ path, notebookId: notebook.id, content, metadata, createOnly: true, noCommit: true })).note;
       if (!remote) invalidateNotes();
     }
     setEditingNote(note);
