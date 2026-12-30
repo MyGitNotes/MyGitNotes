@@ -42,3 +42,9 @@ export function livePathPrompts(template: { path?: string; placeholders: { name:
     return { name, default: declared?.default ?? '', ...(declared?.description ? { description: declared.description } : {}) };
   });
 }
+
+/**
+ * The metadata of a new browser draft, which says from the start when it was made, not first at its commit: that tells the
+ * note from a later one at the path it leaves when it is renamed or discarded.
+ */
+export const draftedNow = <T extends Record<string, unknown>>(metadata: T): T & { created: unknown; } => ({ ...metadata, created: metadata.created ?? new Date().toISOString() });

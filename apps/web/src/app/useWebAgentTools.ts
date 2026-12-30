@@ -7,6 +7,7 @@ import YAML from 'yaml';
 import { stringifyFrontmatterYaml } from '@mygitnotes/core/frontmatter';
 import { lastUseOf, type ListedNoteTemplate, listTemplates, localTemplateClock, noteFromTemplate, templateLastUse } from '@mygitnotes/core/note-template';
 import { fetchAgentResources, fetchNoteTemplates, readAgentResource } from '../lib/api.js';
+import { draftedNow } from '../lib/new-note.js';
 import { noteDrafts, overlayDraftTemplates } from '../lib/note-templates.js';
 import { getLocalDraft } from '../lib/storage.js';
 import { noteExternalEdit } from '../lib/external-note-edits.js';
@@ -155,7 +156,7 @@ export function useWebAgentTools({ config, activeWorkingNotes, repositoryFor, ca
       if (creating && (base || readDraft(notebookId, path) || hasTyping(notebookId, path))) throw writeScopeRefusal(scope, { notebookId, path });
       const original = draft && !draft.deleted ? draft.note : base;
       const merged = { ...original?.metadata, ...metadata };
-      const note: NoteItem = original ? { ...original, content, metadata: merged, revision: base?.revision || original.revision } : { id: path, path, notebookId, title: path.split('/').pop() || path, content, metadata: merged, tags: [], revision: revisionFor(notebookId) };
+      const note: NoteItem = original ? { ...original, content, metadata: merged, revision: base?.revision || original.revision } : { id: path, path, notebookId, title: path.split('/').pop() || path, content, metadata: draftedNow(merged), tags: [], revision: revisionFor(notebookId) };
       stageWorkingNote(note, base);
       noteExternalEdit(noteRefKey({ notebookId, path }));
       if (creating) keep?.({ notebookId, path });

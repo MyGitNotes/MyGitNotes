@@ -5,7 +5,7 @@ import { deleteNote, fetchGitStatus, saveNote } from '../lib/api.js';
 import type { BoardNoteReceipt } from '../lib/compilation-actions.js';
 import type { I18nContextValue } from '../lib/i18n/index.js';
 import { cardCandidates, cardDirectory, cardStem, cardTitle } from '../lib/new-card.js';
-import { buildNewNoteDraft, type NewNoteDraft } from '../lib/new-note.js';
+import { buildNewNoteDraft, draftedNow, type NewNoteDraft } from '../lib/new-note.js';
 import type { FolderItem, GitStatus, NotebookConfig, NoteItem } from '../lib/types.js';
 import { noteLookupOptions, type NoteQueryScope } from '../lib/use-note-queries.js';
 import { untitledCandidates } from './useCreateNote.js';
@@ -74,7 +74,7 @@ export function useBoardNoteCreation({ config, folders, foldersLoading, remote, 
     const metadata = withNoteStatus(untitled, draft.status);
     if (remote) {
       const id = String(metadata.id);
-      const note = stageWorkingNote({ id, path, notebookId, title, content: draft.content, metadata, status: draft.status, tags: Array.isArray(metadata.tags) ? metadata.tags.map(String) : [], revision: revisionFor(notebookId) }, null);
+      const note = stageWorkingNote({ id, path, notebookId, title, content: draft.content, metadata: draftedNow(metadata), status: draft.status, tags: Array.isArray(metadata.tags) ? metadata.tags.map(String) : [], revision: revisionFor(notebookId) }, null);
       return { note, rollback: async () => updateDraft(notebookId, path, null) };
     }
     const { note } = await saveNote({ path, notebookId, createOnly: true, content: draft.content, metadata, noCommit: true });

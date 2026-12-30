@@ -89,9 +89,11 @@ it('accepts a bare notebook id as tool calls from before notebook keys name it, 
 it('creates a note, edits one exact occurrence, and keeps frontmatter keys it was not given', async () => {
   const { call } = tools();
   expect(await call('write_note', { path: 'notes/new.md', content: 'hello world', metadata: { title: 'New' } })).toMatchObject({ created: true });
-  expect(readWorkingNotes(store)['notes/new.md'].base).toBeNull();
+  // A new draft says when it was made, which tells it from a later note at its path; a committed note is given nothing.
+  expect(readWorkingNotes(store)['notes/new.md']).toMatchObject({ base: null, note: { metadata: { title: 'New', created: expect.any(String) } } });
   await call('edit_note', { path: 'notes/plan.md', oldText: 'ship it', newText: 'shipped' });
   expect(readWorkingNotes(store)['notes/plan.md'].note).toMatchObject({ content: '# Plan\n\nshipped\n', metadata: { status: 'working' } });
+  expect(readWorkingNotes(store)['notes/plan.md'].note.metadata).not.toHaveProperty('created');
   await expect(call('edit_note', { path: 'notes/plan.md', oldText: 'absent', newText: 'x' })).rejects.toThrow('does not occur');
   await expect(call('edit_note', { path: 'notes/new.md', oldText: 'l', newText: 'L' })).rejects.toThrow('occurs 3 times');
 });
