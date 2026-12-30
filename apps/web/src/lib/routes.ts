@@ -179,6 +179,9 @@ export function noteReturnRoute(search: string, notebook: string, folder: string
 export const FOCUS_NOTE_STATE = { focusNote: true } as const;
 /** Whether a history entry is the address of a note shown in the Focus. */
 export const isFocusNoteState = (state: unknown) => (state as { focusNote?: unknown; } | null)?.focusNote === true;
+/** What a followed link to a heading adds to its entry's state: the same link followed again goes there again, though the address stays as it is. */
+export const headingJump = () => ({ headingJump: Date.now() });
+export const headingJumpOf = (state: unknown) => (state as { headingJump?: number; } | null)?.headingJump;
 /** The state to keep when the URL of a Focus note's address changes (its query, or the note's path in a rename): the mark of a Focus address, else none. */
 export const focusNoteState = (state: unknown) => isFocusNoteState(state) ? FOCUS_NOTE_STATE : null;
 /**

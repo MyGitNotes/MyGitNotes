@@ -1,7 +1,7 @@
 import { type NoteListItem } from '@mygitnotes/core/note-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { isCompilationPath } from '@mygitnotes/core/compilation';
-import { compilationsRoute, noteRoute, noteTrail, parseWorkspaceRoute, WorkspaceTab } from '../lib/routes.js';
+import { compilationsRoute, headingJump, noteRoute, noteTrail, parseWorkspaceRoute, WorkspaceTab } from '../lib/routes.js';
 import React from 'react';
 import { fetchAssets } from '../lib/api.js';
 import { type EditorMode, searchWithEditorMode } from '../lib/editor-mode-url.js';
@@ -60,7 +60,7 @@ export function useNoteActions({ activeTab, editorRegistry, setEditingNote, conf
       const zoomed = Boolean(editorRoute.note) && !focusNoteRoute;
       const reopened = zoomed && location.pathname === path;
       const trail = reopened ? noteTrail(location.state) : zoomed ? [...noteTrail(location.state), here] : [];
-      navigate(path + (mode ? searchWithEditorMode(query.toString(), mode) : '?' + query.toString()) + (anchor ? '#' + encodeURIComponent(anchor) : ''), { replace: reopened, state: trail.length ? { noteTrail: trail } : null });
+      navigate(path + (mode ? searchWithEditorMode(query.toString(), mode) : '?' + query.toString()) + (anchor ? '#' + encodeURIComponent(anchor) : ''), { replace: reopened, state: trail.length || anchor ? { ...(trail.length ? { noteTrail: trail } : {}), ...(anchor ? headingJump() : {}) } : null });
     }
     const targetNotebook = note.notebookId || selectedNotebookId;
     if (targetNotebook) {

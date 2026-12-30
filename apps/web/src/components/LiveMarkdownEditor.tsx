@@ -1,4 +1,4 @@
-import { forwardRef, type MutableRefObject, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, type MutableRefObject, useContext, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Compartment, EditorState, type Extension, Facet, Prec, StateEffect, StateField, Transaction } from '@codemirror/state';
 import { type DecorationSet, drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view';
 import { yUndoManagerKeymap } from 'y-codemirror.next';
@@ -8,7 +8,9 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { codeMirrorTokenTheme, tokenHighlightStyle } from '../lib/codemirror-theme.js';
 import { tags } from '@lezer/highlight';
+import { AddressedNoteContext } from '../lib/addressed-note.js';
 import { fragmentOffset } from '../lib/note-navigation.js';
+import { headingJumpOf } from '../lib/routes.js';
 import { useLocation } from 'react-router-dom';
 import { useWorkspaceLinks } from './WorkspaceLinks.js';
 import { componentFileOpener } from './LiveMarkdownComponent.js';
@@ -181,7 +183,8 @@ export const LiveMarkdownEditor = forwardRef<LiveMarkdownHandle, Props>(({ conte
   /* eslint-disable react/refs -- The persistent CodeMirror view reads current callbacks and options through refs. */
   copyLinesCallback.current = onCopyLines;
   /* eslint-enable react/refs */
-  const appliedAnchor = useRef('');
+  const addressedNote = useContext(AddressedNoteContext);
+  const appliedAnchor = useRef<{ target: string; jump?: number; } | null>(null);
   const lineOffset = useRef(lineNumberOffset);
   /* eslint-disable react/refs -- The persistent CodeMirror view reads current callbacks and options through refs. */
   lineOffset.current = lineNumberOffset;
@@ -431,8 +434,9 @@ export const LiveMarkdownEditor = forwardRef<LiveMarkdownHandle, Props>(({ conte
     editor.current?.dispatch({ effects: lineNumberGutter.current.reconfigure(showLineNumbers ? [lineNumbers({ formatNumber: number => String(number + lineNumberOffset) }), blockWidgetLineNumbers(lineOffset), highlightActiveLineGutter()] : []) });
   }, [showLineNumbers, lineNumberOffset]);
   useEffect(() => {
-    const target = notePath + location.hash;
-    if (!location.hash || appliedAnchor.current === target) return;
+    const target = notePath + location.hash, jump = headingJumpOf(location.state), applied = appliedAnchor.current;
+    // The heading is of the note the address names: a note in another pane stays where it is.
+    if (!location.hash || (addressedNote !== null && addressedNote !== notePath) || (applied?.target === target && (!jump || applied.jump === jump))) return;
     let fragment: string;
     try {
       fragment = decodeURIComponent(location.hash.slice(1));
@@ -443,14 +447,14 @@ export const LiveMarkdownEditor = forwardRef<LiveMarkdownHandle, Props>(({ conte
       const view = editor.current;
       // CodeMirror renders only the lines around the viewport, so a heading or book page below it has no DOM
       // node to scroll to; it is located in the document text and the editor scrolls to its line. The
-      // anchor applies once per note so that later edits leave the reader where they are.
+      // anchor applies once per note, and once more for each link followed to it, so that later edits leave the reader where they are.
       const at = view && fragmentOffset(view.state.doc.toString(), fragment);
       if (!view || at === undefined) return;
-      appliedAnchor.current = target;
+      appliedAnchor.current = { target, jump };
       view.dispatch({ effects: EditorView.scrollIntoView(at, { y: 'start', yMargin: 20 }) });
     });
     return () => cancelAnimationFrame(frame);
-  }, [location.hash, notePath, content]);
+  }, [location.hash, location.state, addressedNote, notePath, content]);
   return (
     <>
       <div ref={host} className='flex-1 min-h-0 min-w-0 overflow-hidden' data-live-markdown data-continuous={continuous || undefined} />

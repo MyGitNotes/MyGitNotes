@@ -19,15 +19,15 @@ interface Params {
   /** Whether a note is a template file of its notebook, which opens in zoom only and never in a Focus pane. */
   isTemplate?: (note: Pick<NoteListItem, 'notebookId' | 'path'>) => boolean;
   /** Runs an open of the note at a path in the Focus, so the address bar can name it in a new history entry. */
-  trackOpen?: (path: string, open: () => Promise<OpenResult>) => Promise<OpenResult>;
+  trackOpen?: (path: string, open: () => Promise<OpenResult>, anchor?: string) => Promise<OpenResult>;
 }
 
 export function useFocusNoteNavigation({ noteFocus, selectedNotebookId, sameRepository, setFocusNarrowView, handleOpenNote, setAddingToFocus, isTemplate, trackOpen = (_path, open) => open() }: Params) {
   const focusable = focusableNote({ selectedNotebookId, sameRepository, ...(isTemplate ? { isTemplate } : {}) });
-  /** In a displayed Focus a note of the repository opens in a pane: the active one, or `source` or beside it per `placement`; false leaves it to zoom. */
-  const openInFocus = async (note: NoteListItem, source?: string, placement?: OpenPlacement) => {
+  /** In a displayed Focus a note of the repository opens in a pane: the active one, or `source` or beside it per `placement`; false leaves it to zoom. `anchor` is the heading it goes to. */
+  const openInFocus = async (note: NoteListItem, source?: string, placement?: OpenPlacement, anchor?: string) => {
     if (!noteFocus.shown || !focusable(note)) return false;
-    const result = await trackOpen(note.path, () => noteFocus.openNote(note.path, source, placement));
+    const result = await trackOpen(note.path, () => noteFocus.openNote(note.path, source, placement), anchor);
     if (result === 'opened') setFocusNarrowView('focus');
     return result === 'opened' || result === 'blocked';
   };
@@ -39,7 +39,7 @@ export function useFocusNoteNavigation({ noteFocus, selectedNotebookId, sameRepo
     if (!isCompilationPath(note.path) && openInNotePanel(source, note)) return;
     const pane = source?.closest<HTMLElement>('[data-focus-pane]')?.dataset.focusPane;
     // A link opens as a tab of the pane it was clicked in; a link to a compilation opens it on the 合輯 page.
-    if (pane === undefined || isCompilationPath(note.path) || !await openInFocus(note, pane, 'here')) await handleOpenNote(note, anchor);
+    if (pane === undefined || isCompilationPath(note.path) || !await openInFocus(note, pane, 'here', anchor)) await handleOpenNote(note, anchor);
   };
   const zoomFocusNote = (path: string) => {
     const note = noteFocus.notes.get(path);

@@ -17,6 +17,7 @@ import { TypstPreviewProvider } from '../lib/typst-preview/preview-target.js';
 import { WorkspaceGitSyncProvider } from '../lib/workspace-git-sync.js';
 import { EditorModeRouteProvider } from './editor-mode-route.js';
 import { LiveEditLinkProvider } from './live-edit-link.js';
+import { AddressedNoteContext } from '../lib/addressed-note.js';
 import type { WorkspaceState } from './workspace-state.js';
 
 /** A stable empty list while the workspace config loads, so the agent provider's value does not churn. */
@@ -40,6 +41,8 @@ interface Props {
   syncTargets: Prop<typeof WorkspaceGitSyncProvider, 'targets'>;
   onSynced: Prop<typeof WorkspaceGitSyncProvider, 'onSynced'>;
   liveEditTarget: Prop<typeof LiveEditLinkProvider, 'target'>;
+  /** The path of the note the address names, whose editor goes to the heading in it. */
+  addressedNote: string | null;
   compilationActions: Prop<typeof CompilationActionsProvider, 'value'>;
   liveDrafts: Prop<typeof LiveDraftsProvider, 'value'>;
   openLink: Prop<typeof WorkspaceLinks, 'onOpenNote'>;
@@ -54,7 +57,7 @@ interface Props {
 }
 
 /** The contexts the workspace's views read: the agent, outlines, filing (放進合輯), status colours, Typst preview, phone screens, git sync, live edit links, note editing and a phone's note menu. */
-export function WorkspaceProviders({ remote, loading, sourceId, notebooks, folders, repositories, agentEnabled, webAgentTools, outlineActions, filingActions, statusEntries, phoneNotes, syncTargets, onSynced, liveEditTarget, compilationActions, liveDrafts, openLink, zoomLink, locateNote, noteEditing, noteSheet, children }: Props) {
+export function WorkspaceProviders({ remote, loading, sourceId, notebooks, folders, repositories, agentEnabled, webAgentTools, outlineActions, filingActions, statusEntries, phoneNotes, syncTargets, onSynced, liveEditTarget, addressedNote, compilationActions, liveDrafts, openLink, zoomLink, locateNote, noteEditing, noteSheet, children }: Props) {
   // A local workspace starts its Pi agent in the background, so the agent tab opens onto a warm session.
   return (
     <PiAgentProvider webTools={remote ? webAgentTools : undefined} enabled={agentEnabled} defaultRepository={sourceId} notebooks={notebooks ?? NO_NOTEBOOKS} repositories={repositories}>
@@ -74,7 +77,9 @@ export function WorkspaceProviders({ remote, loading, sourceId, notebooks, folde
                             <WorkspaceLinks notebooks={notebooks || []} folders={folders} onOpenNote={openLink} onZoomNote={zoomLink} addToFocus={noteEditing.addToFocus}>
                               <NoteLocationProvider locate={locateNote}>
                                 <NoteEditingProvider {...noteEditing}>
-                                  <NoteActionSheetProvider actions={noteSheet}>{children}</NoteActionSheetProvider>
+                                  <AddressedNoteContext.Provider value={addressedNote}>
+                                    <NoteActionSheetProvider actions={noteSheet}>{children}</NoteActionSheetProvider>
+                                  </AddressedNoteContext.Provider>
                                 </NoteEditingProvider>
                               </NoteLocationProvider>
                             </WorkspaceLinks>

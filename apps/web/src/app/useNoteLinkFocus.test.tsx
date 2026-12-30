@@ -4,7 +4,7 @@ import { type FocusLayout } from '@mygitnotes/core/focus-page';
 import { useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { BrowserRouter, type Location, MemoryRouter, UNSAFE_NavigationContext, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isFocusNoteState, noteReturnRoute, parseWorkspaceRoute } from '../lib/routes.js';
+import { headingJumpOf, isFocusNoteState, noteReturnRoute, parseWorkspaceRoute } from '../lib/routes.js';
 import type { OpenResult } from '../lib/use-note-focus.js';
 import { useFocusNoteNavigation } from './useFocusNoteNavigation.js';
 import { useNoteLinkLoad, useOpenNoteLinkInFocus } from './useNoteLinkFocus.js';
@@ -64,7 +64,7 @@ interface Harness {
   navigate: ReturnType<typeof useNavigate>;
   browse: (path: string) => Promise<void>;
   /** The person clicks a link to the note at `path` in a note `pane` shows. */
-  link: (path: string, pane: string) => Promise<void>;
+  link: (path: string, pane: string, anchor?: string) => Promise<void>;
   setNarrow: (view: 'focus' | 'browse') => void;
   narrow: 'focus' | 'browse';
   handleOpenNote: ReturnType<typeof vi.fn>;
@@ -111,7 +111,7 @@ function Page({ report, focus: initial, options }: { report: (harness: Harness) 
   const { handleOpenNote: openZoom, closeZoom } = useNoteActions({ activeTab: 'notes', editorRegistry: {} as never, setEditingNote, config: { notebooks: [{ id: 'life', root: ROOT }] } as never, location, editorRoute, focusNoteRoute: link.inFocus, returnTo, selectedFolder: null, selectedNotebookId: 'life', navigate, setAssets });
   const { trackOpen, returnToFocus } = useOpenNoteLinkInFocus({ link, location, navigate, editorRoute, routedNote, routedPath, routeError, noteFocus: focus.noteFocus, activeNotePath: focus.activeNotePath, focusNarrowView: narrow, selectedNotebookId: 'life', sameRepository: id => id === 'work', notebookRoot: ROOT, returnTo, browsing: editorRoute.tab === 'notes', setFocusNarrowView: setNarrow, isTemplate: note => note.path.includes('/.templates/') });
   const { openFromBrowse, openLink } = useFocusNoteNavigation({ noteFocus: focus.noteFocus, selectedNotebookId: 'life', sameRepository: () => true, setFocusNarrowView: setNarrow, handleOpenNote: handleOpenNote as never, setAddingToFocus: vi.fn(), isTemplate: note => note.path.includes('/.templates/'), trackOpen });
-  const harness: Harness = { url: location.pathname + location.search + location.hash, state: location.state, zoomed: Boolean(routedNote) && !routeError && !link.inFocus, linkPending: link.pending, focus, navigate, browse: path => openFromBrowse({ notebookId: 'life', path, title: path } as never), link: (path, pane) => openLink({ notebookId: 'life', path, title: path } as never, undefined, linkIn(pane)), setNarrow, narrow, handleOpenNote, sortByTitle: () => handleSortChange('title', 'asc'), returnToFocus, closeZoom, zoomInMode: (path, mode) => openZoom({ notebookId: 'life', path, title: path } as never, '', { mode }) };
+  const harness: Harness = { url: location.pathname + location.search + location.hash, state: location.state, zoomed: Boolean(routedNote) && !routeError && !link.inFocus, linkPending: link.pending, focus, navigate, browse: path => openFromBrowse({ notebookId: 'life', path, title: path } as never), link: (path, pane, anchor) => openLink({ notebookId: 'life', path, title: path } as never, anchor, linkIn(pane)), setNarrow, narrow, handleOpenNote, sortByTitle: () => handleSortChange('title', 'asc'), returnToFocus, closeZoom, zoomInMode: (path, mode) => openZoom({ notebookId: 'life', path, title: path } as never, '', { mode }) };
   useLayoutEffect(() => {
     report(harness);
     options.onCommit?.(harness);
@@ -418,6 +418,46 @@ describe('the address of the Focus', () => {
   it('drops the ?notebook= the way back from Settings leaves on the notebook route, since the note route names its notebook', async () => {
     const { api } = open(['/settings', '/notebooks/life?q=draft&notebook=life'], showing({ p1: [at('a.md')] }));
     await waitFor(() => expect(api.current.url).toBe('/notebooks/life/notes/a.md?q=draft'));
+  });
+});
+
+describe('a link to a heading of a note', () => {
+  it('names the heading in the address of the note it opens, which another note opened next does not keep', async () => {
+    const { api } = open(['/notebooks/life']);
+    await act(() => api.current.browse(at('a.md')));
+    await waitFor(() => expect(api.current.url).toBe('/notebooks/life/notes/a.md'));
+    await act(() => api.current.link(at('b.md'), 'p1', '方法 二'));
+    await waitFor(() => expect(api.current.url).toBe(`/notebooks/life/notes/b.md#${encodeURIComponent('方法 二')}`));
+    expect(api.current.zoomed).toBe(false);
+    await act(() => api.current.link(at('c.md'), 'p1'));
+    await waitFor(() => expect(api.current.url).toBe('/notebooks/life/notes/c.md'));
+    await back(api);
+    await waitFor(() => expect(api.current.focus.activeNotePath).toBe(at('b.md')));
+    expect(api.current.url).toBe(`/notebooks/life/notes/b.md#${encodeURIComponent('方法 二')}`);
+    await back(api);
+    await showsNote(api, 'a.md');
+  });
+  it('leaves the heading of the note a page was loaded on behind when another note is shown', async () => {
+    const { api } = open(['/notebooks/life/notes/a.md#Part'], showing({ p1: [at('b.md'), at('a.md')] }));
+    await waitFor(() => expect(isFocusNoteState(api.current.state)).toBe(true));
+    expect(api.current.url).toBe('/notebooks/life/notes/a.md#Part');
+    await act(() => show(api, 'p1', at('b.md')));
+    await waitFor(() => expect(api.current.url).toBe('/notebooks/life/notes/b.md'));
+  });
+  it('goes to a heading of the note already shown, and there again for the same link, in one entry', async () => {
+    const { api } = open(['/notebooks/life']);
+    await act(() => api.current.browse(at('a.md')));
+    await waitFor(() => expect(api.current.url).toBe('/notebooks/life/notes/a.md'));
+    await act(() => api.current.link(at('a.md'), 'p1', 'Part'));
+    await waitFor(() => expect(api.current.url).toBe('/notebooks/life/notes/a.md#Part'));
+    const first = headingJumpOf(api.current.state);
+    expect(first).toBeTruthy();
+    await act(() => new Promise(resolve => setTimeout(resolve, 5)));
+    await act(() => api.current.link(at('a.md'), 'p1', 'Part'));
+    await waitFor(() => expect(headingJumpOf(api.current.state)).toBeGreaterThan(first!));
+    expect(api.current.url).toBe('/notebooks/life/notes/a.md#Part');
+    await back(api);
+    expect(api.current.url).toBe('/notebooks/life/notes/a.md');
   });
 });
 

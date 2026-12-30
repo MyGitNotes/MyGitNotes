@@ -8,7 +8,7 @@ import { noteRefKey } from '@mygitnotes/core/note-query';
 import type { FrameSelection, FrameSelectionStore } from '../components/note-editor/types.js';
 import { type EditorMode, searchWithEditorMode } from '../lib/editor-mode-url.js';
 import { isCompilationPath } from '@mygitnotes/core/compilation';
-import { FOCUS_NOTE_STATE, focusNoteSearch, isFocusNoteState, noteRoute, type parseWorkspaceRoute } from '../lib/routes.js';
+import { FOCUS_NOTE_STATE, focusNoteSearch, headingJump, isFocusNoteState, noteRoute, type parseWorkspaceRoute } from '../lib/routes.js';
 import type { NoteItem } from '../lib/types.js';
 import type { OpenResult } from '../lib/use-note-focus.js';
 import { usePhone } from '../lib/use-phone.js';
@@ -88,8 +88,8 @@ interface Params {
 
 /**
  * Keeps the address bar on the note the Focus shows, so it can be copied: while a Focus is shown the URL is the note
- * route of the active pane's note, with the browse query and hash; a compilation, an empty pane or a phone's list
- * screen names the notebook. A note the person opens adds a history entry; switching tabs or panes, closing a tab or a
+ * route of the active pane's note, with the browse query and the heading of that note it was opened at; a compilation, an
+ * empty pane or a phone's list screen names the notebook. A note the person opens adds a history entry; switching tabs or panes, closing a tab or a
  * rename replaces it. A note link the page was loaded on, and an address Back or Forward returns to, opens that note in
  * the Focus (its tab where one is open, else a new one); when the Focus cannot take it, the note stays in zoom.
  */
@@ -161,12 +161,13 @@ export function useOpenNoteLinkInFocus({ link, location, navigate, editorRoute, 
   const named = namedNote(editorRoute) && inFocus ? routedPath : null;
   /** Just visiting the board keeps its notebook address until the person picks a note. */
   const onBoard = !editorRoute.note && new URLSearchParams(location.search).get('view') === 'kanban';
-  const urlFor = (path: string | null) => {
+  /** `heading` is the encoded heading of the note it opens at: the one the address has while it stays on its note, none of an earlier note's. */
+  const urlFor = (path: string | null, heading = path === routedPath ? location.hash : '') => {
     const browse = namedNote(editorRoute) ? returnTo : location.pathname + location.search;
-    if (!path || !notebookRoot) return browse + location.hash;
+    if (!path || !notebookRoot) return browse + heading;
     const url = new URL(browse, 'https://workspace.invalid');
     // A note of another notebook of the repository is named by its repository path on the notebook's address.
-    if (!path.startsWith(`${notebookRoot}/`)) return url.pathname + focusNoteSearch(url.search, path) + location.hash;
+    if (!path.startsWith(`${notebookRoot}/`)) return url.pathname + focusNoteSearch(url.search, path) + heading;
     // A folder the notebook route names travels in the query, as zoom's does, so leaving the note returns to it.
     const folder = matchPath('/notebooks/:notebook/folders/*', url.pathname)?.params['*'];
     if (folder) url.searchParams.set('folder', decodeURIComponent(folder));
@@ -175,15 +176,18 @@ export function useOpenNoteLinkInFocus({ link, location, navigate, editorRoute, 
     url.searchParams.delete('notebook');
     // Desktop keeps the board alongside the note; the phone keeps its separate note screen.
     if (phone && url.searchParams.get('view') === 'kanban') url.searchParams.delete('view');
-    return noteRoute(selectedNotebookId, path.slice(notebookRoot.length + 1)) + url.search + location.hash;
+    return noteRoute(selectedNotebookId, path.slice(notebookRoot.length + 1)) + url.search + heading;
   };
-  /** Set while the person opens a note, so the address it gets is a new history entry. */
-  const pushNext = useRef(false);
-  const latest = useRef({ named, managed, urlFor, pending });
+  /** Set while the person opens a note, to the heading it opens at or '', so the address it gets is a new history entry. */
+  const pushNext = useRef<string | null>(null);
+  const here = location.pathname + location.search + location.hash;
+  const latest = useRef({ named, managed, urlFor, pending, here });
   useLayoutEffect(() => {
-    latest.current = { named, managed, urlFor, pending };
+    latest.current = { named, managed, urlFor, pending, here };
   });
-  const follow = (path: string | null, push: boolean) => navigate(urlFor(path), { replace: !push, state: path ? FOCUS_NOTE_STATE : null });
+  /** The mark of the address of a note, opened at `heading` or at none. */
+  const stateFor = (path: string | null, heading: string | null) => path ? { ...FOCUS_NOTE_STATE, ...(heading ? headingJump() : {}) } : null;
+  const follow = (path: string | null, opened: string | null) => navigate(urlFor(path, opened ?? undefined), { replace: opened === null, state: stateFor(path, opened) });
 
   const previous = useRef<{ target: string | null | undefined; key: string; }>({ target: undefined, key: location.key });
   /* eslint-disable react-hooks/exhaustive-deps -- The address follows a change of the Focus or a navigation the app made; Back and Forward leave it as the entry has it. */
@@ -193,9 +197,9 @@ export function useOpenNoteLinkInFocus({ link, location, navigate, editorRoute, 
     if (target === undefined || onBoard || !(changed || (moved && navigationType !== 'POP')) || target === named) return;
     // A newer entry is followed once it renders; Back or Forward leaves it as the entry has it.
     if (!isCurrent(location.key)) return;
-    const push = pushNext.current;
-    pushNext.current = false;
-    void follow(target, push);
+    const opened = pushNext.current;
+    pushNext.current = null;
+    void follow(target, opened);
   }, [target, named, onBoard, location.key, navigationType]);
   /* eslint-enable react-hooks/exhaustive-deps */
 
@@ -207,22 +211,28 @@ export function useOpenNoteLinkInFocus({ link, location, navigate, editorRoute, 
   }, [unmarked, location, navigate, isCurrent]);
 
   /**
-   * Runs `open` for the note at `path`; when it opens, the note's address is a new history entry. While the note link the
+   * Runs `open` for the note at `path`; when it opens, the note's address is a new history entry, with `anchor` the heading it
+   * goes to. While the note link the
    * page was loaded on still opens, the note it names wins: a click elsewhere then is most likely a stray one, so it opens
    * nothing and leaves the history alone (reported as blocked, so it does not fall back to zoom either).
    */
-  const trackOpen = async (path: string, open: () => Promise<OpenResult>): Promise<OpenResult> => {
+  const trackOpen = async (path: string, open: () => Promise<OpenResult>, anchor = ''): Promise<OpenResult> => {
     if (latest.current.pending) return 'blocked';
-    pushNext.current = true;
+    const heading = anchor && `#${encodeURIComponent(anchor)}`;
+    pushNext.current = heading;
     let result: OpenResult = 'blocked';
     try {
       result = await open();
     } finally {
       // The address did not follow yet (the Focus has not rendered the change): it follows now, and the Focus finds it already there.
-      if (pushNext.current) {
-        pushNext.current = false;
+      if (pushNext.current !== null) {
+        pushNext.current = null;
         const destination = isCompilationPath(path) ? null : path;
-        if (result === 'opened' && latest.current.managed && latest.current.named !== destination) void navigate(latest.current.urlFor(destination), { state: destination ? FOCUS_NOTE_STATE : null });
+        if (result === 'opened' && latest.current.managed && (latest.current.named !== destination || heading)) {
+          const url = latest.current.urlFor(destination, heading);
+          // The same link followed again goes to its heading again, without a second entry of one address.
+          void navigate(url, { replace: url === latest.current.here, state: stateFor(destination, heading) });
+        }
       }
     }
     return result;
