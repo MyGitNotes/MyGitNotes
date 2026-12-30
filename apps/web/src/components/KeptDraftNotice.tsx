@@ -44,10 +44,9 @@ export function KeptDraftNotice({ path, mine, theirs, actions, children }: { pat
           {actions}
         </>
       }
+      detail={comparing && (read && 'error' in read ? <p>{read.error}</p> : other !== undefined && <pre className='live-merge-diff' aria-label={t('live.mergeDiff')}>{createUnifiedDiff(path, path, other, mine)}</pre>)}
     >
       {children}
-      {comparing && read && 'error' in read && <p>{read.error}</p>}
-      {comparing && other !== undefined && <pre className='live-merge-diff' aria-label={t('live.mergeDiff')}>{createUnifiedDiff(path, path, other, mine)}</pre>}
     </EditorNotice>
   );
 }
