@@ -453,6 +453,24 @@ describe('a link to a heading of a note', () => {
     await act(() => opening!);
     await waitFor(() => expect(api.current.url).toBe('/notebooks/life/notes/b.md#Part'));
   });
+  it('gives each of two links followed in quick succession its own entry, so Back reaches the note they were followed from', async () => {
+    const held = heldOpens();
+    held.stop();
+    const { api } = open(['/notebooks/life/notes/a.md'], showing({ p1: [at('a.md')] }), { gate: held.gate });
+    await showsNote(api, 'a.md');
+    held.holding();
+    let opens: Promise<unknown> | undefined;
+    act(() => void (opens = Promise.all([api.current.link(at('b.md'), 'p1', 'B'), api.current.link(at('c.md'), 'p1', 'C')])));
+    await held.release(at('b.md'));
+    await waitFor(() => expect(api.current.url).toBe('/notebooks/life/notes/b.md#B'));
+    await held.release(at('c.md'));
+    await act(() => opens!);
+    await waitFor(() => expect(api.current.url).toBe('/notebooks/life/notes/c.md#C'));
+    await back(api);
+    await waitFor(() => expect(api.current.url).toBe('/notebooks/life/notes/b.md#B'));
+    await back(api);
+    await showsNote(api, 'a.md');
+  });
   it('leaves the heading of the note a page was loaded on behind when another note is shown', async () => {
     const { api } = open(['/notebooks/life/notes/a.md#Part'], showing({ p1: [at('b.md'), at('a.md')] }));
     await waitFor(() => expect(isFocusNoteState(api.current.state)).toBe(true));

@@ -82,16 +82,18 @@ it('goes there in the pane the person is in, and leaves another pane of the note
   expect(scrolled).toEqual([{ note: 'active', at: PART }]);
 });
 
-it('leaves the reader in place through edits, address changes and a rebuilt editor, and goes there again for the link followed again', async () => {
+it('leaves the reader in place through edits and address changes, and goes there again for the link followed again', async () => {
   const show = await open(editor('notes/a.md'), { state: { focusNote: true, headingJump: 1 } });
   expect(scrolled).toHaveLength(1);
   await show(editor('notes/a.md', `${TEXT}\n\nedited`));
   await act(async () => nav.go!('/notebooks/life/notes/a.md?mode=live#part', { replace: true, state: { focusNote: true } }));
-  await show(editor('notes/a.md', TEXT, 'rebuilt'));
   expect(scrolled).toHaveLength(1);
   await act(async () => nav.go!('/notebooks/life/notes/a.md?mode=live#part', { replace: true, state: { focusNote: true, headingJump: 2 } }));
   await frame();
-  expect(scrolled.map(entry => entry.note)).toEqual(['notes/a.md', 'rebuilt']);
+  expect(scrolled.map(entry => entry.note)).toEqual(['notes/a.md', 'notes/a.md']);
+  // The live editor of a note checked out takes the place of the one that went there first.
+  await show(editor('notes/a.md', TEXT, 'checked out'));
+  expect(scrolled.at(-1)).toEqual({ note: 'checked out', at: PART });
 });
 
 it('goes to a heading that comes with the note’s text, not to one the person types', async () => {

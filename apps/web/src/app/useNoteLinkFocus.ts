@@ -178,8 +178,8 @@ export function useOpenNoteLinkInFocus({ link, location, navigate, editorRoute, 
     if (phone && url.searchParams.get('view') === 'kanban') url.searchParams.delete('view');
     return noteRoute(selectedNotebookId, path.slice(notebookRoot.length + 1)) + url.search + heading;
   };
-  /** Set while the person opens a note: the note the address will name and the heading it opens at or '', so the address it gets is a new history entry. */
-  const pushNext = useRef<{ path: string | null; heading: string; } | null>(null);
+  /** The notes the person is opening, by the path the address will name, each with the heading it opens at or '': the address each gets is a new history entry. */
+  const opening = useRef(new Map<string | null, { heading: string; }>());
   const here = location.pathname + location.search + location.hash;
   const latest = useRef({ named, managed, urlFor, pending, here });
   useLayoutEffect(() => {
@@ -198,8 +198,8 @@ export function useOpenNoteLinkInFocus({ link, location, navigate, editorRoute, 
     // A newer entry is followed once it renders; Back or Forward leaves it as the entry has it.
     if (!isCurrent(location.key)) return;
     // Another tab shown while the note still opens is followed as any tab is.
-    const opened = pushNext.current?.path === target ? pushNext.current.heading : null;
-    if (opened !== null) pushNext.current = null;
+    const opened = opening.current.get(target)?.heading ?? null;
+    opening.current.delete(target);
     void follow(target, opened);
   }, [target, named, onBoard, location.key, navigationType]);
   /* eslint-enable react-hooks/exhaustive-deps */
@@ -220,15 +220,15 @@ export function useOpenNoteLinkInFocus({ link, location, navigate, editorRoute, 
     if (latest.current.pending) return 'blocked';
     const heading = anchor && `#${encodeURIComponent(anchor)}`;
     const destination = isCompilationPath(path) ? null : path;
-    const opening = { path: destination, heading };
-    pushNext.current = opening;
+    const own = { heading };
+    opening.current.set(destination, own);
     let result: OpenResult = 'blocked';
     try {
       result = await open();
     } finally {
       // The address did not follow yet (the Focus has not rendered the change): it follows now, and the Focus finds it already there.
-      if (pushNext.current === opening) {
-        pushNext.current = null;
+      if (opening.current.get(destination) === own) {
+        opening.current.delete(destination);
         if (result === 'opened' && latest.current.managed && (latest.current.named !== destination || heading)) {
           const url = latest.current.urlFor(destination, heading);
           // The same link followed again goes to its heading again, without a second entry of one address.
