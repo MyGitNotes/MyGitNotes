@@ -246,7 +246,12 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     if (isPassed(latest)) return { content: state.content, metadata: state.metadata, revision: state.baseNote.revision };
     // No local edit means nothing of the user's needs merging; adopt the remote version quietly. Text whose draft is gone is none.
     const behind = outlived();
-    if (behind && !kept.current && (state.content !== latest.content || !sameIgnoringTimestamps(state.metadata, latest.metadata))) keep(storedCopy());
+    if (behind && !sameDraft(state, latest)) {
+      const there = storedCopy();
+      // Nothing holds the text shown, as after this browser's storage was cleared: it is kept, for the person to pick.
+      if (!there) preserveConflict();
+      else if (!kept.current || kept.current.savedAt !== null && there.savedAt > kept.current.savedAt) keep(there);
+    }
     const hasLocalEdits = !behind && (state.content !== state.baseNote.content || !sameValue(state.metadata, state.baseNote.metadata));
     const result = behind ? { conflict: false as const, draft: { content: latest.content, metadata: latest.metadata } } : mergeNote(state.baseNote, state, latest);
     if (result.conflict) {
@@ -337,7 +342,7 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     // Kept where it is, the notice still says where the note lies now when the server tells, and offers to open it there.
     if (error instanceof ApiError && error.status === 404) {
       const own = !behind || state.content === state.baseNote.content && sameValue(state.metadata, state.baseNote.metadata);
-      if (own) preserveConflict();
+      if (own || !storedCopy()) preserveConflict();
       block(error.movedTo ? { kind: 'moved', to: error.movedTo } : { kind: 'deleted' });
       if (own) markConflict(MOVED_OR_DELETED);
     } else {
@@ -457,7 +462,15 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
       const latest = draftMode ? await onRestoreFile(note.path, preserve) : await onReadRemote(note.path);
       // The draft that went may have left the room its copy lacked.
       if (draftMode && kept.current?.savedAt === null) preserve();
-      if (!mounted.current || !latest) return;
+      if (!mounted.current) return;
+      if (!latest) {
+        // The block ended meanwhile: the draft another tab made since is this note's text now, or the remote is.
+        if (draftMode && !current.current.blocked) {
+          takeStored();
+          void checkRemoteRef.current(true);
+        }
+        return;
+      }
       adopting.current = null;
       setBaseNote(latest);
       setContent(latest.content);

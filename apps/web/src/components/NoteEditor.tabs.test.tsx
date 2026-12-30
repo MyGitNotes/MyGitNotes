@@ -287,6 +287,54 @@ it('leaves what was typed after another tab’s refresh when a slower refresh he
   await wait(100);
   expect(draft()?.content).toBe('# Alpha\nTheirs. x\n');
   expect(copy()).toBe(NEW);
+  // This tab goes on from it too, so a key typed here does not put the refused text back.
+  expect(text('A')).toBe('# Alpha\nTheirs. x\n');
+});
+
+it('shows the remote note when a slower refresh here ends after another tab’s', async () => {
+  refused(NEW);
+  theirs();
+  await openTab('A');
+  await openTab('B');
+  let release = () => {};
+  restoreGate.A = new Promise<void>(resolve => (release = resolve));
+  await press('A', 'Refresh remote version');
+  await refresh('B');
+  release();
+  await wait(1000);
+  expect(text('A')).toBe('# Alpha\nTheirs.\n');
+  expect(copy()).toBe(NEW);
+});
+
+it('offers the newest refused draft in a tab that slept, not the copy of an earlier conflict it opened with', async () => {
+  saveLocalDraft(CONFLICT, PATH, '# Alpha\nAn old conflict, last week.', committed()!.metadata);
+  await vi.advanceTimersByTimeAsync(1000);
+  await openTab('A');
+  await type('A', OLD);
+  await openTab('B');
+  asleep.add('A');
+  const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  await type('B', NEW);
+  theirs();
+  await commit('B');
+  await refresh('B');
+  hidden.mockRestore();
+  asleep.delete('A');
+  await act(async () => tab('A').hear());
+  await wait(61_000);
+  expect(text('A')).toBe('# Alpha\nTheirs.\n');
+  expect(await compared('A')).toContain('an hour of typing in B');
+});
+
+it.each([['has not changed', () => {}], ['has changed', () => theirs()], ['has the note no more', () => heads.push(null)]])('keeps the text shown as the copy when the browser’s storage was cleared and the remote %s', async (_name, change) => {
+  await openTab('A');
+  await type('A', NEW);
+  await wait(5000);
+  localStorage.clear();
+  change();
+  await wait(61_000);
+  expect(copy()).toBe(NEW);
+  expect(notices('A')).not.toBe('');
 });
 
 it('stores the copy once the dropped draft has left room for it', async () => {
