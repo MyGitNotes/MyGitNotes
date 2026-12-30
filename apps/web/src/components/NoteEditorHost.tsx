@@ -189,7 +189,8 @@ const NotePreview: React.FC<{ note: NoteItem; onClaim: () => void; }> = ({ note,
     const scroller = body.current;
     if (!scroller || !heading || heading.answered()) return;
     const slug = headingSlug(heading.fragment);
-    const target = [...scroller.querySelectorAll<HTMLElement>('[data-heading-slug]')].find(node => node.dataset.headingSlug === slug);
+    // As in the editor (`fragmentOffset`): a heading, else the marker where a page of the book begins.
+    const target = [...scroller.querySelectorAll<HTMLElement>('[data-heading-slug]')].find(node => node.dataset.headingSlug === slug) ?? [...scroller.querySelectorAll<HTMLElement>('.book-page-marker')].find(node => node.id === heading.fragment);
     if (!target) return;
     heading.answer();
     scroller.scrollTop += target.getBoundingClientRect().top - scroller.getBoundingClientRect().top;

@@ -70,15 +70,15 @@ it('mounts one editor for a note shown in two hosts and lets the other host clai
   expect(screen.getByTestId('pane')).toHaveTextContent('This note is open for editing elsewhere.');
 });
 
-it('goes to the heading of the address in the preview of the active pane, when another pane has the editor', () => {
-  lookup.note = { ...lookup.note, content: '# Alpha\n\nBody.\n\n## Part\n\nMore.' };
+it.each([['heading', '#part', '## Part'], ['book page', '#p-12', '::page{n="12"}']])('goes to the %s of the address in the preview of the active pane, when another pane has the editor', (_kind, hash, line) => {
+  lookup.note = { ...lookup.note, content: `# Alpha\n\nBody.\n\n${line}\n\nMore.` };
   const rects = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function(this: HTMLElement) {
-    return new DOMRect(0, this.dataset.headingSlug === 'part' ? 300 : 0, 100, 20);
+    return new DOMRect(0, this.dataset.headingSlug === 'part' || this.id === 'p-12' ? 300 : 0, 100, 20);
   });
   try {
     const pane = (name: string, active: boolean) => createElement('section', { 'data-testid': name }, createElement(HostedNoteEditor, { documentPanel: UNSEATED, notebookId: 'a', path: 'notes/a.md', frame: 'pane', active }));
     render(
-      <MemoryRouter initialEntries={['/notebooks/a/notes/a.md#part']}>
+      <MemoryRouter initialEntries={[`/notebooks/a/notes/a.md${hash}`]}>
         <AddressedHeadingProvider note='notes/a.md'>{provide(pane('beside', false), pane('here', true))}</AddressedHeadingProvider>
       </MemoryRouter>,
     );
