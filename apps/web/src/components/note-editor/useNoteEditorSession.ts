@@ -248,9 +248,14 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     const behind = outlived();
     if (behind && !sameDraft(state, latest)) {
       const there = storedCopy();
-      // Nothing holds the text shown, as after this browser's storage was cleared: it is kept, for the person to pick.
-      if (!there) preserveConflict();
-      else if (!kept.current || kept.current.savedAt !== null && there.savedAt > kept.current.savedAt) keep(there);
+      if (there) {
+        if (!kept.current || kept.current.savedAt !== null && there.savedAt > kept.current.savedAt) keep(there);
+      } else if (!sameDraft(state, state.baseNote)) {
+        // Typed here, and nothing holds it, as after this browser's storage was cleared: it is kept, for the person to pick. What the
+        // head already holds, such as a commit this tab did not hear of, is not; nor is the note's own text, which nobody typed here.
+        const merged = mergeNote(state.baseNote, state, latest);
+        if (merged.conflict || !sameDraft(merged.draft, latest)) preserveConflict();
+      }
     }
     const hasLocalEdits = !behind && (state.content !== state.baseNote.content || !sameValue(state.metadata, state.baseNote.metadata));
     const result = behind ? { conflict: false as const, draft: { content: latest.content, metadata: latest.metadata } } : mergeNote(state.baseNote, state, latest);
@@ -332,8 +337,10 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     // held), keeps it as a conflict below (review3 F001). A pending note gone without saying where is the route's.
     if (error instanceof ApiError && error.status === 404) takeStored();
     const state = current.current;
-    const behind = outlived();
-    const untouched = behind || state.content === state.baseNote.content && sameValue(state.metadata, state.baseNote.metadata);
+    const unedited = state.content === state.baseNote.content && sameValue(state.metadata, state.baseNote.metadata);
+    // Text typed here that nothing holds, as after this browser's storage was cleared, is the person's own still.
+    const behind = outlived() && (unedited || Boolean(storedCopy()));
+    const untouched = behind || unedited;
     if (error instanceof ApiError && error.status === 404 && error.movedTo && untouched) {
       onMovedRef.current?.(error.movedTo);
       return;
@@ -341,8 +348,8 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     if (error instanceof ApiError && error.status === 404 && (error.movedTo !== undefined || isLivePendingPath(note.path)) && readOnly && untouched) return;
     // Kept where it is, the notice still says where the note lies now when the server tells, and offers to open it there.
     if (error instanceof ApiError && error.status === 404) {
-      const own = !behind || state.content === state.baseNote.content && sameValue(state.metadata, state.baseNote.metadata);
-      if (own || !storedCopy()) preserveConflict();
+      const own = !behind || unedited;
+      if (own) preserveConflict();
       block(error.movedTo ? { kind: 'moved', to: error.movedTo } : { kind: 'deleted' });
       if (own) markConflict(MOVED_OR_DELETED);
     } else {

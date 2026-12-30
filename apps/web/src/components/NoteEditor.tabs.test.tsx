@@ -335,6 +335,51 @@ it.each([['has not changed', () => {}], ['has changed', () => theirs()], ['has t
   await wait(61_000);
   expect(copy()).toBe(NEW);
   expect(notices('A')).not.toBe('');
+  // Where the note is gone, the text is a draft of its path again, which Changes lists.
+  if (!committed()) expect(draft()?.content).toBe(NEW);
+});
+
+it.each([['text', '# Alpha\n', '# Alpha\nTheirs.\n'], ['frontmatter', 'title: Alpha\n', 'title: Alpha\nstatus: done\n']])('takes a remote change of the %s of a note nobody edited here without a copy or a notice', async (_name, from, to) => {
+  await openTab('A');
+  heads.push(START.replace(from, to));
+  await wait(61_000);
+  expect(copy()).toBeUndefined();
+  expect(notices('A')).toBe('');
+});
+
+it('makes no copy of committed text when another person edits the note after the commit', async () => {
+  await openTab('A');
+  await type('A', NEW);
+  await commit('A');
+  heads.push(heads.at(-1)!.replace('# Alpha\n', '# Alpha, theirs\n'));
+  await wait(61_000);
+  expect(text('A')).toContain('# Alpha, theirs');
+  expect(copy()).toBeUndefined();
+  expect(notices('A')).toBe('');
+});
+
+it('keeps offering a copy this browser could not store when another person edits the note', async () => {
+  await openTab('A');
+  await type('A', NEW);
+  theirs();
+  const set = Storage.prototype.setItem;
+  const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function(this: Storage, key: string, value: string) {
+    if (key.includes(':conflict:') && value.includes('an hour of typing')) throw new DOMException('full', 'QuotaExceededError');
+    set.call(this, key, value);
+  });
+  const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    await wait(61_000);
+    await refresh('A');
+    expect(notices('A')).toContain('could not store');
+    heads.push(START.replace('# Alpha\n', '# Alpha\nTheirs again.\n'));
+    await wait(61_000);
+    expect(notices('A')).toContain('could not store');
+    expect(await compared('A')).toContain('an hour of typing in B');
+  } finally {
+    full.mockRestore();
+    quiet.mockRestore();
+  }
 });
 
 it('stores the copy once the dropped draft has left room for it', async () => {
