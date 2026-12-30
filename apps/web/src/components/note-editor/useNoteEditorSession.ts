@@ -123,6 +123,8 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
   };
   const closing = useRef(false);
   const nextRemoteCheck = useRef(0);
+  // Where the note lay when it was last checked: followed elsewhere, it is read there without waiting for the interval.
+  const checkedPath = useRef(note.path);
   const mounted = useRef(true);
   const onMovedRef = useRef(onMoved);
   useEffect(() => {
@@ -304,7 +306,8 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     // Typing that no save has taken yet, as when the storage is full, is not behind.
     if (behind && hasUnsaved()) return;
     const from = behind ? { ...committed, sent: { ...sent, content: state.content, metadata: state.metadata } } : committed;
-    if (state.baseNote.revision && state.baseNote.revision !== stored.revision) passedHeads.current.add(state.baseNote.revision);
+    // A new note has no commit before its own: what the session has read then is somebody's later one, when an earlier request is only now found landed.
+    if (base && state.baseNote.revision && state.baseNote.revision !== stored.revision) passedHeads.current.add(state.baseNote.revision);
     // What is saved is the stored note: anything else shown, an undo of the committed text included, is an edit of it to stage.
     markSaved({ content: stored.content, metadata: stored.metadata });
     const content = (shown: string) => {
@@ -383,7 +386,8 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
       window.setTimeout(() => mounted.current && void checkRemoteRef.current(true), 300);
       return;
     }
-    if (operation.current || autosaving.current || (!now && Date.now() < nextRemoteCheck.current)) return;
+    if (operation.current || autosaving.current || (!now && checkedPath.current === note.path && Date.now() < nextRemoteCheck.current)) return;
+    checkedPath.current = note.path;
     nextRemoteCheck.current = Date.now() + (readOnly ? REMOTE_CHECK_INTERVAL_READONLY_MS : REMOTE_CHECK_INTERVAL_MS);
     operation.current = true;
     try {
@@ -572,6 +576,8 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
     if (!externalEdits || !draftScope) return;
     const entry = readStoredWorkingNotes(draftScope)[note.path];
     if (!entry || entry.deleted) return;
+    // With its base: the agent edits the note as the page has it, which may be older than what this editor has read.
+    if (!hasUnsaved()) return void takeStored();
     /* eslint-disable react/set-state-in-effect -- An edit made outside the editor arrives through this store; the editor takes it as its saved text. */
     setContent(entry.note.content);
     setMetadata(entry.note.metadata || {});
