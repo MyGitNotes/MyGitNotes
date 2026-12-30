@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { type ChangeEvent, createElement, forwardRef, useLayoutEffect, useState } from 'react';
+import { type ChangeEvent, createElement, forwardRef, type ReactNode, useLayoutEffect, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { flushSync } from 'react-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -17,6 +17,8 @@ import type { NoteItem } from '../lib/types.js';
 import { clearCommittedNotes, readWorkingNotes, stagedEntry, updateWorkingNote, type WorkingNote, type WorkingNotes } from '../lib/working-notes.js';
 import { getLocalDraft, saveLocalDraft } from '../lib/storage.js';
 import { draftScope, draftStore, type WorkspaceRepository } from '../lib/workspace-repositories.js';
+import { noteLocation, NoteLocationProvider } from '../lib/note-location.js';
+import { type NotePublishProps, type SendNote, type WebFeature, WebFeaturesProvider } from '../lib/web-features.js';
 import { NoteEditor, type NoteEditorProps } from './NoteEditor.js';
 
 // The editor, its draft store and the commit hooks together, against a server that stores and stamps notes as the real one does:
@@ -30,6 +32,11 @@ const PATH = 'notes/a.md', NOTEBOOK = 'notes~a';
 const repository = { id: 'github:me/notes@main', alias: 'notes', type: 'github', repository: 'me/notes', branch: 'main', revision: 'r0', write: true, notebooks: [NOTEBOOK], title: 'notes', defaultNotebook: null, preferences: DEFAULT_WORKSPACE_PREFERENCES, config: null, configRevision: '' } as WorkspaceRepository;
 const store = draftStore(repository);
 const item = (raw: string, revision: string): NoteItem => ({ id: PATH, path: PATH, notebookId: NOTEBOOK, tags: [], ...parseNoteFile(raw, PATH), revision });
+
+/** What the note's info panel last gave an edition's publish rows. */
+let slot: NotePublishProps | undefined;
+const pages: WebFeature = { id: 'pages', publish: props => (slot = props, null) };
+const Located = ({ children }: { children?: ReactNode; }) => <NoteLocationProvider locate={ref => noteLocation('A', repository, ref.path)}>{children}</NoteLocationProvider>;
 
 /** Every head's file, oldest first; null before the note exists. */
 let heads: (string | null)[];
@@ -124,8 +131,9 @@ function Host({ opened }: { opened: NoteItem; }) {
   };
   const t = ((key: string) => key) as never;
   const { handleSaveNote } = useNoteSaving({ canWriteNotebook: () => true, remote: true, readDraft: () => readWorkingNotes(store)[PATH], readCommittedNote: (async () => committed()) as never, t, stageWorkingNote, invalidateNotes: () => {}, setEditingNote: () => {}, setGitStatus: () => {}, defaultDraftScope: '' });
-  const { commitWorkingNotes } = useWorkingNoteCommit({ documents: [], sourceId: repository.id, t, stageWorkingNote, clearCommittedDrafts: (_repository, sent, landed) => setDrafts(clearCommittedNotes(store, sent, landed)), setRepositoryRevision: () => void refreshListed(), setActionError: error => errors.push(String(error)) });
-  const { commitNoteFile } = useQuickNoteCommit({ remote: true, repositoryFor: () => repository, refreshWorkspace: refreshWorkspace as never, commitWorkingNotes, activeWorkingNotes: drafts, t });
+  const clearCommittedDrafts = (_repository: WorkspaceRepository, sent: WorkingNotes, landed?: Parameters<typeof clearCommittedNotes>[2]) => setDrafts(clearCommittedNotes(store, sent, landed));
+  const { commitWorkingNotes } = useWorkingNoteCommit({ documents: [], sourceId: repository.id, t, stageWorkingNote, clearCommittedDrafts, setRepositoryRevision: () => void refreshListed(), setActionError: error => errors.push(String(error)) });
+  const { commitNoteFile } = useQuickNoteCommit({ remote: true, repositoryFor: () => repository, refreshWorkspace: refreshWorkspace as never, clearCommittedDrafts, setRepositoryRevision: () => void refreshListed(), commitWorkingNotes, activeWorkingNotes: drafts, t });
   const draft = drafts[PATH];
   useLayoutEffect(() => {
     page = {
@@ -172,7 +180,7 @@ function Host({ opened }: { opened: NoteItem; }) {
     conflictReason: draft?.blocked,
     isDirty: Boolean(draft),
     onSave: params => handleSaveNote({ ...params, notebookId: NOTEBOOK }) as Promise<NoteItem>,
-    onCommitFile: (path, version) => commitNoteFile(path, NOTEBOOK, version).catch(error => {
+    onCommitFile: (path, version, through) => commitNoteFile(path, NOTEBOOK, version, through).catch(error => {
       errors.push((error as Error).message);
       throw error;
     }),
@@ -219,7 +227,7 @@ async function open(existing = true) {
     heads = [null];
     updateWorkingNote(store, PATH, { note: { id: PATH, path: PATH, notebookId: NOTEBOOK, title: 'Alpha', tags: [], metadata: { title: 'Alpha' }, content: '# Alpha\n', revision: 'r0' }, base: null });
   }
-  render(createElement(PanelProvider, null, createElement(Host, { opened: committed() ?? readWorkingNotes(store)[PATH].note })));
+  render(createElement(WebFeaturesProvider, { features: [pages] }, createElement(Located, null, createElement(PanelProvider, null, createElement(Host, { opened: committed() ?? readWorkingNotes(store)[PATH].note })))));
   await wait(0);
 }
 /** The person's text is the head's, nothing waits, and nobody was told of a change that no one else made. */
@@ -257,6 +265,7 @@ beforeEach(() => {
   readFailure = undefined;
   atRead = undefined;
   errors = [];
+  slot = undefined;
   stubServer();
 });
 afterEach(() => {
@@ -842,4 +851,106 @@ it('brings another person’s change to other lines in for review instead of dro
   await refreshed();
   await wait(60_000);
   expect(text()).toBe('# Alpha\n\nTop, mine.\n\nMiddle.\n\nEnd, theirs.\n');
+});
+
+/** An edition's own route, which checks the text in on the head as Pro's does, and answers the commit. */
+const editionRoute = (gate?: Promise<void>): SendNote & { sent: Parameters<SendNote>[0][]; } => {
+  const sent: Parameters<SendNote>[0][] = [];
+  return Object.assign(async (note: Parameters<SendNote>[0]) => {
+    sent.push(note);
+    if (note.revision !== head()) throw new Error('reconfirm');
+    heads.push(serializeNoteFile(PATH, note.metadata, note.content, heads.at(-1) === null, new Date(Date.now() + 5000), heads.at(-1) ?? undefined));
+    const revision = head();
+    await gate;
+    return { revision };
+  }, { sent });
+};
+const openInfo = async () => {
+  fireEvent.click(screen.getByRole('button', { name: 'Frontmatter' }));
+  await wait(0);
+  expect(slot?.commit).toBeDefined();
+};
+/** Presses the edition's button, holding what came of it. */
+const press = async (send: SendNote) => {
+  const outcome: { landed?: boolean; error?: string; } = {};
+  void slot!.commit!(send).then(landed => (outcome.landed = landed), error => (outcome.error = (error as Error).message));
+  await wait(0);
+  return outcome;
+};
+
+it.each([['an existing note', true], ['a new note', false]])('goes on from the commit an edition made of %s, with what was typed meanwhile kept as an edit of it', async (_name, existing) => {
+  await open(existing);
+  await openInfo();
+  await type('# Alpha\nFirst.');
+  let answer = () => {};
+  const route = editionRoute(new Promise<void>(resolve => (answer = resolve)));
+  const outcome = await press(route);
+  expect(route.sent).toMatchObject([{ content: '# Alpha\nFirst.', revision: 'r0' }]);
+  await type('# Alpha\nFirst, and more.');
+  await act(async () => answer());
+  await wait(60_000);
+  expect(outcome).toEqual({ landed: true });
+  expect(text()).toBe('# Alpha\nFirst, and more.');
+  expect(readWorkingNotes(store)[PATH].base).toMatchObject({ content: '# Alpha\nFirst.\n', revision: 'r1' });
+  await commit();
+  await settled('# Alpha\nFirst, and more.\n');
+  expect(heads).toHaveLength(3);
+});
+
+it('hands an edition the committed note when nothing was typed, and leaves no draft behind', async () => {
+  await open();
+  await openInfo();
+  const outcome = await press(async note => {
+    expect(note).toMatchObject({ content: committed()!.content, revision: 'r0' });
+    return { revision: 'r0' };
+  });
+  expect(outcome).toEqual({ landed: true });
+  await settled(committed()!.content);
+  expect(heads).toHaveLength(1);
+});
+
+it('keeps the draft on its base when an edition refuses it or commits nothing, and lets the person go on', async () => {
+  await open();
+  await openInfo();
+  await type('# Alpha\nMine.');
+  expect(
+    await press(async () => {
+      throw new Error('limit');
+    }),
+  ).toEqual({ error: 'limit' });
+  expect(await press(async () => null)).toEqual({ landed: false });
+  errors = [];
+  expect(readWorkingNotes(store)[PATH]).toMatchObject({ note: { content: '# Alpha\nMine.' }, base: { revision: 'r0' } });
+  expect(screen.queryByText('limit')).toBeNull();
+  await commit();
+  await settled('# Alpha\nMine.\n');
+});
+
+it('reads another person’s change into the text when an edition asks for it, and hands over both next', async () => {
+  await open();
+  await openInfo();
+  await type('# Alpha\n\nBody.\n\nMine.');
+  heads.push(START.replace('title: Alpha', 'title: Alpha\nstatus: done'));
+  const route = editionRoute();
+  expect(await press(route)).toEqual({ error: 'reconfirm' });
+  errors = [];
+  await act(async () => slot!.refresh!());
+  expect(slot!.metadata.status).toBe('done');
+  expect(await press(route)).toEqual({ landed: true });
+  expect(route.sent[1]).toMatchObject({ content: '# Alpha\n\nBody.\n\nMine.', metadata: { status: 'done' }, revision: 'r1' });
+  await wait(60_000);
+  expect(readWorkingNotes(store)).toEqual({});
+});
+
+it('takes in an earlier request that landed after all, keeping the text typed since', async () => {
+  await open();
+  await openInfo();
+  await type('# Alpha\nFirst.');
+  const lost = { content: '# Alpha\nFirst.', metadata: slot!.metadata, revision: 'r0' };
+  await type('# Alpha\nFirst, then this.');
+  heads.push(serializeNoteFile(PATH, lost.metadata, lost.content, false, new Date(), START));
+  expect(await press(async () => ({ revision: 'r1', sent: lost }))).toEqual({ landed: true });
+  await wait(60_000);
+  expect(text()).toBe('# Alpha\nFirst, then this.');
+  expect(readWorkingNotes(store)[PATH].base).toMatchObject({ content: '# Alpha\nFirst.\n', revision: 'r1' });
 });

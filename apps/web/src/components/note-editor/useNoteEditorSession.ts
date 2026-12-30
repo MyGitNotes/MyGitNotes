@@ -16,6 +16,7 @@ import type { NoteEditorSession, NoteEditorSharedProps } from './types.js';
 import type { NewVersionRequest } from '../../lib/history-api.js';
 import { externalEditCount, subscribeExternalEdits } from '../../lib/external-note-edits.js';
 import { subscribeCommittedNotes } from '../../lib/committed-notes.js';
+import type { SendNote } from '../../lib/edition-commit.js';
 import { isNoteMoving } from '../../lib/moving-notes.js';
 import { COMMIT_CONFLICT, COMMIT_MOVED_OR_DELETED, type CommittedNote, LIVE_MERGE_CONFLICT, onCommitted, readStoredWorkingNotes } from '../../lib/working-notes.js';
 import { noteFileText } from '../../lib/live-handover.js';
@@ -797,13 +798,17 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
       if (mounted.current) setIsSaving(false);
     }
   };
-  /** Saves any pending edit, then commits this note alone, resolving whether it did; with `version`, the commit also records it as a new version. Rethrows for a caller that waits on it. */
-  const commitNote = async (version?: NewVersionRequest): Promise<boolean> => {
+  /**
+   * Saves any pending edit, then commits this note alone, resolving whether it did; with `version`, the commit also records it as a new version, and
+   * with `send` an edition commits it. Rethrows for a caller that waits on either; what an edition refuses is its own to say.
+   */
+  const commitNote = async (version?: NewVersionRequest, send?: SendNote): Promise<boolean> => {
     if (!onCommitFile || locked || operation.current) return false;
     operation.current = true;
     setIsSaving(true);
     setCommitting(true);
     setSaveError('');
+    let sending = false, landed = false;
     try {
       const state = current.current;
       const saved = lastSaved.current;
@@ -821,15 +826,27 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
         setHasUnsavedChanges(false);
       }
       ownCommit.current = true;
-      await onCommitFile(note.path, version);
+      sending = Boolean(send);
+      if (send) {
+        const { content, metadata, baseNote } = current.current;
+        const heard: SendNote = async text => {
+          const answer = await send(text);
+          landed = Boolean(answer);
+          return answer;
+        };
+        await onCommitFile(note.path, version, { note: { ...note, content, metadata }, base: baseNote, send: heard });
+      } else await onCommitFile(note.path, version);
       clearWriteFailure();
-      return true;
+      return send ? landed : true;
     } catch (error) {
+      // Once the edition has committed, only the reading back failed, which the next read makes good.
+      if (landed) return true;
+      if (sending) throw error;
       // A draft the commit refused is stored as blocked, which the one notice says with what can be done.
       const refused = draftMode && draftScope ? readStoredWorkingNotes(draftScope)[note.path]?.blocked : undefined;
       if (!refused || refused === LIVE_MERGE_CONFLICT) showWriteFailure(error);
       else if (mounted.current) blockAsStored(refused);
-      if (version) throw error;
+      if (version || send) throw error;
       return false;
     } finally {
       operation.current = false;

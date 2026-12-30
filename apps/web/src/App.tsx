@@ -266,7 +266,7 @@ export const AppContent: React.FC = () => {
   const webAgentTools = useWebAgentTools({ config, activeWorkingNotes, repositoryFor, canWriteNotebook, revisionFor, readDraft, updateDraft, stageWorkingNote, findCommittedNote, listCommittedPaths, resolveBareNotebook });
   const { confirmGists, gistConfirmDialog } = useGistConfirm();
   const { commitWorkingNotes } = useWorkingNoteCommit({ documents, sourceId, t, stageWorkingNote, clearCommittedDrafts, setRepositoryRevision, setActionError, confirmGists });
-  const { commitNoteFile } = useQuickNoteCommit({ remote, repositoryFor, refreshWorkspace, commitWorkingNotes, activeWorkingNotes, t, statusLabel: status => statusLabel(status, statusEntries, language) });
+  const { commitNoteFile } = useQuickNoteCommit({ remote, repositoryFor, refreshWorkspace, clearCommittedDrafts, setRepositoryRevision, commitWorkingNotes, activeWorkingNotes, t, statusLabel: status => statusLabel(status, statusEntries, language) });
   const legacyImport = useLegacyImport({ repositories, config, refreshWorkspace, refreshNotes, handleOpenNote, t });
 
   // Assets are scoped to whichever notebook the open note (or the selected browse notebook) belongs to.

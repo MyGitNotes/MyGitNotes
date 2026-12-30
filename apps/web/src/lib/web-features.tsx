@@ -5,6 +5,9 @@ import type { NoteChangeFacts } from './commit-summary.js';
 import type { WorkspaceMemberStatus } from './members-api.js';
 import { listAvailableRepositories, type RepositoryListSource } from './available-repositories.js';
 import { useDemo } from './demo.js';
+import type { SendNote } from './edition-commit.js';
+
+export type { EditionCommit, NoteText, OutgoingNote, SendNote } from './edition-commit.js';
 
 export type { AvailableRepositories, AvailableRepository, RepositoryListSource } from './available-repositories.js';
 
@@ -70,6 +73,14 @@ export interface NotePublishProps {
   setMetadata: (metadata: Record<string, unknown>) => void;
   /** The session accepts no edit right now. */
   locked: boolean;
+  /**
+   * Commits the note through a route of the edition's own, such as one that publishes the text it checks in: what is typed is saved first and handed to
+   * `send`, and the editor goes on from the commit `send` answers as it does from the app's own, with what was typed meanwhile as an edit of it. Resolves
+   * whether something was committed, and rejects as `send` does. Absent where the note cannot be committed from this editor.
+   */
+  commit?: (send: SendNote) => Promise<boolean>;
+  /** Reads the note's latest version into the editor, merged with what is typed; a conflict locks the editor until the person picks what to keep. */
+  refresh?: () => Promise<void>;
 }
 
 /**

@@ -2,6 +2,7 @@ import type { EditorMode } from '../../lib/editor-mode-url.js';
 import type { FileResult } from '../../lib/files-api.js';
 import type { FileChangeScope } from '../../lib/file-change-scope.js';
 import type { NewVersionRequest } from '../../lib/history-api.js';
+import type { CommitThrough } from '../../lib/edition-commit.js';
 import type { AssetItem, NotebookMetadataField, NoteItem } from '../../lib/types.js';
 import type { LiveNoteEditing } from '../../lib/live-api.js';
 
@@ -46,8 +47,8 @@ export interface NoteEditorSharedProps {
   onMoved?: (path: string) => void;
   /** `beforeDrop` runs in one step with dropping a stored draft, so what another tab wrote to it meanwhile can still be kept; false leaves the draft, and answers null. */
   onRestoreFile: (path: string, beforeDrop?: () => boolean) => Promise<NoteItem | null>;
-  /** Commits one note's saved file alone, from the footer or with a new version; absent when the note's repository is read-only. */
-  onCommitFile?: (path: string, version?: NewVersionRequest) => Promise<void>;
+  /** Commits one note's saved file alone, from the footer, with a new version, or `through` an edition's own route; absent when the note's repository is read-only. */
+  onCommitFile?: (path: string, version?: NewVersionRequest, through?: CommitThrough) => Promise<void>;
   /** Reads the note's uncommitted changes as a unified diff, for the footer's line counts. */
   readDiff?: () => Promise<string>;
   isDirty?: boolean;

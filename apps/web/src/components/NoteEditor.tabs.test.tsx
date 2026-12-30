@@ -95,7 +95,7 @@ function Host({ opened, name, pinned }: { opened: NoteItem; name: string; pinned
     setRepositoryRevision: () => void refreshListed(),
     setActionError: () => {},
   });
-  const { commitNoteFile } = useQuickNoteCommit({ remote: true, repositoryFor: () => repository, refreshWorkspace: refreshListed as never, commitWorkingNotes, activeWorkingNotes: drafts, t });
+  const { commitNoteFile } = useQuickNoteCommit({ remote: true, repositoryFor: () => repository, refreshWorkspace: refreshListed as never, clearCommittedDrafts: () => {}, setRepositoryRevision: () => {}, commitWorkingNotes, activeWorkingNotes: drafts, t });
   const draft = drafts[PATH];
   useLayoutEffect(() => {
     tab(name).hear = () => setDrafts(readWorkingNotes(store));

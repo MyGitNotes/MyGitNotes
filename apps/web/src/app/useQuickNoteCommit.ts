@@ -4,11 +4,14 @@ import type { useWorkingNoteCommit } from './useWorkingNoteCommit.js';
 import { commitMessage, noteChangeFacts, summarizeCommit } from '../lib/commit-summary.js';
 import type { TranslationKey } from '../lib/i18n/index.js';
 import type { NewVersionRequest } from '../lib/history-api.js';
+import { type CommitThrough, commitThroughEdition } from '../lib/edition-commit.js';
 
 interface Params {
   remote: WorkspaceState['remote'];
   repositoryFor: WorkspaceState['repositoryFor'];
   refreshWorkspace: WorkspaceState['refreshWorkspace'];
+  clearCommittedDrafts: WorkspaceState['clearCommittedDrafts'];
+  setRepositoryRevision: WorkspaceState['setRepositoryRevision'];
   commitWorkingNotes: ReturnType<typeof useWorkingNoteCommit>['commitWorkingNotes'];
   activeWorkingNotes: WorkspaceState['activeWorkingNotes'];
   t: (key: TranslationKey, params?: Record<string, string | number>) => string;
@@ -20,9 +23,15 @@ interface Params {
 export const quickCommitMessage = (path: string) => `docs(notes): update ${path.split('/').pop()!.replace(/\.[^.]+$/, '')}`;
 
 /** Commits one note's saved changes alone, from the editor footer. */
-export function useQuickNoteCommit({ remote, repositoryFor, refreshWorkspace, commitWorkingNotes, activeWorkingNotes, t, statusLabel }: Params) {
-  /** With `version`, the commit also records this note's new version. */
-  const commitNoteFile = async (path: string, notebookId: string, version?: NewVersionRequest) => {
+export function useQuickNoteCommit({ remote, repositoryFor, refreshWorkspace, clearCommittedDrafts, setRepositoryRevision, commitWorkingNotes, activeWorkingNotes, t, statusLabel }: Params) {
+  /** With `version`, the commit also records this note's new version; `through` has an edition make it. */
+  const commitNoteFile = async (path: string, notebookId: string, version?: NewVersionRequest, through?: CommitThrough) => {
+    if (through) {
+      const owner = repositoryFor(notebookId);
+      if (!remote || !owner?.write || owner.unavailable || owner.demo) throw new Error(t('changes.signInToCommit'));
+      if (await commitThroughEdition({ repository: owner, clearCommittedDrafts, setRepositoryRevision }, through)) await refreshWorkspace();
+      return;
+    }
     const repository = repositoryFor(notebookId)?.id;
     if (remote) {
       // A remote draft holds both versions, so the commit names what changed in it.

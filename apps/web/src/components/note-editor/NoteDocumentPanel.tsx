@@ -12,6 +12,7 @@ import type { NotePanelMode } from './types.js';
 import { useTranslation } from '../../lib/i18n/index.js';
 import { primaryShortcutHint } from '../../lib/keyboard/keymap.js';
 import { usePhone } from '../../lib/use-phone.js';
+import type { NotePublishProps } from '../../lib/web-features.js';
 
 export interface NoteDocumentPanelProps {
   includeTabs: boolean;
@@ -72,12 +73,15 @@ export interface NoteDocumentPanelProps {
   frontmatterInvalid?: string;
   /** The note is in the collab editor. */
   liveNote?: boolean;
+  /** Commits the note through an edition's route, and reads its latest version: what the edition's publish rows are given. */
+  commitThrough?: NotePublishProps['commit'];
+  readLatest?: NotePublishProps['refresh'];
   /** A phone's sheet names the open section above it, so the section does not name itself again. */
   headed?: boolean;
 }
 
 /** The zoom/pane editor's document panel: its tab strip and the find, outline, frontmatter (with the note's info), view, history and links sections it switches between. */
-export function NoteDocumentPanel({ includeTabs, isMarkdown, setNotePanel, isFindOpen, isOutlineOpen, showFrontmatter, isViewPanelOpen, isHistoryOpen, isLinksOpen, history, links, notePath, content, findQuery, setFindQuery, findIndex, matches, stepFind, findInputRef, outline, lineNumberOffset, outlineIndex, setOutlineIndex, chooseOutline, openOutline, newFieldKey, setNewFieldKey, frontmatterViewMode, setFrontmatterViewMode, yamlText, setYamlText, yamlError, setYamlError, tagInput, setTagInput, isTagDropdownOpen, setIsTagDropdownOpen, metadata, setMetadata, statuses, metadataFields, availableTags, locked, notebookId, readOnly, onRename, yamlSource, frontmatterInvalid, liveNote, headed = false }: NoteDocumentPanelProps) {
+export function NoteDocumentPanel({ includeTabs, isMarkdown, setNotePanel, isFindOpen, isOutlineOpen, showFrontmatter, isViewPanelOpen, isHistoryOpen, isLinksOpen, history, links, notePath, content, findQuery, setFindQuery, findIndex, matches, stepFind, findInputRef, outline, lineNumberOffset, outlineIndex, setOutlineIndex, chooseOutline, openOutline, newFieldKey, setNewFieldKey, frontmatterViewMode, setFrontmatterViewMode, yamlText, setYamlText, yamlError, setYamlError, tagInput, setTagInput, isTagDropdownOpen, setIsTagDropdownOpen, metadata, setMetadata, statuses, metadataFields, availableTags, locked, notebookId, readOnly, onRename, yamlSource, frontmatterInvalid, liveNote, commitThrough, readLatest, headed = false }: NoteDocumentPanelProps) {
   const { t } = useTranslation();
   // On a phone the section is a sheet over the note, so choosing a heading closes it to show the heading.
   const phone = usePhone();
@@ -159,7 +163,7 @@ export function NoteDocumentPanel({ includeTabs, isMarkdown, setNotePanel, isFin
       )}
       {showFrontmatter && (
         <NoteFrontmatterPanel headed={headed} yamlSource={yamlSource} invalid={frontmatterInvalid} onRename={onRename} metadata={metadata} setMetadata={setMetadata} statuses={statuses} metadataFields={metadataFields} availableTags={availableTags} locked={locked} newFieldKey={newFieldKey} setNewFieldKey={setNewFieldKey} frontmatterViewMode={frontmatterViewMode} setFrontmatterViewMode={setFrontmatterViewMode} yamlText={yamlText} setYamlText={setYamlText} yamlError={yamlError} setYamlError={setYamlError} tagInput={tagInput} setTagInput={setTagInput} isTagDropdownOpen={isTagDropdownOpen} setIsTagDropdownOpen={setIsTagDropdownOpen}>
-          <NoteInfoPanel note={{ notebookId, path: notePath }} content={content} metadata={metadata} setMetadata={setMetadata} locked={locked || readOnly} liveNote={liveNote} />
+          <NoteInfoPanel note={{ notebookId, path: notePath }} content={content} metadata={metadata} setMetadata={setMetadata} locked={locked || readOnly} liveNote={liveNote} commit={commitThrough} refresh={readLatest} />
         </NoteFrontmatterPanel>
       )}
       {isViewPanelOpen && <NoteViewPanel />}

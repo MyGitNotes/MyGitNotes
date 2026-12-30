@@ -57,6 +57,7 @@ import { LiveRestoreDialog } from './live/LiveRestoreDialog.js';
 import { useLiveEdit, useLiveTheme } from './live/useLiveEdit.js';
 import { useZoomToggle } from './note-editor/useZoomToggle.js';
 import { useOverviewRail } from './overview-rail/useOverviewRail.js';
+import type { SendNote } from '../lib/edition-commit.js';
 import { useWorkspaceLinks } from './WorkspaceLinks.js';
 
 export interface NoteEditorHandle {
@@ -476,7 +477,7 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(({ note,
   const target = { notebookId: note.notebookId, path: note.path, title: session.title };
   const onLinkMention = mentionLinks && !givenReadOnly && !template ? (ref: NoteRef) => mentionLinks.request(ref, target, rootElement ?? undefined) : undefined;
   const links = openNote ? { title: session.title, notebooks: notebooks ?? [], onOpen: (ref: NoteRef) => openNote(ref, rootElement ?? undefined), onLinkMention } : undefined;
-  const directPanel = { ...docPanel, isMarkdown, history, links, onRename: readOnly || template || unreadable ? undefined : onRename, notePath: note.path, content: session.content, lineNumberOffset: session.baseNote.lineNumberOffset || 0, metadata: session.metadata, setMetadata: session.setMetadata, statuses, metadataFields, availableTags, locked: session.locked || unreadable, notebookId: note.notebookId, readOnly, ...(unreadable ? { frontmatterInvalid: '' } : {}) };
+  const directPanel = { ...docPanel, isMarkdown, history, links, onRename: readOnly || template || unreadable ? undefined : onRename, notePath: note.path, content: session.content, lineNumberOffset: session.baseNote.lineNumberOffset || 0, metadata: session.metadata, setMetadata: session.setMetadata, statuses, metadataFields, availableTags, locked: session.locked || unreadable, notebookId: note.notebookId, readOnly, ...(unreadable ? { frontmatterInvalid: '' } : {}), ...(draftMode && onCommitFile && !readOnly ? { commitThrough: (send: SendNote) => session.commitNote(undefined, send), readLatest: refresh } : {}) };
   // In the collab editor: the live text's history (read against the live text, restored into it after a confirm), the
   // title per Q3 (a filed note renames after checking in, a pending one writes `title:`), the Gist read-only (Q4).
   // The YAML view stays writable while the block does not parse, so it can be fixed there; the form is disabled by `frontmatterInvalid`.

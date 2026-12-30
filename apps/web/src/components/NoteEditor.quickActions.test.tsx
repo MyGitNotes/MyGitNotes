@@ -86,7 +86,7 @@ it.each(['pane', 'zoom'] as const)('commits only this note once with Ctrl+S in %
   const fetchMock = vi.fn(async (url: string, _init?: RequestInit) => new Response(JSON.stringify(url === '/api/git/changes' ? { changes: [{ path: note.path, available: true, revision: 'r1' }] } : {})));
   vi.stubGlobal('fetch', fetchMock);
   function LocalEditor() {
-    const { commitNoteFile } = useQuickNoteCommit({ remote: false, repositoryFor: () => undefined, refreshWorkspace: async () => {}, commitWorkingNotes, activeWorkingNotes: {}, t: key => key });
+    const { commitNoteFile } = useQuickNoteCommit({ remote: false, repositoryFor: () => undefined, refreshWorkspace: async () => {}, clearCommittedDrafts: () => {}, setRepositoryRevision: () => {}, commitWorkingNotes, activeWorkingNotes: {}, t: key => key });
     return editor({ frame, onSave, onCommitFile: (path, version) => commitNoteFile(path, note.notebookId, version) });
   }
   render(createElement(LocalEditor));

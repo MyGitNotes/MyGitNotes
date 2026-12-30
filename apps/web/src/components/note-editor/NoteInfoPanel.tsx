@@ -5,7 +5,7 @@ import { ApiError, publishGist, unpublishGist } from '../../lib/api.js';
 import { forgetCreatedGist, rememberCreatedGist } from '../../lib/created-gists.js';
 import { useTranslation } from '../../lib/i18n/index.js';
 import { useNoteLocation } from '../../lib/note-location.js';
-import { useNotePublish } from '../../lib/web-features.js';
+import { type NotePublishProps, useNotePublish } from '../../lib/web-features.js';
 import { rememberSignInReturn } from '../../lib/sign-in-return.js';
 
 interface GistProps {
@@ -20,7 +20,7 @@ interface GistProps {
 }
 
 /** The note's info, under the frontmatter in the document panel: the note's notebook, repository, branch, path, whether it can be edited, and its Gist. */
-export function NoteInfoPanel({ note, ...gist }: { note: NoteRef; } & GistProps) {
+export function NoteInfoPanel({ note, commit, refresh, ...gist }: { note: NoteRef; } & GistProps & Pick<NotePublishProps, 'commit' | 'refresh'>) {
   const { t } = useTranslation();
   const location = useNoteLocation(note);
   const publishRows = useNotePublish();
@@ -29,6 +29,7 @@ export function NoteInfoPanel({ note, ...gist }: { note: NoteRef; } & GistProps)
   return (
     <section className='note-info-panel' aria-label={t('editor.info')}>
       <dl>
+        {location.publishable && publishRows.map((render, index) => <Fragment key={index}>{render({ note, repository: location.repository, ...gist, ...(gist.liveNote ? {} : { commit, refresh }), locked: gist.locked || Boolean(gist.liveNote) })}</Fragment>)}
         {rows.map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>
@@ -40,7 +41,6 @@ export function NoteInfoPanel({ note, ...gist }: { note: NoteRef; } & GistProps)
           <dd>{location.readOnly ? t(`editor.infoReadOnly.${location.readOnly}`) : t('editor.infoWritable')}</dd>
         </div>
         {location.gists && <NoteGist path={note.path} repository={location.repositoryId} {...gist} />}
-        {location.publishable && publishRows.map((render, index) => <Fragment key={index}>{render({ note, repository: location.repository, ...gist, locked: gist.locked || Boolean(gist.liveNote) })}</Fragment>)}
       </dl>
     </section>
   );

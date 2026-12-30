@@ -5,6 +5,8 @@
 export { Button } from './components/Button.js';
 export { LoadingStatus } from './components/LoadingStatus.js';
 export { Select } from './components/Select.js';
+export { WorkspaceDialog } from './components/WorkspaceDialog.js';
 export { I18nProvider, type Language, useTranslation } from './lib/i18n/index.js';
 export { useTheme } from './app/useTheme.js';
 export { type DemoContextValue, useDemo } from './lib/demo.js';
+export { noteTextAt, sameNoteText } from './lib/note-text.js';
