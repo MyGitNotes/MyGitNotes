@@ -1,5 +1,5 @@
 import express from 'express';
-import { isBuiltinEditor, type LiveNotes, parseLiveBase, type RemoteCache, sweepIdleLive, sweepLive, templateTimeZone, validateLiveEditorInfo, withLiveCommits } from '@mygitnotes/core';
+import { isBuiltinEditor, type LiveNotes, parseLiveBase, r2SettingsFromEnv, type RemoteCache, sweepIdleLive, sweepLive, templateTimeZone, validateLiveEditorInfo, withLiveCommits } from '@mygitnotes/core';
 import { fail } from './route-errors.js';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -169,6 +169,8 @@ export function createApp(base: string, overrides: Partial<AppServices> = {}): e
   // Read at start, so an unknown value, or the switch on where readers bring their own repositories, stops the deployment.
   const mdxComponents = mdxComponentsSetting(process.env, { local, visitorChoice: choosesRepository(), edition: Boolean(services.editionSources) || workspaceChoices === null });
   if (product && choosesRepository()) throw new Error("A product repository (MYGITNOTES_PRODUCT_REPOSITORY or product_repository) offers Core updates, which a deployment where each visitor chooses a repository does not give its visitors. Remove it, or name the deployment's repository with MYGITNOTES_REPOSITORY.");
+  // The environment's bucket is one key space for every repository, so each visitor could list, open and delete the files of all.
+  if (!overrides.assetStorage && choosesRepository() && r2SettingsFromEnv(process.env)) throw new Error("An asset bucket (MYGITNOTES_R2_*) is one space for every repository, so where each visitor chooses a repository, any of them could read and delete the files of all. Remove the MYGITNOTES_R2_* variables, or name the deployment's repository with MYGITNOTES_REPOSITORY.");
   // A long-running server checks live notes in every night itself, and about every minute those everyone left; on Vercel an external cron calls /api/live/sweep.
   // Both sweeps use the app's live editor, so each of their check-ins has its commit published too.
   if (liveNotes && (liveSchedule || liveIdle) && !process.env.VERCEL) {

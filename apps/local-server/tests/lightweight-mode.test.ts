@@ -160,6 +160,24 @@ describe('a lightweight deployment that lets each visitor choose a repository', 
   });
 });
 
+describe('an asset bucket where each visitor chooses a repository', () => {
+  const bucket = { MYGITNOTES_R2_ACCOUNT_ID: 'acc', MYGITNOTES_R2_ACCESS_KEY_ID: 'AK', MYGITNOTES_R2_SECRET_ACCESS_KEY: 'r2-secret', MYGITNOTES_R2_BUCKET: 'private-assets' };
+  const start = (services: Parameters<typeof createApp>[1] = {}) => createApp(root, { remoteCache: undefined, ...services });
+
+  it("stops the start with the environment's bucket, which every visitor could list and empty", () => {
+    for (const [key, value] of Object.entries(bucket)) vi.stubEnv(key, value);
+    expect(() => start()).toThrow(/MYGITNOTES_R2_.*MYGITNOTES_REPOSITORY/);
+  });
+
+  it('starts with one named repository, or with a storage of its own that keeps repositories apart', () => {
+    for (const [key, value] of Object.entries(bucket)) vi.stubEnv(key, value);
+    expect(() => start({ assetStorage: { resolve: async () => null } })).not.toThrow();
+    vi.stubEnv('MYGITNOTES_REPOSITORY', 'owner/fixed');
+    vi.stubEnv('MYGITNOTES_BRANCH', 'main');
+    expect(() => start()).not.toThrow();
+  });
+});
+
 describe('a deployment with a configured repository', () => {
   it('does not offer repository choice', async () => {
     vi.stubEnv('MYGITNOTES_REPOSITORY', 'owner/fixed');
