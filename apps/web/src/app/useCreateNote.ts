@@ -183,7 +183,9 @@ export function useCreateNote({ config, selectedNotebookId, setSelectedNotebookI
 
       if (!currentRequest()) return;
       if (!latest.current.canWrite) throw new Error(t('outline.readOnly'));
-      const res = remote ? { note: stageWorkingNote({ ...(kind === 'outline' ? { kind: 'outline' as const } : {}), id: slug, path: notePath, notebookId: notebook.id, title, content, metadata, status: draft.status, tags: Array.isArray(metadata.tags) ? metadata.tags.map(String) : [], revision: revisionFor(notebook.id) }, null) } : await saveNote({ path: notePath, notebookId: notebook.id, createOnly: true, content, metadata, noCommit: true });
+      // A draft says from the start when it was made, not first at its commit: that tells it from a later note at the path it leaves when it is renamed.
+      const drafted = { ...metadata, created: metadata.created ?? new Date().toISOString() };
+      const res = remote ? { note: stageWorkingNote({ ...(kind === 'outline' ? { kind: 'outline' as const } : {}), id: slug, path: notePath, notebookId: notebook.id, title, content, metadata: drafted, status: draft.status, tags: Array.isArray(metadata.tags) ? metadata.tags.map(String) : [], revision: revisionFor(notebook.id) }, null) } : await saveNote({ path: notePath, notebookId: notebook.id, createOnly: true, content, metadata, noCommit: true });
       if (!remote) invalidateNotes();
       if (!currentRequest()) return;
       onCreated(res.note);
