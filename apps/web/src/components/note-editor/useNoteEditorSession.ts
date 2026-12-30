@@ -16,7 +16,7 @@ import type { NoteEditorSession, NoteEditorSharedProps } from './types.js';
 import type { NewVersionRequest } from '../../lib/history-api.js';
 import { externalEditCount, subscribeExternalEdits } from '../../lib/external-note-edits.js';
 import { subscribeCommittedNotes } from '../../lib/committed-notes.js';
-import type { SendNote } from '../../lib/edition-commit.js';
+import { NewerTextError, type SendNote } from '../../lib/edition-commit.js';
 import { isNoteMoving } from '../../lib/moving-notes.js';
 import { COMMIT_CONFLICT, COMMIT_MOVED_OR_DELETED, type CommittedNote, LIVE_MERGE_CONFLICT, onCommitted, readStoredWorkingNotes } from '../../lib/working-notes.js';
 import { noteFileText } from '../../lib/live-handover.js';
@@ -831,8 +831,14 @@ export function useNoteEditorSession({ note, readOnly, autoSave, draftMode, remo
         clearLocalDraft(draftScope || branch, note.path);
         setHasUnsavedChanges(false);
       }
-      ownCommit.current = true;
       sending = Boolean(send);
+      // What goes out is what the person pressed on. A draft another tab stored is not always shown at once: one that is back at a text this session has held reads as an echo.
+      const newer = send && takeStored();
+      if (newer) {
+        if (newer.blocked) blockAsStored(newer.blocked);
+        throw new NewerTextError();
+      }
+      ownCommit.current = true;
       if (send) {
         const { content, metadata, baseNote } = current.current;
         const heard: SendNote = async text => {

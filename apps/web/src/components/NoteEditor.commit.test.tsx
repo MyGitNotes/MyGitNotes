@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { type ChangeEvent, createElement, forwardRef, type ReactNode, useLayoutEffect, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { flushSync } from 'react-dom';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseNoteFile, serializeNoteFile } from '@mygitnotes/core/note-file';
 import { noteRefKey } from '@mygitnotes/core/note-query';
 import { DEFAULT_WORKSPACE_PREFERENCES } from '@mygitnotes/core/workspace-preferences';
@@ -1011,6 +1011,7 @@ const mergingRoute = (from = 0): SendNote & { sent: Parameters<SendNote>[0][]; }
   }, { sent });
 };
 const THREE = START.replace('# Alpha\n', '# Alpha\n\nOne.\n\nTwo.\n\nThree.\n'), THEIRS = THREE.replace('Three.', 'Three, theirs.');
+const THREE_BODY = '# Alpha\n\nOne.\n\nTwo.\n\nThree.\n';
 const AGENT = '# Alpha\n\nOne, by the agent.\n\nTwo.\n\nThree.\n';
 const show = async (opened: NoteItem) => {
   render(createElement(WebFeaturesProvider, { features: [pages] }, createElement(Located, null, createElement(PanelProvider, null, createElement(Host, { opened })))));
@@ -1063,32 +1064,89 @@ it('keeps another person’s change when the agent’s edit is typed on and comm
   expect(committed()!.content).toContain('Three, theirs.');
 });
 
-it.each([['a draft', undefined], ['a refused draft', 'editor.remoteConflict']])('sends %s of another tab, not shown here yet, on the commit it was made from', async (_name, blocked) => {
+const SHOWN_FIRST = 'Another tab changed this note.';
+
+it('shows a draft another tab stored before an edition gets it, and then sends it on the commit it was made from', async () => {
   await readTheirs();
-  stageOnOpened(AGENT, blocked);
+  stageOnOpened(AGENT);
   const route = mergingRoute();
+  expect(await press(route)).toEqual({ error: SHOWN_FIRST });
+  expect([text(), route.sent]).toEqual([AGENT, []]);
   expect(await press(route)).toEqual({ error: 'reconfirm' });
   expect(route.sent[0].revision).toBe('r0');
   expect(committed()!.content).toContain('Three, theirs.');
 });
 
-it('sends an edit made elsewhere twice, around another person’s change, on the commit it was made from', async () => {
+it('sends an edition nothing of a refused draft another tab stored, which waits for the person', async () => {
+  await readTheirs();
+  stageOnOpened(AGENT, 'editor.remoteConflict');
+  const route = mergingRoute();
+  expect(await press(route)).toEqual({ error: SHOWN_FIRST });
+  expect(await press(route)).toEqual({ landed: false });
+  expect([route.sent, slot!.locked]).toEqual([[], true]);
+});
+
+/** What another tab stores, or takes back, and this page hears of. */
+const there = async (content: string | null, metadata?: Record<string, unknown>) => {
+  if (content === null) updateWorkingNote(store, PATH, null);
+  else {
+    const base = item(THREE, 'r0');
+    updateWorkingNote(store, PATH, { note: { ...base, content, metadata: metadata ?? base.metadata }, base });
+  }
+  act(() => page.showStored());
+  await wait(500);
+};
+
+it('shows an edit made elsewhere twice, around another person’s change, before it is sent on the commit it was made from', async () => {
   heads = [THREE];
   await show(committed()!);
   staleList = 0;
-  const there = async (content: string | null) => {
-    if (content === null) updateWorkingNote(store, PATH, null);
-    else stageOnOpened(content);
-    act(() => page.showStored());
-    await wait(500);
-  };
   await there(AGENT);
   await there(null);
   heads.push(THEIRS);
   await wait(61_000);
   await there(AGENT);
-  expect(await press(mergingRoute())).toEqual({ error: 'reconfirm' });
+  const route = mergingRoute();
+  expect(await press(route)).toEqual({ error: SHOWN_FIRST });
+  expect(text()).toBe(AGENT);
+  expect(await press(route)).toEqual({ error: 'reconfirm' });
   expect(committed()!.content).toContain('Three, theirs.');
+});
+
+describe('a text another tab went back to, which this one does not show', () => {
+  const one = (words: string) => THREE_BODY.replace('One.', words);
+  it.each([['typed and deleted', ['One, first.', 'One, first. DELETED WORD', 'One, first.']], ['undid and redid', ['One, SECRET.', 'One, gone.', 'One, SECRET.']]])('is shown before an edition gets it: %s', async (_name, steps) => {
+    heads = [THREE];
+    await show(committed()!);
+    for (const words of steps) await there(one(words));
+    // The case itself: the page still shows the step before.
+    expect(text()).toBe(one(steps[1]));
+    const route = mergingRoute();
+    expect(await press(route)).toEqual({ error: SHOWN_FIRST });
+    expect([text(), route.sent, heads.length]).toEqual([one(steps[2]), [], 1]);
+    expect(await press(route)).toEqual({ landed: true });
+    expect(committed()!.content).toBe(one(steps[2]));
+  });
+  it('is shown first as well when only its status went back, as on a board beside the editor', async () => {
+    heads = [THREE];
+    await show(committed()!);
+    const { metadata } = item(THREE, 'r0');
+    for (const status of ['todo', 'done', 'todo']) await there(one('One, first.'), { ...metadata, status });
+    expect(slot!.metadata.status).toBe('done');
+    const route = mergingRoute();
+    expect(await press(route)).toEqual({ error: SHOWN_FIRST });
+    expect([slot!.metadata.status, route.sent]).toEqual(['todo', []]);
+  });
+  it('sends nothing of a note another tab deleted', async () => {
+    heads = [THREE];
+    await show(committed()!);
+    await there(one('One, first.'));
+    const base = item(THREE, 'r0');
+    updateWorkingNote(store, PATH, { note: base, base, deleted: true });
+    const route = mergingRoute();
+    expect(await press(route)).toEqual({ error: SHOWN_FIRST });
+    expect([route.sent, heads.length]).toEqual([[], 1]);
+  });
 });
 
 it('never puts a new note over one that somebody made at its path before the page was loaded', async () => {
