@@ -3,6 +3,8 @@ import React, { type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useR
 import { createPortal } from 'react-dom';
 import { Pencil } from 'lucide-react';
 import type { NoteItem } from '../lib/types.js';
+import { HeadingViewContext, useAddressedHeading } from '../lib/addressed-heading.js';
+import { headingSlug } from '../lib/workspace-links.js';
 import { useNoteEditing } from '../lib/note-editing.js';
 import { followsNote, useFollowedKey } from '../lib/note-follows.js';
 import { useNoteLookup } from '../lib/use-note-queries.js';
@@ -128,10 +130,17 @@ export const HostedNoteEditor: React.FC<HostedNoteEditorProps> = ({ notebookId, 
   if (zoom && !lending) return <p className='note-editor-placeholder' role='status'>{t('focus.editingInZoom')}</p>;
   if (!note) return lookup.error ? <p className='note-editor-placeholder' role='alert'>{lookup.error}</p> : <LoadingStatus className='note-editor-placeholder'>{t('notes.loadingNote')}</LoadingStatus>;
   if (!owner && claim && claiming) return <LoadingStatus className='note-editor-placeholder'>{t('notes.loadingNote')}</LoadingStatus>;
-  if (!owner) return <NotePreview note={note} onClaim={() => void editing.claimEditor(key, id)} />;
+  const here = lending || (active && !editing.zoom);
+  if (!owner) {
+    return (
+      <HeadingViewContext.Provider value={here}>
+        <NotePreview note={note} onClaim={() => void editing.claimEditor(key, id)} />
+      </HeadingViewContext.Provider>
+    );
+  }
   const props = editing.editorProps(note, committed && typeof committed.content === 'string' ? committed as NoteItem : undefined);
   return (
-    <>
+    <HeadingViewContext.Provider value={here}>
       <div ref={setSlot} className='note-editor-slot' />
       {lending && <p className='note-editor-placeholder' role='status'>{t('focus.editingInZoom')}</p>}
       {createPortal(
@@ -147,7 +156,7 @@ export const HostedNoteEditor: React.FC<HostedNoteEditorProps> = ({ notebookId, 
           }}
           {...lending ? { frame: 'zoom' as const } : { frame, documentPanel }}
           continuous={lending ? undefined : continuous}
-          active={lending || (active && !editing.zoom)}
+          active={here}
           onClose={lending ? editing.closeZoom : undefined}
           onMove={editing.moveNote?.(note)}
           onRename={editing.renameNoteTo && (title => editing.renameNoteTo!(note, title))}
@@ -163,7 +172,7 @@ export const HostedNoteEditor: React.FC<HostedNoteEditorProps> = ({ notebookId, 
         />,
         host,
       )}
-    </>
+    </HeadingViewContext.Provider>
   );
 };
 
@@ -174,6 +183,17 @@ const NotePreview: React.FC<{ note: NoteItem; onClaim: () => void; }> = ({ note,
   const slides = isSlideNote(note.metadata);
   const noteLang = noteLanguageTag(note.metadata);
   const html = useMemo(() => renderNote(note.content, note.path, tableLabel, youtubeLabels(t), note.notebookId, { slides: slides ? 'preview' : undefined, noteLang }), [note.content, note.path, note.notebookId, tableLabel, t, slides, noteLang]);
+  const body = useRef<HTMLDivElement>(null);
+  const heading = useAddressedHeading(note.path);
+  useLayoutEffect(() => {
+    const scroller = body.current;
+    if (!scroller || !heading || heading.answered()) return;
+    const slug = headingSlug(heading.fragment);
+    const target = [...scroller.querySelectorAll<HTMLElement>('[data-heading-slug]')].find(node => node.dataset.headingSlug === slug);
+    if (!target) return;
+    heading.answer();
+    scroller.scrollTop += target.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+  }, [heading, html]);
   return (
     <div className='note-preview'>
       <div className='note-preview-bar'>
@@ -183,7 +203,7 @@ const NotePreview: React.FC<{ note: NoteItem; onClaim: () => void; }> = ({ note,
           {t('editor.editHere')}
         </button>
       </div>
-      <div className='note-preview-body'>
+      <div ref={body} className='note-preview-body'>
         <NoteHtml className='prose-custom screen-markdown' html={html} notebookId={note.notebookId} components />
       </div>
     </div>

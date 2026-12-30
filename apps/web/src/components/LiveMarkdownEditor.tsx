@@ -1,4 +1,4 @@
-import { forwardRef, type MutableRefObject, useContext, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, type MutableRefObject, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { Compartment, EditorState, type Extension, Facet, Prec, StateEffect, StateField, Transaction } from '@codemirror/state';
 import { type DecorationSet, drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers } from '@codemirror/view';
 import { yUndoManagerKeymap } from 'y-codemirror.next';
@@ -8,10 +8,8 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { codeMirrorTokenTheme, tokenHighlightStyle } from '../lib/codemirror-theme.js';
 import { tags } from '@lezer/highlight';
-import { AddressedNoteContext } from '../lib/addressed-note.js';
+import { useAddressedHeading } from '../lib/addressed-heading.js';
 import { fragmentOffset } from '../lib/note-navigation.js';
-import { headingJumpOf } from '../lib/routes.js';
-import { useLocation } from 'react-router-dom';
 import { useWorkspaceLinks } from './WorkspaceLinks.js';
 import { componentFileOpener } from './LiveMarkdownComponent.js';
 import { useTranslation } from '../lib/i18n/index.js';
@@ -133,7 +131,6 @@ export const LiveMarkdownEditor = forwardRef<LiveMarkdownHandle, Props>(({ conte
   const { t } = useTranslation();
   const linkLabel = t('links.open');
   const tableLabel = t('preview.scrollableTable'), pageLabel = t('editor.page');
-  const location = useLocation();
   // A component block's error box opens its file in Files through the workspace's opener, which waits for the open editors to save, as
   // the read surfaces' error box does; outside the workspace it has no open button.
   const { openComponentFile: workspaceOpener } = useWorkspaceLinks();
@@ -183,8 +180,11 @@ export const LiveMarkdownEditor = forwardRef<LiveMarkdownHandle, Props>(({ conte
   /* eslint-disable react/refs -- The persistent CodeMirror view reads current callbacks and options through refs. */
   copyLinesCallback.current = onCopyLines;
   /* eslint-enable react/refs */
-  const addressedNote = useContext(AddressedNoteContext);
-  const appliedAnchor = useRef<{ target: string; jump?: number; } | null>(null);
+  const heading = useAddressedHeading(notePath);
+  const headingRef = useRef(heading);
+  useLayoutEffect(() => {
+    headingRef.current = heading;
+  });
   const lineOffset = useRef(lineNumberOffset);
   /* eslint-disable react/refs -- The persistent CodeMirror view reads current callbacks and options through refs. */
   lineOffset.current = lineNumberOffset;
@@ -378,6 +378,10 @@ export const LiveMarkdownEditor = forwardRef<LiveMarkdownHandle, Props>(({ conte
           }),
           EditorView.updateListener.of(update => {
             if (update.docChanged) callback.current(update.state.doc.toString());
+            // Once the person writes, a heading not found so far is not gone to: it may be the one they are typing.
+            if (
+              update.docChanged && headingRef.current && update.transactions.some(transaction => transaction.annotation(Transaction.userEvent))
+            ) headingRef.current.answer();
             // An edit while focus is elsewhere (the agent writing into the note) moves the resting caret, so its new place is reported too.
             if ((update.selectionSet || update.docChanged || update.focusChanged) && update.view.hasFocus || update.docChanged && caretPlacedIn(update.state)) caretCallback.current?.(update.state.selection.main.head, update.state.selection.main.anchor);
           }),
@@ -434,27 +438,19 @@ export const LiveMarkdownEditor = forwardRef<LiveMarkdownHandle, Props>(({ conte
     editor.current?.dispatch({ effects: lineNumberGutter.current.reconfigure(showLineNumbers ? [lineNumbers({ formatNumber: number => String(number + lineNumberOffset) }), blockWidgetLineNumbers(lineOffset), highlightActiveLineGutter()] : []) });
   }, [showLineNumbers, lineNumberOffset]);
   useEffect(() => {
-    const target = notePath + location.hash, jump = headingJumpOf(location.state), applied = appliedAnchor.current;
-    // The heading is of the note the address names: a note in another pane stays where it is.
-    if (!location.hash || (addressedNote !== null && addressedNote !== notePath) || (applied?.target === target && (!jump || applied.jump === jump))) return;
-    let fragment: string;
-    try {
-      fragment = decodeURIComponent(location.hash.slice(1));
-    } catch {
-      return;
-    }
+    if (!heading || heading.answered()) return;
     const frame = requestAnimationFrame(() => {
       const view = editor.current;
       // CodeMirror renders only the lines around the viewport, so a heading or book page below it has no DOM
       // node to scroll to; it is located in the document text and the editor scrolls to its line. The
-      // anchor applies once per note, and once more for each link followed to it, so that later edits leave the reader where they are.
-      const at = view && fragmentOffset(view.state.doc.toString(), fragment);
-      if (!view || at === undefined) return;
-      appliedAnchor.current = { target, jump };
+      // heading is gone to once, so that later edits leave the reader where they are.
+      const at = view && fragmentOffset(view.state.doc.toString(), heading.fragment);
+      if (!view || at === undefined || heading.answered()) return;
+      heading.answer();
       view.dispatch({ effects: EditorView.scrollIntoView(at, { y: 'start', yMargin: 20 }) });
     });
     return () => cancelAnimationFrame(frame);
-  }, [location.hash, location.state, addressedNote, notePath, content]);
+  }, [heading, content]);
   return (
     <>
       <div ref={host} className='flex-1 min-h-0 min-w-0 overflow-hidden' data-live-markdown data-continuous={continuous || undefined} />

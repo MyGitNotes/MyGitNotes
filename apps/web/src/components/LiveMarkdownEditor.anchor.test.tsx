@@ -6,7 +6,7 @@ import { MemoryRouter, type NavigateFunction, useNavigate } from 'react-router-d
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { TransactionSpec } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { AddressedNoteContext } from '../lib/addressed-note.js';
+import { AddressedHeadingProvider, HeadingViewContext } from '../lib/addressed-heading.js';
 import { I18nProvider } from '../lib/i18n/context.js';
 import { LiveMarkdownEditor } from './LiveMarkdownEditor.js';
 
@@ -43,44 +43,67 @@ function Go() {
   });
   return null;
 }
-const editor = (path: string, content = TEXT) => <LiveMarkdownEditor content={content} notePath={path} readOnly={false} onChange={() => {}} ariaLabel={path} />;
-const page = (addressed: string | null, first = TEXT) => (
-  <AddressedNoteContext.Provider value={addressed}>
-    {editor('notes/a.md', first)}
-    {editor('notes/b.md')}
-    <Go />
-  </AddressedNoteContext.Provider>
-);
+const editor = (path: string, content = TEXT, name = path) => <LiveMarkdownEditor key={name} content={content} notePath={path} readOnly={false} onChange={() => {}} ariaLabel={name} />;
 const frame = () => act(() => new Promise(resolve => setTimeout(resolve, 40)));
-async function open(addressed: string | null, state: unknown = null) {
+/** The page at `a.md#part`, whose address names the note `named`. */
+async function open(views: ReactNode, { named = 'notes/a.md', state = null }: { named?: string | null; state?: unknown; } = {}) {
   const client = new QueryClient();
-  const wrap = (child: ReactNode) => (
+  const page = (child: ReactNode) => (
     <QueryClientProvider client={client}>
       <I18nProvider>
-        <MemoryRouter initialEntries={[{ pathname: '/notebooks/life/notes/a.md', hash: '#part', state }]}>{child}</MemoryRouter>
+        <MemoryRouter initialEntries={[{ pathname: '/notebooks/life/notes/a.md', hash: '#part', state }]}>
+          <AddressedHeadingProvider note={named}>
+            {child}
+            <Go />
+          </AddressedHeadingProvider>
+        </MemoryRouter>
       </I18nProvider>
     </QueryClientProvider>
   );
-  const view = render(wrap(page(addressed)));
+  const view = render(page(views));
   await frame();
-  return { edit: (text: string) => view.rerender(wrap(page(addressed, text))) };
+  return async (next: ReactNode) => {
+    view.rerender(page(next));
+    await frame();
+  };
 }
+const PART = TEXT.indexOf('## Part');
 
 it('goes to the heading in the note the address names, not to one of the same name in another pane', async () => {
-  await open('notes/a.md');
+  await open([editor('notes/a.md'), editor('notes/b.md')]);
   expect(screen.getAllByRole('textbox')).toHaveLength(2);
-  expect(scrolled).toEqual([{ note: 'notes/a.md', at: TEXT.indexOf('## Part') }]);
+  expect(scrolled).toEqual([{ note: 'notes/a.md', at: PART }]);
 });
 
-it('leaves the reader in place through edits and address changes, and goes there again for the link followed again', async () => {
-  const { edit } = await open('notes/a.md', { focusNote: true, headingJump: 1 });
+it('goes there in the pane the person is in, and leaves another pane of the note where it is, also once that one is active', async () => {
+  const views = (beside: boolean) => [<HeadingViewContext.Provider key='1' value={beside}>{editor('notes/a.md', TEXT, 'beside')}</HeadingViewContext.Provider>, <HeadingViewContext.Provider key='2' value={!beside}>{editor('notes/a.md', TEXT, 'active')}</HeadingViewContext.Provider>];
+  const show = await open(views(false));
+  await show(views(true));
+  expect(scrolled).toEqual([{ note: 'active', at: PART }]);
+});
+
+it('leaves the reader in place through edits, address changes and a rebuilt editor, and goes there again for the link followed again', async () => {
+  const show = await open(editor('notes/a.md'), { state: { focusNote: true, headingJump: 1 } });
   expect(scrolled).toHaveLength(1);
-  edit(`${TEXT}\n\nedited`);
-  await frame();
+  await show(editor('notes/a.md', `${TEXT}\n\nedited`));
   await act(async () => nav.go!('/notebooks/life/notes/a.md?mode=live#part', { replace: true, state: { focusNote: true } }));
-  await frame();
+  await show(editor('notes/a.md', TEXT, 'rebuilt'));
   expect(scrolled).toHaveLength(1);
   await act(async () => nav.go!('/notebooks/life/notes/a.md?mode=live#part', { replace: true, state: { focusNote: true, headingJump: 2 } }));
   await frame();
-  expect(scrolled.map(entry => entry.note)).toEqual(['notes/a.md', 'notes/a.md']);
+  expect(scrolled.map(entry => entry.note)).toEqual(['notes/a.md', 'rebuilt']);
+});
+
+it('goes to a heading that comes with the note’s text, not to one the person types', async () => {
+  const show = await open(editor('notes/a.md', '# Top\n'));
+  await show(editor('notes/a.md'));
+  expect(scrolled).toHaveLength(1);
+  cleanup();
+  scrolled = [];
+  const typing = await open(editor('notes/a.md', '# Top\n'));
+  const view = EditorView.findFromDOM(screen.getByRole('textbox'))!;
+  act(() => view.dispatch({ changes: { from: 6, insert: '\n## Part' }, userEvent: 'input.type' }));
+  scrolled = [];
+  await typing(editor('notes/a.md', '# Top\n\n## Part'));
+  expect(scrolled.filter(entry => entry.at === 7)).toEqual([]);
 });

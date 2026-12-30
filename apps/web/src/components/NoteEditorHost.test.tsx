@@ -3,11 +3,13 @@ import { createElement, forwardRef, Fragment, type ReactNode, useEffect } from '
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
+import { MemoryRouter } from 'react-router-dom';
 import { followMovedNote } from '../app/follow-moved-note.js';
 import { NoteEditingProvider, useNoteEditing } from '../lib/note-editing.js';
 import type { NoteEditorProps } from './NoteEditor.js';
 import { HostedNoteEditor } from './NoteEditorHost.js';
 import { UNSEATED } from '../lib/document-panel/rail.js';
+import { AddressedHeadingProvider } from '../lib/addressed-heading.js';
 
 const alpha = { id: 'a', path: 'notes/a.md', notebookId: 'a', title: 'Alpha', tags: [], metadata: {}, content: '# Alpha\n\nBody.' };
 
@@ -66,6 +68,25 @@ it('mounts one editor for a note shown in two hosts and lets the other host clai
   expect(screen.getAllByTestId('editor')).toHaveLength(1);
   expect(screen.getByTestId('card').querySelector('[data-testid="editor"]')).toHaveAttribute('data-frame', 'inline');
   expect(screen.getByTestId('pane')).toHaveTextContent('This note is open for editing elsewhere.');
+});
+
+it('goes to the heading of the address in the preview of the active pane, when another pane has the editor', () => {
+  lookup.note = { ...lookup.note, content: '# Alpha\n\nBody.\n\n## Part\n\nMore.' };
+  const rects = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function(this: HTMLElement) {
+    return new DOMRect(0, this.dataset.headingSlug === 'part' ? 300 : 0, 100, 20);
+  });
+  try {
+    const pane = (name: string, active: boolean) => createElement('section', { 'data-testid': name }, createElement(HostedNoteEditor, { documentPanel: UNSEATED, notebookId: 'a', path: 'notes/a.md', frame: 'pane', active }));
+    render(
+      <MemoryRouter initialEntries={['/notebooks/a/notes/a.md#part']}>
+        <AddressedHeadingProvider note='notes/a.md'>{provide(pane('beside', false), pane('here', true))}</AddressedHeadingProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('beside').querySelector('[data-testid="editor"]')).toBeInTheDocument();
+    expect(screen.getByTestId('here').querySelector('.note-preview-body')!.scrollTop).toBe(300);
+  } finally {
+    rects.mockRestore();
+  }
 });
 
 it('keeps the owner when its pending edits cannot be saved', async () => {

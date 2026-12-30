@@ -162,7 +162,9 @@ function heldOpens() {
     });
   /** Opens finish at once from now on. */
   const stop = () => void (held.holding = false);
-  return { gate, waiting, release, stop };
+  /** Opens wait from now on. */
+  const holding = () => void (held.holding = true);
+  return { gate, waiting, release, stop, holding };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -436,6 +438,20 @@ describe('a link to a heading of a note', () => {
     expect(api.current.url).toBe(`/notebooks/life/notes/b.md#${encodeURIComponent('方法 二')}`);
     await back(api);
     await showsNote(api, 'a.md');
+  });
+  it('keeps the heading for its note when the person shows another tab while the note still opens', async () => {
+    const held = heldOpens();
+    held.stop();
+    const { api } = open(['/notebooks/life/notes/a.md'], showing({ p1: [at('c.md'), at('a.md')] }), { gate: held.gate });
+    await showsNote(api, 'a.md');
+    held.holding();
+    let opening: Promise<void> | undefined;
+    act(() => void (opening = api.current.link(at('b.md'), 'p1', 'Part')));
+    await act(() => show(api, 'p1', at('c.md')));
+    await waitFor(() => expect(api.current.url).toBe('/notebooks/life/notes/c.md'));
+    await held.release(at('b.md'));
+    await act(() => opening!);
+    await waitFor(() => expect(api.current.url).toBe('/notebooks/life/notes/b.md#Part'));
   });
   it('leaves the heading of the note a page was loaded on behind when another note is shown', async () => {
     const { api } = open(['/notebooks/life/notes/a.md#Part'], showing({ p1: [at('b.md'), at('a.md')] }));

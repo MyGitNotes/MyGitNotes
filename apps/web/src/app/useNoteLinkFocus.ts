@@ -178,8 +178,8 @@ export function useOpenNoteLinkInFocus({ link, location, navigate, editorRoute, 
     if (phone && url.searchParams.get('view') === 'kanban') url.searchParams.delete('view');
     return noteRoute(selectedNotebookId, path.slice(notebookRoot.length + 1)) + url.search + heading;
   };
-  /** Set while the person opens a note, to the heading it opens at or '', so the address it gets is a new history entry. */
-  const pushNext = useRef<string | null>(null);
+  /** Set while the person opens a note: the note the address will name and the heading it opens at or '', so the address it gets is a new history entry. */
+  const pushNext = useRef<{ path: string | null; heading: string; } | null>(null);
   const here = location.pathname + location.search + location.hash;
   const latest = useRef({ named, managed, urlFor, pending, here });
   useLayoutEffect(() => {
@@ -197,8 +197,9 @@ export function useOpenNoteLinkInFocus({ link, location, navigate, editorRoute, 
     if (target === undefined || onBoard || !(changed || (moved && navigationType !== 'POP')) || target === named) return;
     // A newer entry is followed once it renders; Back or Forward leaves it as the entry has it.
     if (!isCurrent(location.key)) return;
-    const opened = pushNext.current;
-    pushNext.current = null;
+    // Another tab shown while the note still opens is followed as any tab is.
+    const opened = pushNext.current?.path === target ? pushNext.current.heading : null;
+    if (opened !== null) pushNext.current = null;
     void follow(target, opened);
   }, [target, named, onBoard, location.key, navigationType]);
   /* eslint-enable react-hooks/exhaustive-deps */
@@ -212,22 +213,22 @@ export function useOpenNoteLinkInFocus({ link, location, navigate, editorRoute, 
 
   /**
    * Runs `open` for the note at `path`; when it opens, the note's address is a new history entry, with `anchor` the heading it
-   * goes to. While the note link the
-   * page was loaded on still opens, the note it names wins: a click elsewhere then is most likely a stray one, so it opens
-   * nothing and leaves the history alone (reported as blocked, so it does not fall back to zoom either).
+   * goes to. While the note link the page was loaded on still opens, the note it names wins: a click elsewhere then is most likely
+   * a stray one, so it opens nothing and leaves the history alone (reported as blocked, so it does not fall back to zoom either).
    */
   const trackOpen = async (path: string, open: () => Promise<OpenResult>, anchor = ''): Promise<OpenResult> => {
     if (latest.current.pending) return 'blocked';
     const heading = anchor && `#${encodeURIComponent(anchor)}`;
-    pushNext.current = heading;
+    const destination = isCompilationPath(path) ? null : path;
+    const opening = { path: destination, heading };
+    pushNext.current = opening;
     let result: OpenResult = 'blocked';
     try {
       result = await open();
     } finally {
       // The address did not follow yet (the Focus has not rendered the change): it follows now, and the Focus finds it already there.
-      if (pushNext.current !== null) {
+      if (pushNext.current === opening) {
         pushNext.current = null;
-        const destination = isCompilationPath(path) ? null : path;
         if (result === 'opened' && latest.current.managed && (latest.current.named !== destination || heading)) {
           const url = latest.current.urlFor(destination, heading);
           // The same link followed again goes to its heading again, without a second entry of one address.

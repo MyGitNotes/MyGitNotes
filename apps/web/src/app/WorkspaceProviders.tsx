@@ -17,7 +17,7 @@ import { TypstPreviewProvider } from '../lib/typst-preview/preview-target.js';
 import { WorkspaceGitSyncProvider } from '../lib/workspace-git-sync.js';
 import { EditorModeRouteProvider } from './editor-mode-route.js';
 import { LiveEditLinkProvider } from './live-edit-link.js';
-import { AddressedNoteContext } from '../lib/addressed-note.js';
+import { AddressedHeadingProvider } from '../lib/addressed-heading.js';
 import type { WorkspaceState } from './workspace-state.js';
 
 /** A stable empty list while the workspace config loads, so the agent provider's value does not churn. */
@@ -41,7 +41,7 @@ interface Props {
   syncTargets: Prop<typeof WorkspaceGitSyncProvider, 'targets'>;
   onSynced: Prop<typeof WorkspaceGitSyncProvider, 'onSynced'>;
   liveEditTarget: Prop<typeof LiveEditLinkProvider, 'target'>;
-  /** The path of the note the address names, whose editor goes to the heading in it. */
+  /** The path of the note the address names, whose view goes to the heading in it. */
   addressedNote: string | null;
   compilationActions: Prop<typeof CompilationActionsProvider, 'value'>;
   liveDrafts: Prop<typeof LiveDraftsProvider, 'value'>;
@@ -77,9 +77,9 @@ export function WorkspaceProviders({ remote, loading, sourceId, notebooks, folde
                             <WorkspaceLinks notebooks={notebooks || []} folders={folders} onOpenNote={openLink} onZoomNote={zoomLink} addToFocus={noteEditing.addToFocus}>
                               <NoteLocationProvider locate={locateNote}>
                                 <NoteEditingProvider {...noteEditing}>
-                                  <AddressedNoteContext.Provider value={addressedNote}>
+                                  <AddressedHeadingProvider note={addressedNote}>
                                     <NoteActionSheetProvider actions={noteSheet}>{children}</NoteActionSheetProvider>
-                                  </AddressedNoteContext.Provider>
+                                  </AddressedHeadingProvider>
                                 </NoteEditingProvider>
                               </NoteLocationProvider>
                             </WorkspaceLinks>
