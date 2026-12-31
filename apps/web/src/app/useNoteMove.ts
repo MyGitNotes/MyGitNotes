@@ -135,10 +135,11 @@ export function useNoteMove({ config, remote, canWriteNotebook, readDraft, updat
       throw moveError(error, destination);
     }
     endMove(true);
+    // What was typed while the move ran is staged where the note lay, whether or not it had a draft before.
+    if (remote) await flushEditors().catch(() => false);
     // The commit is the revision the workspace reads from now on; the background refresh may not have landed when the editor looks the note up at its new path.
     if (remote && result.revision) setNotebookRevision?.(note.notebookId, result.revision);
-    // The open editor may have staged more while the move ran, so the draft is read again before it moves.
-    const latest = carried && (readDraft(note.notebookId, note.path) ?? carried);
+    const latest = remote ? readDraft(note.notebookId, note.path) ?? carried : undefined;
     if (latest) {
       updateDraft(note.notebookId, note.path, null);
       updateDraft(note.notebookId, destination, { ...latest, note: withTitle({ ...latest.note, path: destination }), base: latest.base && { ...latest.base, path: destination } });

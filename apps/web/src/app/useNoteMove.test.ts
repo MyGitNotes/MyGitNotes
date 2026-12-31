@@ -143,6 +143,29 @@ describe('useNoteMove', () => {
     expect(drafts.get('notes/work/idea.md')?.note.content).toBe('typed during the move');
   });
 
+  it('takes along what was typed while the move of a note without a draft ran, still unsaved in its editor when the move ended', async () => {
+    const { params, drafts, rename } = setup({});
+    let moved = false;
+    files.mutateFile.mockImplementation(async () => {
+      moved = true;
+      return { revision: 'r2', selectedPath: '', pathMap: {}, deletedPaths: [] };
+    });
+    params.flushEditors.mockImplementation(async () => {
+      if (moved) drafts.set('notes/idea.md', { note: { ...note, content: '# Idea\n\nTyped during the move.' }, base: note });
+      return true;
+    });
+    await rename('Plans');
+    expect([...drafts.keys()]).toEqual(['notes/plans.md']);
+    expect(drafts.get('notes/plans.md')).toMatchObject({ note: { path: 'notes/plans.md', content: '# Plans\n\nTyped during the move.' }, base: { path: 'notes/plans.md', content: '# Idea' } });
+  });
+
+  it('writes nothing to the old path of a local file once it has moved', async () => {
+    files.mutateFile.mockResolvedValue({ revision: '', selectedPath: '', pathMap: {}, deletedPaths: [] });
+    const { params, move } = setup({ remote: false });
+    await move('work');
+    expect(params.flushEditors.mock.invocationCallOrder.every(order => order < files.mutateFile.mock.invocationCallOrder[0]!)).toBe(true);
+  });
+
   it('keeps the draft where it was when the move is refused', async () => {
     const { params, drafts, move } = setup({ draft: { note: { ...note, content: 'Edited.' }, base: note } });
     params.beforeFileChange.mockRejectedValueOnce(new Error('files.draftsBlock'));
