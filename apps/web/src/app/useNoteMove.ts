@@ -28,7 +28,7 @@ interface Params {
   focus: WorkspaceState['focus'];
   queryClient: QueryClient;
   queryScope: NoteQueryScope;
-  flushEditors: () => Promise<boolean>;
+  flushEditors: (keys?: readonly string[]) => Promise<boolean>;
   beforeFileChange: (scope?: FileChangeScope) => Promise<void>;
   onFilesChanged: (result: FileResult, options?: { background?: boolean; }) => Promise<void>;
   /** Records the revision a hosted move committed, so the note is looked up at its new path against the commit that holds it. */
@@ -135,8 +135,9 @@ export function useNoteMove({ config, remote, canWriteNotebook, readDraft, updat
       throw moveError(error, destination);
     }
     endMove(true);
-    // What was typed while the move ran is staged where the note lay, whether or not it had a draft before.
-    if (remote) await flushEditors().catch(() => false);
+    // What was typed while the move ran is staged where the note lay, whether or not it had a draft before. Only this
+    // note's editor is asked: another one may be busy, or ask the person something first. A live text is on the server.
+    if (remote && !liveFiled) await flushEditors([noteRefKey({ notebookId: note.notebookId, path: note.path })]).catch(() => false);
     // The commit is the revision the workspace reads from now on; the background refresh may not have landed when the editor looks the note up at its new path.
     if (remote && result.revision) setNotebookRevision?.(note.notebookId, result.revision);
     const latest = remote ? readDraft(note.notebookId, note.path) ?? carried : undefined;

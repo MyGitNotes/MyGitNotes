@@ -42,7 +42,7 @@ function setup({ draft, focusTabs = [] as string[], remote = true, retargets }: 
     focus: focus as never,
     queryClient: new QueryClient(),
     queryScope: { revisions: { repo: 'head-now' }, repositories: { nb: 'repo' } } as never,
-    flushEditors: vi.fn(async () => true),
+    flushEditors: vi.fn(async (_keys?: readonly string[]) => true),
     beforeFileChange: vi.fn(async (_scope?: unknown) => {}),
     setNotebookRevision: vi.fn((notebookId: string, revision: string) => {
       order.push(`revision ${notebookId} ${revision}`);
@@ -157,6 +157,17 @@ describe('useNoteMove', () => {
     await rename('Plans');
     expect([...drafts.keys()]).toEqual(['notes/plans.md']);
     expect(drafts.get('notes/plans.md')).toMatchObject({ note: { path: 'notes/plans.md', content: '# Plans\n\nTyped during the move.' }, base: { path: 'notes/plans.md', content: '# Idea' } });
+  });
+
+  it('waits for no other open editor once the move landed, nor for the live editor of the note itself', async () => {
+    files.mutateFile.mockResolvedValue({ revision: 'r2', selectedPath: '', pathMap: {}, deletedPaths: [] });
+    const { params, move, renameTo } = setup({});
+    const after = () => params.flushEditors.mock.calls.filter((_, index) => params.flushEditors.mock.invocationCallOrder[index]! > files.mutateFile.mock.invocationCallOrder.at(-1)!);
+    await move('work');
+    expect(after()).toEqual([[['nb:notes/idea.md']]]);
+    await renameTo('Plans', { ...note, editing: true } as NoteItem);
+    expect(files.mutateFile).toHaveBeenCalledTimes(2);
+    expect(after()).toEqual([]);
   });
 
   it('writes nothing to the old path of a local file once it has moved', async () => {
