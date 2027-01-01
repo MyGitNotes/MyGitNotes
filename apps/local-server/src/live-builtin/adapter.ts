@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { type CommitAuthor, isLiveId, LIVE_MAX_BYTES, type LiveBuiltinEditorInfo, type LiveCheckout, liveContentHash, type LiveContext, type LiveEditor, liveIdentityOf, type LiveLease, LiveLeasedError, type LiveMergeAnswer, liveMergeAnswerOf, type LiveNotes, type LiveNotice, LiveNotLiveError, type LiveOpenAs, type LivePersonCalls, type LiveRelease, type LiveServiceCalls, type LiveSocketTicket, LiveStaleError, LiveTooLargeError, type LiveTypedIn, LiveUnavailableError, normalizeLiveText, rebaseLiveText, type RemoteSource, type RepositoryId, SourceError } from '@mygitnotes/core';
+import { type CommitAuthor, isLiveId, LIVE_MAX_BYTES, type LiveBuiltinEditorInfo, type LiveCheckout, liveContentHash, type LiveContext, type LiveEditor, liveIdentityOf, type LiveLease, LiveLeasedError, type LiveMergeAnswer, liveMergeAnswerOf, type LiveNotes, type LiveNotice, LiveNotLiveError, type LiveOpenAs, type LivePersonCalls, type LiveRelease, type LiveServiceCalls, type LiveSocketTicket, LiveStaleError, LiveTooLargeError, type LiveTypedIn, LiveUnavailableError, normalizeLiveText, rebaseNoteText, type RemoteSource, type RepositoryId, SourceError } from '@mygitnotes/core';
 import { liveDocumentName, type LiveDocuments, liveDocuments, liveMaxUnits, type LiveMergeWrite, type LiveSnapshot, seedLiveState, typedInTexts } from './documents.js';
 import { liveSocket, type LiveSocketLimits } from './socket.js';
 import { type EditorRef, LIVE_MERGE_MS, LIVE_TICKET_MS, type LiveStore, type StoredLink } from './store.js';
@@ -190,7 +190,7 @@ export function createBuiltinLiveNotes(options: BuiltinLiveNotesOptions): Builti
     if (!base) throw new LiveStaleError();
     const written = await documents.edit(link, editor, (current, hash) => {
       const from = hash === base ? current : documents.recall(link, base);
-      const next = from === undefined ? null : rebaseLiveText(from, current, mine);
+      const next = from === undefined ? null : rebaseNoteText(from, current, mine, { written: true });
       if (next === null) throw new LiveStaleError();
       return fits(next);
     }, merge);
@@ -294,7 +294,7 @@ export function createBuiltinLiveNotes(options: BuiltinLiveNotesOptions): Builti
         let written;
         try {
           written = await documents.edit(link, liveEditorRef(context, false), current => {
-            const next = rebaseLiveText(base, current, mine, undefined, { uncertainBase });
+            const next = rebaseNoteText(base, current, mine, { uncertainBase, written: request.typedIn !== undefined });
             if (next === null) throw new MergeConflict();
             return fits(next);
           }, { key, until: clock() + LIVE_MERGE_MS, answer: hash => JSON.stringify({ applied: true, contentHash: hash }) });

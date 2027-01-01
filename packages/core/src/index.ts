@@ -51,6 +51,7 @@ export * from './note-versions.js';
 export * from './commit-author.js';
 export * from './live-checkin.js';
 export * from './live-merge.js';
+export { type NoteRebaseOptions, rebaseNoteText } from './live-note-merge.js';
 export { rebaseLiveText, type RebaseOptions, type TextEdit, textEdits } from './live-text.js';
 export * from './live-default-draft.js';
 export * from './live-notes.js';

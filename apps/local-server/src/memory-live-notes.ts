@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { type EditionSourceConfig, isBuiltinEditor, LIVE_FORMER_PATHS, LIVE_MAX_BYTES, type LiveCheckout, type LiveConflict, liveContentHash, type LiveContext, type LiveEditor, type LiveEditorInfo, type LiveIdentity, liveIdentityOf, type LiveLease, LiveLeasedError, type LiveMergeAnswer, type LiveMergeRequest, type LiveNotes, type LiveNotice, LiveNotLiveError, type LiveRelease, type LiveRetargetRequest, type LiveSocketTicket, LiveStaleError, LiveTooLargeError, LiveUnavailableError, type LiveUnmovedReason, MANIFEST_FILES, type NotebookKey, parseWorkspaceConfig, rebaseLiveText, type RemoteCache, type RepositoryId, type RepositoryScope, SourceError, sourceIdentity, type WorkspacePerson } from '@mygitnotes/core';
+import { type EditionSourceConfig, isBuiltinEditor, LIVE_FORMER_PATHS, LIVE_MAX_BYTES, type LiveCheckout, type LiveConflict, liveContentHash, type LiveContext, type LiveEditor, type LiveEditorInfo, type LiveIdentity, liveIdentityOf, type LiveLease, LiveLeasedError, type LiveMergeAnswer, type LiveMergeRequest, type LiveNotes, type LiveNotice, LiveNotLiveError, type LiveRelease, type LiveRetargetRequest, type LiveSocketTicket, LiveStaleError, LiveTooLargeError, LiveUnavailableError, type LiveUnmovedReason, MANIFEST_FILES, type NotebookKey, parseWorkspaceConfig, rebaseNoteText, type RemoteCache, type RepositoryId, type RepositoryScope, SourceError, sourceIdentity, type WorkspacePerson } from '@mygitnotes/core';
 import { memoryCommitCounter, MemoryEditionSource, type MemoryFiles } from './memory-edition-source.js';
 
 /** The clock the memory adapter reads, which a test moves on. */
@@ -309,7 +309,7 @@ export function memoryLiveNotes({ editor, repositories, clock = { now: () => Dat
               const known = merged.get(key);
               if (known && known.until > clock.now()) return known.answer;
               // As the built-in editor merges: by character, over what the note became since the base.
-              const next = rebaseLiveText(request.base.replace(/[\r\0]/g, ''), link.text, request.text.replace(/[\r\0]/g, ''));
+              const next = rebaseNoteText(request.base.replace(/[\r\0]/g, ''), link.text, request.text.replace(/[\r\0]/g, ''));
               if (next === null) return { conflict: true };
               if (!record(link, fits(next), editorOf(context, false))) return { applied: true, contentHash: liveContentHash(link.text) };
               const answer: LiveMergeAnswer = { applied: true, contentHash: liveContentHash(next) };

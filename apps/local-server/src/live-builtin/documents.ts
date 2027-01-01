@@ -1,5 +1,5 @@
 import { type Document, Hocuspocus, type LocalTransactionOrigin } from '@hocuspocus/server';
-import { LIVE_MAX_BYTES, liveContentHash, LiveNotLiveError, LiveTooLargeError, LiveUnavailableError, normalizeLiveText, rebaseLiveText, type RepositoryId, type TextEdit, textEdits } from '@mygitnotes/core';
+import { LIVE_MAX_BYTES, liveContentHash, LiveNotLiveError, LiveTooLargeError, LiveUnavailableError, normalizeLiveText, rebaseNoteText, type RepositoryId, type TextEdit, textEdits } from '@mygitnotes/core';
 import * as Y from 'yjs';
 import type { EditorRef, LiveStore, MergeRecord, StoredDocument, StoredLink } from './store.js';
 
@@ -361,7 +361,7 @@ export function typedInTexts(ended: Pick<StoredDocument, 'state' | 'log'>, updat
         else if (!Y.isDeleted(serverDeleted, id)) ancestor += serverUnit(id.client, id.clock) ?? '';
       }
     }
-    const text = rebaseLiveText(ancestor, base, mine, undefined, { uncertainBase: true });
+    const text = rebaseNoteText(ancestor, base, mine, { uncertainBase: true, written: true });
     return text === null ? { conflict: true } : { base, text };
   } finally {
     server.destroy();
