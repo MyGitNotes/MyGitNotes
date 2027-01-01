@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { NoteListItem } from '@mygitnotes/core/note-query';
 import { isOutlinePath } from '@mygitnotes/core/outline';
@@ -18,12 +18,14 @@ import { usePhone } from '../../lib/use-phone.js';
 import type { CompilationColumns } from '../../app/useCompilationColumns.js';
 import type { BoardPanelActions } from '../board/useBoardPanel.js';
 import { Button } from '../Button.js';
+import type { NotebookGroup } from '../NotebookColumn.js';
+import { NotebookSelect } from '../NotebookSelect.js';
 import { CompilationView } from '../CompilationView.js';
 import { sidebarToggle, useFocusCounterpart, useStageSlide } from '../sidebar-stages.js';
 import { Tooltip } from '../Tooltip.js';
 import { CompilationTiles } from './CompilationTiles.js';
 import { CompilationControls, type NewCompilationView } from './CompilationControls.js';
-import { CompilationColumn } from './CompilationColumn.js';
+import { type ColumnNotebooks, CompilationColumn } from './CompilationColumn.js';
 import { OutlineBookView } from './OutlineBookView.js';
 import '../browse-columns.css';
 import './compilations.css';
@@ -31,6 +33,15 @@ import './compilations.css';
 export interface CompilationsPageProps {
   notebookId: string;
   notebooks: NotebookConfig[];
+  /** With several repositories, the notebooks are listed under each repository's title. */
+  notebookGroups?: NotebookGroup[];
+  /** Notebooks whose repository cannot serve them. */
+  unavailableNotebooks?: string[];
+  onSelectNotebook: (id: string) => void;
+  /** Another notebook is being opened: the notebooks are out of reach meanwhile. */
+  switchDisabled?: boolean;
+  /** Why this notebook's repository cannot serve it, shown in place of its compilations. */
+  unavailable?: ReactNode;
   folders: FolderItem[];
   /** Whether the notebook takes new files: a read-only notebook has no 新增合輯. */
   writable: boolean;
@@ -44,6 +55,45 @@ export interface CompilationsPageProps {
   onCreate: (view: NewCompilationView) => Promise<string | undefined>;
 }
 
+const ignore = () => {};
+
+/** The switcher's and the sidebar's notebooks, as the page is given them. */
+const columnNotebooks = ({ notebooks, notebookGroups, unavailableNotebooks, notebookId, onSelectNotebook, switchDisabled }: CompilationsPageProps): ColumnNotebooks => ({ notebooks, groups: notebookGroups, unavailableNotebooks, selectedNotebookId: notebookId, onSelectNotebook, switchDisabled });
+
+/** The switcher in the head of a page that has neither the sidebar nor its drawer. */
+function HeadSwitcher({ switcher: { notebooks, groups, unavailableNotebooks, selectedNotebookId, onSelectNotebook, switchDisabled } }: { switcher: ColumnNotebooks; }) {
+  return <NotebookSelect className='compilations-notebook' notebooks={notebooks} selectedNotebookId={selectedNotebookId} onSelectNotebook={onSelectNotebook} disabled={switchDisabled} unavailableNotebooks={unavailableNotebooks} groups={groups} />;
+}
+
+/** The page of a notebook whose repository cannot serve it: why, with the other notebooks still in reach. Nothing of it is read. */
+function UnavailableNotebook(props: CompilationsPageProps) {
+  const { t } = useTranslation();
+  const phone = usePhone();
+  const { columns, unavailable } = props;
+  const { drawer, collapsed } = columns;
+  const page = useFocusCounterpart([drawer, collapsed], () => [sidebarToggle()]);
+  const switcher = columnNotebooks(props);
+  if (phone || drawer) {
+    return (
+      <div className='compilations-page' data-view='list'>
+        <section className='compilations-list' aria-label={t('nav.compilations')}>
+          <header className='compilations-list-header'>
+            <h2>{t('nav.compilations')}</h2>
+            <HeadSwitcher switcher={switcher} />
+          </header>
+          {unavailable}
+        </section>
+      </div>
+    );
+  }
+  return (
+    <div {...page} className='compilations-page' data-view='list' data-contents='column' data-collapsed={collapsed || undefined} data-stage='list'>
+      <CompilationColumn switcher={switcher} onOverview={ignore} unavailable path={null} tiles={[]} outlines={[]} columns={columns} query='' onQuery={ignore} onOpen={ignore} targetRef={ignore} />
+      <div className='compilations-display'>{unavailable}</div>
+    </div>
+  );
+}
+
 /**
  * The 合輯 page (`/compilations`): the notebook's compilations as tiles, narrowed by the display filter (`&show=`), or
  * one of them open (`&compilation=<repository path>`): beside the sidebar, which switches between the compilations and the open
@@ -51,8 +101,16 @@ export interface CompilationsPageProps {
  * open on a note (`&note=`) and a card to centre (`&card=`). Below desktop width the sidebar is a drawer opened from the
  * display's header; a phone has none, each display keeping its own list drawer. The notebook's outlines follow under
  * 大綱; one open (`&compilation=<outline path>`) reads as a read-only book (`OutlineBookView`).
+ *
+ * The sidebar lists every notebook around the open one's compilations, as the Notes page's does, and an overview without a sidebar holds a
+ * notebook switcher in its head; the header has none on this page.
  */
-export function CompilationsPage({ notebookId, notebooks, folders, writable, columns, sidePanel, onOpenNote, onCreate }: CompilationsPageProps) {
+export function CompilationsPage(props: CompilationsPageProps) {
+  return props.unavailable ? <UnavailableNotebook {...props} /> : <NotebookCompilations {...props} />;
+}
+
+function NotebookCompilations(props: CompilationsPageProps) {
+  const { notebookId, notebooks, folders, writable, columns, sidePanel, onOpenNote, onCreate, onSelectNotebook } = props;
   const { t } = useTranslation();
   const location = useLocation();
   const navigate = useNavigate();
@@ -143,6 +201,18 @@ export function CompilationsPage({ notebookId, notebooks, folders, writable, col
     }
     leave(() => void editing.flushEditors().then(saved => saved && openPath(path)));
   };
+  // The sidebar stays at the list: the other notebook opens there, whatever it had open last.
+  const switcher: ColumnNotebooks = {
+    ...columnNotebooks(props),
+    onSelectNotebook: id =>
+      leave(() => {
+        showStage('list');
+        onSelectNotebook(id);
+      }),
+  };
+  const showOverview = () => {
+    if (compilation) leave(() => void toList());
+  };
   const create = async (view: NewCompilationView) => {
     if (createBusy.current) return;
     createBusy.current = true;
@@ -195,13 +265,20 @@ export function CompilationsPage({ notebookId, notebooks, folders, writable, col
       </Button>
     </Tooltip>
   );
-  const view = !compilation ? <CompilationTiles rows={rows ?? []} notebooks={notebooks} folders={folders} tiles={shown} outlines={shownOutlines} error={createError || error || outlineList.error} noMatch={Boolean((tiles?.length || outlines?.length) && words)} controls={phone || drawer ? controls : undefined} onOpen={tile => openPath(tile.path)} /> : isOutlinePath(compilation) ? <OutlineBookView key={`${notebookId}:${compilation}`} notebookId={notebookId} path={compilation} notebooks={notebooks} folders={folders} onOpenNote={onOpenNote} sidePanel={sidePanel} trailing={close} /> : <CompilationView key={`${notebookId}:${compilation}`} notebookId={notebookId} path={compilation} notebooks={notebooks} folders={folders} frame='page' level={0} onOpenNote={onOpenNote} onClose={() => navigate(overview, { replace: true })} sidePanel={sidePanel} trailing={close} />;
+  // Without a sidebar or a drawer the overview's head switches notebooks too.
+  const headControls = (
+    <>
+      <HeadSwitcher switcher={switcher} />
+      {controls}
+    </>
+  );
+  const view = !compilation ? <CompilationTiles rows={rows ?? []} notebooks={notebooks} folders={folders} tiles={shown} outlines={shownOutlines} error={createError || error || outlineList.error} noMatch={Boolean((tiles?.length || outlines?.length) && words)} controls={phone || drawer ? headControls : undefined} onOpen={tile => openPath(tile.path)} /> : isOutlinePath(compilation) ? <OutlineBookView key={`${notebookId}:${compilation}`} notebookId={notebookId} path={compilation} notebooks={notebooks} folders={folders} onOpenNote={onOpenNote} sidePanel={sidePanel} trailing={close} /> : <CompilationView key={`${notebookId}:${compilation}`} notebookId={notebookId} path={compilation} notebooks={notebooks} folders={folders} frame='page' level={0} onOpenNote={onOpenNote} onClose={() => navigate(overview, { replace: true })} sidePanel={sidePanel} trailing={close} />;
   const pageView = compilation ? 'open' : 'list';
   if (phone || (drawer && !compilation)) return <div className='compilations-page' data-view={pageView}>{view}</div>;
   return (
     <ContentsColumnContext.Provider value={contents}>
       <div {...page} className='compilations-page' data-view={pageView} data-contents={drawer ? 'drawer' : 'column'} data-collapsed={collapsed || undefined} data-stage={stage} data-slide={slide || undefined}>
-        <CompilationColumn path={compilation} tiles={shown} outlines={shownOutlines} controls={controls} columns={columns} query={contentsQuery} onQuery={setContentsQuery} onOpen={switchTo} targetRef={setTarget} />
+        <CompilationColumn switcher={switcher} onOverview={showOverview} path={compilation} tiles={shown} outlines={shownOutlines} controls={controls} columns={columns} query={contentsQuery} onQuery={setContentsQuery} onOpen={switchTo} targetRef={setTarget} />
         {collapsed && compilation && <div ref={setDots} className='browse-column-restore compilations-contents-dots' />}
         <div className='compilations-display'>{compilation && createError && <p role='alert' className='screen-error'>{createError}</p>}{view}</div>
       </div>

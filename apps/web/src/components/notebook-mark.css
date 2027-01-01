@@ -15,3 +15,5 @@
 .notebook-mark[data-size='inline'] { --mark-size: 22px; }
 .notebook-mark[data-size='tab'] { --mark-size: 16px; }
 .notebook-mark.select-option-mark { margin-inline-end: 8px; vertical-align: -3px; }
+/* The stand-in for a notebook without a mark, in the switcher. */
+.phone-notebook-initial { display: inline-grid; place-items: center; vertical-align: middle; width: 22px; height: 22px; margin-right: 8px; border-radius: 6px; font-size: 12px; font-weight: 600; color: var(--color-primary); background: var(--workspace-selection); }

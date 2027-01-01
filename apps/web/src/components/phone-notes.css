@@ -11,7 +11,6 @@
   .phone-list-bar > .ui-icon-button { flex: none; width: 44px; height: 44px; }
   .phone-list-bar .phone-list-notebook { flex: 1 1 0; justify-content: flex-start; min-width: 0; height: 44px; border-color: transparent; background: transparent; font-size: 1rem; font-weight: 600; }
   .phone-list-bar .phone-list-notebook .select-value { flex: 0 1 auto; }
-  .phone-notebook-initial { display: inline-grid; place-items: center; vertical-align: middle; width: 22px; height: 22px; margin-right: 8px; border-radius: 6px; font-size: 12px; font-weight: 600; color: var(--color-primary); background: var(--workspace-selection); }
   .phone-list-bar .note-search-field { height: 44px; background: var(--color-bg); }
   .phone-list-bar .note-toolbar-search[data-open] { height: 100%; padding: 0 6px 0 8px; }
   /* The field's one ✕ (clear, then close) stays a full touch target beside the field, with or without a search. */

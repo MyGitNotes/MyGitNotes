@@ -45,7 +45,9 @@ it.each(['compilations', 'settings', 'agent'] as WorkspaceTab[])('shows neither 
   expect(screen.queryByRole('group', { name: 'Focus' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Focus switcher' })).toBeNull();
   expect(account().queryByRole('button', { name: 'New Note' })).toBeNull();
-  expect(screen.getByRole('combobox', { name: 'Notebooks' })).toBeInTheDocument();
+  // The 合輯 page switches notebooks from its own sidebar.
+  if (activeTab === 'compilations') expect(screen.queryByRole('combobox', { name: 'Notebooks' })).toBeNull();
+  else expect(screen.getByRole('combobox', { name: 'Notebooks' })).toBeInTheDocument();
 });
 
 it('keeps the Focus controls but shows no New button for a read-only notebook', () => {

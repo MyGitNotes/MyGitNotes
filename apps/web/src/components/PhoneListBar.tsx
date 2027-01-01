@@ -8,7 +8,7 @@ import type { SortField, SortOrder } from '../lib/note-sort.js';
 import type { NotebookConfig } from '../lib/types.js';
 import { ViewMode } from '../lib/types.js';
 import { type NoteSearchHandle, noteSortOptions, useClearOrClose } from './note-list-search.js';
-import { hasNotebookMark, notebookInitial, NotebookMark } from './NotebookMark.js';
+import { NotebookSelect } from './NotebookSelect.js';
 import { LoadingStatus } from './LoadingStatus.js';
 import { sortFieldLabel } from './ListFilterButtons.js';
 import { PhoneSheet } from './PhoneSheet.js';
@@ -76,7 +76,7 @@ export function PhoneListBar({ focusMenu, boardTools, notebooks, selectedNoteboo
           <PanelLeft aria-hidden='true' />
         </button>
       </Tooltip>
-      {notebooks.length > 0 && <Select className='phone-list-notebook' aria-label={t('sidebar.notebooks')} value={selectedNotebookId} tooltip={notebooks.find(nb => nb.id === selectedNotebookId)?.title} disabled={notebookDisabled} onValueChange={onSelectNotebook} groups={notebookGroups?.map(group => ({ label: group.label, values: group.notebooks }))} options={notebooks.map(nb => ({ value: nb.id, label: unavailableNotebooks.includes(nb.id) ? `${nb.title} · ${t('notebook.unavailable')}` : nb.title, leading: hasNotebookMark(nb) ? <NotebookMark notebook={nb} size='tab' className='select-option-mark' /> : <span aria-hidden='true' className='phone-notebook-initial'>{notebookInitial(nb.title)}</span> }))} />}
+      <NotebookSelect className='phone-list-notebook' notebooks={notebooks} selectedNotebookId={selectedNotebookId} onSelectNotebook={onSelectNotebook} disabled={notebookDisabled} unavailableNotebooks={unavailableNotebooks} groups={notebookGroups} />
       {boardTools}
       {focusMenu}
       <button

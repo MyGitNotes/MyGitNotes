@@ -25,8 +25,8 @@ export function useStageSlide({ available, stage, collapsed }: SidebarState): bo
  * Keeps the keyboard on a page whose sidebar hides or replaces controls: when `state` changes and the focused control went with it, the first
  * of `counterparts` that can take the focus does. The handlers and the ref go on the page's root.
  */
-export function useFocusCounterpart(state: readonly unknown[], counterparts: (page: HTMLElement) => (HTMLElement | null)[]) {
-  const root = useRef<HTMLDivElement | null>(null);
+export function useFocusCounterpart<Root extends HTMLElement = HTMLDivElement>(state: readonly unknown[], counterparts: (page: HTMLElement) => (HTMLElement | null)[]) {
+  const root = useRef<Root | null>(null);
   const focused = useRef<Element | null>(null);
   const key = state.join('\n');
   useLayoutEffect(() => {

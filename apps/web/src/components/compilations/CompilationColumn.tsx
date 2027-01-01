@@ -1,4 +1,4 @@
-import { ChevronLeft, ListTree, X } from 'lucide-react';
+import { BookOpen, ChevronLeft, ListTree, X } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
 import type { CompilationColumns } from '../../app/useCompilationColumns.js';
 import type { CompilationStage } from '../../lib/compilation-columns.js';
@@ -9,16 +9,26 @@ import { formatKeys } from '../../lib/keyboard/keys.js';
 import { keyEnvironment } from '../../lib/keyboard/platform.js';
 import { NavTree, NavTreeRow } from '../NavTree.js';
 import { DisplayIcon } from '../NestedCompilation.js';
+import { NotebookRows, type NotebookRowsProps } from '../NotebookColumn.js';
+import { hasNotebookMark, NotebookMark } from '../NotebookMark.js';
 import { Tooltip } from '../Tooltip.js';
 
 export const COMPILATION_SIDEBAR_ID = 'compilation-sidebar';
 
+/** The notebooks the first stage lists, and how one is chosen. */
+export type ColumnNotebooks = Pick<NotebookRowsProps, 'notebooks' | 'groups' | 'unavailableNotebooks' | 'selectedNotebookId' | 'onSelectNotebook' | 'switchDisabled'>;
+
 interface CompilationColumnProps {
+  switcher: ColumnNotebooks;
+  /** The open notebook's own row was chosen: the overview of its compilations. */
+  onOverview: () => void;
+  /** The open notebook's repository cannot serve it: its row says so and nothing unfolds under it. */
+  unavailable?: boolean;
   path: string | null;
   tiles: CompilationTile[] | null;
   outlines: CompilationTile[] | null;
   /** The compilation search, the display filter and 新增合輯. */
-  controls: ReactNode;
+  controls?: ReactNode;
   columns: CompilationColumns;
   /** The search over the open compilation's contents. */
   query: string;
@@ -43,13 +53,15 @@ function BackButton({ name, onBack }: { name: string; onBack: () => void; }) {
 }
 
 /**
- * The 合輯 page's sidebar, and the same tree as a drawer below desktop width. It shows one stage at a time: the notebook's compilations, or
- * over them the open one's contents, which its display fills. A stage that does not show stays laid out, so the contents keep their scroll
+ * The 合輯 page's sidebar, and the same tree as a drawer below desktop width. It shows one stage at a time: every notebook, as the Notes page's
+ * sidebar lists them, with the open one unfolded into its compilations, or over them the open compilation's contents, which its display fills. A stage that does not show stays laid out, so the contents keep their scroll
  * and the display its list, but out of reach.
  */
-export function CompilationColumn({ path, tiles, outlines, controls, columns, query, onQuery, onOpen, targetRef }: CompilationColumnProps) {
+export function CompilationColumn({ switcher, onOverview, unavailable = false, path, tiles, outlines, controls, columns, query, onQuery, onOpen, targetRef }: CompilationColumnProps) {
   const { t } = useTranslation();
-  const { drawer, drawerOpen, collapsed, stage, showStage, closeDrawer } = columns;
+  const { drawer, drawerOpen, collapsed, stage, showStage, closeDrawer, foldedNotebook, toggleNotebook } = columns;
+  const notebook = switcher.notebooks.find(candidate => candidate.id === switcher.selectedNotebookId);
+  const expanded = foldedNotebook !== switcher.selectedNotebookId;
   const panel = useRef<HTMLElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const listed = [...tiles ?? [], ...outlines ?? []].find(tile => tile.path === path);
@@ -62,7 +74,7 @@ export function CompilationColumn({ path, tiles, outlines, controls, columns, qu
   // The list alone scrolls to the open row: scrolling it into view would also move the sidebar while it is narrowed to nothing.
   useLayoutEffect(() => {
     const scroller = list.current, row = scroller?.querySelector('.nav-tree-entry[aria-current]');
-    if (!scroller || !row) return;
+    if (!scroller || !row || row.closest('[hidden]')) return;
     const bounds = scroller.getBoundingClientRect(), box = row.getBoundingClientRect();
     if (box.top < bounds.top) scroller.scrollTop -= bounds.top - box.top;
     else if (box.bottom > bounds.bottom) scroller.scrollTop += box.bottom - bounds.bottom;
@@ -81,22 +93,32 @@ export function CompilationColumn({ path, tiles, outlines, controls, columns, qu
     </Tooltip>
   );
   const reach = (own: CompilationStage) => stage === own ? {} : { inert: '' };
+  const current = notebook && (
+    <section className='sidebar-notebook-group' data-selected>
+      <NavTreeRow hasChildren={!unavailable} isExpanded={expanded} onToggleExpand={() => toggleNotebook(notebook.id)} icon={hasNotebookMark(notebook) ? <NotebookMark notebook={notebook} size='row' /> : <BookOpen size={16} />} title={unavailable ? `${notebook.title} · ${t('notebook.unavailable')}` : notebook.title} selected={!path} onSelect={onOverview} tooltip={{}} />
+      {!unavailable && (
+        <div id={`notebook-compilations-${notebook.id}`} hidden={!expanded} className='sidebar-notebook-folders'>
+          <NavTree aria-label={t('compilations.tree')}>
+            {tiles?.map(row)}
+            {Boolean(outlines?.length) && (
+              <div role='group' aria-label={t('outline.list')}>
+                <h3 className='browse-notebooks-heading'>{t('outline.list')}</h3>
+                {outlines?.map(row)}
+              </div>
+            )}
+          </NavTree>
+        </div>
+      )}
+    </section>
+  );
   return (
     <>
       {drawerOpen && <div className='compilation-book-drawer-backdrop compilations-drawer-backdrop' onClick={closeDrawer} />}
       <aside ref={panel} id={COMPILATION_SIDEBAR_ID} className='browse-column browse-column-sidebar compilations-sidebar' role={drawer ? 'dialog' : undefined} aria-modal={drawer || undefined} aria-label={t('compilations.column')} hidden={drawer && !drawerOpen} {...(collapsed ? { inert: '' } : {})} onKeyDown={onKeyDown}>
         <div className='compilations-stage' data-list-stage='' {...reach('list')}>
-          <div className='compilations-list-head'>{controls} {close}</div>
+          {controls && <div className='compilations-list-head'>{controls} {close}</div>}
           <div ref={list} className='compilations-list-scroll'>
-            <NavTree aria-label={t('compilations.tree')}>
-              {tiles?.map(row)}
-              {Boolean(outlines?.length) && (
-                <div role='group' aria-label={t('outline.list')}>
-                  <h3 className='browse-notebooks-heading'>{t('outline.list')}</h3>
-                  {outlines?.map(row)}
-                </div>
-              )}
-            </NavTree>
+            <NotebookRows columnId={COMPILATION_SIDEBAR_ID} {...switcher} current={current} />
           </div>
         </div>
         {path && (

@@ -73,7 +73,7 @@ const query = () => compilationsQuery(at.location!.search);
  * Opens the 合輯 page at `url`, its compilation files and notes answered by a stubbed fetch: `files` are the notebook's compilations (the
  * listing and their reads), `notes` every note a lookup or a member query finds.
  */
-function openPage(url: string, { files = [book, other], notes = [noteA, noteB, noteC], readOnly = false, live = false, onCreate = vi.fn() }: { files?: CompilationRow[]; notes?: NoteListItem[]; readOnly?: boolean; live?: boolean; onCreate?: CompilationsPageProps['onCreate']; } = {}) {
+function openPage(url: string, { files = [book, other], notes = [noteA, noteB, noteC], readOnly = false, live = false, onCreate = vi.fn(), onSelectNotebook = vi.fn() }: { files?: CompilationRow[]; notes?: NoteListItem[]; readOnly?: boolean; live?: boolean; onCreate?: CompilationsPageProps['onCreate']; onSelectNotebook?: CompilationsPageProps['onSelectNotebook']; } = {}) {
   const stored = files.map(row => ({ id: row.path, path: row.path, notebookId, title: row.name, kind: 'compilation', content: compilationText(row), metadata: {}, tags: [] }));
   vi.stubGlobal(
     'fetch',
@@ -105,7 +105,7 @@ function openPage(url: string, { files = [book, other], notes = [noteA, noteB, n
       </QueryClientProvider>
     </MemoryRouter>
   );
-  return render(createElement(CompilationsPageInApp, { notebookId, notebooks, folders: [], writable: !readOnly, sidePanel, onOpenNote, onCreate }), { wrapper });
+  return render(createElement(CompilationsPageInApp, { notebookId, notebooks: [...notebooks, { id: 'nb2', title: 'NB2', root: 'notes/nb2' }], folders: [], writable: !readOnly, sidePanel, onOpenNote, onCreate, onSelectNotebook }), { wrapper });
 }
 
 /** The contents column of the open compilation. */
@@ -363,6 +363,37 @@ describe('the two stages', () => {
     await waitFor(() => expect(query().compilation).toBe(OTHER));
   });
 
+  it('asks before a half-written card is lost to another notebook, which is then chosen with the sidebar at its first stage', async () => {
+    const onSelectNotebook = vi.fn();
+    openPage(compilationsRoute(notebookId, READING), { onSelectNotebook });
+    await row('Note B');
+    await halfWritten();
+    toList();
+    fireEvent.click(within(stage('list')).getByRole('button', { name: 'NB2' }));
+    expect(shownStage()).toEqual(['contents']);
+    expect(onSelectNotebook).not.toHaveBeenCalled();
+    fireEvent.click(within(ask()).getByRole('button', { name: 'Keep writing' }));
+    expect(onSelectNotebook).not.toHaveBeenCalled();
+    toList();
+    fireEvent.click(within(stage('list')).getByRole('button', { name: 'NB2' }));
+    fireEvent.click(within(ask()).getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(onSelectNotebook).toHaveBeenCalledWith('nb2'));
+    expect(shownStage()).toEqual(['list']);
+    expect(stored()).toEqual({ stage: 'list', collapsed: false });
+  });
+
+  it('chooses another notebook at the first stage, from the drawer too', async () => {
+    viewport(1024);
+    const onSelectNotebook = vi.fn();
+    openPage(compilationsRoute(notebookId, READING), { onSelectNotebook });
+    await screen.findByText('Body: Note B');
+    fireEvent.click(screen.getByRole('button', { name: 'Show contents' }));
+    toList();
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Compilation column' })).getByRole('button', { name: 'NB2' }));
+    expect(onSelectNotebook).toHaveBeenCalledWith('nb2');
+    expect(stored()).toMatchObject({ stage: 'list' });
+  });
+
   it('opens a closed drawer to ask, the focus on the question', async () => {
     viewport(1024);
     openPage(compilationsRoute(notebookId, READING));
@@ -443,7 +474,7 @@ describe('the two stages', () => {
   it('collapses from the header alone: the column has no fold button of its own', async () => {
     openPage(compilationsRoute(notebookId, READING));
     await row('Note B');
-    expect(within(await column()).queryByRole('button', { name: /[Cc]ollapse|[Ff]old|Close contents/ })).toBeNull();
+    expect(within(await column()).queryByRole('button', { name: /[Cc]ollapse sidebar|[Ff]old|Close contents/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toHaveAttribute('aria-controls', (await column()).id);
   });
 

@@ -334,10 +334,10 @@ export const AppContent: React.FC = () => {
       if (!remote) setGitStatus((await fetchGitStatus()).status);
     },
   });
-  const openCompilation = activeTab === 'compilations' ? compilationsQuery(location.search).compilation : null;
+  const openCompilation = activeTab === 'compilations' && !notebookUnavailable ? compilationsQuery(location.search).compilation : null;
   // Wider than a phone, the 合輯 page has a sidebar too (compilations, or the open one's contents), a drawer up to 1160px.
   const compilationColumns = useCompilationColumns({ path: openCompilation });
-  const compilationSidebar = !phone && activeTab === 'compilations' && !notebookUnavailable;
+  const compilationSidebar = !phone && activeTab === 'compilations';
   const pageCommands = activeTab === 'compilations' ? [...focusCommands, toFocusCommand(conversion, openCompilation ? { notebookId: selectedNotebookId, path: openCompilation } : null, t), ...(compilationSidebar ? compilationColumnCommands(compilationColumns, t) : [])] : notesColumns ? [...focusCommands, ...browseColumnCommands(columns, t)] : focusCommands;
   useAppCommands({ quickCard: { available: canWrite, open: quickCard.open }, t, setActiveTab: tab => void setActiveTab(tab), openFiles: () => void openFiles(), canCreateNote: canWrite, createNote: () => void createNote(), focusNoteSearch, noteEditorOpen, pageCommands });
 
@@ -391,7 +391,7 @@ export const AppContent: React.FC = () => {
               }
               rightPanel={<WorkspaceRightPanel phoneNotes={phoneNotes} filePanel={filePanel} notebooks={config?.notebooks || []} selectedNotebookId={selectedNotebookId} currentFolder={selectedFolder && notebookRoot ? `${notebookRoot}/${selectedFolder}` : undefined} remote={remote} gitStatus={gitStatus} repoRoot={repoRoot} updateDraft={updateDraft} changeCount={changeCount} remoteTrash={remoteTrash} repositoryHeading={repositoryHeading} deletedNotes={deletedNotes} handleRestoreNote={handleRestoreNote} changeDialog={changeDialog} canWrite={canWrite} handleOpenNote={handleOpenNote} handleSaveNote={handleSaveNote} readNoteForChange={readNoteForChange} refreshAfterSync={refreshAfterSync} />}
             >
-              {notebookUnavailable && ['notes', 'compilations'].includes(activeTab) && <NotebookUnavailableRoute notebookTitle={selectedNotebook?.title ?? selectedNotebookId} unavailable={notebookUnavailable} />}
+              {notebookUnavailable && activeTab === 'notes' && <NotebookUnavailableRoute notebookTitle={selectedNotebook?.title ?? selectedNotebookId} unavailable={notebookUnavailable} />}
               {!notebookUnavailable && activeTab === 'notes' && !route.study && renderNotesPage(focusArea)}
               {activeTab === 'agent' && (
                 <main className='workspace-route agent-main'>
@@ -399,9 +399,9 @@ export const AppContent: React.FC = () => {
                 </main>
               )}
               {!notebookUnavailable && activeTab === 'notes' && route.study && <StudyRoute notebooks={config?.notebooks || []} folders={folders} notebookId={selectedNotebookId} notebook={selectedNotebook} path={route.study} remote={remote} refreshWorkspace={refreshWorkspace} invalidateNotes={invalidateNotes} setGitStatus={setGitStatus} setActionError={setActionError} handleOpenNote={handleOpenNote} navigate={navigate} />}
-              {!notebookUnavailable && activeTab === 'compilations' && (
+              {activeTab === 'compilations' && (
                 <CompilationConversionProvider value={conversion}>
-                  <CompilationsRoute sourceKey={remote ? sourceId : repoRoot} notebookId={selectedNotebookId} notebooks={config?.notebooks || []} folders={folders} writable={canWrite} columns={compilationColumns} sidePanel={boardPanel} onOpenNote={(note, anchor) => void handleOpenNote(note, anchor)} onCreate={createUntitled} />
+                  <CompilationsRoute sourceKey={remote ? sourceId : repoRoot} notebookId={selectedNotebookId} notebooks={config?.notebooks || []} notebookGroups={notebookGroups} unavailableNotebooks={unavailableNotebooks} onSelectNotebook={id => void setSelectedNotebookId(id)} switchDisabled={loading || resourceNavigationBusy || notebookSwitchBusy} unavailable={notebookUnavailable && <NotebookUnavailableRoute inline notebookTitle={selectedNotebook?.title ?? selectedNotebookId} unavailable={notebookUnavailable} />} folders={folders} writable={canWrite} columns={compilationColumns} sidePanel={boardPanel} onOpenNote={(note, anchor) => void handleOpenNote(note, anchor)} onCreate={createUntitled} />
                 </CompilationConversionProvider>
               )}
               {activeTab === 'settings' && (

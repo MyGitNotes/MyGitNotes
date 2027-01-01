@@ -2,6 +2,7 @@ import { AlertCircle } from 'lucide-react';
 import React from 'react';
 import type { useNavigate } from 'react-router-dom';
 import { LoadingStatus } from '../components/LoadingStatus.js';
+import { useFocusCounterpart } from '../components/sidebar-stages.js';
 import type { CompilationsPageProps } from '../components/compilations/CompilationsPage.js';
 import { fetchGitStatus } from '../lib/api.js';
 import { useTranslation } from '../lib/i18n/index.js';
@@ -76,8 +77,10 @@ export function StudyRoute({ notebooks, folders, notebookId, notebook, path, rem
 /** The 合輯 page: the notebook's compilations, or one of them open, read again when the workspace's source changes (`sourceKey`). */
 export function CompilationsRoute({ sourceKey, ...page }: CompilationsPageProps & { sourceKey: string; }) {
   const { t } = useTranslation();
+  // Another notebook is another page, without the control that chose it: the keyboard goes to the chosen notebook's row, or to the switcher.
+  const focus = useFocusCounterpart<HTMLElement>([sourceKey, page.notebookId], root => [root.querySelector<HTMLElement>('.sidebar-notebook-group .nav-tree-entry'), root.querySelector<HTMLElement>('.compilations-notebook')]);
   return (
-    <main className='workspace-route compilations-main flex-1 w-full h-full relative min-h-0'>
+    <main {...focus} className='workspace-route compilations-main flex-1 w-full h-full relative min-h-0'>
       <React.Suspense fallback={<LoadingStatus className='p-8'>{t('compilations.loading')}</LoadingStatus>}>
         <CompilationsPage key={`${sourceKey}:${page.notebookId}`} {...page} />
       </React.Suspense>

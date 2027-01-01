@@ -163,7 +163,7 @@ export function Header({ workspaceTitle, notebookGroups, unavailableNotebooks = 
       {navOnly && <HeaderGitSync disabled={navigationDisabled} />}
     </nav>
   );
-  // The Notes page's own actions; every other page shows only the notebook switcher and the utilities here.
+  // The Notes page's own actions; Settings and Agents show only the notebook switcher and the utilities here.
   const notes = activeTab === 'notes';
   const sidebarLabel = t(sidebarToggle?.open ? 'browse.collapseSidebar' : 'browse.expandSidebar');
   const [sidebarKeys] = bindingsFor(keymapEntry('browse.toggleSidebar'), keyEnvironment);
@@ -189,16 +189,18 @@ export function Header({ workspaceTitle, notebookGroups, unavailableNotebooks = 
         {nav}
         <div className='header-account'>
           {notes && focusControls && <div className='note-focus-controls header-focus-controls' role='group' aria-label={t('focus.title')}>{focusControls}</div>}
-          <div className='header-notebook'>
-            <span id='workspace-sidebar-toggle-slot-mobile' className='sidebar-toggle-slot' />
-            {/* The Notes page switches notebooks from its sidebar; the other pages keep the switcher here. */}
-            {!notes && notebooks.length > 0 && (
-              <>
-                <BookOpen aria-hidden='true' />
-                <Select aria-label={t('sidebar.notebooks')} value={selectedNotebookId} tooltip={notebooks.find(nb => nb.id === selectedNotebookId)?.title} disabled={notebookDisabled || navigationDisabled} onValueChange={onSelectNotebook} groups={notebookGroups?.map(group => ({ label: group.label, values: group.notebooks }))} options={notebooks.map(nb => ({ value: nb.id, label: unavailableNotebooks.includes(nb.id) ? `${nb.title} · ${t('notebook.unavailable')}` : nb.title }))} />
-              </>
-            )}
-          </div>
+          {/* The Notes and 合輯 pages switch notebooks from their sidebars (合輯's overview from its own head); the other pages keep the switcher here. */}
+          {activeTab !== 'compilations' && (
+            <div className='header-notebook'>
+              <span id='workspace-sidebar-toggle-slot-mobile' className='sidebar-toggle-slot' />
+              {!notes && notebooks.length > 0 && (
+                <>
+                  <BookOpen aria-hidden='true' />
+                  <Select aria-label={t('sidebar.notebooks')} value={selectedNotebookId} tooltip={notebooks.find(nb => nb.id === selectedNotebookId)?.title} disabled={notebookDisabled || navigationDisabled} onValueChange={onSelectNotebook} groups={notebookGroups?.map(group => ({ label: group.label, values: group.notebooks }))} options={notebooks.map(nb => ({ value: nb.id, label: unavailableNotebooks.includes(nb.id) ? `${nb.title} · ${t('notebook.unavailable')}` : nb.title }))} />
+                </>
+              )}
+            </div>
+          )}
           {notes && newNote && <NewNoteMenu {...newNote} />}
           <HeaderUtilities syncControl={<HeaderGitSync disabled={navigationDisabled} />} activeTab={activeTab} setActiveTab={setActiveTab} navigationDisabled={navigationDisabled} onOpenCommands={onOpenCommands} accountControls={accountControls} />
         </div>

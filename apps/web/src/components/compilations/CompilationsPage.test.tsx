@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createElement, type ReactNode, useLayoutEffect } from 'react';
+import { createElement, type ReactNode, useLayoutEffect, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { type Location, MemoryRouter, type NavigateFunction, type NavigationType, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
@@ -12,6 +12,10 @@ import { setNoteQueryScope } from '../../lib/use-note-queries.js';
 import { stubScrollIntoView } from '../compilation-test-helpers.js';
 import type { CompilationViewProps } from '../CompilationView.js';
 import { CompilationsPageInApp } from './compilations-page-test-helper.js';
+import type { CompilationsPageProps } from './CompilationsPage.js';
+import { useCompilationColumns } from '../../app/useCompilationColumns.js';
+import { CompilationsRoute } from '../../app/WorkspacePages.js';
+import { KeyboardRoot } from '../../lib/keyboard/KeyboardDispatcher.js';
 
 const flushEditors = vi.fn<() => Promise<boolean>>();
 vi.mock('../../lib/note-editing.js', () => ({ useNoteEditing: () => ({ flushEditors }) }));
@@ -54,8 +58,11 @@ function Probe() {
   return null;
 }
 
+const onSelectNotebook = vi.fn<(id: string) => void>();
+const several = [{ id: 'thesis', title: 'Thesis', root: 'notes/thesis', icon: 'leaf', color: 'green' as const }, { id: 'work', title: 'Work', root: 'notes/work' }, { id: 'trpg', title: 'Campaign', root: 'notes/trpg' }];
+
 /** `routed`: the page shows only at `/compilations`, as in the app, so leaving it unmounts it. */
-function page(url: string, { writable = true, routed = false } = {}) {
+function page(url: string, { writable = true, routed = false, ...extra }: { writable?: boolean; routed?: boolean; } & Partial<Omit<CompilationsPageProps, 'columns'>> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
   const wrapper = ({ children }: { children: ReactNode; }) => (
     <MemoryRouter initialEntries={[url]}>
@@ -72,7 +79,7 @@ function page(url: string, { writable = true, routed = false } = {}) {
       </QueryClientProvider>
     </MemoryRouter>
   );
-  return render(createElement(CompilationsPageInApp, { notebookId: 'thesis', notebooks, folders: [], writable, sidePanel, onOpenNote: vi.fn(), onCreate }), { wrapper });
+  return render(createElement(CompilationsPageInApp, { notebookId: 'thesis', notebooks, folders: [], writable, sidePanel, onOpenNote: vi.fn(), onCreate, onSelectNotebook, ...extra }), { wrapper });
 }
 const address = () => at.location!.pathname + at.location!.search;
 const overview = () => within(screen.getByRole('region', { name: 'Compilations' }));
@@ -94,6 +101,7 @@ beforeEach(() => {
   flushEditors.mockReset().mockResolvedValue(true);
   shown.mockReset();
   onCreate.mockReset();
+  onSelectNotebook.mockReset();
   setNoteQueryScope({ sourceId: 'test', revisions: {}, repositories: {}, drafts: {} });
   outlineShown.mockReset();
   vi.stubGlobal('fetch', vi.fn(async (input: string) => Response.json(new URL(input, 'http://localhost').searchParams.get('kind') === 'compilation' ? { notes: listing, total: listing.length, nextCursor: null } : { notes: [] })));
@@ -160,7 +168,7 @@ it('opens a tile as the open compilation in a new history entry, at nesting leve
   // The contents stage names it and counts its items; the list keeps it in its place.
   expect(column().getByRole('button', { name: 'Back to all compilations: 論文大綱' })).toBeInTheDocument();
   expect(document.querySelector('[data-contents-stage]')).toHaveTextContent('2 items');
-  expect(column().getAllByRole('button', { pressed: false }).map(row => row.textContent)).toEqual(['第三章', '曾是白板', '閱讀清單']);
+  expect(within(column().getByRole('navigation', { name: 'Compilations' })).getAllByRole('button', { pressed: false }).map(row => row.textContent)).toEqual(['第三章', '曾是白板', '閱讀清單']);
   // ✕ saves the note panel's note, then pushes the list.
   fireEvent.click(screen.getByRole('button', { name: 'Back to compilations' }));
   await waitFor(() => expect(address()).toBe(compilationsRoute('thesis')));
@@ -320,4 +328,135 @@ it('opens an outline tile as its book (`compilation=<outline path>`), not as a c
   await chooseShow('All');
   fireEvent.click(screen.getByRole('button', { name: 'Back to compilations' }));
   await waitFor(() => expect(address()).toBe(compilationsRoute('thesis')));
+});
+
+const sidebarNotebooks = () => within(screen.getByRole('navigation', { name: 'Notebooks' }));
+const rowNames = () => [...screen.getByRole('navigation', { name: 'Notebooks' }).querySelectorAll('.nav-tree-entry, .browse-notebook-row')].map(row => row.textContent);
+const narrow = (width: number) =>
+  vi.stubGlobal('matchMedia', (media: string) => {
+    const max = /max-width:\s*(\d+)px/.exec(media);
+    return { matches: max ? width <= Number(max[1]) : false, media, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {} };
+  });
+
+it('lists every notebook in the sidebar, the open one unfolded into its compilations and 大綱, without counts', async () => {
+  withOutlines([outline('plan', '論文計畫', '2026-11-24T00:00:00Z')]);
+  page(compilationsRoute('thesis'), { notebooks: several, unavailableNotebooks: ['work'] });
+  await column().findByRole('button', { name: '第三章' });
+  await column().findByRole('group', { name: 'Outlines' });
+  expect(rowNames()).toEqual(['Thesis', '第三章', '曾是白板', '閱讀清單', '論文大綱', '論文計畫', 'Work · Unavailable', 'Campaign']);
+  const own = sidebarNotebooks().getByRole('button', { name: 'Thesis' });
+  expect(own).toHaveAttribute('aria-current', 'location');
+  expect(own.querySelector('.notebook-mark')).toHaveAttribute('data-color', 'green');
+});
+
+it('lists the notebooks under their repository’s title when there are several', async () => {
+  page(compilationsRoute('thesis'), { notebooks: several, notebookGroups: [{ label: 'Personal', notebooks: ['thesis', 'work'] }, { label: 'Games', notebooks: ['trpg'] }] });
+  await column().findByRole('button', { name: '第三章' });
+  expect(within(screen.getByRole('group', { name: 'Personal' })).getByRole('button', { name: '第三章' })).toBeInTheDocument();
+  expect(within(screen.getByRole('group', { name: 'Games' })).getByRole('button', { name: 'Campaign' })).toBeInTheDocument();
+});
+
+it('chooses another notebook from its row, which is out of reach while one is switching', async () => {
+  page(compilationsRoute('thesis'), { notebooks: several });
+  await column().findByRole('button', { name: '第三章' });
+  fireEvent.click(sidebarNotebooks().getByRole('button', { name: 'Campaign' }));
+  expect(onSelectNotebook).toHaveBeenCalledWith('trpg');
+  cleanup();
+  page(compilationsRoute('thesis'), { notebooks: several, switchDisabled: true });
+  expect(sidebarNotebooks().getByRole('button', { name: 'Campaign' })).toBeDisabled();
+});
+
+it('keeps the other notebooks’ rows whatever the search and the filter narrow', async () => {
+  page(compilationsRoute('thesis'), { notebooks: several });
+  await column().findByRole('button', { name: '第三章' });
+  fireEvent.change(column().getByRole('searchbox', { name: 'Search compilations' }), { target: { value: 'nothing matches' } });
+  await waitFor(() => expect(rowNames()).toEqual(['Thesis', 'Work', 'Campaign']));
+});
+
+it('folds and unfolds the open notebook, as the Notes page does', async () => {
+  page(compilationsRoute('thesis'), { notebooks: several });
+  await column().findByRole('button', { name: '第三章' });
+  const rows = () => document.getElementById('notebook-compilations-thesis')!;
+  expect(rows()).not.toHaveAttribute('hidden');
+  fireEvent.click(sidebarNotebooks().getByRole('button', { name: 'Collapse' }));
+  expect(rows()).toHaveAttribute('hidden');
+  fireEvent.click(sidebarNotebooks().getByRole('button', { name: 'Expand' }));
+  expect(rows()).not.toHaveAttribute('hidden');
+  expect(onSelectNotebook).not.toHaveBeenCalled();
+});
+
+it('shows the overview from the open notebook’s own row, without choosing a notebook', async () => {
+  page(compilationsRoute('thesis', 'notes/thesis/essay.compilation.yml'), { notebooks: several });
+  await column().findByRole('button', { name: '第三章' });
+  const own = sidebarNotebooks().getByRole('button', { name: 'Thesis' });
+  expect(own).not.toHaveAttribute('aria-current');
+  fireEvent.click(own);
+  await waitFor(() => expect(address()).toBe(compilationsRoute('thesis')));
+  expect(onSelectNotebook).not.toHaveBeenCalled();
+});
+
+it.each([['a tablet', 900, false], ['a phone', 390, true]])('holds the notebook switcher in the overview’s head on %s, and in no head on desktop', async (_name, width, isPhone) => {
+  narrow(width);
+  phone.current = isPhone;
+  stubScrollIntoView();
+  page(compilationsRoute('thesis'), { notebooks: several });
+  const select = overview().getByRole('combobox', { name: 'Notebooks' });
+  expect(select).toHaveTextContent('Thesis');
+  expect(select.querySelector('.notebook-mark')).not.toBeNull();
+  expect(screen.queryByRole('complementary', { name: 'Compilation column' })).toBeNull();
+  act(() => select.focus());
+  fireEvent.keyDown(select, { key: 'Enter' });
+  const choice = await screen.findByRole('option', { name: /Campaign/ });
+  act(() => choice.focus());
+  fireEvent.keyDown(choice, { key: 'Enter' });
+  expect(onSelectNotebook).toHaveBeenCalledWith('trpg');
+  cleanup();
+  narrow(1440);
+  phone.current = false;
+  page(compilationsRoute('thesis'), { notebooks: several });
+  expect(screen.queryByRole('combobox', { name: 'Notebooks' })).toBeNull();
+});
+
+const notice = createElement('p', { role: 'alert' }, 'The repository is unavailable');
+
+it('still switches notebooks from the sidebar when the open notebook’s repository is unavailable, and reads nothing of it', () => {
+  page(compilationsRoute('thesis'), { notebooks: several, unavailableNotebooks: ['thesis'], unavailable: notice });
+  expect(screen.getByRole('alert')).toHaveTextContent('The repository is unavailable');
+  expect(rowNames()).toEqual(['Thesis · Unavailable', 'Work', 'Campaign']);
+  expect(column().queryByRole('searchbox')).toBeNull();
+  expect(column().queryByRole('button', { name: 'New compilation' })).toBeNull();
+  fireEvent.click(sidebarNotebooks().getByRole('button', { name: 'Work' }));
+  expect(onSelectNotebook).toHaveBeenCalledWith('work');
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('holds the notebook switcher above an unavailable notebook’s notice where there is no sidebar', () => {
+  narrow(390);
+  phone.current = true;
+  page(compilationsRoute('thesis'), { notebooks: several, unavailable: notice });
+  expect(screen.getByRole('combobox', { name: 'Notebooks' })).toHaveTextContent('Thesis');
+  expect(screen.getByRole('alert')).toHaveTextContent('The repository is unavailable');
+});
+
+it('keeps the keyboard on the chosen notebook’s row once its page replaces the former one', async () => {
+  function Switching() {
+    const [notebookId, setNotebookId] = useState('thesis');
+    const columns = useCompilationColumns({ path: null });
+    return <CompilationsRoute sourceKey='test' notebookId={notebookId} notebooks={several} folders={[]} writable columns={columns} sidePanel={sidePanel} onOpenNote={vi.fn()} onCreate={onCreate} onSelectNotebook={setNotebookId} />;
+  }
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+  render(
+    <MemoryRouter initialEntries={[compilationsRoute('thesis')]}>
+      <QueryClientProvider client={client}>
+        <KeyboardRoot>
+          <Switching />
+        </KeyboardRoot>
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+  const row = await screen.findByRole('button', { name: 'Campaign' });
+  act(() => row.focus());
+  fireEvent.click(row);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Campaign' })).toHaveAttribute('aria-current', 'location'));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Campaign' })).toHaveFocus());
 });

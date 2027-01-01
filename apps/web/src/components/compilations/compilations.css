@@ -5,6 +5,9 @@
 .compilations-list-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 16px; }
 .compilations-list-header h2 { margin-right: auto; color: var(--color-text); font-size: 18px; font-weight: 650; }
 .compilations-search { width: 220px; max-width: 100%; }
+/* The overview's notebook switcher stands beside the title, where there is no sidebar; a long name is cut short in it. */
+.compilations-list-header h2:has(+ .compilations-notebook) { margin-right: 0; }
+.select-trigger.compilations-notebook { width: 240px; min-width: 0; max-width: 100%; margin-right: auto; }
 .select-trigger.compilations-show { width: auto; min-width: 7rem; }
 .compilations-empty { color: var(--color-muted); font-size: 14px; }
 .compilations-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
@@ -42,8 +45,6 @@
 .compilations-list-head > :is(.compilations-show, .compilations-new) { order: 2; }
 .compilations-list-head .select-trigger.compilations-show { flex: 1 1 0; min-width: 0; }
 .compilations-list-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; padding: 4px 6px 12px 8px; }
-/* No row here unfolds, so none keeps room for a chevron. */
-.compilations-list-scroll .nav-tree-chevron-spacer { display: none; }
 .compilations-contents-head { display: flex; flex: none; align-items: center; gap: 6px; min-height: 40px; padding: 8px 12px 6px 8px; }
 .compilations-contents-head .browse-list-count { margin-left: auto; }
 .compilations-contents-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -5,6 +5,7 @@ Implemented: slices 1 and 2 (0.60.0)
 Design: the code at `52a96454` (0.59.0).
 Approved from: the owner's answers of 2026-12-01 under [Owner decisions](#owner-decisions).
 Superseded in part on 2026-12-24 (0.66.0): the owner chose 「改成兩階切換」 for the column. The open compilation no longer unfolds in place or moves to the top of the list; the column switches between the list and the open compilation's contents, as the Notes page's sidebar does, and remembers its stage and collapse. The header's button and ⌘\ replace the column's own fold button. The overview, 新增合輯 in the column and the last compilation stand.
+Superseded in part on 2027-01-02: the column lists every notebook, and the header no longer switches notebooks on this page. See [Switching notebooks from the column](#switching-notebooks-from-the-column).
 
 # The 合輯 column
 
@@ -63,6 +64,17 @@ This replaces 0.56.0's choice, which carried the 白板 page's tiles over as the
 - A compilation that is gone (deleted, moved, converted to Focus) is forgotten once the list is read without it.
 
 **Addresses and history.** Unchanged: `compilation=`, `display=`, `note=`, `card=`, `show=`. A column row pushes a history entry; ✕ pushes the overview; the remembered entry is a push like the top bar today.
+
+## Switching notebooks from the column
+
+The owner, on 2027-01-02: the page's notebook selector sat in the header, against the convention the Notes page set.
+
+- The column's first stage keeps the search, the display filter and 新增合輯 on top. Under them it lists every notebook as the Notes sidebar does: rows, marks, repository headings where there are several, unavailable wording, tooltips, disabled while switching. No counts.
+- The open notebook unfolds in its place into its compilations and its 大綱 group, and folds as the Notes page's folders do. Its own row shows the overview. The search and the filter narrow its compilations only.
+- Choosing another notebook saves the editors, asks about a card being written, and opens that notebook's last compilation or overview with the column at its first stage.
+- The drawer of an open compilation holds the same stage. The overview on a tablet or a phone, which has neither, holds the phone Notes list's notebook switcher in its head.
+- A notebook whose repository is unavailable shows its notice beside the column (or under the head switcher).
+- The header shows no notebook switcher on 合輯.
 
 ## Slices
 
