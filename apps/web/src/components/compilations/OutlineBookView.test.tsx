@@ -76,7 +76,7 @@ function view(path = OUTLINE) {
       </QueryClientProvider>
     </MemoryRouter>
   );
-  return render(<OutlineBookView notebookId='thesis' path={path} notebooks={notebooks} folders={[]} onOpenNote={vi.fn()} sidePanel={sidePanel} />, { wrapper });
+  return render(<OutlineBookView notebookId='thesis' path={path} notebooks={notebooks} folders={[]} onOpenNote={vi.fn()} sidePanel={sidePanel} trailing={<button type='button'>Back to compilations</button>} />, { wrapper });
 }
 const heading = (name: string) => screen.getAllByRole('heading', { name }).find(element => element.matches('.compilation-book-heading'))!;
 
@@ -99,6 +99,12 @@ it('reads the outline as a book: top items as chapters, their children as book s
   await waitFor(() => expect(heading('第二章').tagName).toBe('H2'));
   expect(heading('不存在').tagName).toBe('H3');
   expect(heading('延伸').tagName).toBe('H3');
+});
+
+it('keeps the page’s ✕ over an outline that no longer exists, which has no header', async () => {
+  view('notes/thesis/gone.outline.md');
+  expect(await screen.findByText('This outline no longer exists.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Back to compilations' })).toBeInTheDocument();
 });
 
 it('shows a 註記 under its entry, asset and web links as link rows, and 找不到 for a link to a note that is not there', async () => {

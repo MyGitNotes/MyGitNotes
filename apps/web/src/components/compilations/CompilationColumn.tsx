@@ -59,9 +59,11 @@ function BackButton({ name, onBack }: { name: string; onBack: () => void; }) {
  */
 export function CompilationColumn({ switcher, onOverview, unavailable = false, path, tiles, outlines, controls, columns, query, onQuery, onOpen, targetRef }: CompilationColumnProps) {
   const { t } = useTranslation();
-  const { drawer, drawerOpen, collapsed, stage, showStage, closeDrawer, foldedNotebook, toggleNotebook } = columns;
+  const { drawer, drawerOpen, collapsed, stage, showStage, closeDrawer, foldedNotebook, toggleNotebook, listScroll, keepListScroll } = columns;
   const notebook = switcher.notebooks.find(candidate => candidate.id === switcher.selectedNotebookId);
   const expanded = foldedNotebook !== switcher.selectedNotebookId;
+  // Nothing to unfold, so no chevron.
+  const empty = tiles?.length === 0 && outlines?.length === 0;
   const panel = useRef<HTMLElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const listed = [...tiles ?? [], ...outlines ?? []].find(tile => tile.path === path);
@@ -71,6 +73,9 @@ export function CompilationColumn({ switcher, onOverview, unavailable = false, p
     // Opened to ask about a card being written, it leaves the focus on the question.
     if (drawerOpen && !panel.current?.querySelector('[role="alertdialog"]')) panel.current?.querySelector<HTMLElement>('.compilations-stage:not([inert]) input')?.focus();
   }, [drawerOpen]);
+  useLayoutEffect(() => {
+    if (list.current) list.current.scrollTop = listScroll.current;
+  }, [listScroll]);
   // The list alone scrolls to the open row: scrolling it into view would also move the sidebar while it is narrowed to nothing.
   useLayoutEffect(() => {
     const scroller = list.current, row = scroller?.querySelector('.nav-tree-entry[aria-current]');
@@ -95,7 +100,7 @@ export function CompilationColumn({ switcher, onOverview, unavailable = false, p
   const reach = (own: CompilationStage) => stage === own ? {} : { inert: '' };
   const current = notebook && (
     <section className='sidebar-notebook-group' data-selected>
-      <NavTreeRow hasChildren={!unavailable} isExpanded={expanded} onToggleExpand={() => toggleNotebook(notebook.id)} icon={hasNotebookMark(notebook) ? <NotebookMark notebook={notebook} size='row' /> : <BookOpen size={16} />} title={unavailable ? `${notebook.title} · ${t('notebook.unavailable')}` : notebook.title} selected={!path} onSelect={onOverview} tooltip={{}} />
+      <NavTreeRow hasChildren={!unavailable && !empty} isExpanded={expanded} onToggleExpand={() => toggleNotebook(notebook.id)} icon={hasNotebookMark(notebook) ? <NotebookMark notebook={notebook} size='row' /> : <BookOpen size={16} />} title={unavailable ? `${notebook.title} · ${t('notebook.unavailable')}` : notebook.title} selected={!path} onSelect={onOverview} tooltip={{}} />
       {!unavailable && (
         <div id={`notebook-compilations-${notebook.id}`} hidden={!expanded} className='sidebar-notebook-folders'>
           <NavTree aria-label={t('compilations.tree')}>
@@ -117,7 +122,7 @@ export function CompilationColumn({ switcher, onOverview, unavailable = false, p
       <aside ref={panel} id={COMPILATION_SIDEBAR_ID} className='browse-column browse-column-sidebar compilations-sidebar' role={drawer ? 'dialog' : undefined} aria-modal={drawer || undefined} aria-label={t('compilations.column')} hidden={drawer && !drawerOpen} {...(collapsed ? { inert: '' } : {})} onKeyDown={onKeyDown}>
         <div className='compilations-stage' data-list-stage='' {...reach('list')}>
           {controls && <div className='compilations-list-head'>{controls} {close}</div>}
-          <div ref={list} className='compilations-list-scroll'>
+          <div ref={list} className='compilations-list-scroll' onScroll={event => keepListScroll(event.currentTarget.scrollTop)}>
             <NotebookRows columnId={COMPILATION_SIDEBAR_ID} {...switcher} current={current} />
           </div>
         </div>

@@ -939,3 +939,21 @@ describe('a tablet', () => {
     await waitFor(() => expect(document.querySelector<HTMLElement>('.board-with-panel')!.style.getPropertyValue('--note-panel-top')).toBe('60px'));
   });
 });
+
+it('leaves a compilation that no longer exists by ✕ where no sidebar stands, to the overview with its notebook switcher', async () => {
+  viewport(900);
+  openPage(compilationsRoute(notebookId, `${root}/gone.compilation.yml`));
+  expect(await screen.findByText('This compilation no longer exists.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Back to compilations' }));
+  expect(await screen.findByRole('combobox', { name: 'Notebooks' })).toBeInTheDocument();
+  expect(query().compilation).toBeNull();
+});
+
+it('has no chevron on an open notebook with nothing to unfold', async () => {
+  openPage(compilationsRoute(notebookId), { files: [] });
+  await waitFor(() => expect(document.querySelector('.sidebar-notebook-group .nav-tree-entry')).toBeInTheDocument());
+  await waitFor(() => expect(document.querySelector('.sidebar-notebook-group [aria-expanded]')).toBeNull());
+  cleanup();
+  openPage(compilationsRoute(notebookId));
+  await waitFor(() => expect(document.querySelector('.sidebar-notebook-group [aria-expanded]')).toBeInTheDocument());
+});

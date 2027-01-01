@@ -407,6 +407,8 @@ export function CompilationView({ notebookId, path, notebooks, folders, frame, o
     <CompilationEditingProvider value={slots}>
       <div ref={root} className='compilation-view' data-frame={frame} data-arrangement={drawnView}>
         <div className='compilation-body'>
+          {/* Without a row there is no header, so the page's ✕ stands here: a phone or a tablet has no sidebar to leave by. */}
+          {frame === 'page' && !compilation.loading && !row && <div className='compilation-view-exit'>{trailing}</div>}
           {compilation.error && <p role='alert' className='screen-error'>{compilation.error}</p>}
           {assetError && <p role='alert' className='screen-error'>{t('screen.assetsError')}</p>}
           {missing && <p role='alert' className='screen-error'>{t('screen.missing')}</p>}

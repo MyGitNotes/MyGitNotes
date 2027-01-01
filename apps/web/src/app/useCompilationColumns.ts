@@ -30,6 +30,9 @@ export interface CompilationColumns {
   /** The notebook whose compilations the person folded under its row; another notebook opens unfolded. */
   foldedNotebook: string | null;
   toggleNotebook: (notebookId: string) => void;
+  /** How far the notebooks are scrolled: another notebook is another page, and its list stays where it was. */
+  listScroll: { readonly current: number; };
+  keepListScroll: (top: number) => void;
 }
 
 /**
@@ -42,6 +45,10 @@ export function useCompilationColumns({ path }: { path: string | null; }): Compi
   // What a callback changes is the state now, not the one it was made with: a compilation opens only once its editors are saved.
   const latest = useRef(stored);
   const [foldedNotebook, setFoldedNotebook] = useState<string | null>(null);
+  const listScroll = useRef(0);
+  const keepListScroll = useCallback((top: number) => {
+    listScroll.current = top;
+  }, []);
   const toggleNotebook = useCallback((id: string) => setFoldedNotebook(folded => folded === id ? null : id), []);
   // The drawer belongs to the compilation it was opened on: another starts with it closed, and so does the same one after leaving the page.
   const [drawerPath, setDrawerPath] = useState<string | null>(null);
@@ -81,8 +88,10 @@ export function useCompilationColumns({ path }: { path: string | null; }): Compi
       closeDrawer,
       foldedNotebook,
       toggleNotebook,
+      listScroll,
+      keepListScroll,
     };
-  }, [drawer, drawerOpen, available, hidden, remembered, apply, openDrawer, closeDrawer, foldedNotebook, toggleNotebook]);
+  }, [drawer, drawerOpen, available, hidden, remembered, apply, openDrawer, closeDrawer, foldedNotebook, toggleNotebook, keepListScroll]);
 }
 
 /** The sidebar's commands; as a drawer it holds nothing to open while no compilation is. */

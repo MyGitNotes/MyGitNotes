@@ -455,8 +455,15 @@ it('keeps the keyboard on the chosen notebook’s row once its page replaces the
     </MemoryRouter>,
   );
   const row = await screen.findByRole('button', { name: 'Campaign' });
+  // The list is scrolled down to it, and stays there.
+  const scroller = () => document.querySelector('.compilations-list-scroll')!;
+  scroller().scrollTop = 120;
+  fireEvent.scroll(scroller());
+  const former = scroller();
   act(() => row.focus());
   fireEvent.click(row);
   await waitFor(() => expect(screen.getByRole('button', { name: 'Campaign' })).toHaveAttribute('aria-current', 'location'));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Campaign' })).toHaveFocus());
+  expect(scroller()).not.toBe(former);
+  expect(scroller().scrollTop).toBe(120);
 });

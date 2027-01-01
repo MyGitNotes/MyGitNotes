@@ -28,6 +28,7 @@
 .compilations-page[data-contents='column'] { display: grid; grid-template-columns: var(--browse-sidebar-width) auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .compilations-page[data-contents='column'][data-collapsed] { grid-template-columns: 0 auto minmax(0, 1fr); }
 .compilations-page[data-view='open'] .compilation-body { padding: 8px 12px; }
+.compilation-view-exit { display: flex; justify-content: flex-end; }
 .compilations-display { display: flex; flex: 1 1 auto; flex-direction: column; grid-column: 3; min-width: 0; min-height: 0; }
 .compilations-page[data-view='list'] .compilations-display { overflow: auto; }
 .compilations-contents-dots { grid-column: 2; background: var(--color-surface); }
